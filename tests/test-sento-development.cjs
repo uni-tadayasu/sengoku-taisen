@@ -44,6 +44,34 @@ test('paid wall upgrades reach the original castle and Sento independently',()=>
   assert.equal(g.state.castles.kagoshima.wall,28);assert.equal(g.state.castles.sento_gosho.wall,2);
 });
 
+test('Sento castle construction pays once and survives active role refresh and reload before completing',()=>{
+  for(const access of [{isSento:true},roles]){
+    const g=rich(access),id='sento_gosho',before=clone(g.state.resources),command=g.state.command,cost=g.castleUpgradeCost(id),personal=clone(g.state.buildings),kagoshima=clone(g.state.castles.kagoshima);
+    assert(g.upgradeCastle(id).ok);assert.equal(g.state.command,command-1);
+    for(const key of D.resources)assert.equal(g.state.resources[key],before[key]-(cost[key]||0));
+    assert.equal(g.constructionChains(),1);assert.equal(g.constructionJobs().find(job=>job.id===id).targetLevel,2);
+    const paid=clone(g.state);assert.equal(g.upgradeCastle(id).ok,false);assert.deepEqual(g.state,paid);
+    g._advanceRealtime(23);assert(g.setRoleAccess(access).ok);assert(g.setRoleAccess(access).ok);
+    const pending=clone(g.state.jobs),loaded=read(g,access);assert.deepEqual(loaded.state.jobs,pending);assert.equal(loaded.state.jobs[0].remainingSeconds,cost.seconds-23);assert.equal(loaded.castle(id).level,1);
+    loaded._advanceRealtime(cost.seconds-23);assert.equal(loaded.castle(id).level,2);assert.equal(loaded.state.jobs.length,0);assert.equal(loaded.state.stats.castleUpgrades,1);
+    const completedDefense=loaded.defensePower(id);loaded.state.castles[id].level=1;assert(completedDefense>loaded.defensePower(id));loaded.state.castles[id].level=2;
+    assert.deepEqual(loaded.state.buildings,personal);assert.equal(loaded.state.castles.kagoshima.level,kagoshima.level);
+    const finished=read(loaded,access);assert.equal(finished.castle(id).level,2);assert.equal(finished.state.stats.castleUpgrades,1);assert.equal(finished.state.jobs.length,0);
+    assert(finished.upgradeCastle(id).ok);const nextWork=clone(finished.state.jobs);finished._settleCycle(finished.state.cycle.index+1);
+    assert.equal(finished.castle(id).level,2);assert.deepEqual(finished.state.jobs,nextWork);
+  }
+});
+
+test('Sento castle shares its facility slots and refuses unaffordable or unauthorized upgrades atomically',()=>{
+  const g=rich(roles);assert(g.upgradeCastle('sento_gosho').ok);assert(g.upgrade('farm').ok);assert.equal(g.constructionChains(),2);
+  const full=clone(g.state);assert.equal(g.upgrade('market').ok,false);assert.deepEqual(g.state,full);assert.equal(read(g).constructionChains(),2);
+  for(const setup of [g=>{g.state.resources.gold=0;},g=>{g.state.command=0;}]){
+    const blocked=rich(roles);setup(blocked);const before=clone(blocked.state);assert.equal(blocked.upgradeCastle('sento_gosho').ok,false);assert.deepEqual(blocked.state,before);
+  }
+  const ordinary=rich();ordinary.state.castles.sento_gosho.owner=ordinary.state.clan;const before=clone(ordinary.state);
+  assert.equal(ordinary.upgradeCastle('sento_gosho').ok,false);assert.deepEqual(ordinary.state,before);
+});
+
 test('ordination, repeated role refresh, reload and world-cycle settlement never initialize completed Sento stages again',()=>{
   const g=read(developed());assert(g.upgrade('farm').ok);g._advanceRealtime(60);
   for(let repeat=0;repeat<3;repeat++){assert(g.setRoleAccess(roles).ok);assert.equal(g.buildingLevel('farm'),2);}

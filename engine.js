@@ -1227,7 +1227,8 @@
         this._ensureSentoDevelopment();
         if(!s.imperialResidence)s.imperialResidence={returnHome:ordinary(s.home)?s.home:canonical};
         s.home=id;s.cycle.home=id;source.owner=s.clan;s.gameOver=false;s.command=Math.min(s.command,this.commandMax());delete s.retainerSupport;
-        s.jobs=s.jobs.filter(job=>job.kind!=='castle'||job.id!==id);
+        // Castle work uses the ordinary paid queue. Keep it when a verified
+        // holder reloads or refreshes their role, including 上皇 → 法皇.
         return !wasHome||!owned;
       }
       if(!owned&&!wasHome){delete s.imperialResidence;if(s.cycle.home===id)s.cycle.home=s.home;return false;}
@@ -1969,7 +1970,6 @@
       return{gold:INITIAL_CASTLE.income.gold*shares+(lv-1)*15,rice:INITIAL_CASTLE.income.rice*shares+(lv-1)*20,wood:INITIAL_CASTLE.income.wood*shares+(lv-1)*5,stone:INITIAL_CASTLE.income.stone*shares+(lv-1)*5,defensePercent:(lv-1)*4};}
     castleUpgradeCost(id){const c=this.castle(id);if(!c)return null;const lv=c.level-1,mult=1+lv*.3+lv*lv*.015,turns=c.level>=16?3:c.level>=6?2:1;return this.scaleUpgradeCost({gold:Math.round(700*mult),rice:0,wood:Math.round(280*mult),stone:Math.round(400*mult),turns,seconds:turns*60});}
     upgradeCastle(id){
-      if(id===RETIRED_BASE_ID)return fail('仙洞御所の強化には京都御所の共同普請が適用されます。');
       if(this.isStaff&&id===STAFF_BASE_ID)return fail('京都御所の共同普請は通信で全スタッフへ反映します。');
       const guard=this._guard();if(guard)return guard;const c=this.castle(id),s=this.state;
       if(!this.canOwnCastle(id))return fail(id===STAFF_BASE_ID?'京都御所はスタッフ専用の城です。':'この城は選択できません。');

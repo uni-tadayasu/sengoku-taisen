@@ -17,12 +17,12 @@ function fixture(patch={}){
  const scope={game,syncAccess:{linked:true,ready:true,writable:true,banned:false,rolePending:false,reason:'writer',message:'',leaseExpiresAt:new Date(now+30000).toISOString(),...patch},evaluationOwnerId:'lord-one',startPending:false,fieldActionPending:false,walkingActionPending:false,strategyActionPending:false,worldSettlementPending:false,worldCatchingUp:false,worldCatchupTimer:null,worldClockStatusKey:'true:true:1:1:null',maintenanceCatchupPending:false,activeModal:'',lastRealtime:0,saveCounter:0,document:{hidden:false},Date:class extends Date{static now(){return now;}},performance:{now:()=>now},Promise,
   setTimeout(callback){const id=++serial;timers.set(id,callback);return id;},clearTimeout:id=>timers.delete(id),$:()=>null,
   refreshEvaluationUI:()=>counts.evaluation++,refreshLiveControls:()=>{counts.controls++;controlStates.push(scope.canMutate());},renderHeader:()=>counts.header++,refreshJobTimers(){},state:()=>game.state,save:()=>true,
-  render(){counts.render++;scope.renderHeader();scope.refreshLiveControls();scope.refreshJobTimers();},refreshActiveModal:()=>counts.modal++,syncMusic:()=>counts.music++,
+  render(){counts.render++;scope.renderHeader();scope.refreshLiveControls();scope.refreshJobTimers();},refreshActiveModal:()=>counts.modal++,syncMusic:()=>counts.music++,syncMessage:()=>'',toast(){},
   window:{SengokuBridge:{primeProgress:()=>counts.prime++},SengokuSocial:{getUser:()=>({id:'lord-one'})},SengokuStrategy:{refreshAccess:()=>counts.strategy++},SengokuHintsUI:{refresh:()=>counts.hints++},SengokuTravelUI:{refresh:()=>counts.travel++},SengokuWorldClock:{snapshot:()=>shared,subscribe(callback){listener=callback;}}}
  };
  // With no mounted main surface, the actual preservation helper must still
  // execute its render callback. The DOM preservation path is covered separately.
- vm.createContext(scope);vm.runInContext(['confirmedWorldClock','clockIsApplied','canMutate','queueWorldProgress','setSyncAccess','preserveInteraction','processWorldClock'].map(fn).join('\n'),scope);
+ vm.createContext(scope);vm.runInContext(['confirmedWorldClock','clockIsApplied','canMutate','requireWritable','queueWorldProgress','setSyncAccess','preserveInteraction','processWorldClock'].map(fn).join('\n'),scope);
  const subscription=source.match(/window\.SengokuWorldClock\?\.subscribe\([^\n]*?\);window\.SengokuWorldClock\?\.start/);assert(subscription,'production clock subscription');
  vm.runInContext(subscription[0].slice(0,subscription[0].lastIndexOf(';window'))+';',scope);
  return{scope,counts,controlStates,timers,now:value=>{now=value;},emitClock(value){shared=value;listener(value);},run(){const queued=[...timers.entries()];for(const[id,callback]of queued){timers.delete(id);callback();}},applies:()=>applies};
@@ -64,6 +64,17 @@ test('clock samples apply once before controls repaint without a temporary disab
  const f=fixture();const clock={id:'shared',elapsedMs:5000,confirmedElapsedMs:5000,running:true,speed:1,calendar:{elapsed:5,cycle:1}};
  f.emitClock({ready:true,clock});f.emitClock({ready:true,clock});assert.equal(f.scope.canMutate(),false,'mutation guards block before catch-up');assert.equal(f.counts.controls,0);assert.equal(f.timers.size,1);
  f.run();assert.equal(f.applies(),1);assert.deepEqual(f.controlStates,[true]);assert.equal(f.scope.canMutate(),true);
+});
+test('a click between accepting a clock sample and its queued update settles it before checking authority',()=>{
+ const f=fixture();f.emitClock({ready:true,clock:{id:'shared',elapsedMs:5000,confirmedElapsedMs:5000,running:true,speed:1,calendar:{elapsed:5,cycle:1}}});
+ assert.equal(f.scope.canMutate(),false);assert.equal(f.scope.requireWritable(),true);assert.equal(f.applies(),1);assert.equal(f.timers.size,0);assert.deepEqual(f.controlStates,[true]);
+ f.run();assert.equal(f.applies(),1,'the click consumes the pending clock task, without replaying it');
+});
+test('click-time clock settlement never upgrades a follower, expired lease, applying save or pending role into a writer',()=>{
+ for(const access of [{writable:false,reason:'follower'},{leaseExpiresAt:new Date(100001).toISOString()},{writable:false,reason:'applying'},{rolePending:true}]){
+  const f=fixture(access);f.emitClock({ready:true,clock:{id:'shared',elapsedMs:5000,confirmedElapsedMs:5000,running:true,speed:1,calendar:{elapsed:5,cycle:1}}});
+  assert.equal(f.scope.requireWritable(),false);assert.equal(f.applies(),0);
+ }
 });
 test('a world-rule boundary redraws once after applying the clock and refreshes dependent surfaces',()=>{
  const f=fixture(),neutral={production:{gold:0,rice:0,wood:0,stone:0},constructionCostPercent:0,recruitCostPercent:0},active={production:{gold:-10,rice:30,wood:0,stone:0},constructionCostPercent:-20,recruitCostPercent:-15};
