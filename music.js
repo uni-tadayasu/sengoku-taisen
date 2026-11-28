@@ -150,10 +150,9 @@
   }))]);
   const BROADCAST_TRACK = Object.freeze({id:'operation-broadcast',name:'全体BGM 00004',title:'全体BGM 00004',scene:'broadcast',recordingOnly:true,
     recording:'assets/music/operation-broadcast.mp3',duration:202.12,durationSeconds:202,sampleRate:48000,description:'全プレイヤーに向けて流す共通BGM。'});
-  const CLOISTERED_TRACK = Object.freeze({id:'cloistered-emperor',name:'法皇院政',title:'法皇院政',scene:'broadcast',recordingOnly:true,
-    recording:'assets/music/cloistered-emperor.mp3',duration:360,durationSeconds:360,sampleRate:48000,description:'法皇が活動している間、全プレイヤーへ流れるBGM。'});
+  const DISABLED_CLOISTERED_ID='cloistered-emperor';
   const BROADCAST_PLAYLIST=Object.freeze([BROADCAST_TRACK,...TRACKS]);
-  const trackById = new Map([...TRACKS,BROADCAST_TRACK,CLOISTERED_TRACK].map(track=>[track.id,track]));
+  const trackById = new Map([...TRACKS,BROADCAST_TRACK].map(track=>[track.id,track]));
   const byId = new Map(SCORES.map(t=>[t.id,t]));
   const compiled = new Map();
   const clamp = (n,a,b)=>Math.max(a,Math.min(b,n));
@@ -411,17 +410,9 @@
     }
     get currentId(){return this._currentId;}
     get currentTrack(){return trackById.get(this._currentId)||null;}
-    get broadcast(){const active=this._cloisteredPlan();return active?{enabled:true,mode:'loop',source:CLOISTERED_TRACK.id,revision:active.revision,startedAt:this._cloistered.startedAt,expiresAt:this._cloistered.expiresAt}:this._broadcast?{...this._broadcast}:null;}
-    _normalTrackId(){return this._auto?automaticTrackId(this._scene):this._manualId||(![BROADCAST_TRACK.id,CLOISTERED_TRACK.id].includes(this._currentId)&&this._currentId)||SCORES[0].id;}
-    _cloisteredPlan(){
-      const state=this._cloistered,clock=this._cloisteredClock;if(!state?.active||!clock)return null;
-      const now=clock.serverMs+Math.max(0,Date.now()-clock.receivedAt),remaining=(Date.parse(state.expiresAt)-now)/1000;
-      if(remaining<=0)return null;
-      const position=Math.max(0,(now-Date.parse(state.startedAt))/1000)%CLOISTERED_TRACK.duration;
-      return{id:CLOISTERED_TRACK.id,position,remaining:Math.min(remaining,CLOISTERED_TRACK.duration-position),revision:'cloistered:'+state.holder.id+':'+state.startedAt,mode:'loop'};
-    }
+    get broadcast(){return this._broadcast?{...this._broadcast}:null;}
+    _normalTrackId(){return this._auto?automaticTrackId(this._scene):trackById.has(this._manualId)&&this._manualId!==BROADCAST_TRACK.id?this._manualId:trackById.has(this._currentId)&&this._currentId!==BROADCAST_TRACK.id?this._currentId:SCORES[0].id;}
     _broadcastPlan(){
-      const cloistered=this._cloisteredPlan();if(cloistered)return cloistered;
       const state=this._broadcast,clock=this._broadcastClock;if(!state?.enabled||!clock)return null;
       const elapsed=Math.max(0,(clock.serverMs+Date.now()-clock.receivedAt-Date.parse(state.startedAt))/1000),tracks=state.mode==='continuous'?BROADCAST_PLAYLIST:[BROADCAST_TRACK];
       const total=tracks.reduce((sum,track)=>sum+track.duration,0);let position=elapsed%total;
@@ -429,7 +420,7 @@
       return null;
     }
     async _programmeChanged(previous){
-      const next=this._broadcastPlan(),changed=(previous?.revision??null)!==(next?.revision??null)||(previous?.id??null)!==(next?.id??null)||this._currentId===CLOISTERED_TRACK.id&&next?.id!==CLOISTERED_TRACK.id;
+      const next=this._broadcastPlan(),changed=(previous?.revision??null)!==(next?.revision??null)||(previous?.id??null)!==(next?.id??null)||this._currentId===DISABLED_CLOISTERED_ID&&next?.id!==DISABLED_CLOISTERED_ID;
       this._clearDaypartTimer();
       if(this._playing&&changed){
         // Supersede an in-flight transition only when the audible programme
@@ -440,24 +431,23 @@
       }else this._armDaypartTimer();
       this._notifyState();return true;
     }
-    async setCloisteredMusic(value,serverNow){
-      if(this._disposed||!value||typeof value.active!=='boolean'||value.trackId!==CLOISTERED_TRACK.id||value.title!==CLOISTERED_TRACK.title)return false;
-      const serverMs=Date.parse(serverNow),previousMs=this._cloisteredClock?.serverMs;
-      if(!Number.isFinite(serverMs)||previousMs!==undefined&&serverMs<previousMs)return false;
-      let next;
-      if(value.active){
-        const holder=value.holder,startedMs=Date.parse(value.startedAt),expiresMs=Date.parse(value.expiresAt);
-        if(!holder||typeof holder.id!=='string'||!holder.id||holder.id.length>180||typeof holder.name!=='string'||!holder.name||holder.name.length>160||typeof value.startedAt!=='string'||typeof value.expiresAt!=='string'||!Number.isFinite(startedMs)||!Number.isFinite(expiresMs)||startedMs>serverMs||expiresMs<=startedMs)return false;
-        next={active:true,trackId:CLOISTERED_TRACK.id,title:CLOISTERED_TRACK.title,holder:{id:holder.id,name:holder.name},startedAt:new Date(startedMs).toISOString(),expiresAt:new Date(expiresMs).toISOString()};
-      }else{
-        if(value.holder!==null||value.startedAt!==null||value.expiresAt!==null)return false;
-        next={active:false,trackId:CLOISTERED_TRACK.id,title:CLOISTERED_TRACK.title,holder:null,startedAt:null,expiresAt:null};
+    async setCloisteredMusic(){
+      // Compatibility shutdown only: old presence packets must never select
+      // the retired recording, including during a cached-code transition.
+      if(this._disposed)return false;
+      const displaced=this._currentId===DISABLED_CLOISTERED_ID,retired=[...this._sessions].filter(session=>session.id===DISABLED_CLOISTERED_ID);
+      const pending=[...this._streamPreparations],changed=Boolean(this._cloistered||this._cloisteredClock||displaced||retired.length||pending.length);
+      this._cloistered=null;this._cloisteredClock=null;
+      if(!changed)return false;
+      if(displaced||pending.length){++this._token;this._daypartSync=null;this._clearDaypartTimer();}
+      for(const record of pending)this._releaseStreaming(record);
+      for(const session of retired){this._retire(session,0);this._releaseSession(session);if(this._session===session)this._session=null;}
+      if(displaced){
+        const fallback=this._normalTrackId();this._currentId=null;this._resumePosition=0;
+        if(this._playing){const change=this._syncDaypartTrack(true);if(change)await change.catch(error=>this._playbackFailed(error));}
+        else this._currentId=fallback;
       }
-      // Replayed equal-timestamp responses must not renew a presence lease.
-      if(serverMs===previousMs)return false;
-      const previous=this._broadcastPlan();
-      this._cloistered=next;this._cloisteredClock={serverMs,receivedAt:Date.now()};
-      return this._programmeChanged(previous);
+      this._notifyState();return true;
     }
     async setBroadcast(value,serverNow){
       if(this._disposed||!value||typeof value.enabled!=='boolean'||!['loop','continuous'].includes(value.mode)||!Number.isSafeInteger(value.revision)||value.revision<0||value.revision<=this._broadcastRevision)return false;
@@ -505,11 +495,11 @@
     }
     _hidden(){return this._voiceActive||!this._pageActive||(typeof document!=='undefined'&&document.hidden);}
     _clearDaypartTimer(){clearTimeout(this._daypartTimer);this._daypartTimer=null;}
-    _canAutoSync(){return (this._auto||this._broadcast?.enabled||this._cloisteredPlan()||this._currentId===CLOISTERED_TRACK.id)&&this._playing&&this._volume>0&&!this._hidden()&&!this._disposed&&this._audioSession?.state!=='interrupted';}
+    _canAutoSync(){return (this._auto||this._broadcast?.enabled||this._currentId===DISABLED_CLOISTERED_ID)&&this._playing&&this._volume>0&&!this._hidden()&&!this._disposed&&this._audioSession?.state!=='interrupted';}
     _armDaypartTimer(){
       this._clearDaypartTimer();
       const broadcast=this._broadcastPlan();
-      if(!this._canAutoSync()||!broadcast&&this._scene==='title'&&this._currentId!==CLOISTERED_TRACK.id)return;
+      if(!this._canAutoSync()||!broadcast&&this._scene==='title'&&this._currentId!==DISABLED_CLOISTERED_ID)return;
       // Check at the boundary, with at most one quiet wall-clock check per
       // minute so a changed device clock/timezone does not leave a stale track.
       const delay=broadcast?Math.min(60000,broadcast.remaining*1000+25):Math.min(60000,nextDaypartDelay()+25);
@@ -522,7 +512,7 @@
       },delay);
     }
     _syncDaypartTrack(forceResume=false){
-      if(!this._playing||!this._volume||this._hidden()||this._disposed||this._audioSession?.state==='interrupted'||!this._auto&&!this._broadcastPlan()&&this._currentId!==CLOISTERED_TRACK.id&&!forceResume)return null;
+      if(!this._playing||!this._volume||this._hidden()||this._disposed||this._audioSession?.state==='interrupted'||!this._auto&&!this._broadcastPlan()&&this._currentId!==DISABLED_CLOISTERED_ID&&!forceResume)return null;
       const id=this._broadcastPlan()?.id||this._normalTrackId();if(id===this._currentId&&!forceResume)return null;
       if(this._daypartSync?.id===id)return this._daypartSync.promise;
       const pending={id,promise:null};this._daypartSync=pending;
@@ -594,52 +584,9 @@
       }catch(_){/* Unsupported platform properties retain their native 1x default. */}
       finally{this._normalizingRate=false;}
     }
-    _createCloisteredStream(id){
-      if(id!==CLOISTERED_TRACK.id||typeof this._context?.createMediaElementSource!=='function'||!global.document?.createElement)return null;
-      let element,source,gain,record;
-      try{
-        element=global.document.createElement('audio');element.preload='none';element.autoplay=false;element.controls=false;element.loop=true;element.defaultPlaybackRate=1;element.playbackRate=1;
-        element.setAttribute('playsinline','');element.setAttribute('webkit-playsinline','');if('preservesPitch' in element)element.preservesPitch=true;
-        source=this._context.createMediaElementSource(element);gain=this._context.createGain();gain.gain.value=0;source.connect(gain);gain.connect(this._master);
-        record={streaming:true,element,source,gain,session:null,disposed:false,error:null,retireTimer:null,playPending:false,playEpoch:0,waiting:false};
-        record.metadata=()=>{if(record.disposed)return;this._syncStreamingPosition(record,this._broadcastPlan(),true);this._notifyState();};
-        record.stateChange=()=>{if(!record.disposed)this._notifyState();};
-        record.waitingChange=()=>{if(!record.disposed){record.waiting=true;this._notifyState();}};
-        record.playing=()=>{
-          if(record.disposed)return;if(record.session&&!record.session.active){element.pause();return;}
-          record.waiting=false;const plan=this._broadcastPlan();
-          if(record.session&&plan?.id!==CLOISTERED_TRACK.id){const change=this._syncDaypartTrack(true);change?.catch(error=>this._playbackFailed(error));}
-          else this._syncStreamingPosition(record,plan);
-          this._notifyState();
-        };
-        record.failure=()=>{if(record.disposed)return;record.error=new Error('音源を読み込めませんでした。通信を確認して、再生ボタンでお試しください。');if(record.session?.active&&this._session===record.session)this._playbackFailed(record.error);};
-        element.addEventListener('loadedmetadata',record.metadata);element.addEventListener('error',record.failure);element.addEventListener('ratechange',this._rateChangeHandler);
-        element.addEventListener('playing',record.playing);for(const event of ['waiting','stalled'])element.addEventListener(event,record.waitingChange);for(const event of ['canplay','pause'])element.addEventListener(event,record.stateChange);
-        element.src=CLOISTERED_TRACK.recording;this._streamPreparations.add(record);return record;
-      }catch(_){
-        try{element?.pause();element?.removeAttribute?.('src');element?.load?.();source?.disconnect();gain?.disconnect();}catch(_){}
-        return null;
-      }
-    }
-    _syncStreamingPosition(record,plan,force=false){
-      if(record?.disposed||!record?.streaming||plan?.id!==CLOISTERED_TRACK.id||record.element.readyState<1)return;
-      const duration=Number.isFinite(record.element.duration)&&record.element.duration>0?record.element.duration:CLOISTERED_TRACK.duration,position=plan.position%duration;
-      if(force||Math.abs(record.element.currentTime-position)>.35){try{record.element.currentTime=position;}catch(_){return;}}
-      if(record.session){record.session.position=position;record.session.start=this._context.currentTime-position;record.session.score.duration=duration;}
-    }
-    _startStreamingPlayback(record){
-      if(!record||record.disposed||this._hidden()||!this._volume)return;
-      this._syncStreamingPosition(record,this._broadcastPlan());
-      if(record.playPending&&!record.element.paused)return;
-      const epoch=++record.playEpoch;record.playPending=true;record.error=null;
-      // Call in the same user gesture as the output sink/context. Native media
-      // buffers compressed data incrementally; it never creates a six-minute
-      // stereo PCM AudioBuffer. Loading may outlast the autoplay deadline.
-      try{Promise.resolve(record.element.play()).then(()=>{if(epoch!==record.playEpoch||record.disposed)return;record.playPending=false;record.playing();},error=>{
-        if(epoch!==record.playEpoch||record.disposed)return;record.playPending=false;if(this._hidden()||!this._volume)return;
-        record.error=error;if(record.session?.active&&this._session===record.session)this._playbackFailed(error);
-      });}catch(error){record.playPending=false;record.error=error;}
-    }
+    _createCloisteredStream(){return null;}
+    _syncStreamingPosition(){}
+    _startStreamingPlayback(record){if(record)this._releaseStreaming(record);}
     _releaseStreaming(record){
       if(!record||record.disposed)return;record.disposed=true;clearTimeout(record.retireTimer);this._streamPreparations.delete(record);
       const element=record.element;element.removeEventListener('loadedmetadata',record.metadata);element.removeEventListener('error',record.failure);element.removeEventListener('ratechange',this._rateChangeHandler);
@@ -758,7 +705,7 @@
     async play(id=this._normalTrackId()){
       if(this._disposed)throw new Error('Music player has been disposed.');
       if(!trackById.has(id))throw new RangeError(`Unknown music track: ${id}`);
-      if(!this._auto&&id!==BROADCAST_TRACK.id&&id!==CLOISTERED_TRACK.id)this._manualId=id;
+      if(!this._auto&&id!==BROADCAST_TRACK.id&&id!==DISABLED_CLOISTERED_ID)this._manualId=id;
       const plan=this._broadcastPlan();return this._playTrack(plan?.id||id,plan);
     }
     async _playTrack(id,broadcast=null){
@@ -1387,7 +1334,7 @@
   global.SengokuSoundEffects=SengokuSoundEffects;
   global.SENGOKU_MUSIC_TRACKS=TRACKS;
   global.SENGOKU_BROADCAST_TRACK=BROADCAST_TRACK;
-  global.SENGOKU_CLOISTERED_TRACK=CLOISTERED_TRACK;
+  delete global.SENGOKU_CLOISTERED_TRACK;
   global.SENGOKU_BROADCAST_PLAYLIST=BROADCAST_PLAYLIST;
   global.SengokuMusic=SengokuMusic;
 })(typeof window!=='undefined'?window:globalThis);

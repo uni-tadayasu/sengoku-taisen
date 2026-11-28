@@ -74,4 +74,25 @@ test('controller and initial-selection render branches do not double-evaluate hi
  }
  const f=uiFixture();f.scope.startPending=true;f.scope.render();assert.equal(f.calls(),1,'initial selection');
 });
+test('an authoritative effect change uses the real preserved render and updates its header once',()=>{
+ const f=uiFixture(),c=f.scope,stable=require('../stable-dom.js');let headers=0,modals=0,queued=0;
+ c.window.SengokuStableDOM=stable;c.window.scrollX=c.window.scrollY=0;c.window.scrollTo=point=>{c.window.scrollX=point.left;c.window.scrollY=point.top;};
+ c.interactionEpoch=0;c.interactionRestores=new WeakMap();f.doc.getElementById=id=>f.doc.querySelector('#'+id);
+ c.renderHeader=()=>headers++;c.refreshActiveModal=()=>modals++;c.queueWorldProgress=()=>queued++;
+ c.renderTown=()=>f.markup+'<input id="rule-draft" value=""><img src="town.webp" alt="城下町">';
+ c.replaceMainContents=html=>stable.patch(f.host,html,{key:'town'});
+ vm.runInContext(['interactionLocator','locateInteraction','preserveInteraction','trustedCourtEstateProjection','applyCourtEstateProjection'].map(appFunction).join('\n'),c);
+ c.game.applyWorldClock({id:'render-work-clock',elapsedMs:0,running:true,speed:1,revision:1});
+ c.game.applyWorldClock({id:'render-work-clock',elapsedMs:60000,running:true,speed:1,revision:1});
+ c.render();headers=0;
+ const input=f.doc.querySelector('#rule-draft'),image=f.doc.querySelector('img');input.value='途中の入力';input.focus();input.setSelectionRange(1,3);f.host.scrollTop=125;
+ const campaignId=c.game.state.walking.campaignId,zero={production:{gold:0,rice:0,wood:0,stone:0},constructionCostPercent:0,recruitCostPercent:0},active={production:{gold:-10,rice:30,wood:0,stone:0},constructionCostPercent:-20,recruitCostPercent:-15};
+ const projection=revision=>({version:1,campaignId,revision:0,proof:'render-rules-'+revision,asOfElapsedMs:120000,accessWindows:[],base:{id:'kyoto_gosho',revision:0,createdElapsedMs:0,initial:{castleLevel:1},history:[],jobs:[]},worldRules:{version:1,revision,points:[{revision:0,effectiveElapsedMs:0,planId:'neutral',effects:zero},{revision,effectiveElapsedMs:30000,planId:'fixture_rule',effects:active}]}});
+ const metadata=revision=>({source:'cloud',playerId:'lord-one',courtEstateCampaignId:campaignId,courtEstateProjection:projection(revision)});
+ const first=c.applyCourtEstateProjection(metadata(1));assert(first.ok&&first.changed);assert.equal(headers,1);assert.equal(modals,1);assert.equal(queued,1);
+ assert.strictEqual(f.doc.querySelector('#rule-draft'),input);assert.strictEqual(f.doc.activeElement,input);assert.equal(input.value,'途中の入力');assert.equal(input.selectionStart,1);assert.equal(input.selectionEnd,3);assert.equal(f.host.scrollTop,125);assert.strictEqual(f.doc.querySelector('img'),image);
+ const repeated=c.applyCourtEstateProjection(metadata(1));assert(repeated.ok);assert.equal(headers,1);assert.equal(modals,1);
+ const newer=c.applyCourtEstateProjection(metadata(2));assert(newer.ok&&newer.changed);assert.equal(headers,1,'a new proof with unchanged effects keeps the mounted view');assert.equal(modals,1);assert.equal(queued,2);
+ assert.equal(c.applyCourtEstateProjection({...metadata(3),source:'import'}).ignored,true);assert.equal(headers,1);
+});
 console.log(checks+' render-work checks passed.');

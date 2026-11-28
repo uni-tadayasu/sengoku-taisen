@@ -80,8 +80,8 @@ async function run(){
     const originalFetch=context.fetch,late=deferred();context.fetch=async(url,options)=>{const result=await originalFetch(url,options);await late.promise;return result;};
     const stale=test.musicBroadcastRequest('/admin/music');await flush();test.bumpPrivilege();late.resolve();await assert.rejects(stale,error=>error.code==='STALE_IDENTITY');context.fetch=originalFetch;checks++;
 
-    // A legally retired player takes the real ordination route. Public music
-    // polling then travels through Social, the app bridge and the real player.
+    // A lawful holder still reaches ordination and presence, but the retired
+    // soundtrack must stay disabled through the real public transport.
     h.now+=1000;musicFixture.setNow(h.now);
     const cloistered=await h.session('接合試験の法皇'),successor=await h.session('接合試験の後継者'),term=crypto.randomUUID();
     h.sql.prepare('INSERT INTO court_succession_requests VALUES(?,?,?,?,?,?,?,?)').run(cloistered.user.id,crypto.randomUUID(),successor.user.id,'isolated-music-integration',term,crypto.randomUUID(),'{}',h.now);
@@ -90,24 +90,27 @@ async function run(){
     await h.api('/court/retirement/ordain',{method:'POST',token:cloistered.token,body:{requestId:crypto.randomUUID(),expectedRevision:retirement.revision,successionId:retirement.successionId,confirmed:true}});
     const presence=online=>h.api('/presence',{method:'POST',token:cloistered.token,body:{online,deviceId:'integration-device',deviceName:'local fixture'}});
     await presence(true);await test.loadMusicBroadcast();await flush();
-    assert.equal(context.cloisteredMusicState.active,true);assert.equal(player.broadcast.source,'cloistered-emperor');assert.equal(player.playing,false,'a shared programme preserves a personal pause');assert.equal(test.s.config.features.cloisteredEmperorMusic,true);checks++;
+    assert.equal(context.cloisteredMusicState,null);assert.equal(player.broadcast.source,undefined);assert.equal(player.playing,false,'a disabled feature must preserve personal pause');assert.equal(test.s.config.features.cloisteredEmperorMusic,false);checks++;
 
-    player._context.decodeAudioData=async()=>({duration:360});await player.attemptPlayback('battle-storm');musicFixture.files.at(-1).resolve({ok:true,arrayBuffer:async()=>new ArrayBuffer(4)});await flush();
-    assert.equal(player.currentId,'cloistered-emperor');assert.equal(player.currentTrack.name,'法皇院政');assert.match(context.broadcastMusicNotice(),/法皇院政/);assert.equal(player.volume,23);
+    await player.attemptPlayback('battle-storm');musicFixture.files.at(-1).resolve({ok:true,arrayBuffer:async()=>new ArrayBuffer(4)});await flush();
+    assert.equal(player.currentId,'operation-broadcast');assert.doesNotMatch(context.broadcastMusicNotice(),/法皇/);assert.equal(player.volume,23);
     const session=player._session,recording=session.recording.source,fileCount=musicFixture.files.length;
     h.now+=5000;musicFixture.setNow(h.now);player._context.advance(5);await presence(true);await test.loadMusicBroadcast();await flush();
     assert.equal(player._session,session);assert.equal(player._session.recording.source,recording);assert.equal(musicFixture.files.length,fileCount);checks++;
 
-    const snapshot=clone(context.cloisteredMusicState),stamp=context.cloisteredMusicNow,received=context.cloisteredMusicReceivedAt;
-    musicFixture.setNow(h.now+20000);assert.equal(test.observeCloisteredMusic(snapshot,stamp),false);assert.equal(context.applyCloisteredMusic(snapshot,stamp),false);assert.equal(context.cloisteredMusicReceivedAt,received,'duplicate app snapshots do not renew a lease before audio starts');
-    assert.equal(context.applyCloisteredMusic({...snapshot,startedAt:new Date(h.now+50000).toISOString()},new Date(h.now+20000).toISOString()),false);checks++;
+    const oldActive={active:true,trackId:'cloistered-emperor',title:'法皇院政',holder:{id:cloistered.user.id,name:'法皇'},startedAt:new Date(h.now-1000).toISOString(),expiresAt:new Date(h.now+90000).toISOString()},stamp=new Date(h.now).toISOString();
+    assert.equal(test.observeCloisteredMusic(oldActive,stamp),false);assert.equal(context.applyCloisteredMusic(oldActive,stamp),false);await flush();
+    assert.equal(context.cloisteredMusicState,null);assert.equal(player.currentId,'operation-broadcast');assert.equal(player._session,session);assert.doesNotMatch(context.broadcastMusicNotice(),/法皇/);checks++;
 
-    h.now+=21000;musicFixture.setNow(h.now);hold=deferred();const outdated=hold,poll=test.loadMusicBroadcast();await flush();
-    h.now+=1000;musicFixture.setNow(h.now);await presence(false);await test.loadConfig();await flush();assert.equal(player.currentId,'operation-broadcast');assert.equal(context.cloisteredMusicState.active,false);
-    outdated.resolve();await poll;await flush();assert.equal(player.currentId,'operation-broadcast','late active responses cannot replace the newer offline state');assert.equal(context.cloisteredMusicState.active,false);checks++;
+    h.now+=1000;musicFixture.setNow(h.now);await put({enabled:false,mode:'loop',expectedRevision:4});await test.loadMusicBroadcast();await flush();
+    assert.equal(player.currentId,'battle-storm');assert.equal(context.broadcastMusicNotice(),'');checks++;
 
-    h.now+=1000;musicFixture.setNow(h.now);await put({enabled:false,mode:'loop',expectedRevision:4});test.s.config.features.adminMusicBroadcast=false;
-    await test.loadMusicBroadcast();await flush();assert.equal(player.currentId,'battle-storm');assert.equal(context.broadcastMusicNotice(),'');assert([...timers.values()].some(t=>t.ms===5000),'the same public poll supports the cloistered feature alone');checks++;
+    // An old API or cached config may still advertise the removed feature.
+    // It must neither interrupt normal music nor keep its polling alive.
+    test.s.identity=null;test.s.user=null;
+    context.fetch=async(url,options)=>{const response=await originalFetch(url,options);if(new URL(url).pathname.endsWith('/config')){const value=await response.json();return {...response,json:async()=>({...value,features:{...value.features,adminMusicBroadcast:false,cloisteredEmperorMusic:true},cloisteredMusic:oldActive})};}return response;};
+    await test.loadConfig();await flush();assert.equal(test.s.config.features.cloisteredEmperorMusic,false);assert.equal(player.currentId,'battle-storm');assert.equal(context.cloisteredMusicState,null);assert(![...timers.values()].some(t=>t.ms===5000));
+    const requests=calls.length;await test.loadMusicBroadcast();assert.equal(calls.length,requests,'retired presence alone never polls music');assert(!musicFixture.files.some(file=>file.url.includes('cloistered-emperor')));checks++;
 
     assert.equal(errors.length,0);assert(newer.musicBroadcast.enabled);assert.equal(stopped.musicBroadcast.enabled,false);
     console.log(`Music broadcast integration passed (${checks} scenarios, ${h.calls} local Worker API calls). Real Social transport, operator controller, public polling, app bridge and audio player connected; no external requests.`);

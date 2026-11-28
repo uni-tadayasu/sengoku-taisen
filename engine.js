@@ -539,7 +539,10 @@
     }
     const projection={version:1,campaignId,revision:raw.revision,proof:raw.proof,asOfElapsedMs:raw.asOfElapsedMs,accessWindows,...(enhanced?{enhancementWindows}:{}),base:{id:STAFF_BASE_ID,revision:base.revision,createdElapsedMs:base.createdElapsedMs,initial:{castleLevel:base.initial.castleLevel,...(enhanced?{buildings:copy(base.initial.buildings)}:{})},history,jobs},...(worldRules?{worldRules}:{}),...(raw.hasMore===true?{hasMore:true}:{})};
     const boundaries=[...new Set([base.createdElapsedMs,...[...accessWindows,...enhancementWindows].flatMap(window=>window.toElapsedMs===null?[window.fromElapsedMs]:[window.fromElapsedMs,window.toElapsedMs]),...events.map(event=>event.effectiveElapsedMs),...(worldRules?.points||[]).map(point=>point.effectiveElapsedMs)])].sort((a,b)=>a-b);
-    return{projection,events,boundaries};
+    // Castle-only reads (prices, capacity and holding upkeep) must not scan
+    // every completed town facility. This index belongs to the normalized,
+    // immutable runtime projection and is replaced with each verified update.
+    return{projection,events,castleEvents:events.filter(event=>event.kind==='castle'),boundaries};
   }
   function courtEstateWindowAt(windows,elapsed){
     let lo=0,hi=windows.length;while(lo<hi){const mid=Math.floor((lo+hi)/2);if(windows[mid].fromElapsedMs<=elapsed)lo=mid+1;else hi=mid;}
@@ -547,7 +550,9 @@
   }
   function courtEstateLevelAt(view,elapsed){
     const projection=view?.projection;if(!projection||elapsed<projection.base.createdElapsedMs||elapsed>projection.asOfElapsedMs||!courtEstateWindowAt(projection.accessWindows,elapsed))return 0;
-    let level=projection.base.initial.castleLevel;for(const event of view.events){if(event.effectiveElapsedMs>elapsed)break;if(event.kind==='castle')level=event.level;}return level;
+    const events=view.castleEvents;let lo=0,hi=events.length;
+    while(lo<hi){const mid=Math.floor((lo+hi)/2);if(events[mid].effectiveElapsedMs<=elapsed)lo=mid+1;else hi=mid;}
+    return events[lo-1]?.level??projection.base.initial.castleLevel;
   }
   function courtEstateEnhancementsAt(view,elapsed){
     if(view?.enhancementCache?.elapsed===elapsed)return view.enhancementCache.value;
@@ -1002,8 +1007,10 @@
       return courtEstateEnhancementsAt(this._courtEstateView(),elapsed);
     }
     effectiveBuildings(elapsed=elapsedMillis(this.state)){
-      const shared=this._courtEstateEnhancementsAt(elapsed)?.buildings,personal=this.state.buildings,sento=this.isSento;
-      return sento||shared?Object.fromEntries(BUILDINGS.map(building=>[building.id,Math.max(sento?this.buildingLevel(building.id):personal[building.id],shared?.[building.id]||0)])):personal;
+      const shared=this._courtEstateEnhancementsAt(elapsed)?.buildings,sento=this.isSento,personal=sento?this._ensureSentoDevelopment().buildings:this.state.buildings;
+      // Read the active residence once, with the same private-stage caps as
+      // buildingLevel. The completed levels are still read fresh on every call.
+      return sento||shared?Object.fromEntries(BUILDINGS.map(({id})=>[id,Math.max(sento?Math.min(personal[id]||0,SENTO_BUILDING_SET.has(id)?SENTO_BUILDING_LIMIT:0):personal[id],shared?.[id]||0)])):personal;
     }
     effectiveCastleLevel(id,elapsed=elapsedMillis(this.state)){
       const castle=this.state.castles[id];if(!castle)return 0;
@@ -1786,7 +1793,7 @@
     governorBonusFor(buildingId,officerId,officers){return governorBonusForCategory(BUILDING_BY_ID[buildingId]?.category,officers?officers.get(officerId):this._governorOfficer(officerId));}
     _governorViews(assignments=this.state.governors){const variants=new Set(this.state.officerVariants);return new Map([...new Set(Object.values(assignments))].map(id=>[id,this._governorOfficer(id,variants)]));}
     _governorBonus(id,officers,assignments=this.state.governors){return this.governorBonusFor(id,assignments[id],officers);}
-    _facilityEffect(category,officers,assignments=this.state.governors){const buildings=this.effectiveBuildings();return EXTRA_FACILITIES.filter(b=>b.category===category).reduce((a,b)=>a+buildings[b.id]*b.effect*this._governorBonus(b.id,officers,assignments),0);}
+    _facilityEffect(category,officers,assignments=this.state.governors,buildings=this.effectiveBuildings()){return EXTRA_FACILITIES.filter(b=>b.category===category).reduce((a,b)=>a+buildings[b.id]*b.effect*this._governorBonus(b.id,officers,assignments),0);}
     buildingUnlock(id){const b=Object.hasOwn(BUILDING_BY_ID,id)?BUILDING_BY_ID[id]:null;if(!b)return{ok:false,requiredLevel:1,reason:'施設が見つかりません。'};if(this.isSento&&!SENTO_BUILDING_SET.has(id))return{ok:false,requiredLevel:b.requiredKeep,reason:'仙洞御所では12種類の施設を各20段階まで強化できます。'};const requiredLevel=this.isSento?1:b.requiredKeep,ok=this.buildingLevel('keep')>=requiredLevel;return{ok,requiredLevel,reason:ok?'建設・増築できます。':`天守 Lv.${requiredLevel}が必要です。`};}
     governorDescription(id){const category=BUILDINGS.find(b=>b.id===id)?.category;const named={keep:'政治力に応じて武将の登用費用を軽減します。',barracks:'政治力に応じて兵数上限を増やし募兵費用を軽減します。',wall:'政治力に応じて本拠の防衛力を高めます。',academy:'政治力に応じて研究費用を軽減します。'};return named[id]||({gold:'政治力に応じてこの施設の金銭生産を増やします。',rice:'政治力に応じてこの施設の兵糧生産を増やします。',wood:'政治力に応じてこの施設の木材生産を増やします。',stone:'政治力に応じてこの施設の石材生産を増やします。',military:'政治力に応じてこの施設の攻撃力・兵数上限の効果を高めます。',defense:'政治力に応じてこの施設の防衛補正を高めます。',research:'政治力に応じてこの施設の研究費軽減を強化します。',diplomacy:'政治力に応じてこの施設の交渉・偵察・登用費軽減を強化します。'})[category]||'';}
     buildingSummary(id){const b=BUILDINGS.find(b=>b.id===id);if(!b)return'';const lv=this.buildingLevel(id);if(!lv)return'未建設';const gov=this._governorBonus(id),v=lv*b.effect*gov;if(!b.core){if(RESOURCES.includes(b.category))return`${({gold:'金銭',rice:'兵糧',wood:'木材',stone:'石材'})[b.category]} +${Math.floor(v).toLocaleString()} /月（技術補正前）`;if(b.category==='military')return`攻撃 +${(v*100).toFixed(1)}%・兵数 +${Math.floor(lv*b.capacity*gov).toLocaleString()}`;if(b.category==='defense')return`領国防衛 +${(v*100).toFixed(1)}%`;if(b.category==='research')return`研究効率 +${(v*100).toFixed(1)}%`;return`交渉効率 +${(v*100).toFixed(1)}%`;}
@@ -1813,8 +1820,8 @@
       if(!rule||!Number.isInteger(level)||level<0||level>rule.maxLevel)return null;
       return Object.fromEntries(RESOURCES.map(key=>[key,MAINTENANCE_RULES.facilityLevel[key]*level]));
     }
-    governorPayroll(assignments=this.state.governors){
-      const s=this.state,owned=new Set(s.officers),paid=new Set(),buildings=this.effectiveBuildings();
+    governorPayroll(assignments=this.state.governors,buildings=this.effectiveBuildings()){
+      const s=this.state,owned=new Set(s.officers),paid=new Set();
       // Staff saves may retain appointments to facilities that are not yet
       // built. Charge only an owned, known officer at a completed facility,
       // once per officer, without changing appointments or save data on reads.
@@ -1824,13 +1831,13 @@
       }
       return{count:paid.size,perOfficer:MAINTENANCE_RULES.governorMonthlyGold,gold:paid.size*MAINTENANCE_RULES.governorMonthlyGold,rice:0,wood:0,stone:0};
     }
-    maintenance({governors=this.state.governors}={}){
+    maintenance({governors=this.state.governors}={},effectiveBuildings=this.effectiveBuildings()){
       // Ownership and balances are enough for upkeep; durability and illustrated
       // castle views are computed only by the screens and repair calculations
       // that use them. The IDs are read anew, including same-turn role changes.
       const s=this.state,owned=this.ownedCastleIds().filter(id=>id!==RETIRED_BASE_ID),personal=owned.filter(id=>!(this.isStaff&&id===STAFF_BASE_ID)),elapsed=elapsedMillis(s),estateLevel=this._courtEstateLevelAt(elapsed),holdingCount=owned.length+(estateLevel>0?1:0);
       const covert=s.covert,external=this._maintenanceExternalAt(elapsed),troops={field:s.troops,marching:this.reservedTroops(),castleGarrisons:personal.reduce((sum,id)=>sum+s.castles[id].troops,0),branchGarrisons:0,retreating:0,covert:Object.values(covert?.reserves||{}).reduce((sum,count)=>sum+count,0)+(covert?.stations||[]).reduce((sum,row)=>sum+row.count,0)+(covert?.dispatches||[]).reduce((sum,row)=>sum+row.count,0),external:external.vacant+external.trade+external.alliance};
-      const effectiveBuildings=this.effectiveBuildings(),facilities={townLevels:BUILDINGS.reduce((sum,building)=>sum+effectiveBuildings[building.id],0),castleLevels:personal.reduce((sum,id)=>sum+s.castles[id].level,estateLevel),branchLevels:0,branchFacilityLevels:0,totalLevels:0};
+      const facilities={townLevels:BUILDINGS.reduce((sum,building)=>sum+effectiveBuildings[building.id],0),castleLevels:personal.reduce((sum,id)=>sum+s.castles[id].level,estateLevel),branchLevels:0,branchFacilityLevels:0,totalLevels:0};
       for(const branch of s.branches){
         // Explicit soldiers remain owned even after a fall or retreat. Parent-
         // derived support is a defense calculation, never a second troop stock.
@@ -1848,7 +1855,7 @@
       // stocks must never change upkeep through per-stock rounding.
       const troopUpkeep={gold:Math.ceil(totalTroops/25),rice:Math.floor(totalTroops/25)*3+Math.ceil(totalTroops%25*3/25),wood:0,stone:0};
       const facilityUpkeep=Object.fromEntries(RESOURCES.map(key=>[key,facilities.totalLevels*MAINTENANCE_RULES.facilityLevel[key]+(key==='rice'?holdingCount*MAINTENANCE_RULES.castleRice:0)]));
-      const payroll=this.governorPayroll(governors),governorSalary=Object.fromEntries(RESOURCES.map(key=>[key,payroll[key]]));
+      const payroll=this.governorPayroll(governors,effectiveBuildings),governorSalary=Object.fromEntries(RESOURCES.map(key=>[key,payroll[key]]));
       const totalUpkeep=Object.fromEntries(RESOURCES.map(key=>[key,troopUpkeep[key]+facilityUpkeep[key]+governorSalary[key]]));
       return{totalTroops,troops,facilities,troopUpkeep,facilityUpkeep,governorCount:payroll.count,governorSalary,totalUpkeep};
     }
@@ -1922,21 +1929,23 @@
     income({governors:assignments=this.state.governors}={}){
       // Explicit appointments let previews use the exact production ledger
       // without temporarily changing state or losing instance-bound authority.
+      // Its single facility snapshot is shared only within this synchronous
+      // read; jobs, appointments, roles and temporal grants are never cached.
       const s=this.state,b=this.effectiveBuildings(),t=s.tech,governors=this._governorViews(assignments),owned=this.ownedCastleIds().filter(id=>id!==RETIRED_BASE_ID),estateLevel=this._courtEstateLevelAt(),incomeShares=owned.length+(estateLevel>0?1:0)+homeRetainerCount(s)*RETAINER_SHARE,expanded=owned.reduce((sum,id)=>sum+s.castles[id].level-1,Math.max(0,estateLevel-1)),branchIncome=this.branchFacilityBonuses().income;
-      const gold=Math.floor((180+b.keep*50+b.market*180*this._governorBonus('market',governors,assignments)+this._facilityEffect('gold',governors,assignments)+incomeShares*INITIAL_CASTLE.income.gold+expanded*15)*(1+t.commerce*.12)*(s.clan==='織田家'?1.15:1))+branchIncome.gold;
-      const baseRice=Math.floor((b.farm*450*this._governorBonus('farm',governors,assignments)+this._facilityEffect('rice',governors,assignments)+incomeShares*INITIAL_CASTLE.income.rice+expanded*20)*(1+t.cultivation*.12)*(s.clan==='北条家'?1.15:1))+branchIncome.rice;
+      const gold=Math.floor((180+b.keep*50+b.market*180*this._governorBonus('market',governors,assignments)+this._facilityEffect('gold',governors,assignments,b)+incomeShares*INITIAL_CASTLE.income.gold+expanded*15)*(1+t.commerce*.12)*(s.clan==='織田家'?1.15:1))+branchIncome.gold;
+      const baseRice=Math.floor((b.farm*450*this._governorBonus('farm',governors,assignments)+this._facilityEffect('rice',governors,assignments,b)+incomeShares*INITIAL_CASTLE.income.rice+expanded*20)*(1+t.cultivation*.12)*(s.clan==='北条家'?1.15:1))+branchIncome.rice;
       // Derive the title from the same current progress used by the rank panel;
       // never trust a saved title or amplify gifts, trades, or current reserves.
       // Appointment previews evaluate their proposed governors without changing
       // the live save. Production gets one bonus before upkeep and surplus taper.
       const evaluation=evaluateState(assignments===s.governors?s:{...s,governors:assignments},{officers:this.roster});
       const rankRiceBonus={rankId:evaluation.rankId,rankName:evaluation.rankName,rankIndex:evaluation.rankIndex,percent:evaluation.riceBonusPercent,baseRice,amount:Math.floor(baseRice*evaluation.riceBonusPercent/100)},rankedRice=baseRice+rankRiceBonus.amount;
-      const gross={gold,rice:rankedRice,wood:Math.floor((b.lumber*170*this._governorBonus('lumber',governors,assignments)+this._facilityEffect('wood',governors,assignments)+incomeShares*INITIAL_CASTLE.income.wood+expanded*5)*(1+t.forestry*.15))+branchIncome.wood,stone:Math.floor((b.quarry*130*this._governorBonus('quarry',governors,assignments)+this._facilityEffect('stone',governors,assignments)+incomeShares*INITIAL_CASTLE.income.stone+expanded*5)*(1+t.masonry*.15))+branchIncome.stone};
+      const gross={gold,rice:rankedRice,wood:Math.floor((b.lumber*170*this._governorBonus('lumber',governors,assignments)+this._facilityEffect('wood',governors,assignments,b)+incomeShares*INITIAL_CASTLE.income.wood+expanded*5)*(1+t.forestry*.15))+branchIncome.wood,stone:Math.floor((b.quarry*130*this._governorBonus('quarry',governors,assignments)+this._facilityEffect('stone',governors,assignments,b)+incomeShares*INITIAL_CASTLE.income.stone+expanded*5)*(1+t.masonry*.15))+branchIncome.stone};
       // A world rule changes production once, after title bonuses and before
       // salaries, troop/facility upkeep and the existing savings adjustment.
       const production=this.getWorldRuleEffects().production;for(const key of RESOURCES)if(production[key])gross[key]=Math.floor(gross[key]*(100+production[key])/100);
       const grossRice=gross.rice;
-      const maintenance=this.maintenance({governors:assignments}),rawNet=Object.fromEntries(RESOURCES.map(key=>[key,gross[key]-maintenance.totalUpkeep[key]])),{net:operatingNet,surplusAdjustment}=balanceSurplus(rawNet);
+      const maintenance=this.maintenance({governors:assignments},b),rawNet=Object.fromEntries(RESOURCES.map(key=>[key,gross[key]-maintenance.totalUpkeep[key]])),{net:operatingNet,surplusAdjustment}=balanceSurplus(rawNet);
       const untilMonth=60-s.realtime.elapsed,forecastResources=Object.fromEntries(RESOURCES.map(key=>{const accrued=s.realtime.incomeRemainders[key]+operatingNet[key]*untilMonth/60;return[key,clamp(s.resources[key]+Math.trunc(accrued+Math.sign(accrued)*1e-9),0,ASSET_CAP)];})),repair=this.repairQuote({resources:forecastResources}),repairUpkeep=repair.cost,net=Object.fromEntries(RESOURCES.map(key=>[key,operatingNet[key]-repairUpkeep[key]]));
       // Full production funds troops, facilities and salaries before excess savings
       // taper. Existing sustainable forces and deficit signs never change just
@@ -2092,7 +2101,7 @@
       return this._action(`${n.toLocaleString()}人を募兵しました。`,'army');
     }
     train(){const g=this._guard();if(g)return g;if(this.state.morale>=100)return fail('士気は最高です。');const cost=this.trainingCost();if(!this._canPay(cost))return fail('訓練には金銭180・兵糧250が必要です。');this._pay(cost);const gain=this.trainingGain();this.state.morale=clamp(this.state.morale+gain,0,100);return this._action(`軍団を訓練。士気が${this.state.morale}になりました。`,'army');}
-    researchCost(id){if(!TECHS.some(t=>t.id===id))return null;const lv=this.state.tech[id],divisor=this._governorBonus('academy')*(1+(this.effectiveBuildings().academy-1)*.025+this._facilityEffect('research')),turns=lv>=2?2:1;return this.scaleUpgradeCost({gold:Math.round((650+lv*420)/divisor),wood:Math.round((180+lv*120)/divisor),stone:Math.round((120+lv*100)/divisor),rice:0,turns,seconds:turns*60});}
+    researchCost(id){if(!TECHS.some(t=>t.id===id))return null;const buildings=this.effectiveBuildings(),lv=this.state.tech[id],divisor=this._governorBonus('academy')*(1+(buildings.academy-1)*.025+this._facilityEffect('research',undefined,this.state.governors,buildings)),turns=lv>=2?2:1;return this.scaleUpgradeCost({gold:Math.round((650+lv*420)/divisor),wood:Math.round((180+lv*120)/divisor),stone:Math.round((120+lv*100)/divisor),rice:0,turns,seconds:turns*60});}
     research(id){const g=this._guard();if(g)return g;const t=TECHS.find(t=>t.id===id);if(!t)return fail('技術が見つかりません。');if(this.state.tech[id]>=t.max)return fail('この技術は研究を極めています。');if(this.state.tech[id]>=this.buildingLevel('academy'))return fail('先に学問所を増築してください。');if(this.state.jobs.some(j=>j.kind==='research'))return fail('研究は同時に1つまで進められます。');const cost=this.researchCost(id);if(!this._canPay(cost))return fail('研究に必要な資源が足りません。');this._pay(cost);this.state.jobs.push({kind:'research',id,remaining:cost.turns,total:cost.turns,remainingSeconds:cost.turns*60,totalSeconds:cost.turns*60,targetLevel:this.state.tech[id]+1});return this._action(`${t.name}の研究を開始。あと${cost.turns*60}秒（通常速度）で完成。`,'research');}
     diplomacy(castleId){const g=this._guard();if(g)return g;const c=this.castle(castleId);if(!c||c.owner===this.state.clan)return fail('外交先の他勢力を選んでください。');if((this.state.treaties[c.owner]||0)>this.state.turn)return fail('すでに同盟を結んでいます。');const active=Object.values(this.state.treaties).filter(t=>t>this.state.turn).length;if(active>=2)return fail('同時に結べる同盟は2勢力までです。');const cost=this.diplomacyCost(castleId);if(!this._canPay(cost))return fail(`同盟には金銭${cost.gold}が必要です。`);this._pay(cost);this.state.treaties[c.owner]=this.state.turn+6;return this._action(`${c.owner}と6か月の同盟を締結しました。`,'diplomacy');}
     scout(castleId){const g=this._guard();if(g)return g;const c=this.castle(castleId);if(!c||c.owner===this.state.clan)return fail('偵察する敵城を選んでください。');if(!this.adjacentTargets().some(t=>t.id===castleId))return fail('偵察できるのは自領に隣接する敵城です。');const cost=this.scoutCost(castleId);if(!this._canPay(cost))return fail(`偵察には金銭${cost.gold}が必要です。`);this._pay(cost);this.state.scouted[castleId]=this.state.turn+3;return this._action(`${c.name}を偵察。3か月間、この城への攻撃力が10%増加します。`,'scout');}

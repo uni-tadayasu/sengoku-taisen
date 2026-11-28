@@ -146,3 +146,29 @@
  .insei-rule-comparison{font-size:.8125rem}.insei-rule-comparison :is(th,td){padding:8px 5px}.insei-rule-comparison small{font-size:.6875rem}
 }
 @media(forced-colors:active){.insei-rule-current,.insei-rule-effects>div,.insei-rule-editor,.insei-rule-neutral,.insei-rule-history,.insei-rule-adviser select,.insei-rule-fields select{border-color:CanvasText}.insei-dialog .is-benefit,.insei-dialog .is-tradeoff{color:CanvasText}}
+
+/* The keyboard and browser chrome change the visible viewport independently
+   of the layout viewport. Share its measured bounds with the other dialogs. */
+dialog.insei-dialog {
+ --insei-gutter:16px;
+ --insei-gap-top:max(var(--insei-gutter),env(safe-area-inset-top,0px));
+ --insei-gap-bottom:max(var(--insei-gutter),env(safe-area-inset-bottom,0px));
+ --insei-gap-left:max(var(--insei-gutter),env(safe-area-inset-left,0px));
+ --insei-gap-right:max(var(--insei-gutter),env(safe-area-inset-right,0px));
+ --insei-width:min(1040px,calc(var(--social-viewport-width,100vw) - var(--insei-gap-left) - var(--insei-gap-right)));
+ position:fixed;inset:auto;margin:0;transform:none;
+ left:calc(var(--social-viewport-left,0px) + var(--insei-gap-left) + (var(--social-viewport-width,100vw) - var(--insei-gap-left) - var(--insei-gap-right) - var(--insei-width)) / 2);
+ top:calc(var(--social-viewport-top,0px) + var(--insei-gap-top));
+ width:var(--insei-width);max-width:var(--insei-width);min-width:0;min-height:0;
+ max-height:calc(var(--social-viewport-height,var(--visible-height,100dvh)) - var(--insei-gap-top) - var(--insei-gap-bottom));
+}
+dialog.insei-dialog .insei-content{flex:1 1 auto;min-width:0}
+dialog.insei-dialog :is(.insei-header,.insei-footer,.insei-footer-note){min-width:0;overflow-wrap:anywhere}
+dialog.insei-dialog :is(.insei-toolbar,.insei-rule-fields,.insei-rule-adviser,.insei-quantity) :is(input,select){font-size:max(1rem,16px)}
+@media(max-width:620px){dialog.insei-dialog{--insei-gutter:8px}}
+dialog.insei-dialog[data-touch-compact]{--insei-gutter:6px}
+dialog.insei-dialog[data-touch-compact] .insei-header{padding:8px 12px;gap:8px}
+dialog.insei-dialog[data-touch-compact] .insei-header small{display:none}
+dialog.insei-dialog[data-touch-compact] .insei-header h2{font-size:1.25rem;line-height:1.4}
+dialog.insei-dialog[data-touch-compact] .insei-content{padding:12px}
+dialog.insei-dialog[data-touch-compact] .insei-footer{padding:6px 12px;gap:8px}

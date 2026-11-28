@@ -1,5 +1,5 @@
 /* 本体は先に保存。大きな絵巻は、実際に開いたものから保存します。 */
-const RELEASE='5.33.0-20261129';
+const RELEASE='5.33.1-20261129';
 const CACHE='sengoku-taisen-v'+RELEASE;
 const scopeURL=()=>self.registration?.scope||self.location.origin+'/';
 const currentMatch=(request,name=CACHE)=>caches.open(name).then(cache=>cache.match(request));
@@ -117,7 +117,7 @@ async function clientCache(event){
 const musicFiles = new Set([
   'town-dawn','castle-evening','fields-green','market-breeze','world-march','mountain-road','officers-oath','council-lantern',
   'army-banner','research-stars','battle-storm','battle-siege','victory-horizon','defeat-moon','winter-silence','unification',
-  'shitaku','asakatsu','hirukatsu','yorukatsu','operation-broadcast','cloistered-emperor'
+  'shitaku','asakatsu','hirukatsu','yorukatsu','operation-broadcast'
 ].map(id => './assets/music/' + id + '.mp3'));
 const loadingMusic = new Map();
 function mayStore(response) {
@@ -159,10 +159,21 @@ async function musicResponse(request, range, cacheName) {
 }
 self.addEventListener('fetch', event => {
   const request = event.request, url = new URL(request.url);
+  const scope = new URL(self.registration?.scope || self.location.origin + '/').pathname;
+  // This recording was retired. Block every former URL variant before cache
+  // lookup, Range handling or network fallback, including requests by old tabs.
+  // An installed cache may still contain the bytes until normal activation
+  // cleanup runs; those bytes must never become playable through this worker.
+  if (['GET','HEAD'].includes(request.method) && url.origin === self.location.origin &&
+      url.pathname === scope + 'assets/music/cloistered-emperor.mp3') {
+    event.respondWith(Promise.resolve(new Response(null, {status:410, headers:{
+      'Cache-Control':'no-store','Content-Length':'0','X-Content-Type-Options':'nosniff'
+    }})));
+    return;
+  }
   if (request.method !== 'GET' || url.origin !== self.location.origin || request.cache === 'no-store' ||
       /\bno-store\b/i.test(request.headers?.get?.('Cache-Control') || '') || request.headers?.has('Authorization') || request.headers?.has('Cookie') || /\/api\//.test(url.pathname)) return;
 
-  const scope = new URL(self.registration?.scope || self.location.origin + '/').pathname;
   if (!url.pathname.startsWith(scope)) return;
   const relative = './' + url.pathname.slice(scope.length);
   const rangeHeader = request.headers?.get?.('Range');
