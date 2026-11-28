@@ -29,6 +29,21 @@ test('facility reservations advance the target and keep the full scaled price',(
   assert.match(goal.title,/Lv.5/);assert.deepEqual(goal.targets,game.costs('farm',4));assert.match(goal.note,/予約済み/);
   assert.equal(JSON.stringify(game.state),before);
 });
+test('Sento budgets follow its own first stage and queued cost while former facilities stay developed',()=>{
+  const game=makeGame();game.state.buildings.keep=32;game.state.buildings.farm=32;game.state.buildings.academy=8;
+  game.state.resources={gold:1000000,rice:1000000,wood:1000000,stone:1000000};
+  assert(game.setSentoAccess(true).ok);
+  const before=JSON.stringify(game.state),first=planner.budgetGoal(game,{kind:'building',id:'farm'},{catalog});
+  assert.match(first.title,/田畑 Lv.2/);assert.deepEqual(first.targets,game.costs('farm',1));
+  assert.equal(JSON.stringify(game.state),before);assert(game.upgrade('farm').ok);
+  const next=planner.budgetGoal(game,{kind:'building',id:'farm'},{catalog});
+  assert.match(next.title,/田畑 Lv.3/);assert.deepEqual(next.targets,game.costs('farm',2));
+  assert.equal(game.state.buildings.farm,32);assert.equal(game.buildingLevel('farm'),1);
+  game.state.tech.cultivation=2;
+  assert.match(planner.budgetGoal(game,{kind:'research',id:'cultivation'},{catalog}).note,/先に学問所の増築/);
+  game.state.sentoDevelopment.jobs=[];game.state.sentoDevelopment.buildings.farm=20;
+  assert(planner.budgetGoal(game,{kind:'building',id:'farm'},{catalog}).unavailable);
+});
 test('completed levels, unknown targets and already-running research do not quote stale costs',()=>{
   const game=makeGame();game.state.buildings.farm=32;
   assert(planner.budgetGoal(game,{kind:'building',id:'farm'},{catalog}).unavailable);

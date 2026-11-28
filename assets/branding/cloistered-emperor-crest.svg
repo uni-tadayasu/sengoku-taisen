@@ -1,63 +1,124 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-labelledby="cec-title cec-desc">
   <title id="cec-title">法皇 鳳凰蓮華の紋章</title>
-  <desc id="cec-desc">厚い金属の金縁と紫の七宝を持つ丸い法皇専用バッジ。中央に白金の蓮華を浮き彫りにし、双鳳凰の彫金と翡翠の宝珠を円の中に収めた意匠。</desc>
+  <desc id="cec-desc">裏板を持たない透かし彫りの丸い法皇専用バッジ。多層の金と白金の宝輪に真珠と宝石を連ね、双鳳凰の金細工で白金の八重蓮華を抱く。中央と上下に翡翠を据え、彫金のすき間まで背景が透ける意匠。</desc>
   <defs>
-    <linearGradient id="cec-gold" x1=".15" y1="0" x2=".8" y2="1">
-      <stop stop-color="#fff9dc"/><stop offset=".22" stop-color="#f7df93"/>
-      <stop offset=".43" stop-color="#bb7a28"/><stop offset=".59" stop-color="#ffeab1"/>
-      <stop offset=".82" stop-color="#c18c37"/><stop offset="1" stop-color="#704219"/>
+    <linearGradient id="cec-gold" x1=".1" y1="0" x2=".85" y2="1">
+      <stop stop-color="#fff9dc"/><stop offset=".18" stop-color="#f6d17a"/><stop offset=".36" stop-color="#b47a2f"/><stop offset=".49" stop-color="#fff0b8"/><stop offset=".65" stop-color="#d4a451"/><stop offset=".82" stop-color="#805023"/><stop offset="1" stop-color="#f5da94"/>
     </linearGradient>
-    <linearGradient id="cec-inset" x1=".15" y1="0" x2=".8" y2="1">
-      <stop stop-color="#795026"/><stop offset=".5" stop-color="#b98636"/><stop offset="1" stop-color="#fff1bb"/>
+    <linearGradient id="cec-bright-gold" x1=".15" y1="0" x2=".65" y2="1">
+      <stop stop-color="#fffdf0"/><stop offset=".29" stop-color="#ffecaf"/><stop offset=".55" stop-color="#d6a94f"/><stop offset=".72" stop-color="#fff0bd"/><stop offset="1" stop-color="#ae752d"/>
     </linearGradient>
-    <linearGradient id="cec-platinum" x1=".1" y1="0" x2=".8" y2="1">
-      <stop stop-color="#ffffff"/><stop offset=".42" stop-color="#fff6da"/>
-      <stop offset=".76" stop-color="#e6d1a0"/><stop offset="1" stop-color="#a88246"/>
+    <linearGradient id="cec-platinum" x1=".13" y1="0" x2=".82" y2="1">
+      <stop stop-color="#ffffff"/><stop offset=".3" stop-color="#e6f1ee"/><stop offset=".48" stop-color="#aabcb9"/><stop offset=".61" stop-color="#fafff7"/><stop offset=".86" stop-color="#d1d7c6"/><stop offset="1" stop-color="#907952"/>
     </linearGradient>
-    <radialGradient id="cec-enamel" cx=".35" cy=".2" r=".85">
-      <stop stop-color="#8764aa"/><stop offset=".42" stop-color="#4f316e"/>
-      <stop offset=".8" stop-color="#2b1945"/><stop offset="1" stop-color="#190e2b"/>
+    <linearGradient id="cec-petal" x1="0" y1="0" x2=".85" y2="1">
+      <stop stop-color="#fffef2"/><stop offset=".32" stop-color="#ffffff"/><stop offset=".67" stop-color="#dfeae2"/><stop offset="1" stop-color="#a8bdb3"/>
+    </linearGradient>
+    <linearGradient id="cec-jade" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#e3fff0"/><stop offset=".25" stop-color="#8aebc6"/><stop offset=".47" stop-color="#31bb98"/><stop offset=".7" stop-color="#08765f"/><stop offset="1" stop-color="#123d3f"/>
+    </linearGradient>
+    <linearGradient id="cec-amethyst" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#f6e6ff"/><stop offset=".32" stop-color="#b88cd5"/><stop offset=".65" stop-color="#795898"/><stop offset="1" stop-color="#423353"/>
+    </linearGradient>
+    <radialGradient id="cec-pearl" cx=".3" cy=".22" r=".85">
+      <stop stop-color="#ffffff"/><stop offset=".5" stop-color="#fff4d1"/><stop offset="1" stop-color="#b49a64"/>
     </radialGradient>
-    <linearGradient id="cec-jade" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="#e1ffed"/><stop offset=".35" stop-color="#78dcb8"/>
-      <stop offset=".65" stop-color="#258e7b"/><stop offset="1" stop-color="#114d50"/>
-    </linearGradient>
-    <g id="cec-phoenix" fill="none" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M37 64C31 55 33 47 42 43L41 35L48 40L54 39L49 46C48 53 44 59 37 64ZM37 64L31 73M39 58L34 52M43 52L39 46" stroke="#21142c" stroke-width="3.5"/>
-      <path d="M37 63C32 54 34 47 43 43L42 36L48 41L53 40L48 46C47 53 43 58 37 63ZM37 63L31 72M39 57L35 52M43 51L40 46" stroke="#ddb86d" stroke-width="1.8"/>
+    <!-- Local metal shapes leave the ground between every piece transparent. -->
+    <g id="cec-filigree" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M80 16C75 18 74 22 80 27C86 22 85 18 80 16ZM80 19V29M77 24C71 25 70 20 74 19M83 24C89 25 90 20 86 19" stroke="url(#cec-bright-gold)" stroke-width="1.1"/>
+      <path d="M80 18.5L81.6 21.5L80 24L78.4 21.5Z" fill="url(#cec-platinum)" stroke="#9e803f" stroke-width=".45"/>
+      <circle cx="80" cy="11" r="1.8" fill="url(#cec-pearl)" stroke="#9b742e" stroke-width=".55"/>
+      <circle cx="80" cy="29.2" r=".9" fill="#f2d48d" stroke="none"/>
+    </g>
+    <g id="cec-gem" stroke-linejoin="round">
+      <path d="M80 5.5L85 11L80 16.5L75 11Z" fill="url(#cec-gold)" stroke="#80602e" stroke-width=".7"/>
+      <path d="M80 7.5L83.1 11L80 14.6L76.9 11Z" fill="url(#cec-amethyst)" stroke="#fff0c3" stroke-width=".7"/>
+      <path d="M80 7.8V13L77.2 11Z" fill="#fbf3ff" opacity=".8"/>
+    </g>
+    <g id="cec-spark" fill="#fff8dc">
+      <path d="M0-4.7L1-1L4.7 0L1 1L0 4.7L-1 1L-4.7 0L-1-1Z"/>
+      <circle r="1.15" fill="#ffffff"/>
+    </g>
+    <g id="cec-phoenix" stroke-linejoin="round" stroke-linecap="round">
+      <!-- Inward-facing bird, with a raised wing and a long pierced tail. -->
+      <path d="M48 73C38 76 31 73 27 64C23 56 24 48 26 42C28 51 31 57 35 60C29 48 30 38 34 32C34 45 38 55 43 58C38 46 40 37 45 32C43 44 45 55 50 63Z" fill="url(#cec-gold)" stroke="#7a542b" stroke-width="1.05"/>
+      <path d="M28 45C28 56 34 66 42 69M35 37C35 49 40 59 46 64M44 38C43 49 47 57 50 61" fill="none" stroke="#fff0b9" stroke-width="1.1"/>
+      <path d="M46 84C39 78 40 69 44 62C47 57 49 55 49 51C45 50 43 47 46 44C50 40 56 42 59 47L66 48L59 51C58 56 55 61 53 65C51 69 52 73 56 77L50 85Z" fill="url(#cec-bright-gold)" stroke="#79522a" stroke-width="1.1"/>
+      <path d="M48 43L47 36L51 41L55 34L55 42M51 52C54 53 56 51 58 49M48 58C44 66 44 73 49 77" fill="none" stroke="#ffedb1" stroke-width="1.1"/>
+      <path d="M54 44L56 46L53.5 47Z" fill="#244a40" stroke="none"/>
+      <circle cx="54.5" cy="45.3" r=".55" fill="#fffef0" stroke="none"/>
+      <path d="M46 80C36 82 31 90 35 99C39 109 47 114 43 124C41 130 35 130 33 125C31 120 35 116 38 119M49 83C42 88 42 95 46 101C51 108 56 112 53 119C51 124 45 123 47 119M43 80C32 78 25 82 25 91C25 98 29 102 28 108" fill="none" stroke="url(#cec-gold)" stroke-width="3.2"/>
+      <path d="M45 81C37 85 35 91 38 98 42 106 47 114 44 123M48 84C43 89 44 95 48 100M40 81C30 81 27 86 28 93" fill="none" stroke="#fff0bc" stroke-width=".85"/>
+      <path d="M28 104C22 109 24 115 30 114C33 113 33 108 28 104Z" fill="url(#cec-jade)" stroke="url(#cec-bright-gold)" stroke-width="1.1"/>
+      <path d="M28 107L27 112" fill="none" stroke="#b8ffe2" stroke-width=".7"/>
     </g>
   </defs>
 
-  <!-- The continuous bevel and offset rear edge give the small icon a pin-badge profile. -->
-  <circle cx="80" cy="83" r="73" fill="#241626"/>
-  <circle cx="80" cy="80" r="73" fill="#825327"/>
-  <circle cx="80" cy="77" r="72" fill="url(#cec-gold)" stroke="#3b2831" stroke-width="2"/>
-  <circle cx="80" cy="77" r="68" fill="none" stroke="#fff0bd" stroke-width="1.6"/>
-  <circle cx="80" cy="77" r="64" fill="none" stroke="#966425" stroke-width="1.4"/>
-  <circle cx="80" cy="77" r="60" fill="url(#cec-inset)"/>
-  <circle cx="80" cy="77" r="56" fill="url(#cec-enamel)" stroke="#311b34" stroke-width="1.8"/>
-  <circle cx="80" cy="77" r="53" fill="none" stroke="#c6a165" stroke-width="1"/>
-  <path d="M19 60A65 65 0 0 1 65 14M94 140A65 65 0 0 0 139 105" fill="none" stroke="#fff8da" stroke-width="2.8" stroke-linecap="round"/>
-  <g fill="#fff1ba" stroke="#a27130" stroke-width="1">
-    <circle cx="80" cy="13" r="2.4"/><circle cx="125" cy="32" r="2.4"/>
-    <circle cx="144" cy="77" r="2.4"/><circle cx="125" cy="122" r="2.4"/>
-    <circle cx="80" cy="141" r="2.4"/><circle cx="35" cy="122" r="2.4"/>
-    <circle cx="16" cy="77" r="2.4"/><circle cx="35" cy="32" r="2.4"/>
+  <!-- Open concentric jewel rails: no disc or opaque backing. -->
+  <g fill="none">
+    <circle cx="80" cy="80" r="74.3" stroke="#73522d" stroke-width="1.6"/>
+    <circle cx="80" cy="80" r="73.4" stroke="url(#cec-platinum)" stroke-width="1.1"/>
+    <circle cx="80" cy="80" r="70.3" stroke="url(#cec-gold)" stroke-width="3.8"/>
+    <circle cx="80" cy="80" r="70.4" stroke="#fff3cc" stroke-width=".65"/>
+    <circle cx="80" cy="80" r="66.8" stroke="#a37a38" stroke-width=".8"/>
+    <circle cx="80" cy="80" r="65" stroke="url(#cec-pearl)" stroke-width="1.75" stroke-dasharray=".2 3.2" stroke-linecap="round"/>
+    <circle cx="80" cy="80" r="51" stroke="url(#cec-gold)" stroke-width="1.6"/>
+    <circle cx="80" cy="80" r="49.2" stroke="url(#cec-platinum)" stroke-width=".55"/>
+    <path d="M25 34A71.8 71.8 0 0 1 69 8.8M91 151.2A71.8 71.8 0 0 0 135 126" stroke="#fffbe7" stroke-width="1.3" stroke-linecap="round"/>
   </g>
-
-  <!-- Restrained engravings stay inside the enamel; the lotus remains the primary mark. -->
+  <g>
+    <use href="#cec-filigree"/><use href="#cec-filigree" transform="rotate(22.5 80 80)"/>
+    <use href="#cec-filigree" transform="rotate(45 80 80)"/><use href="#cec-filigree" transform="rotate(67.5 80 80)"/>
+    <use href="#cec-filigree" transform="rotate(90 80 80)"/><use href="#cec-filigree" transform="rotate(112.5 80 80)"/>
+    <use href="#cec-filigree" transform="rotate(135 80 80)"/><use href="#cec-filigree" transform="rotate(157.5 80 80)"/>
+    <use href="#cec-filigree" transform="rotate(180 80 80)"/><use href="#cec-filigree" transform="rotate(202.5 80 80)"/>
+    <use href="#cec-filigree" transform="rotate(225 80 80)"/><use href="#cec-filigree" transform="rotate(247.5 80 80)"/>
+    <use href="#cec-filigree" transform="rotate(270 80 80)"/><use href="#cec-filigree" transform="rotate(292.5 80 80)"/>
+    <use href="#cec-filigree" transform="rotate(315 80 80)"/><use href="#cec-filigree" transform="rotate(337.5 80 80)"/>
+    <use href="#cec-gem" transform="rotate(45 80 80)"/><use href="#cec-gem" transform="rotate(135 80 80)"/>
+    <use href="#cec-gem" transform="rotate(225 80 80)"/><use href="#cec-gem" transform="rotate(315 80 80)"/>
+  </g>
   <use href="#cec-phoenix"/>
   <use href="#cec-phoenix" transform="translate(160 0) scale(-1 1)"/>
-  <g fill="url(#cec-platinum)" stroke="#62482e" stroke-width="2" stroke-linejoin="round">
-    <path d="M80 103C57 105 43 93 40 77C59 76 75 88 80 103Z"/>
-    <path d="M80 103C103 105 117 93 120 77C101 76 85 88 80 103Z"/>
-    <path d="M80 101C60 94 55 75 61 59C76 67 84 86 80 101Z"/>
-    <path d="M80 101C100 94 105 75 99 59C84 67 76 86 80 101Z"/>
-    <path d="M80 97C62 81 68 61 80 44C92 61 98 81 80 97Z"/>
+
+  <!-- Air separates the central lotus from the paired golden birds. -->
+  <g stroke="#a1834b" stroke-width="1.05" stroke-linejoin="round">
+    <path d="M80 105C65 116 48 110 42 96C57 93 70 96 80 105Z" fill="url(#cec-platinum)"/>
+    <path d="M80 105C95 116 112 110 118 96C103 93 90 96 80 105Z" fill="url(#cec-platinum)"/>
+    <path d="M80 104C58 105 45 92 44 77C63 79 77 87 80 104Z" fill="url(#cec-petal)"/>
+    <path d="M80 104C102 105 115 92 116 77C97 79 83 87 80 104Z" fill="url(#cec-petal)"/>
+    <path d="M80 104C61 99 52 78 58 62C74 72 83 85 80 104Z" fill="url(#cec-platinum)"/>
+    <path d="M80 104C99 99 108 78 102 62C86 72 77 85 80 104Z" fill="url(#cec-platinum)"/>
+    <path d="M80 103C65 92 60 72 67 54C80 68 88 87 80 103Z" fill="url(#cec-petal)"/>
+    <path d="M80 103C95 92 100 72 93 54C80 68 72 87 80 103Z" fill="url(#cec-petal)"/>
+    <path d="M80 98C63 82 69 59 80 44C91 59 97 82 80 98Z" fill="url(#cec-platinum)"/>
   </g>
-  <path d="M80 52V88M48 83L72 98M112 83L88 98" fill="none" stroke="#fffdf2" stroke-width="2.4" stroke-linecap="round"/>
-  <path d="M52 106Q80 120 108 106" fill="none" stroke="#23152b" stroke-width="6" stroke-linecap="round"/>
-  <path d="M52 105Q80 119 108 105" fill="none" stroke="url(#cec-gold)" stroke-width="3.5" stroke-linecap="round"/>
-  <path d="M80 116L86 123L80 131L74 123Z" fill="url(#cec-jade)" stroke="#f8e5a2" stroke-width="1.5" stroke-linejoin="round"/>
-  <path d="M80 118V127L77 123Z" fill="#eefff3" opacity=".75"/>
+  <g fill="none" stroke-linecap="round">
+    <path d="M80 49C73 67 74 82 80 94M64 70C64 84 70 95 76 100M96 70C96 84 90 95 84 100M49 82C56 92 65 99 74 101M111 82C104 92 95 99 86 101" stroke="#ffffff" stroke-width="1.35"/>
+    <path d="M80 52V89M48 100C57 107 67 108 73 106M112 100C103 107 93 108 87 106" stroke="#c5ac6f" stroke-width=".75"/>
+    <path d="M54 112Q80 129 106 112M62 119Q80 131 98 119" stroke="url(#cec-gold)" stroke-width="2"/>
+    <path d="M59 113Q80 124 101 113" stroke="#fff4cf" stroke-width=".7"/>
+  </g>
+  <g stroke-linejoin="round">
+    <path d="M80 93L87 101L80 110L73 101Z" fill="url(#cec-gold)" stroke="#a27a3e" stroke-width=".8"/>
+    <path d="M80 95L84.7 101L80 107.7L75.3 101Z" fill="url(#cec-jade)" stroke="#fff0b8" stroke-width=".8"/>
+    <path d="M80 95.7V104.5L76 101Z" fill="#baffdf" opacity=".75"/>
+    <path d="M80 9C86 15 89 21 80 28C71 21 74 15 80 9Z" fill="url(#cec-gold)" stroke="#815b2e" stroke-width=".8"/>
+    <path d="M80 12C84 17 85 21 80 25C75 21 76 17 80 12Z" fill="url(#cec-jade)" stroke="#fff0bb" stroke-width=".9"/>
+    <path d="M80 13L78 20L80 23" fill="none" stroke="#e7ffed" stroke-width="1"/>
+    <path d="M80 126L88 136L80 149L72 136Z" fill="url(#cec-gold)" stroke="#825c31" stroke-width=".8"/>
+    <path d="M80 129L85.3 136L80 145.5L74.7 136Z" fill="url(#cec-jade)" stroke="#fff1bb" stroke-width=".9"/>
+    <path d="M80 130V141L76 136Z" fill="#beffe1" opacity=".8"/>
+  </g>
+  <g fill="url(#cec-pearl)" stroke="#a68041" stroke-width=".5">
+    <circle cx="67" cy="126" r="1.4"/><circle cx="93" cy="126" r="1.4"/>
+    <circle cx="59" cy="122" r="1"/><circle cx="101" cy="122" r="1"/>
+    <circle cx="80" cy="35" r="1.5"/><circle cx="80" cy="119" r="1.5"/>
+    <circle cx="12" cy="80" r="2.2"/><circle cx="148" cy="80" r="2.2"/>
+  </g>
+  <use href="#cec-spark" transform="translate(27 31) scale(.7)"/>
+  <use href="#cec-spark" transform="translate(133 129) scale(.7)"/>
+  <use href="#cec-spark" transform="translate(101 16) scale(.48)"/>
+  <use href="#cec-spark" transform="translate(19 98) scale(.4)"/>
+  <use href="#cec-spark" transform="translate(80 44) scale(.44)"/>
 </svg>

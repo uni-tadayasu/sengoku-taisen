@@ -1,4 +1,5 @@
 import {withCourtEstateGuard} from './court-estate-guard.js';
+import {retainsKagoshima} from './operator-access.js';
 import {applyFieldVictoryLoot,FIELD_LOOT_POLICY} from './field-loot.js';
 import {advanceReservedMarch} from './marches.js';
 import {maintenanceContext,protectMaintenance,externalTroopSnapshotStatements} from './maintenance.js';
@@ -110,7 +111,7 @@ async function playerTarget(ctx,targetSpec,clock,action,term=null){
  const branches=journey?.branches||await h.branchStateGuard(db,target.id,s.walking.campaignId);if(!journey)await h.reconcileBranchProgress(db,target.id,save,clock,{projectToClock:true});
  const cpuLosses=await prepareResidencyCpuLosses(db,{userId:target.id,events:journey?.game.takeHomeDefenseLosses?.()||[],now,state:s});
  branches.guard={sql:branches.guard.sql+' AND '+cpuLosses.guard.sql,args:[...branches.guard.args,...cpuLosses.guard.args]};
- if(targetSpec.castleId!==s.home&&(!['nijo','osaka','nagoya'].includes(targetSpec.castleId)||s.castles[targetSpec.castleId].owner!==s.clan))h.fail(409,'FIELD_TARGET_CHANGED','この領主の共有拠点ではありません。派遣先を更新してください。');
+ if(targetSpec.castleId!==s.home&&(!(['nijo','osaka','nagoya'].includes(targetSpec.castleId)||targetSpec.castleId==='kagoshima'&&retainsKagoshima(target))||s.castles[targetSpec.castleId].owner!==s.clan))h.fail(409,'FIELD_TARGET_CHANGED','この領主の共有拠点ではありません。派遣先を更新してください。');
  if(s.gameOver||Number(row.cycle_index)<Math.floor(clock.elapsedMs/cycleMs)&&(!rewardOnly||action==='retaliate'))h.fail(409,'BASE_UNAVAILABLE','この拠点は領地の精算中です。');
  const palace=target.is_staff&&!target.is_admin&&targetSpec.castleId==='kyoto_gosho',defenseState=palace?structuredClone(s):{...s};
  const sharedGuard=palace?await h.fieldStaffDefense(db,defenseState,clock):safe;

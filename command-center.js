@@ -61,8 +61,8 @@
     const jobs=options.jobs??game?.constructionJobs?.()??state.jobs??[];
     if(kind==='research'&&jobs.some(job=>job.kind==='research'&&job.id===id))return {unavailable:true,title:item.name+'は研究中です',note:'完成後の新しい段階で、次の費用を試算できます。'};
     const chain=jobs.filter(job=>job.kind===kind&&job.id===id&&(game?.isStaff?job.shared:!job.shared));
-    const level=kind==='building'?Math.max(state.buildings?.[id]||0,...chain.map(job=>job.targetLevel||0)):state.tech?.[id]||0;
-    const limit=kind==='building'?(catalog.buildingLimit||32):item.max;
+    const level=kind==='building'?Math.max(game?.buildingLevel?.(id)??state.buildings?.[id]??0,...chain.map(job=>job.targetLevel||0)):state.tech?.[id]||0;
+    const limit=kind==='building'?(game?.buildingMax?.(id)??catalog.buildingLimit??32):item.max;
     if(level>=limit)return {unavailable:true,title:item.name+'は最高段階です',note:'別の施設・研究を選んでください。'};
     const cost=kind==='building'?game?.costs?.(id,level):game?.researchCost?.(id);
     if(!cost)return {unavailable:true,title:'費用を確認できません',note:'施設・研究の詳細で確認してください。'};
@@ -72,7 +72,7 @@
       const unlock=game?.buildingUnlock?.(id);if(unlock?.ok===false)notes.push(unlock.reason);
       if(chain.length)notes.push('予約済みの普請の、さらに次の段階です。');
     } else {
-      if(level>=(state.buildings?.academy||0))notes.push('先に学問所の増築が必要です。');
+      if(level>=(game?.buildingLevel?.('academy')??state.buildings?.academy??0))notes.push('先に学問所の増築が必要です。');
       if(jobs.some(job=>job.kind==='research'))notes.push('進行中の研究が完了してから開始できます。');
     }
     notes.push('着手・予約は行いません。実行時の費用と条件は詳細で再確認できます。');
@@ -656,7 +656,7 @@
     const dialog=ensurePlannerDialog();if(!dialog)return false;
     if(activitySession)close();if(plannerSession)closePlanner();
     const catalog=options.catalog||global.SENGOKU_DATA||{},choice=dialog.querySelector('[data-budget-choice]');
-    choice.innerHTML='<option value="custom">自由入力で予算を組む</option><option value="plan">まとめた計画の合計</option><optgroup label="施設の次の普請">'+(catalog.buildings||[]).map(row=>'<option value="building:'+esc(row.id)+'">'+esc(row.name)+'</option>').join('')+'</optgroup><optgroup label="次の研究">'+(catalog.techs||[]).map(row=>'<option value="research:'+esc(row.id)+'">'+esc(row.name)+'</option>').join('')+'</optgroup>';
+    choice.innerHTML='<option value="custom">自由入力で予算を組む</option><option value="plan">まとめた計画の合計</option><optgroup label="施設の次の普請">'+(game.buildingCatalog?.()||catalog.buildings||[]).map(row=>'<option value="building:'+esc(row.id)+'">'+esc(row.name)+'</option>').join('')+'</optgroup><optgroup label="次の研究">'+(catalog.techs||[]).map(row=>'<option value="research:'+esc(row.id)+'">'+esc(row.name)+'</option>').join('')+'</optgroup>';
     const scope=identity(game),durableScope=persistentPlannerScope(game),memory=plannerDraft?.scope===scope?plannerDraft:null;
     if(!memory)plannerDraft=null;
     let storage=null,stored={records:[]},persistenceError='',restoreReason='';

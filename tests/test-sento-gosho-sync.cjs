@@ -22,6 +22,28 @@ test('verified Sento authority and palace enhancements arrive together without r
 test('a display-only title or isSento user flag cannot grant the dedicated residence',async()=>{
  const h=harness();try{h.server.displaySento=true;assert((await h.start()).ok);assert.equal(h.c.game.isSento,false);assert.notEqual(h.c.game.state.home,'sento_gosho');assert.equal(h.c.game.courtEstateEffects().enhancements,undefined);}finally{h.sync.stop();}
 });
+test('a verified deputy keeps Kagoshima through retirement, profile refresh and another cloud load',async()=>{
+ const h=harness({deputy:true});try{
+  assert((await h.start()).ok);assert.equal(h.c.game.isDeputy,true);assert.equal(h.c.game.state.home,'kagoshima');
+  const original=h.server.save.state.castles.kagoshima;Object.assign(original,{level:14,wall:9,troops:421});
+  h.server.sentoGosho=true;h.server.displaySento=true;h.server.protectedOffice=true;
+  h.server.save=JSON.parse(E.fromSave(h.server.save,h.c.game.roster,{isDeputy:true,isSento:true}).exportSave());h.server.revision++;
+  assert((await h.sync.refresh()).ok);const game=h.c.game,castle=copy(game.state.castles.kagoshima),resources=copy(game.state.resources);
+  assert.equal(game.isSento,true);assert.equal(game.isDeputy,true);assert.equal(game.state.home,'sento_gosho');assert.equal(castle.owner,game.state.clan);assert.equal(castle.level,14);assert.equal(castle.wall,9);assert.equal(castle.troops,421);
+  h.c.setRoleAccess({isAdmin:false,isStaff:false,isDeputy:true});assert.equal(h.c.game.isSento,true);assert.equal(h.c.game.isDeputy,true);assert.deepEqual(copy(h.c.game.state.castles.kagoshima),castle);
+  h.sync.invalidateAccountAccess({playerId:'court-player-a'});assert.equal(h.c.game.isDeputy,false);assert.equal(h.c.game.isSento,false);
+  assert((await h.sync.refresh()).ok);assert.equal(h.c.game.isDeputy,true);assert.equal(h.c.game.isSento,true);assert.equal(h.c.game.state.home,'sento_gosho');assert.deepEqual(copy(h.c.game.state.castles.kagoshima),castle);assert.deepEqual(copy(h.c.game.state.resources),resources);
+  assert.equal(h.requests.filter(row=>row.method==='PUT').length,0,'Role reconciliation cannot publish a stripped or duplicated save');
+ }finally{h.sync.stop();}
+});
+test('a deputy display title alone cannot grant Sento and a regular Sento holder cannot gain Kagoshima',async()=>{
+ for(const deputy of [true,false]){
+  const h=harness({deputy,sentoGosho:!deputy});try{
+   h.server.displaySento=true;assert((await h.start()).ok);assert.equal(h.c.game.isDeputy,deputy);assert.equal(h.c.game.isSento,!deputy);
+   assert.equal(h.c.game.canOwnCastle('kagoshima'),deputy);assert.equal(h.c.game.canOwnCastle('sento_gosho'),!deputy);
+  }finally{h.sync.stop();}
+ }
+});
 test('file flags, foreign owners and mismatched campaigns cannot import Sento authority or palace bonuses',async()=>{
  const h=harness();try{
   await h.start();const saved=h.bridge.getSave(),id=saved.state.walking.campaignId,meta={source:'cloud',playerId:'court-player-a',sentoGoshoCampaignId:id,courtEstateCampaignId:id,entitlements:{sentoGosho:true},courtEstateProjection:projection(id)};

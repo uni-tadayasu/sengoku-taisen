@@ -9,7 +9,7 @@ import {handleTrades} from './trade.js';
 import {handleModeration} from './moderation.js';
 import {playerNameKey,releasedPlayerNameKey,playerNameReleased,playerNameConflict,releaseInactivePlayerNameStatement,requireAvailablePlayerName,PLAYER_NAME_TAKEN} from './player-names.js';
 import {handleDeputyOperator} from './deputy-operator.js';
-import {canOperate,operationGuard} from './operator-access.js';
+import {canOperate,operationGuard,retainsKagoshima} from './operator-access.js';
 import {expulsionSnapshot,EXPULSION_MESSAGE} from './expulsion-state.js';
 import {handlePremium,handlePremiumWebhook,resolvePremiumAppearances} from './premium.js';
 import {handleRewards,protectRewardSync,rewardArchiveStatements} from './rewards.js';
@@ -58,7 +58,7 @@ import {readMusicBroadcast,handleAdminMusic} from './admin-music.js';
 import {readCloisteredMusic} from './cloistered-music.js';
 import {lordSupportSql,guardLordSupport,ensureResidency,residencySnapshot,residencyDirectory,residencyStart,initialResidencyStatements,residencyTargetGuard,prepareResidencySuccession,prepareResidencyCpuLosses} from './residency.js';
 const API = '/api/v1';
-const API_VERSION = '5.31.0';
+const API_VERSION = '5.32.0';
 const API_FEATURES = Object.freeze({trades:true,moderation:true,playerExpulsion:true,moderatedNameReuse:true,deputyOperator:true,deputyOperations:true,privateOperationsLabels:true,deputyOfficer:true,kagoshimaProtected:true,premium:true,timedEvents:true,troopTrades:true,roamingBattles:true,roamingDeployment:true,covertDispatch:true,privatePlayerRoles:true,guildIcons:true,court:true,kyotoGosho:true,branches:true,branchBattles:true,branchFacilities:true,audioCalls:true,progression:true,armyPresets:true,allianceStrategy:true,sharedConquest:true,newcomerProtection:true,webPush:true,messagePush:true,pushDeviceTest:true,battleAdviser:true,battleCatalog:true,eventBattleRewards:true,shogunate:true,shogunateGovernance:true,attackTravel:true,castleResidency:true,retainerCastleStats:true,residencyRelocation:true,maintenanceUpkeep:true,strongholdDurability:true,chatReplies:true,chatMentions:true,covertReturnTravel:true,allianceUnitTravel:true,legacySaveRecovery:true,displayNameVariants:true,courtOffices:true,serverSummons:true,loginRewards:true,paidRerolls:true,supporterChoices:true,premiumGrowthMetrics:true,adminMusicBroadcast:true,rankRiceProduction:true,shogunateApproval:true,imperialSuccession:true,retiredEmperor:true,regency:true,courtEventRoom:true,imperialSuccessionApproval:true,courtEstate:true,fieldTerritories:true,fieldOwnerProjection:true,courtEstateField:true,courtMembership:true,fieldTerritoryAttacks:true,unifiedTerritoryOwners:true,regionalInheritance:true,regionalProtection:true,communityNotifications:true,manualChatRead:true,courtLineage:true,imperialHouse:true,fieldRelease:true,courtNegotiations:true,courtNobles:true,imperialSuccessionEligibility:true,cloisteredEmperor:true,imperialRetirementSlots:true,retiredShogunateIndependence:true,sentoGosho:true,sentoFacilityUpgrades:true,imperialPalaceEnhancements:true,cloisteredReward:true,imperialSelfAccession:true,cloisteredEmperorCrest:true,insei:true,courtInterimAbdication:true,provisionalEmperorAI:true,regentMembershipRetention:true,cloisteredEmperorMusic:true});
 const MAX_BODY = 16 * 1024;
 const MAX_SAVE_BODY = 2 * 1024 * 1024;
@@ -422,7 +422,7 @@ function publicCommander(state,user={}){
   const officerId=state?.army?.[0];
   if(!officerId)return null;
   const rank=RANKS.findLast(value=>state.officerVariants.includes(officerId+':'+value)),name=officerNames.get(officerId);
-  const special=globalThis.SENGOKU_DATA.deputyAssets,deputyExclusive=!!user.is_deputy&&!user.is_admin&&!user.is_staff&&officerId===special?.officerId&&rank===special?.rank;
+  const special=globalThis.SENGOKU_DATA.deputyAssets,deputyExclusive=!!user.is_deputy&&!user.is_admin&&(!user.is_staff||!!user.is_sento)&&officerId===special?.officerId&&rank===special?.rank;
   return rank&&name?{officerId,name,rank,...(deputyExclusive?{deputyExclusive:true}:{})}:null;
 }
 async function resolvePlayerEvaluations(db,payload,now){
@@ -542,7 +542,7 @@ async function verifyCourtEstateResponse(db,payload){const projection=payload?.c
 
 function mapUser(row, now = Date.now()) {
   return {
-    id: row.id, name: row.name, nameReleased: playerNameReleased(row), clan: publicClan(row.clan,row.is_admin,row.is_staff&&!row.is_sento,row.personal_clan), isAdmin: !!row.is_admin, isStaff: !!row.is_staff && !row.is_admin && !row.is_sento, isDeputy: !!row.is_deputy && !row.is_admin && !row.is_staff && !row.is_sento, isSento:!!row.is_sento, canOperate:canOperate(row),
+    id: row.id, name: row.name, nameReleased: playerNameReleased(row), clan: publicClan(row.clan,row.is_admin,row.is_staff&&!row.is_sento,row.personal_clan), isAdmin: !!row.is_admin, isStaff: !!row.is_staff && !row.is_admin && !row.is_sento, isDeputy: !!row.is_deputy && !row.is_admin && (!row.is_staff || !!row.is_sento), isSento:!!row.is_sento, canOperate:canOperate(row),
     courtLineage:publicCourtLineage(row),courtRelations:publicCourtRelations(row),courtMember:courtMembershipStatus(row,null).isMember,
     avatarVersion: row.avatar_version || null,evaluation:evaluationRef(row.id),
     guildId: row.guild_id || null, guildName: row.guild_name || null,guildIconVersion: row.guild_id ? row.guild_icon_version || null : null,
@@ -1316,7 +1316,7 @@ function reconcileMonthlyUpkeep(game,before,{hasMonthlyReceipt=false}={}){
 function normalizeGameSave(raw, user, now, {reading=false,clock=null}={}) {
   let obj;try{obj=typeof raw==='string'?JSON.parse(raw):copy(raw);}catch(e){fail(400,'INVALID_SAVE','セーブデータを読み取れません。');}
   const s=obj?.state||obj,staff=!!user.is_staff&&!user.is_admin&&!user.is_sento,serviceSave=['sunpu','kyoto_gosho'].includes(s?.staffService?.baseId);
-  if(serviceSave&&!staff&&s?.buildings){s.command=Math.min(Number(s.command),3+Math.floor(s.buildings.keep/8));if(s.governors&&typeof s.governors==='object')s.governors=Object.fromEntries(Object.entries(s.governors).filter(([id])=>!BUILDINGS.some(b=>b.id===id)||s.buildings[id]>0));}
+  if(serviceSave&&!staff&&s?.buildings){const keep=user.is_sento&&!user.is_admin?s.sentoDevelopment?.buildings?.keep??s.buildings.keep:s.buildings.keep;s.command=Math.min(Number(s.command),3+Math.floor(keep/8));if(s.governors&&typeof s.governors==='object')s.governors=Object.fromEntries(Object.entries(s.governors).filter(([id])=>!BUILDINGS.some(b=>b.id===id)||s.buildings[id]>0||s.sentoDevelopment?.buildings?.[id]>0));}
   const invalid=()=>{fail(400,'INVALID_SAVE','セーブデータの形式または内容が正しくありません。');};
   const isObj=v=>v&&typeof v==='object'&&!Array.isArray(v);
   const num=(v,min=0,max=999999999)=>typeof v==='number'&&Number.isFinite(v)&&Number.isInteger(v)&&v>=min&&v<=max;
@@ -1348,7 +1348,9 @@ function normalizeGameSave(raw, user, now, {reading=false,clock=null}={}) {
   if(!num(s.turn,0,MAX_TURN)||!num(s.troops,0,100000000)||!num(s.morale,0,100)||!num(s.prestige)||!num(s.command,0,7)||!num(s.seed,0,4294967295))invalid();
   if(!isObj(s.resources)||!RESOURCES.every(k=>num(s.resources[k])))invalid();
   if(!isObj(s.buildings)||Object.keys(s.buildings).length!==BUILDINGS.length||!BUILDINGS.every(b=>num(s.buildings[b.id],b.core?1:0,32)))invalid();
-  if(!staff&&s.command>3+Math.floor(s.buildings.keep/8))invalid();
+  try{const development=GameEngine.normalizeSentoDevelopment(s.sentoDevelopment);if(development!==undefined)s.sentoDevelopment=development;}catch{invalid();}
+  const commandKeep=user.is_sento&&!user.is_admin?s.sentoDevelopment?.buildings.keep??s.buildings.keep:s.home==='sento_gosho'?Math.max(s.buildings.keep,s.sentoDevelopment?.buildings.keep||0):s.buildings.keep;
+  if(!staff&&s.command>3+Math.floor(commandKeep/8))invalid();
   if(!isObj(s.tech)||!TECHS.every(t=>num(s.tech[t.id],0,t.max)))invalid();
   const validOwner=new Set([...CASTLES.map(c=>c.clan),'在地衆',ADMIN_CLAN]);for(const c of CLANS)validOwner.add(c.name);
   if(!isObj(s.castles)||Object.keys(s.castles).length!==CASTLES.length||!CASTLES.every(c=>{const v=s.castles[c.id];if(isObj(v)&&v.level===undefined)v.level=1;return isObj(v)&&validOwner.has(v.owner)&&num(v.troops,0,100000000)&&num(v.wall,1,32)&&num(v.level,1,incomingCastleLimit(c.id));}))invalid();
@@ -1358,7 +1360,7 @@ function normalizeGameSave(raw, user, now, {reading=false,clock=null}={}) {
   const ownedOfficers=new Set(s.officers);
   if(ownedOfficers.size!==s.officers.length||s.officers.some(id=>typeof id!=='string'||!g.officer(id)))invalid();
   if(!Array.isArray(s.army)||s.army.length>3||new Set(s.army).size!==s.army.length||s.army.some(id=>!ownedOfficers.has(id)))invalid();
-  if(!isObj(s.governors)||Object.keys(s.governors).some(id=>!BUILDINGS.some(b=>b.id===id)||!staff&&s.buildings[id]<1)||Object.values(s.governors).some(id=>!ownedOfficers.has(id)||s.army.includes(id))||new Set(Object.values(s.governors)).size!==Object.values(s.governors).length)invalid();
+  if(!isObj(s.governors)||Object.keys(s.governors).some(id=>!BUILDINGS.some(b=>b.id===id)||!staff&&s.buildings[id]<1&&!(s.sentoDevelopment?.buildings[id]>0))||Object.values(s.governors).some(id=>!ownedOfficers.has(id)||s.army.includes(id))||new Set(Object.values(s.governors)).size!==Object.values(s.governors).length)invalid();
   const scalar=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
   if(s.realtime===undefined)s.realtime={running:true,speed:1,elapsed:0,commandProgress:0,incomeRemainders:{gold:0,rice:0,wood:0,stone:0}};
   const rt=s.realtime;
@@ -1384,7 +1386,14 @@ function normalizeGameSave(raw, user, now, {reading=false,clock=null}={}) {
     // across every facility and body reservation sharing this branch.
     jobkeys.set(key,count+1);
   }
-  if(s.jobs.filter(j=>j.kind==='research').length>1||[...jobkeys.keys()].filter(key=>!key.startsWith('research:')).length>(staff||serviceSave?6:2+Math.floor(s.buildings.keep/8)))invalid();
+  if(s.jobs.filter(j=>j.kind==='research').length>1)invalid();
+  const personalSlots=staff||serviceSave?6:2+Math.floor(s.buildings.keep/8),keys=[...jobkeys.keys()];
+  if(s.sentoDevelopment){
+    // Paid personal and residence queues continue independently after a title
+    // change. Common castle/branch work can have started under either estate.
+    const commonSlots=Math.max(personalSlots,2+Math.floor(s.sentoDevelopment.buildings.keep/8));
+    if(keys.filter(key=>key.startsWith('building:')).length>personalSlots||keys.filter(key=>!key.startsWith('building:')&&!key.startsWith('research:')).length>commonSlots)invalid();
+  }else if(keys.filter(key=>!key.startsWith('research:')).length>personalSlots)invalid();
   if(reading||legacyMap){if(reading)for(const id of FIELD_CAPTURE_CASTLES)s.castles[id].level=Math.min(48,s.castles[id].level);s.castles.sunpu.level=Math.min(32,s.castles.sunpu.level);s.jobs=s.jobs.filter(job=>job.kind!=='castle'||job.targetLevel<=castleLevelLimit(job.id));}
   s.jobs=s.jobs.map(jobDto);
   if(!isObj(s.treaties)||Object.entries(s.treaties).some(([k,v])=>!validOwner.has(k)||k===s.clan||!num(v,0,MAX_TURN+6)))invalid();
@@ -1412,6 +1421,7 @@ function normalizeGameSave(raw, user, now, {reading=false,clock=null}={}) {
   if(!Array.isArray(s.log)||s.log.length>200||s.log.some(l=>!isObj(l)||!num(l.turn,0,MAX_TURN)||typeof l.text!=='string'||l.text.length>2000||typeof l.kind!=='string'||l.kind.length>30))invalid();
   // Only retain known, validated fields; do not merge arbitrary imported object keys.
   const n=g.state;for(const k of ['clan','home','turn','difficulty','resources','troops','troopTransferSequence','morale','prestige','command','buildings','jobs','branches','officers','officerVariants','army','governors','tech','castles','treaties','scouted','log','claimedQuests','giftReceipts','walking','roaming','covert','magatama','captureRewards','gachaHistory','seed','stats','realtime','march','marchHistory'])n[k]=copy(s[k]);
+  if(s.sentoDevelopment!==undefined)n.sentoDevelopment=copy(s.sentoDevelopment);
   if(s.imperialResidence!==undefined){if(!isObj(s.imperialResidence)||Object.keys(s.imperialResidence).some(key=>key!=='returnHome')||!CASTLE_BY_ID[s.imperialResidence.returnHome]||['edo','kyoto_gosho','kagoshima','sento_gosho'].includes(s.imperialResidence.returnHome))invalid();n.imperialResidence={returnHome:s.imperialResidence.returnHome};}
   applyLordSupport(n,user);
   try{n.upkeep=GameEngine.normalizeUpkeepState(s.upkeep,s.turn);}catch{invalid();}
@@ -1712,7 +1722,7 @@ function restorePersonalCampaign(save,backup,user) {
   s.jobs=s.jobs.filter(job=>job.kind!=='castle'||job.id!=='kyoto_gosho');
   for(const job of s.jobs)if(job.kind==='castle'&&job.id===home)job.targetLevel=s.castles[home].level+1;
   s.jobs=s.jobs.filter(job=>job.kind!=='castle'||job.targetLevel<=castleLevelLimit(job.id));
-  s.governors=Object.fromEntries(Object.entries(s.governors).filter(([id])=>s.buildings[id]>0));s.command=Math.min(s.command,3+Math.floor(s.buildings.keep/8));s.gameOver=!CASTLES.some(c=>s.castles[c.id].owner===s.clan);
+  s.governors=Object.fromEntries(Object.entries(s.governors).filter(([id])=>s.buildings[id]>0||s.sentoDevelopment?.buildings[id]>0));const keep=user.is_sento&&!user.is_admin?s.sentoDevelopment?.buildings.keep??s.buildings.keep:s.buildings.keep;s.command=Math.min(s.command,3+Math.floor(keep/8));s.gameOver=!CASTLES.some(c=>s.castles[c.id].owner===s.clan);
   return save;
 }
 // Personal campaign development is retained separately from the shared base.
@@ -1767,6 +1777,32 @@ async function advanceDepartingStaff(db,row,user,backup,now,clock) {
   return changed;
 }
 
+// Older Sento normalization relinquished the deputy's castle after restoring
+// the palace-service backup. Recover recorded fortifications once, before the
+// new engine grants ownership. Troops already moved to Sento are not copied.
+async function recoverRetiredDeputyBase(db,user,row,backup,now,clock){
+  if(!user.is_sento||!user.is_deputy||user.is_admin||!backup||backup.active)return row;
+  const raw=JSON.parse(row.save_json),original=JSON.parse(backup.save_json).state,s=raw.state,prior=original?.castles?.kagoshima,current=s?.castles?.kagoshima;
+  if(!current||current.owner===s.clan||original?.home!=='kagoshima'||prior?.owner!==original.clan||!original.walking?.campaignId||original.walking.campaignId!==s.walking?.campaignId)return row;
+  const entitled=await stmt(db,'SELECT 1 AS allowed FROM deputy_operator_state d JOIN deputy_campaign_backups b ON b.user_id=d.user_id AND b.term_id=d.term_id AND b.active=1 WHERE d.user_id=? AND d.term_id=? AND d.appointed_at<=?',user.id,user.deputy_term,backup.updated_at).first();
+  if(!entitled)return row;
+  s.castles.kagoshima={...current,owner:s.clan,troops:0,level:Math.min(castleLevelLimit('kagoshima'),Math.max(current.level,prior.level)),wall:Math.max(current.wall,prior.wall)};
+  const save=normalizeGameSave(raw,user,now,{reading:true,clock}),guard=roleCommitGuard(user);save.savedAt=iso(now);
+  const changed=await stmt(db,`UPDATE player_saves SET save_json=?,revision=revision+1,updated_at=? WHERE user_id=? AND revision=? AND ${guard.sql}
+    AND EXISTS(SELECT 1 FROM staff_campaign_backups WHERE user_id=? AND active=0 AND term_id=? AND updated_at=?) RETURNING *`,JSON.stringify(save),now,user.id,row.revision,...guard.args,user.id,backup.term_id,backup.updated_at).first();
+  return changed||await getSyncRow(db,user.id);
+}
+// Bind the new residence ledger to one committed revision. Reading an older
+// Sento save must not repeatedly create fresh levels from the personal estate,
+// and a cached client cannot overwrite the migration at its previous revision.
+async function ensureSentoDevelopment(db,user,row,now,clock){
+  if(!user.is_sento||user.is_admin||!row?.save_json)return row;
+  const raw=JSON.parse(row.save_json);if(raw.state.sentoDevelopment!==undefined)return row;
+  const save=normalizeGameSave(raw,user,now,{reading:true,clock}),guard=roleCommitGuard(user);save.savedAt=iso(now);
+  const changed=await stmt(db,`UPDATE player_saves SET save_json=?,revision=revision+1,updated_at=?
+    WHERE user_id=? AND revision=? AND json_type(save_json,'$.state.sentoDevelopment') IS NULL AND ${guard.sql} RETURNING *`,JSON.stringify(save),now,user.id,row.revision,...guard.args).first();
+  return changed||await getSyncRow(db,user.id);
+}
 async function ensureStaffCampaign(db,user,now,clock=undefined,{deferClanMigration=false}={}) {
   const account=user,access=accountCommitGuard(user);
   clock=clock||await getWorldClock(db,now);let row=await getSyncRow(db,user.id);if(!row?.save_json)return row;
@@ -1779,7 +1815,7 @@ async function ensureStaffCampaign(db,user,now,clock=undefined,{deferClanMigrati
       const changed=await stmt(db,`UPDATE player_saves SET save_json=?,revision=revision+1,updated_at=? WHERE user_id=? AND revision=? AND ${guard.sql} RETURNING *`,JSON.stringify(next),now,user.id,row.revision,...guard.args).first();
       if(changed)return changed;user=await getUser(db,user.id);row=await getSyncRow(db,user.id);continue;
     }
-    if(!staff&&!backup?.active)return row;
+    if(!staff&&!backup?.active){row=await recoverRetiredDeputyBase(db,user,row,backup,now,clock);return ensureSentoDevelopment(db,user,row,now,clock);}
     if(backup?.active){row=await advanceDepartingStaff(db,row,user,backup,now,clock);backup=await stmt(db,'SELECT * FROM staff_campaign_backups WHERE user_id=?',user.id).first();}
     const raw=JSON.parse(row.save_json),nonce=crypto.randomUUID();let saved,personal;
     if(staff){
@@ -2117,7 +2153,7 @@ async function syncSnapshot(db,row,user,deviceId,now,{settle=false}={}) {
     writerDeviceId:row?.writer_device_id||null,writerDeviceName:row?.writer_device_name||null,
     leaseExpiresAt:row?.lease_expires_at?iso(row.lease_expires_at):null,serverTime:iso(now),
     writable:!!deviceId&&row?.writer_device_id===deviceId&&Number(row.lease_expires_at)>now,
-    entitlements:{sentoGosho:!!user.is_sento,courtProtected:!!user.is_court_protected,courtEstate:!user.expulsion_pending&&(!!user.is_court_protected||!!user.is_staff),edo:!!user.is_admin,ieyasuU:!!user.is_admin,kagoshima:!!user.is_deputy,shimazuU:!!user.is_deputy&&!user.is_admin&&!user.is_staff}};
+    entitlements:{sentoGosho:!!user.is_sento,courtProtected:!!user.is_court_protected,courtEstate:!user.expulsion_pending&&(!!user.is_court_protected||!!user.is_staff),edo:!!user.is_admin,ieyasuU:!!user.is_admin,kagoshima:!!user.is_deputy,shimazuU:!!user.is_deputy&&!user.is_admin&&(!user.is_staff||!!user.is_sento)}};
 }
 
 const FIELD_RULES=Object.freeze({minTroops:300,maxTroops:100000,commandCost:1,foodBase:150,foodPerTroop:.3,attackCooldownMs:60000,defenderProtectionMs:60000,proposalLifetimeMs:600000,allianceDurationMs:360000,maxLootPerResource:50000000,maxLootFraction:FIELD_LOOT_POLICY.fraction,lootFraction:FIELD_LOOT_POLICY.fraction,lootPolicy:FIELD_LOOT_POLICY.id,maxDefenderLossFraction:.1,operatorProtected:false,staffProtected:false,targetCastles:true,specialBaseBattles:true,occupiedTerritoryBattles:true,branchBattles:true,captureCastles:FIELD_CAPTURE_CASTLES,uncapturableCastles:['edo','kyoto_gosho','kagoshima','sento_gosho'],victoryRewards:{gold:0,rice:0,wood:0,stone:0},
@@ -2155,6 +2191,7 @@ const FIELD_SELECT=`SELECT u.id,u.name,u.clan,u.last_seen,${courtProtectionSql('
   json_extract(s.save_json,'$.state.troops') AS troops,json_extract(s.save_json,'$.state.castles') AS castles_json,
   json_extract(s.save_json,'$.state.buildings.keep') AS keep_level,
   json_extract(s.save_json,'$.state.buildings.wall') AS wall,json_extract(s.save_json,'$.state.tech.discipline') AS discipline,
+  json_extract(s.save_json,'$.state.sentoDevelopment.buildings.keep') AS sento_keep_level,json_extract(s.save_json,'$.state.sentoDevelopment.buildings.wall') AS sento_wall,
   json_extract(s.save_json,'$.state.army') AS army_json,json_extract(s.save_json,'$.state.officerVariants') AS variants_json,
   json_extract(s.save_json,'$.state.officers') AS officers_json,json_extract(s.save_json,'$.state.officerHealth') AS officer_health_json,
   json_extract(s.save_json,'$.state.turn') AS game_turn,json_extract(s.save_json,'$.state.realtime') AS realtime_json,
@@ -2173,7 +2210,7 @@ function fieldAttackPower(troops,profile,modifier=1){
 function fieldDefense(s,tactic='balanced',siege=0,castleId=s.home,armyProfile=null) {
   const home=s.castles[castleId],isHome=castleId===s.home,force=home.troops+GameEngine.retainerDefenseTroops(s,castleId)+Math.floor(s.troops*(isHome?.45:.18)),army=armyProfile||fieldArmy(s.army,s.officerVariants,s);
   const durability=castleDurability(s,castleId),fortification=durability.fortificationFactor,wallFactor=Math.max(.2,1-siege*.12)*(tactic==='siege'?.5:1);
-  const inherited=s.palaceCombatEffects,wall=isHome?Math.max(s.buildings.wall,inherited?.wall||0):home.wall,level=isHome?Math.max(home.level,inherited?.castleLevel||0):home.level;
+  const inherited=s.palaceCombatEffects,personalWall=s.home==='sento_gosho'?s.sentoDevelopment?.buildings.wall??s.buildings.wall:s.buildings.wall,wall=isHome?Math.max(personalWall,inherited?.wall||0):home.wall,level=isHome?Math.max(home.level,inherited?.castleLevel||0):home.level;
   return {force,power:Math.max(1,Math.round((force+200)*(1+wall*.11*wallFactor*fortification)*(1+s.tech.discipline*.06)*(1+(level-1)*.04*fortification)*(1+(inherited?.defense||0)*fortification)*army.rankPower)),army,durability};
 }
 function fieldBranchDefense(state,branch,tactic='balanced',siege=0){const projected={...branch,durability:branchDurability(branch,state.worldClock?.elapsedMs??branch.durability?.updatedElapsedMs??0)};return GameEngine.prototype.branchDefense.call({branch:id=>id===branch.id?projected:null,castle:id=>state.castles[id],_branchRecoveryMode:()=> 'paid'},branch.id,tactic,siege);}
@@ -2216,6 +2253,7 @@ function fieldPlayerIdentity(row,clock,{withCastles=false}={}){
     if(castles)return castles;
     castles=JSON.parse(row.castles_json||'{}');
     if(!castles.sento_gosho)castles.sento_gosho=initialCastle('sento_gosho');
+    if(retainsKagoshima(row))castles.kagoshima={...(castles.kagoshima||initialCastle('kagoshima')),owner:row.game_clan};
     if(!castles.kyoto_gosho){castles.kyoto_gosho=initialCastle('kyoto_gosho');if((row.is_staff&&!row.is_admin&&!row.is_sento||legacyService)&&row.home_id==='sunpu'){castles.kyoto_gosho={...castles.sunpu};castles.sunpu=initialCastle('sunpu');}}
     if(legacyDeputy){castles[canonical]={...castles.kagoshima,owner:row.game_clan};castles.kagoshima=initialCastle('kagoshima');if(castles.kagoshima.owner===row.game_clan)castles.kagoshima.owner='在地衆';}
     return castles;
@@ -2253,10 +2291,11 @@ function mapFieldPlayer(row,viewer,relationship,clock,now,targetCastleId=null,in
   if(isHome&&row.is_sento)castle.owner=clan;
   if(isHome&&row.is_staff&&!row.is_admin&&!row.is_sento){castle.level=Number(row.staff_castle_level||1);castle.wall=Number(row.staff_wall||1);if(row.staff_durability_json)castle.durability=JSON.parse(row.staff_durability_json);else delete castle.durability;}
   castle.level=Math.min(castleLevelLimit(castleId),castle.level);
-  const rawKeepLevel=!isHome?castle.level:row.is_staff&&!row.is_admin&&!row.is_sento?row.staff_keep_level:row.keep_level;
+  const rawKeepLevel=!isHome?castle.level:row.is_sento&&!row.is_admin?row.sento_keep_level??1:row.is_staff&&!row.is_admin?row.staff_keep_level:row.keep_level;
   const keepLevel=Number.isFinite(rawKeepLevel)?Math.max(1,Math.min(32,Math.floor(rawKeepLevel))):1;
-  if(cyclePending&&isHome&&battleMode!=='reward'){castle.troops=Math.max(1200,castle.troops);castle.wall=Math.max(castle.wall,Number(row.wall));}
-  const state={...combat,clan:castle.owner,home,cycle:{home:authorizedCycleHome(row,{home,cycle:{home:row.original_home}},row.cycle_home)},troops:Number(row.troops),castles:{[castleId]:castle},buildings:{wall:isHome&&row.is_staff&&!row.is_admin&&!row.is_sento?castle.wall:Number(row.wall)},tech:{discipline:Number(row.discipline)}};
+  const personalWall=row.is_sento&&!row.is_admin?Number(row.sento_wall??1):Number(row.wall);
+  if(cyclePending&&isHome&&battleMode!=='reward'){castle.troops=Math.max(1200,castle.troops);castle.wall=Math.max(castle.wall,personalWall);}
+  const state={...combat,clan:castle.owner,home,cycle:{home:authorizedCycleHome(row,{home,cycle:{home:row.original_home}},row.cycle_home)},troops:Number(row.troops),castles:{[castleId]:castle},buildings:{wall:isHome&&row.is_staff&&!row.is_admin&&!row.is_sento?castle.wall:personalWall},tech:{discipline:Number(row.discipline)}};
   if (castle.owner===row.game_clan || cyclePending&&isHome) applyLordSupport(state,row);
   if(!row.repair_type&&castleId!=='kyoto_gosho'&&castle.durability)castle.durability={...durabilityRecord(GameEngine.durabilityView(castle.durability,{castleId,level:castle.level,wall:castle.wall,retainerCount:GameEngine.homeRetainerCount(state,castleId),elapsedMs:state.turn*60000+Math.round(state.realtime.elapsed*1000),recoveryMode:'free'})),repairPendingHP:0,repairRemainder:0};
   state.worldClock={elapsedMs:clock.elapsedMs};
@@ -2281,6 +2320,7 @@ function mapFieldTargets(row,viewer,relationship,clock,now,inspectDefense=null,p
   const cyclePending=Number(row.cycle_index)<Math.floor(clock.elapsedMs/WORLD_CYCLE_MS);
   const outposts=[...FIELD_CAPTURE_CASTLES.map(id=>CASTLE_BY_ID[id]),...(includeHoldings?CASTLES.filter(c=>!MAJOR_CITIES.includes(c.id)):[])].filter(c=>c.id!==home.homeCastleId&&castles[c.id]?.owner===row.game_clan&&(!cyclePending||projection.retained.has(c.id)));
   const targets=MAJOR_CITIES.includes(home.homeCastleId)||home.householdRole==='lord'&&home.householdCastleId===home.homeCastleId?[home]:[];
+  if(retainsKagoshima(row)&&home.homeCastleId!=='kagoshima')targets.push(mapFieldPlayer(row,viewer,relationship,clock,now,'kagoshima',inspectDefense,projection));
   for(const castle of outposts){
     const target=mapFieldPlayer(row,viewer,relationship,clock,now,castle.id,inspectDefense,projection);
     if(!FIELD_CAPTURE_CASTLES.includes(castle.id))Object.assign(target,{holdingKind:'territory',displayOnly:false,keepLevelKnown:false});
@@ -2333,6 +2373,7 @@ const FIELD_OWNER_SELECT=`/* compact-field-owners */ SELECT u.id,u.name,
 function mapFieldOwnerTargets(row,viewer,relationship,clock){
   const {home,cyclePending}=fieldPlayerIdentity(row,clock),ids=[];
   if(MAJOR_CITIES.includes(home)||row.household_lord===row.id&&row.household_id===home)ids.push(home);
+  if(retainsKagoshima(row)&&home!=='kagoshima')ids.push('kagoshima');
   const owned=JSON.parse(row.holdings_json||'[]'),retained=cyclePending?inheritedStateCastles({clan:row.game_clan,castles:Object.fromEntries(owned.map(id=>[id,{owner:row.game_clan}])),cycle:{...(row.protected_regions_json===null||row.protected_regions_json===undefined?{}:{protectedRegions:JSON.parse(row.protected_regions_json)}),releasedCastles:JSON.parse(row.released_castles_json||'[]')}}):null;
   for(const id of owned)if(id!==home&&CASTLE_BY_ID[id]&&!['edo','kyoto_gosho','kagoshima','sento_gosho'].includes(id)&&(!cyclePending||retained.has(id)))ids.push(id);
   const relation=viewer?.id===row.id?'self':fieldRelationStatus(relationship,viewer?.id,clock.elapsedMs);
@@ -2789,7 +2830,7 @@ async function fieldAttack(db,user,raw,now,internal={}) {
   const protection=await prepareProtection(db,user,target,now,{reward:battleMode==='reward',fail});
   const support=await getAllianceDefense(db,target,castleId,now);
   if(rally)a.troops+=rally.troops;else if(flight)a.troops+=Number(flight.troops);
-  if(castleId!==d.home&&(['edo','kyoto_gosho','kagoshima','sento_gosho'].includes(castleId)||d.castles[castleId]?.owner!==d.clan))fail(409,'FIELD_TARGET_CHANGED','この領主の攻撃可能な城ではありません。共有地図を更新してください。');
+  if(castleId!==d.home&&(!(castleId==='kagoshima'&&retainsKagoshima(target))&&['edo','kyoto_gosho','kagoshima','sento_gosho'].includes(castleId)||d.castles[castleId]?.owner!==d.clan))fail(409,'FIELD_TARGET_CHANGED','この領主の攻撃可能な城ではありません。共有地図を更新してください。');
   const branch=body.targetBranchId?d.branches.find(branch=>branch.id===body.targetBranchId&&branch.parentCastleId===castleId):null;
   if(body.targetBranchId&&(!branch||branch.level<1||branch.fallen||branch.retreating))fail(409,'BRANCH_TARGET_CHANGED','この支拠点は建設中、陥落済み、または配置が変更されています。地図を更新してください。');
   if(!body.targetBranchId&&d.branches.some(branch=>branch.parentCastleId===castleId&&branch.level>0&&!branch.fallen&&!branch.retreating))fail(409,'BRANCHES_REQUIRED','大都市拠点へ攻めるには、残っている支拠点をすべて先に陥落させてください。');
@@ -3273,6 +3314,11 @@ async function route(request, env, now) {
     // Covert units, reports and response opportunities belong to the server ledger.
     // Ignore that entire client section, including malformed or forged imports.
     const imported=copy(body.save),importedState=imported.state||imported,hasMonthlyReceipt=importedState.upkeep!==undefined,hasRepairReceipt=importedState.repair!==undefined;
+    // Cached clients predating dual residence reset Kagoshima to its NPC state.
+    // Inspect the raw save before role normalization can restore only its owner
+    // and accidentally accept those reset fortifications and garrison values.
+    if(retainsKagoshima(user)&&importedState.castles?.kagoshima?.owner!==importedState.clan)fail(409,'DEPUTY_SENTO_REFRESH_REQUIRED','鹿児島城を保持するため、最新版を開いて最新の保存を読み込んでください。');
+    if(user.is_sento&&!user.is_admin&&importedState.sentoDevelopment===undefined)fail(409,'SENTO_DEVELOPMENT_REFRESH_REQUIRED','仙洞御所の普請を引き継ぐため、最新版を開いて最新の保存を読み込んでください。');
     // Preserve only the fact that an untrusted import contains stationed troops.
     // The server branch ledger remains authoritative; first imports must recall
     // these soldiers locally before this section can safely be discarded.
@@ -3282,6 +3328,7 @@ async function route(request, env, now) {
     await budget(db,'sync-write:'+user.id,120,60000,now);
     let previous=await getSyncRow(db,user.id);if(previous?.save_json){fieldWriter(previous,deviceId,body.revision,now);previous=await ensureStaffCampaign(db,user,now,clock,{deferClanMigration:true});fieldWriter(previous,deviceId,body.revision,now);}
     const before=previous?.save_json?normalizeGameSave(JSON.parse(previous.save_json),user,now,{reading:true,clock}):null;
+    if(before?.state.sentoDevelopment&&before.state.walking.campaignId===save.state.walking.campaignId&&importedState.sentoDevelopment===undefined)fail(409,'SENTO_DEVELOPMENT_REFRESH_REQUIRED','仙洞御所の普請を引き継ぐため、最新版を開いて最新の保存を読み込んでください。');
     // The private return address is a consequence of the server-side title
     // transition. An upload cannot reserve an unowned castle for a later exit.
     if(user.is_sento)save.state.imperialResidence=copy(before?.state.imperialResidence||{returnHome:CLAN_HOMES[user.clan]||'kiyosu'});
