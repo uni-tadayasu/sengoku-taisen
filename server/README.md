@@ -1,4 +1,10 @@
+## Ver.5.33.1 — 法皇専用BGMの廃止
+
+法皇の活動連動BGMを無効化しました。`features.cloisteredEmperorMusic` は `false`、`/config`・`/music` の `cloisteredMusic` は常に `active:false` で、保持者と時刻は `null` です。旧クライアントにも停止状態を伝え、専用BGMのためのオンライン・退位履歴照会を省きます。通常の全体配信と音楽設定、院政や法皇の身分・拠点には影響しません。追加マイグレーションはありません。
+
 ## Ver.5.31.0 — 法皇の活動連動BGM「法皇院政」
+
+この専用BGMはVer.5.33.1で廃止しました。以下は導入当時の記録です。
 
 現在の法皇の認証済みオンライン状態を `cloisteredMusic` として `/config`・`/music` に返します。複数端末の接続、90秒の有効期限、BAN・追放・退任を確認し、音楽の読み取りでは接続状態やゲーム進行を更新しません。既存の全体BGMと設定は保ちます。追加マイグレーションはありません。契約は `API_CONTRACT.md`、検証は `test-cloistered-music.mjs` と `test-admin-music.mjs` にあります。
 

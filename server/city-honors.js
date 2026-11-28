@@ -14,7 +14,7 @@ export const CITY_HONORS=Object.freeze([
  {id:'kagoshima',cityName:'鹿児島城',title:'鹿児島城 不死身の紋章'}
 ].map(Object.freeze));
 export const CASTLE_LORD_HONOR=Object.freeze({id:'castle_lord',cityName:'一般拠点',title:'城主の紋章'});
-export const CLOISTERED_EMPEROR_HONOR=Object.freeze({id:'cloistered_emperor',cityName:'法皇',title:'法皇 鳳凰蓮華の紋章'});
+export const CLOISTERED_EMPEROR_HONOR=Object.freeze({id:'cloistered_emperor',cityName:'法皇',title:'法皇 菊花御紋'});
 const PUBLIC_HONORS=Object.freeze([CLOISTERED_EMPEROR_HONOR,...CITY_HONORS,CASTLE_LORD_HONOR]);
 const regularCastleIds=JSON.stringify(RESIDENCY_CASTLES.map(castle=>castle.id));
 const SKIP=new Set(['save','state','entitlements','staffBase','appearance','courtOffice','cityHonors']);

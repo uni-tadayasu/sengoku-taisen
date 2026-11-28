@@ -262,6 +262,7 @@ html:not(.sengoku-desktop-fit) #main .town-status-panels > .panel:last-child { g
 
 /* The home castle can be upgraded beside its name without leaving the town. */
 #main .town-overview { container: town-overview / inline-size; }
+#main .town-facility-console { container: town-facilities / inline-size; }
 #main .town-castle-heading { width: 100%; min-width: 0; }
 #main .town-castle-heading-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; }
 #main .town-castle-heading-copy { display: contents; }
@@ -292,6 +293,31 @@ html:not(.sengoku-desktop-fit) #main .town-status-panels > .panel:last-child { g
   #main .town-castle-heading-row { grid-template-columns: minmax(0, 1fr); }
   #main .town-castle-heading-row > :not(.town-castle-heading-copy) { grid-column: 1; grid-row: 4; width: 100%; min-width: 0; min-height: 44px; margin-top: 4px; }
   #main .town-castle-level-up small { display: inline-block; margin: 0 0 0 8px; }
+}
+
+/* Palace travel and governance live in the console, which can be much
+   narrower than the device. Give their copy and action separate rows before
+   a large PC viewport can squeeze the Japanese text down to one character. */
+@container town-overview (max-width: 520px) {
+  #main .town-overview .town-court-entry {
+    display: grid; grid-template-columns: 44px minmax(0, 1fr);
+    align-items: start; gap: 10px; padding: 12px;
+  }
+  #main .town-overview .town-court-entry > div { min-width: 0; overflow-wrap: anywhere; }
+  #main .town-overview .town-court-entry strong { font-size: 1rem; letter-spacing: .04em; }
+  #main .town-overview .town-court-entry small { font-size: .875rem; }
+  #main .town-overview .town-court-entry .button {
+    grid-column: 1 / -1; width: 100%; min-width: 0; min-height: 44px;
+    margin: 0; white-space: normal; overflow-wrap: anywhere;
+  }
+}
+@container town-overview (max-width: 240px) {
+  #main .town-overview .town-court-entry { grid-template-columns: minmax(0, 1fr); }
+}
+@container town-facilities (max-width: 300px) {
+  #app.chronicle-shell #main .town-facility-console #town-buildings-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Match the historical castle panorama on touch screens before it decodes. */

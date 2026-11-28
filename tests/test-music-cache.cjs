@@ -13,7 +13,6 @@ const supplied = ['shitaku','asakatsu','hirukatsu','yorukatsu'].map(id=>{
   const entry=catalog.SENGOKU_MUSIC_TRACKS.find(item=>item.id===id);assert(entry,id+' exists in the real player catalogue');return entry;
 });
 supplied.push(catalog.SENGOKU_BROADCAST_TRACK);
-supplied.push(catalog.SENGOKU_CLOISTERED_TRACK);
 const body = Uint8Array.from([12,21,33,46,57,62,74,84]);
 const cache = new Map(), events = {};
 let offline = false, policy = '', calls = 0, expectedTrack = track;
@@ -35,12 +34,28 @@ vm.runInNewContext(source,{
     return response;
   }
 });
-function dispatch(url, headers={}) {
+function dispatch(url, headers={}, options={}) {
   let promise;
-  events.fetch({request:new Request(url,{headers}),respondWith:r=>promise=r});
+  events.fetch({request:new Request(url,{headers,...options}),respondWith:r=>promise=r});
   return promise;
 }
 (async()=>{
+  // Old clients and old cache entries cannot revive the retired recording.
+  // Other music still follows its normal whole-file and byte-range route below.
+  const retired=scope+'assets/music/cloistered-emperor.mp3';
+  for(const url of [retired,retired+'?v='+release,retired+'?v=5.31.0-20261129',retired+'?legacy=1']){
+    cache.set(url,new Response(body,{headers:{'Content-Type':'audio/mpeg'}}));
+    for(const [headers,options] of [[{},{}],[{Range:'bytes=0-2'},{}],[{Range:'bytes=0-1,3-5','If-Range':'old-etag'},{}],[{Authorization:'Bearer fixture','Cache-Control':'no-store'},{cache:'no-store'}],[{},{method:'HEAD'}]]){
+      const denied=await dispatch(url,headers,options);
+      assert.equal(denied.status,410,'retired audio is unavailable for every request variant');
+      assert.equal(denied.headers.get('Cache-Control'),'no-store');
+      assert.equal((await denied.arrayBuffer()).byteLength,0,'cached music bytes are not returned');
+    }
+  }
+  assert.equal(calls,0,'retired requests never reach the origin');
+  assert.equal(dispatch(origin+'/other/assets/music/cloistered-emperor.mp3'),undefined,'the retirement is limited to this game scope');
+  assert.equal(dispatch('https://other.example/game/assets/music/cloistered-emperor.mp3'),undefined,'other origins remain untouched');
+  cache.clear();
   const [first,second]=await Promise.all([dispatch(track,{Range:'bytes=1-3'}),dispatch(track,{Range:'bytes=4-'})]);
   assert.equal(calls,1);assert(cache.has(track));
   assert.equal(first.status,206);assert.equal(first.headers.get('Content-Range'),'bytes 1-3/8');
@@ -80,4 +95,5 @@ function dispatch(url, headers={}) {
   }
   console.log('PASS complete and partial BGM playback, one download, offline seeking, bounded ranges and private response bypass.');
   console.log('PASS supplied and broadcast recording URLs use the same cache/range route and remain independent of release query values.');
+  console.log('PASS retired cloistered recording returns 410 without cache bytes or network for plain, versioned, ranged, no-store and HEAD requests.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

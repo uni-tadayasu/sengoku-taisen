@@ -9,17 +9,17 @@ function node(extra = {}) {
   const attributes = new Map();
   return { attributes, hasAttribute: key => attributes.has(key), setAttribute: (key, value) => attributes.set(key, value), removeAttribute: key => attributes.delete(key), ...extra };
 }
-function harness({ width = 390, height = 844, points = 0, coarse = false, tabs = null, mentionMenu = null } = {}) {
+function harness({ width = 390, height = 844, points = 0, coarse = false, tabs = null, mentionMenu = null, surface = '.social-dialog' } = {}) {
   const vars = new Map(), frames = new Map(), mutations = [], queries = { dialog: 0, body: 0 }; let sequence = 0;
   const input = { value: '作戦を送ります', selectionStart: 3, selectionEnd: 3 }, send = {};
   const form = { contains: target => target === input || target === send };
   const body = node({ querySelector: () => { queries.body++; return chat; }, querySelectorAll: () => [] });
   const chat = { parentElement: body, querySelector: () => form };
-  const dialog = node({ open: true, matches: selector => selector === '.social-dialog', querySelector: selector => { queries.dialog++; return selector === '.social-tabs' ? tabs : selector === '#social-chat-mention-menu' ? mentionMenu : body; } });
+  const dialog = node({ open: true, matches: selector => selector.split(',').some(value => value.trim() === surface), querySelector: selector => { queries.dialog++; return selector === '.social-tabs' ? tabs : selector === '#social-chat-mention-menu' ? mentionMenu : body; } });
   const document = {
     body: {}, readyState: 'complete', activeElement: input,
     documentElement: { style: { getPropertyValue: key => vars.get(key), setProperty: (key, value) => vars.set(key, value), removeProperty: key => vars.delete(key) } },
-    querySelectorAll: selector => selector.startsWith('[data-') ? [dialog, body] : [dialog],
+    querySelectorAll: selector => selector.startsWith('[data-') ? [dialog, body] : dialog.matches(selector) ? [dialog] : [],
     addEventListener() {}, removeEventListener() {}
   };
   const environment = {
@@ -63,6 +63,23 @@ test('desktop resizing restores normal chat layout without replacing its input',
 });
 test('wide touch tablets retain their composer with an attached fine pointer', () => {
   const h = harness({ width: 1366, points: 5 }); h.refresh(); assert(h.body.hasAttribute('data-touch-chat-layout'));
+});
+test('Insei follows keyboard bounds without traversing its catalogue or replacing the search draft', () => {
+  for (const width of [320, 390, 768, 1366]) {
+    const h = harness({ width, points: 5, surface: '.insei-dialog' }); h.input.value = '寺社'; h.body.scrollTop = 417; h.refresh();
+    assert(!h.dialog.hasAttribute('data-touch-compact'));
+    Object.assign(h.environment.visualViewport, { height: 310, offsetTop: 124, offsetLeft: 7 }); h.refresh();
+    assert(h.dialog.hasAttribute('data-touch-compact'));
+    assert.equal(h.vars.get('--social-viewport-height'), '310.000px');
+    assert.equal(h.vars.get('--social-viewport-top'), '124.000px');
+    assert.equal(h.vars.get('--social-viewport-left'), '7.000px');
+    assert.equal(h.document.activeElement, h.input); assert.equal(h.input.value, '寺社'); assert.equal(h.input.selectionStart, 3);
+    assert.equal(h.body.scrollTop, 417); assert.equal(h.queries.dialog, 0); assert.equal(h.queries.body, 0);
+    assert(!h.dialog.hasAttribute('data-touch-chat')); assert(!h.body.hasAttribute('data-touch-chat-layout'));
+    Object.assign(h.environment.visualViewport, { height: 844, offsetTop: 0, offsetLeft: 0 }); h.refresh();
+    assert(!h.dialog.hasAttribute('data-touch-compact'));
+    h.dialog.open = false; h.refresh(); h.api.destroy(); assert.equal(h.vars.size, 0);
+  }
 });
 test('keyboard focus inside the portalled mention picker keeps the same compact composer', () => {
   const option = {}, close = {}, mentionMenu = { contains: target => target === option || target === close };

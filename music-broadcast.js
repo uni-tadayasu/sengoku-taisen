@@ -14,10 +14,9 @@
   }
   function cleanCloistered(value) {
     if (!value || typeof value.active !== 'boolean' || value.trackId !== 'cloistered-emperor' || value.title !== '法皇院政') return null;
-    if (!value.active) return value.holder === null && value.startedAt === null && value.expiresAt === null ? { active: false, trackId: value.trackId, title: value.title, holder: null, startedAt: null, expiresAt: null } : null;
-    const holder = value.holder;
-    if (!holder || typeof holder.id !== 'string' || !holder.id || holder.id.length > 180 || typeof holder.name !== 'string' || !holder.name || holder.name.length > 160 || !instant(value.startedAt) || !instant(value.expiresAt) || Date.parse(value.expiresAt) <= Date.parse(value.startedAt)) return null;
-    return { active: true, trackId: value.trackId, title: value.title, holder: { id: holder.id, name: holder.name }, startedAt: value.startedAt, expiresAt: value.expiresAt };
+    // Preserve the old wire shape solely to stop cached clients. Presence,
+    // holder identity and lease timestamps no longer enable a programme.
+    return { active: false, trackId: 'cloistered-emperor', title: '法皇院政', holder: null, startedAt: null, expiresAt: null };
   }
   const displayDate = value => instant(value) ? new Date(value).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'まだ変更されていません';
   function markup(view = {}) {

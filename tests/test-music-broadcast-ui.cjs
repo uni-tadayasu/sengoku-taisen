@@ -50,13 +50,13 @@ test('broadcast data is typed, bounded and independent from arbitrary extra fiel
   assert.equal(clean({ ...OFF, revision: 1 }), null);
 });
 
-test('cloistered presence accepts only its minimal public programme and valid UTC timestamps', () => {
+test('retired presence is normalized to inactive without public holder metadata', () => {
   const active={active:true,trackId:'cloistered-emperor',title:'法皇院政',holder:{id:'verified-holder',name:'法皇'},startedAt:NOW,expiresAt:'2026-11-27T07:01:30.000Z'};
   const inactive={active:false,trackId:'cloistered-emperor',title:'法皇院政',holder:null,startedAt:null,expiresAt:null};
-  assert.deepEqual(cleanCloistered(active),active);assert.deepEqual(cleanCloistered(inactive),inactive);
-  assert.deepEqual(cleanCloistered({...active,privateToken:'discard',holder:{...active.holder,deviceId:'discard'}}),active);
-  for(const change of [{active:'true'},{trackId:'operation-broadcast'},{title:'別の曲'},{holder:null},{holder:{id:'',name:'法皇'}},{holder:{id:'x',name:'a'.repeat(161)}},{startedAt:'2026-02-30T07:00:00.000Z'},{expiresAt:NOW},{expiresAt:'not-a-date'}])assert.equal(cleanCloistered({...active,...change}),null);
-  assert.equal(cleanCloistered({...inactive,holder:active.holder}),null);assert.equal(cleanCloistered({...inactive,expiresAt:active.expiresAt}),null);
+  assert.deepEqual(cleanCloistered(active),inactive);assert.deepEqual(cleanCloistered(inactive),inactive);
+  assert.deepEqual(cleanCloistered({...active,privateToken:'discard',holder:{...active.holder,deviceId:'discard'}}),inactive);
+  for(const change of [{holder:null},{startedAt:'bad'}, {expiresAt:'bad'}, {holder:{name:'arbitrary'}}])assert.deepEqual(cleanCloistered({...active,...change}),inactive);
+  for(const change of [{active:'true'},{trackId:'operation-broadcast'},{title:'別の曲'}])assert.equal(cleanCloistered({...active,...change}),null);
 });
 
 test('unverified, suspended and non-operational accounts cannot make private requests or see role labels', async () => {
