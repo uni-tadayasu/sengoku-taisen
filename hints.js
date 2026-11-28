@@ -96,8 +96,8 @@
       const b = data.buildings.find(row => row.id === id);
       if (!b || !game.buildingUnlock(id).ok) return null;
       const chain = scopedJobs.filter(job => job.kind === 'building' && job.id === id);
-      const level = Math.max(number(s.buildings[id]),...chain.map(job => number(job.targetLevel)));
-      if (level >= game.buildingMax() || (!chain.length && chains.size >= slots)) return null;
+      const level = Math.max(number(game.buildingLevel?.(id)??s.buildings[id]),...chain.map(job => number(job.targetLevel)));
+      if (level >= game.buildingMax(id) || (!chain.length && chains.size >= slots)) return null;
       const cost = game.costs(id,level);
       return cost ? {b,chain,level,cost,affordable:canPay(cost)} : null;
     };
@@ -200,7 +200,7 @@
       }
       const keep = buildingFacts('keep');
       if (keep) {
-        const unlocked = data.buildings.filter(b => b.requiredKeep === keep.level+1).length;
+        const unlocked = game.isSento ? 0 : data.buildings.filter(b => b.requiredKeep === keep.level+1).length;
         if (unlocked || (keep.level+1)%8 === 0) {
           recommendBuilding(keep,58,unlocked?`天守Lv.${keep.level+1}で、新たに${unlocked}種類の施設を建てられます。`:`天守Lv.${keep.level+1}で、指令の上限と同時普請枠が1つ増えます。`);
         }
@@ -216,7 +216,7 @@
         action:view('research','研究の進み具合を見る'),...wait(research.finishesInSeconds)});
     } else if (hasCommand) {
       const unfinished = data.techs.filter(t => s.tech[t.id] < t.max);
-      const eligible = unfinished.filter(t => s.tech[t.id] < s.buildings.academy).map(t => ({...t,cost:game.researchCost(t.id)}));
+      const eligible = unfinished.filter(t => s.tech[t.id] < (game.buildingLevel?.('academy')??s.buildings.academy)).map(t => ({...t,cost:game.researchCost(t.id)}));
       eligible.sort((a,b) => (ricePressure?Number(b.id==='cultivation')-Number(a.id==='cultivation'):0) || Number(canPay(b.cost))-Number(canPay(a.cost)) || s.tech[a.id]-s.tech[b.id] || compareId(a,b));
       const next = eligible[0];
       if (next) {
@@ -224,10 +224,10 @@
         add({id:'research:'+next.id,priority:(ricePressure&&next.id==='cultivation'?88:68)-(affordable?0:22),tone:'advice',category:'research',
           title:affordable?`${next.name}をLv.${s.tech[next.id]+1}へ研究`:`${next.name}の研究に備える`,
           reason:next.description+(affordable?'':` 不足は${shortageText(next.cost)}です。`),
-          detail:`学問所Lv.${s.buildings.academy}の範囲で研究できます。指令1回・工期${fmt(next.cost.seconds)}秒（ゲーム内）。`,
+          detail:`学問所Lv.${game.buildingLevel?.('academy')??s.buildings.academy}の範囲で研究できます。指令1回・工期${fmt(next.cost.seconds)}秒（ゲーム内）。`,
           action:{...view('research','技術研究を見る'),id:next.id},...withCost(next.cost)});
       } else if (unfinished.length) {
-        recommendBuilding(buildingFacts('academy'),69,`未完了の技術をさらに研究するには、現在の学問所Lv.${s.buildings.academy}を上げる必要があります。`);
+        recommendBuilding(buildingFacts('academy'),69,`未完了の技術をさらに研究するには、現在の学問所Lv.${game.buildingLevel?.('academy')??s.buildings.academy}を上げる必要があります。`);
       }
     }
 
@@ -269,7 +269,7 @@
       }
     }
 
-    const facilityCount = data.buildings.filter(b => s.buildings[b.id]>0).length;
+    const facilityCount = (game.buildingCatalog?.()||data.buildings).filter(b => (game.buildingLevel?.(b.id)??s.buildings[b.id]??0)>0).length;
     if (s.officers.length < facilityCount+3) {
       const candidates = hasCommand ? game.searchOfficers() : [];
       const quotes = game.canRecruitOfficers ? game.canRecruitOfficers(candidates.map(o => o.id)) : candidates.map(o => game.canRecruitOfficer(o.id));

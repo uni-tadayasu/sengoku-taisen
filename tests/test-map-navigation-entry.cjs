@@ -39,9 +39,13 @@ test('repeated real map synchronization retains the explored camera and selected
  for(let n=0;n<30;n++){f.state.turn++;f.background();}
  assert.equal(f.controller.camera,'explored');assert.equal(f.scope.selectedCastle,'remote');assert.equal(f.events.filter(e=>e==='update-map').length,30);assert(!f.events.some(e=>e.startsWith('fit:')||e==='main-top'||e==='window-top'));
 });
-test('an explicit castle hint retains its target detail while the map starts at home',()=>{
- const f=fixture();const result=f.scope.followHint('target-hint');assert.equal(result.ok,true);assert.equal(f.scope.selectedCastle,'remote');assert.equal(f.controller.options.selectedId,'remote');assert.equal(f.controller.options.homeId,'home');assert.equal(f.controller.camera,'home');assert.equal(f.scope.mapRegion,'all');
- f.go('map',{castleId:'missing'});assert.equal(f.scope.selectedCastle,'home');f.go('map');assert.equal(f.scope.selectedCastle,'home');
+test('an explicit castle entry centers its selected target and an ordinary entry returns to home',()=>{
+ for(const desktop of [true,false]){
+  const f=fixture({desktop});const result=f.scope.followHint('target-hint');assert.equal(result.ok,true);assert.equal(f.scope.selectedCastle,'remote');assert.equal(f.controller.options.selectedId,'remote');assert.equal(f.controller.options.homeId,'home');assert.equal(f.controller.camera,'selected');assert.equal(f.scope.mapRegion,'all');assert(f.events.indexOf('fit:selected')>f.events.indexOf('mount-map'));
+  f.go('map',{castleId:'next'});assert.equal(f.scope.selectedCastle,'next');assert.equal(f.controller.options.selectedId,'next');assert.equal(f.controller.camera,'selected');
+  f.go('map',{castleId:'missing'});assert.equal(f.scope.selectedCastle,'home');assert.equal(f.controller.options.selectedId,'home');
+  f.go('map');assert.equal(f.scope.selectedCastle,'home');assert.equal(f.controller.options.selectedId,'home');assert.equal(f.controller.camera,'home');assert.equal(f.events.filter(event=>event==='fit:home').length,1);
+ }
 });
 test('unrelated views do not recenter a map and invalid destinations leave navigation untouched',()=>{
  const f=fixture();f.go('map');f.events.length=0;f.go('army');assert(!f.events.some(e=>e.startsWith('fit:')));assert.equal(f.scope.worldMapController,null);assert(f.events.includes('destroy-map'));const previous=f.scope.interactionEpoch;f.events.length=0;f.go('invalid');assert.equal(f.events.length,0);assert.equal(f.scope.interactionEpoch,previous);

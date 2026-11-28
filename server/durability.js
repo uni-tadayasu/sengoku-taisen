@@ -50,11 +50,12 @@ function castleTimeline(state,castleId,target,at){
  const retainerCount=GameEngine.homeRetainerCount(state,castleId);
  const source=state.castles[castleId],start=durabilityElapsed(state),ends=new Map(),events=[];
  let record=GameEngine.normalizeDurability(source.durability),level=source.level,wall=source.wall;
- for(const job of state.jobs||[]){
-  const castle=job.kind==='castle'&&job.id===castleId,home=state.staffService?.personalHome||state.home;
+ const residenceJobs=new Set(state.sentoDevelopment?.jobs||[]),personalHome=state.home==='sento_gosho'?(state.castles.kagoshima?.owner===state.clan?'kagoshima':state.imperialResidence?.returnHome):state.staffService?.personalHome||state.home;
+ for(const job of [...(state.jobs||[]),...residenceJobs]){
+  const sento=residenceJobs.has(job),castle=job.kind==='castle'&&job.id===castleId,home=sento?'sento_gosho':personalHome;
   const rampart=job.kind==='building'&&job.id==='wall'&&home===castleId;
   if(!castle&&!rampart)continue;
-  const key=job.kind+':'+job.id,seconds=Number(job.remainingSeconds??Number(job.remaining)*60);
+  const key=(sento?'sento:':'')+job.kind+':'+job.id,seconds=Number(job.remainingSeconds??Number(job.remaining)*60);
   if(!Number.isFinite(seconds)||seconds<0)continue;
   const deadline=(ends.get(key)??start)+Math.round(seconds*1000);ends.set(key,deadline);
   if(deadline<=at&&job.targetLevel<=(castle?target.level:target.wall))events.push({at:deadline,castle,level:job.targetLevel});

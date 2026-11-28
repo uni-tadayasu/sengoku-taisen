@@ -113,13 +113,28 @@
   const EXTRA_FACILITIES=[{"id":"gold_mine","name":"金山","description":"金の採掘で領国の財源を増やす。","output":"毎月の金銭 +90 / Lv","icon":"coins","base":{"gold":260,"wood":130,"stone":80},"category":"gold","requiredKeep":1,"effect":90,"effectText":"毎月の金銭 +90 / Lv","capacity":0},{"id":"silver_mine","name":"銀山","description":"銀の採掘と交易で収入を得る。","output":"毎月の金銭 +105 / Lv","icon":"coins","base":{"gold":370,"wood":185,"stone":145},"category":"gold","requiredKeep":2,"effect":105,"effectText":"毎月の金銭 +105 / Lv","capacity":0},{"id":"trade_port","name":"交易港","description":"海を行き来する商船の取引を支える。","output":"毎月の金銭 +120 / Lv","icon":"coins","base":{"gold":480,"wood":240,"stone":210},"category":"gold","requiredKeep":3,"effect":120,"effectText":"毎月の金銭 +120 / Lv","capacity":0},{"id":"wholesale","name":"問屋街","description":"商品の集積と流通で城下の商いを広げる。","output":"毎月の金銭 +135 / Lv","icon":"coins","base":{"gold":590,"wood":295,"stone":275},"category":"gold","requiredKeep":4,"effect":135,"effectText":"毎月の金銭 +135 / Lv","capacity":0},{"id":"artisan_town","name":"職人町","description":"職人の仕事を育てて領国の産業を増やす。","output":"毎月の金銭 +150 / Lv","icon":"coins","base":{"gold":700,"wood":350,"stone":340},"category":"gold","requiredKeep":6,"effect":150,"effectText":"毎月の金銭 +150 / Lv","capacity":0},{"id":"post_town","name":"宿場町","description":"旅人と商人の往来から安定した収益を得る。","output":"毎月の金銭 +165 / Lv","icon":"coins","base":{"gold":810,"wood":405,"stone":405},"category":"gold","requiredKeep":8,"effect":165,"effectText":"毎月の金銭 +165 / Lv","capacity":0},{"id":"mint","name":"鋳銭所","description":"貨幣の流通を整え領国の収入を高める。","output":"毎月の金銭 +180 / Lv","icon":"coins","base":{"gold":920,"wood":460,"stone":470},"category":"gold","requiredKeep":12,"effect":180,"effectText":"毎月の金銭 +180 / Lv","capacity":0},{"id":"rice_paddy","name":"水田","description":"水を引き込んだ田で米を安定生産する。","output":"毎月の兵糧 +170 / Lv","icon":"wheat","base":{"gold":260,"wood":130,"stone":80},"category":"rice","requiredKeep":1,"effect":170,"effectText":"毎月の兵糧 +170 / Lv","capacity":0},{"id":"dry_field","name":"畑作地","description":"麦や雑穀を育て軍の食を支える。","output":"毎月の兵糧 +195 / Lv","icon":"wheat","base":{"gold":370,"wood":185,"stone":145},"category":"rice","requiredKeep":2,"effect":195,"effectText":"毎月の兵糧 +195 / Lv","capacity":0},{"id":"orchard","name":"果樹園","description":"果実を収穫し領内の食料を増やす。","output":"毎月の兵糧 +220 / Lv","icon":"wheat","base":{"gold":480,"wood":240,"stone":210},"category":"rice","requiredKeep":3,"effect":220,"effectText":"毎月の兵糧 +220 / Lv","capacity":0},{"id":"fishery","name":"漁港","description":"漁場と水運を整備して食料を供給する。","output":"毎月の兵糧 +245 / Lv","icon":"wheat","base":{"gold":590,"wood":295,"stone":275},"category":"rice","requiredKeep":4,"effect":245,"effectText":"毎月の兵糧 +245 / Lv","capacity":0},{"id":"ranch","name":"牧畜場","description":"家畜を育て食料供給を厚くする。","output":"毎月の兵糧 +270 / Lv","icon":"wheat","base":{"gold":700,"wood":350,"stone":340},"category":"rice","requiredKeep":6,"effect":270,"effectText":"毎月の兵糧 +270 / Lv","capacity":0},{"id":"granary","name":"兵糧蔵","description":"収穫物の損耗を抑え利用できる兵糧を増やす。","output":"毎月の兵糧 +295 / Lv","icon":"wheat","base":{"gold":810,"wood":405,"stone":405},"category":"rice","requiredKeep":8,"effect":295,"effectText":"毎月の兵糧 +295 / Lv","capacity":0},{"id":"irrigation","name":"用水路","description":"田畑へ水を巡らせ追加の収穫を生む。","output":"毎月の兵糧 +320 / Lv","icon":"wheat","base":{"gold":920,"wood":460,"stone":470},"category":"rice","requiredKeep":12,"effect":320,"effectText":"毎月の兵糧 +320 / Lv","capacity":0},{"id":"cedar_forest","name":"杉林","description":"計画的な植林と伐採で建材を確保する。","output":"毎月の木材 +70 / Lv","icon":"tree","base":{"gold":260,"wood":130,"stone":80},"category":"wood","requiredKeep":1,"effect":70,"effectText":"毎月の木材 +70 / Lv","capacity":0},{"id":"bamboo_grove","name":"竹林","description":"竹を育て木材資源を補う。","output":"毎月の木材 +82 / Lv","icon":"tree","base":{"gold":370,"wood":185,"stone":145},"category":"wood","requiredKeep":2,"effect":82,"effectText":"毎月の木材 +82 / Lv","capacity":0},{"id":"sawmill","name":"製材所","description":"切り出した木材を使いやすい建材へ加工する。","output":"毎月の木材 +94 / Lv","icon":"tree","base":{"gold":480,"wood":240,"stone":210},"category":"wood","requiredKeep":3,"effect":94,"effectText":"毎月の木材 +94 / Lv","capacity":0},{"id":"timber_market","name":"材木問屋","description":"近隣から材木を買い集め供給を増やす。","output":"毎月の木材 +106 / Lv","icon":"tree","base":{"gold":590,"wood":295,"stone":275},"category":"wood","requiredKeep":4,"effect":106,"effectText":"毎月の木材 +106 / Lv","capacity":0},{"id":"charcoal_kiln","name":"炭焼き窯","description":"木材の利用効率を高め領国の生産を支える。","output":"毎月の木材 +118 / Lv","icon":"tree","base":{"gold":700,"wood":350,"stone":340},"category":"wood","requiredKeep":6,"effect":118,"effectText":"毎月の木材 +118 / Lv","capacity":0},{"id":"forest_office","name":"山林奉行所","description":"山林を管理し木材供給を持続させる。","output":"毎月の木材 +130 / Lv","icon":"tree","base":{"gold":810,"wood":405,"stone":405},"category":"wood","requiredKeep":8,"effect":130,"effectText":"毎月の木材 +130 / Lv","capacity":0},{"id":"water_sawmill","name":"水車製材所","description":"水力で製材を進め多くの木材を確保する。","output":"毎月の木材 +142 / Lv","icon":"tree","base":{"gold":920,"wood":460,"stone":470},"category":"wood","requiredKeep":12,"effect":142,"effectText":"毎月の木材 +142 / Lv","capacity":0},{"id":"stoneworks","name":"石工場","description":"石を加工して建設に使える石材を増やす。","output":"毎月の石材 +60 / Lv","icon":"mountain","base":{"gold":260,"wood":130,"stone":80},"category":"stone","requiredKeep":1,"effect":60,"effectText":"毎月の石材 +60 / Lv","capacity":0},{"id":"clay_pit","name":"粘土採掘所","description":"土壁や建築に使う建材を採掘する。","output":"毎月の石材 +70 / Lv","icon":"mountain","base":{"gold":370,"wood":185,"stone":145},"category":"stone","requiredKeep":2,"effect":70,"effectText":"毎月の石材 +70 / Lv","capacity":0},{"id":"lime_kiln","name":"石灰窯","description":"石灰を焼き城普請に使える建材を生産する。","output":"毎月の石材 +80 / Lv","icon":"mountain","base":{"gold":480,"wood":240,"stone":210},"category":"stone","requiredKeep":3,"effect":80,"effectText":"毎月の石材 +80 / Lv","capacity":0},{"id":"tile_kiln","name":"瓦窯","description":"屋根瓦を焼き建築資源を供給する。","output":"毎月の石材 +90 / Lv","icon":"mountain","base":{"gold":590,"wood":295,"stone":275},"category":"stone","requiredKeep":4,"effect":90,"effectText":"毎月の石材 +90 / Lv","capacity":0},{"id":"iron_mine","name":"鉄山","description":"鉱石を採掘し建設・軍備に使う資材を供給する。","output":"毎月の石材 +100 / Lv","icon":"mountain","base":{"gold":700,"wood":350,"stone":340},"category":"stone","requiredKeep":6,"effect":100,"effectText":"毎月の石材 +100 / Lv","capacity":0},{"id":"copper_mine","name":"銅山","description":"銅を採掘し加工済みの建材へ換える。","output":"毎月の石材 +110 / Lv","icon":"mountain","base":{"gold":810,"wood":405,"stone":405},"category":"stone","requiredKeep":8,"effect":110,"effectText":"毎月の石材 +110 / Lv","capacity":0},{"id":"stone_depot","name":"石材集積所","description":"運搬路を整えて使える石材を増やす。","output":"毎月の石材 +120 / Lv","icon":"mountain","base":{"gold":920,"wood":460,"stone":470},"category":"stone","requiredKeep":12,"effect":120,"effectText":"毎月の石材 +120 / Lv","capacity":0},{"id":"dojo","name":"武芸道場","description":"武芸を伝え軍団の攻撃力と兵数上限を高める。","output":"攻撃力 +0.6%・兵数上限 +200 / Lv","icon":"swords","base":{"gold":260,"wood":130,"stone":80},"category":"military","requiredKeep":1,"effect":0.006,"effectText":"攻撃力 +0.6%・兵数上限 +200 / Lv","capacity":200},{"id":"stable","name":"馬場","description":"馬と乗り手を育て軍団の戦力を増す。","output":"攻撃力 +0.7%・兵数上限 +250 / Lv","icon":"swords","base":{"gold":370,"wood":185,"stone":145},"category":"military","requiredKeep":2,"effect":0.007,"effectText":"攻撃力 +0.7%・兵数上限 +250 / Lv","capacity":250},{"id":"gunsmith","name":"鉄砲鍛冶","description":"火器を整備して軍団の攻撃力を高める。","output":"攻撃力 +0.8%・兵数上限 +300 / Lv","icon":"swords","base":{"gold":480,"wood":240,"stone":210},"category":"military","requiredKeep":3,"effect":0.008,"effectText":"攻撃力 +0.8%・兵数上限 +300 / Lv","capacity":300},{"id":"spear_workshop","name":"槍工房","description":"足軽の装備を充実させ軍備を拡大する。","output":"攻撃力 +0.9%・兵数上限 +350 / Lv","icon":"swords","base":{"gold":590,"wood":295,"stone":275},"category":"military","requiredKeep":4,"effect":0.009,"effectText":"攻撃力 +0.9%・兵数上限 +350 / Lv","capacity":350},{"id":"armory","name":"武具蔵","description":"武具を備え大軍の出陣を支える。","output":"攻撃力 +1.0%・兵数上限 +400 / Lv","icon":"swords","base":{"gold":700,"wood":350,"stone":340},"category":"military","requiredKeep":6,"effect":0.01,"effectText":"攻撃力 +1.0%・兵数上限 +400 / Lv","capacity":400},{"id":"drill_ground","name":"訓練場","description":"兵の連携を鍛え軍団の攻撃力を高める。","output":"攻撃力 +1.1%・兵数上限 +450 / Lv","icon":"swords","base":{"gold":810,"wood":405,"stone":405},"category":"military","requiredKeep":8,"effect":0.011,"effectText":"攻撃力 +1.1%・兵数上限 +450 / Lv","capacity":450},{"id":"war_school","name":"兵学寮","description":"軍学を伝えて精強な軍団を育てる。","output":"攻撃力 +1.2%・兵数上限 +500 / Lv","icon":"swords","base":{"gold":920,"wood":460,"stone":470},"category":"military","requiredKeep":12,"effect":0.012,"effectText":"攻撃力 +1.2%・兵数上限 +500 / Lv","capacity":500},{"id":"main_gate","name":"大手門","description":"城への進入を抑え領国の防衛力を高める。","output":"領国の防衛力 +0.8% / Lv","icon":"shield","base":{"gold":260,"wood":130,"stone":80},"category":"defense","requiredKeep":1,"effect":0.008,"effectText":"領国の防衛力 +0.8% / Lv","capacity":0},{"id":"moat","name":"堀","description":"堀を巡らせ敵軍の攻め手を鈍らせる。","output":"領国の防衛力 +0.9% / Lv","icon":"shield","base":{"gold":370,"wood":185,"stone":145},"category":"defense","requiredKeep":2,"effect":0.009,"effectText":"領国の防衛力 +0.9% / Lv","capacity":0},{"id":"watchtower","name":"物見櫓","description":"遠方を見張り守備隊の備えを強くする。","output":"領国の防衛力 +1.0% / Lv","icon":"shield","base":{"gold":480,"wood":240,"stone":210},"category":"defense","requiredKeep":3,"effect":0.01,"effectText":"領国の防衛力 +1.0% / Lv","capacity":0},{"id":"guardhouse","name":"詰所","description":"守備兵の活動を支え防衛を強化する。","output":"領国の防衛力 +1.1% / Lv","icon":"shield","base":{"gold":590,"wood":295,"stone":275},"category":"defense","requiredKeep":4,"effect":0.011,"effectText":"領国の防衛力 +1.1% / Lv","capacity":0},{"id":"earthworks","name":"土塁","description":"土の防壁を築いて敵の侵攻を防ぐ。","output":"領国の防衛力 +1.2% / Lv","icon":"shield","base":{"gold":700,"wood":350,"stone":340},"category":"defense","requiredKeep":6,"effect":0.012,"effectText":"領国の防衛力 +1.2% / Lv","capacity":0},{"id":"outpost","name":"支城","description":"周辺の守りを固め各領地の防衛力を増す。","output":"領国の防衛力 +1.3% / Lv","icon":"shield","base":{"gold":810,"wood":405,"stone":405},"category":"defense","requiredKeep":8,"effect":0.013,"effectText":"領国の防衛力 +1.3% / Lv","capacity":0},{"id":"herb_garden","name":"薬草園","description":"守備兵の療養を支え防衛力を維持する。","output":"領国の防衛力 +1.4% / Lv","icon":"shield","base":{"gold":920,"wood":460,"stone":470},"category":"defense","requiredKeep":12,"effect":0.014,"effectText":"領国の防衛力 +1.4% / Lv","capacity":0},{"id":"library","name":"蔵書院","description":"書物を集め技術研究の費用を軽減する。","output":"研究費用を軽減する（レベルと政治力で強化）","icon":"book","base":{"gold":260,"wood":130,"stone":80},"category":"research","requiredKeep":1,"effect":0.005,"effectText":"研究費用を軽減する（レベルと政治力で強化）","capacity":0},{"id":"observatory","name":"天文台","description":"暦と観測の知を研究へ役立てる。","output":"研究費用を軽減する（レベルと政治力で強化）","icon":"book","base":{"gold":370,"wood":185,"stone":145},"category":"research","requiredKeep":2,"effect":0.006,"effectText":"研究費用を軽減する（レベルと政治力で強化）","capacity":0},{"id":"craft_lab","name":"工芸所","description":"加工技術の改良で研究の無駄を減らす。","output":"研究費用を軽減する（レベルと政治力で強化）","icon":"book","base":{"gold":480,"wood":240,"stone":210},"category":"research","requiredKeep":3,"effect":0.007,"effectText":"研究費用を軽減する（レベルと政治力で強化）","capacity":0},{"id":"engineering_shop","name":"普請工房","description":"建築と工作の知識を研究に生かす。","output":"研究費用を軽減する（レベルと政治力で強化）","icon":"book","base":{"gold":590,"wood":295,"stone":275},"category":"research","requiredKeep":4,"effect":0.008,"effectText":"研究費用を軽減する（レベルと政治力で強化）","capacity":0},{"id":"medical_school","name":"医術所","description":"医学の知見を集め技術研究を支える。","output":"研究費用を軽減する（レベルと政治力で強化）","icon":"book","base":{"gold":700,"wood":350,"stone":340},"category":"research","requiredKeep":6,"effect":0.009,"effectText":"研究費用を軽減する（レベルと政治力で強化）","capacity":0},{"id":"school","name":"寺子屋","description":"読み書きの学びを広め技術の基礎を育てる。","output":"研究費用を軽減する（レベルと政治力で強化）","icon":"book","base":{"gold":810,"wood":405,"stone":405},"category":"research","requiredKeep":8,"effect":0.01,"effectText":"研究費用を軽減する（レベルと政治力で強化）","capacity":0},{"id":"foreign_studies","name":"南蛮学舎","description":"海外の知識を取り入れ研究費用を軽減する。","output":"研究費用を軽減する（レベルと政治力で強化）","icon":"book","base":{"gold":920,"wood":460,"stone":470},"category":"research","requiredKeep":12,"effect":0.011,"effectText":"研究費用を軽減する（レベルと政治力で強化）","capacity":0},{"id":"envoy_house","name":"使者館","description":"使者を迎え交渉と情報収集の費用を減らす。","output":"同盟・偵察・武将登用の費用を軽減する","icon":"handshake","base":{"gold":260,"wood":130,"stone":80},"category":"diplomacy","requiredKeep":1,"effect":0.006,"effectText":"同盟・偵察・武将登用の費用を軽減する","capacity":0},{"id":"tea_house","name":"茶室","description":"交流の場を設け外交と登用を助ける。","output":"同盟・偵察・武将登用の費用を軽減する","icon":"handshake","base":{"gold":370,"wood":185,"stone":145},"category":"diplomacy","requiredKeep":2,"effect":0.007,"effectText":"同盟・偵察・武将登用の費用を軽減する","capacity":0},{"id":"temple","name":"寺院","description":"人と知の往来を支え外交の費用を軽減する。","output":"同盟・偵察・武将登用の費用を軽減する","icon":"handshake","base":{"gold":480,"wood":240,"stone":210},"category":"diplomacy","requiredKeep":3,"effect":0.008,"effectText":"同盟・偵察・武将登用の費用を軽減する","capacity":0},{"id":"shrine","name":"社","description":"領内の結束を深め対外交流を支える。","output":"同盟・偵察・武将登用の費用を軽減する","icon":"handshake","base":{"gold":590,"wood":295,"stone":275},"category":"diplomacy","requiredKeep":4,"effect":0.009,"effectText":"同盟・偵察・武将登用の費用を軽減する","capacity":0},{"id":"guest_house","name":"迎賓館","description":"客人をもてなし他勢力との交渉を助ける。","output":"同盟・偵察・武将登用の費用を軽減する","icon":"handshake","base":{"gold":700,"wood":350,"stone":340},"category":"diplomacy","requiredKeep":6,"effect":0.01,"effectText":"同盟・偵察・武将登用の費用を軽減する","capacity":0},{"id":"relay_station","name":"伝馬所","description":"使者の移動を整え交渉と偵察の費用を減らす。","output":"同盟・偵察・武将登用の費用を軽減する","icon":"handshake","base":{"gold":810,"wood":405,"stone":405},"category":"diplomacy","requiredKeep":8,"effect":0.011,"effectText":"同盟・偵察・武将登用の費用を軽減する","capacity":0},{"id":"intelligence_office","name":"情報所","description":"情報を集め外交・偵察・登用の費用を軽減する。","output":"同盟・偵察・武将登用の費用を軽減する","icon":"handshake","base":{"gold":920,"wood":460,"stone":470},"category":"diplomacy","requiredKeep":12,"effect":0.012,"effectText":"同盟・偵察・武将登用の費用を軽減する","capacity":0}];
   BUILDINGS.push(...EXTRA_FACILITIES);
   const BUILDING_BY_ID=Object.fromEntries(BUILDINGS.map(building=>[building.id,building]));
-  // Sento has a bounded personal construction catalogue. Existing private
-  // progress remains in the save so a change of office never destroys it;
-  // only these twelve, capped at twenty, contribute its personal effects.
+  // Sento develops its own twelve facilities. The former town and its paid
+  // queues remain in the personal campaign; neither role changes nor imports
+  // replace those records with the imperial residence's initial stages.
   const SENTO_BUILDING_IDS=Object.freeze([...CORE_BUILDING_IDS,'rice_paddy','guardhouse','library','tea_house']);
   const SENTO_BUILDING_SET=new Set(SENTO_BUILDING_IDS);
   const SENTO_BUILDINGS=Object.freeze(SENTO_BUILDING_IDS.map(id=>BUILDING_BY_ID[id]));
   const SENTO_BUILDING_LIMIT=20;
+  function newSentoDevelopment(){return{version:1,buildings:Object.fromEntries(SENTO_BUILDING_IDS.map(id=>[id,1])),jobs:[]};}
+  function normalizeSentoDevelopment(raw){
+    if(raw===undefined)return undefined;
+    const invalid=()=>{throw new Error('仙洞御所の育成記録が正しくありません。');},object=value=>value&&typeof value==='object'&&!Array.isArray(value),integer=(value,min,max)=>Number.isInteger(value)&&value>=min&&value<=max;
+    if(!object(raw)||raw.version!==1||Object.keys(raw).some(key=>!['version','buildings','jobs'].includes(key))||!object(raw.buildings)||Object.keys(raw.buildings).length!==SENTO_BUILDING_IDS.length||!SENTO_BUILDING_IDS.every(id=>integer(raw.buildings[id],1,SENTO_BUILDING_LIMIT))||!Array.isArray(raw.jobs)||raw.jobs.length>SENTO_BUILDING_IDS.length*(SENTO_BUILDING_LIMIT-1))invalid();
+    const buildings=Object.fromEntries(SENTO_BUILDING_IDS.map(id=>[id,raw.buildings[id]])),counts=new Map(),fields=['kind','id','remaining','total','remainingSeconds','totalSeconds','targetLevel'];
+    const jobs=raw.jobs.map(job=>{
+      if(!object(job)||Object.keys(job).some(key=>!fields.includes(key))||job.kind!=='building'||!SENTO_BUILDING_SET.has(job.id))invalid();
+      const count=counts.get(job.id)||0,target=buildings[job.id]+count+1,from=target-1,total=from>=16?3:from>=6||job.id==='keep'?2:1;
+      if(job.targetLevel!==target||target>SENTO_BUILDING_LIMIT||job.total!==total||job.totalSeconds!==total*60||!Number.isFinite(job.remainingSeconds)||job.remainingSeconds<=0||job.remainingSeconds>job.totalSeconds||job.remaining!==Math.ceil((job.remainingSeconds-1e-8)/60)||count&&job.remainingSeconds!==job.totalSeconds)invalid();
+      counts.set(job.id,count+1);return Object.fromEntries(fields.map(key=>[key,job[key]]));
+    });
+    if(counts.size>2+Math.floor(buildings.keep/8))invalid();
+    return{version:1,buildings,jobs};
+  }
   const RANKS=['D','C','B','A','S','SS','SSS','U'];
   const RANK_COST={D:180,C:260,B:400,A:600,S:900,SS:1300,SSS:1900,U:2700};
   const RANK_KEEP={D:1,C:1,B:2,A:3,S:5,SS:8,SSS:12,U:16};
@@ -826,6 +841,7 @@
         treaties:{},scouted:{},log:[],claimedQuests:[],giftReceipts:[],walking:walkingState(undefined,newWalkingCampaign()),seed:((options.seed??Date.now())>>>0)||123456789,
         lastBattle:null,march:null,marchHistory:[],stats:{battles:0,wins:0,upgrades:0,recruited:0,researches:0,gachaDraws:0,gachaDuplicates:0,castleUpgrades:0},won:false,gameOver:false
       };
+      if(this.isSento)this.state.sentoDevelopment=newSentoDevelopment();
       this.state.roaming=roamingState(undefined,this.state.walking.campaignId);
       this.state.covert=covertState(undefined,this.state.walking.campaignId);
       this.state.progress=normalizePlayerProgress(undefined,this.state);
@@ -834,7 +850,7 @@
       this.log('共通の時刻は60秒で1か月進みます。1560〜1615年を周回し、占領拠点を精算して最初の本拠から再出発します。家臣・施設・資源は引き継ぎます。','guide');
       this.log(`門出の贈り物として勾玉${GACHA.initial.toLocaleString()}を受け取りました。武将招集に使えます。`,'gacha');
       if(this.isAdmin)this.restoreAdminAssets();
-      if(this.isDeputy)this.restoreDeputyAssets();
+      if(this.isDeputy){if(this.isSento)this._enforceDeputyHome();this.restoreDeputyAssets();}
       if(options.staffBase&&this.isStaff)this.applyStaffBase(options.staffBase);
       if(options.branchAuthority!==undefined){const authority=this.setBranchAuthority(options.branchAuthority);if(!authority.ok)throw new Error(authority.message);}
       if(options.maintenanceAuthority!==undefined){const authority=this.setMaintenanceAuthority(options.maintenanceAuthority);if(!authority.ok)throw new Error(authority.message);}
@@ -905,6 +921,7 @@
     static scaleUpgradeCost(cost,ownedCastleCount){return scaleUpgradeCost(cost,ownedCastleCount);}
     static evaluationRank(score){return evaluationRank(score);}
     static get maxConstructionJobs(){return MAX_CONSTRUCTION_JOBS;}
+    static normalizeSentoDevelopment(raw){return normalizeSentoDevelopment(raw);}
     static normalizeBranchState(value,options={}){return normalizeBranchState(value,options);}
     static pruneBranchState(state,options={}){return pruneBranchState(state,options);}
     static branchFacilityCost(parentCastleId,facilityId,fromLevel){return branchFacilityCost(parentCastleId,facilityId,fromLevel);}
@@ -925,7 +942,7 @@
     get isAdmin(){return ADMIN_ACCESS.get(this)===true;}
     get isSento(){return !this.isAdmin&&SENTO_ACCESS.get(this)===true;}
     get isStaff(){return !this.isAdmin&&!this.isSento&&STAFF_ACCESS.get(this)===true;}
-    get isDeputy(){return !this.isAdmin&&!this.isSento&&!this.isStaff&&DEPUTY_ACCESS.get(this)===true;}
+    get isDeputy(){return !this.isAdmin&&!this.isStaff&&DEPUTY_ACCESS.get(this)===true;}
     // Only verified runtime metadata supplies court authority. It is never
     // inferred from a save, evaluation rank, title, clan, or imported flags.
     get isCourtEmperor(){return this.isStaff&&COURT_ACCESS.get(this)===true;}
@@ -1150,7 +1167,20 @@
         else if(keepTo){const work=s.jobs.find(job=>job.kind==='castle'&&job.id===to)||s.jobs.find(job=>job.kind==='castle'&&job.id===from);s.jobs=s.jobs.filter(job=>job.kind!=='castle'||job.id!==from&&job.id!==to);if(work&&s.castles[to].level<this.castleLevelLimit(to))s.jobs.push({...work,id:to,targetLevel:s.castles[to].level+1});}
         else s.jobs=s.jobs.flatMap(job=>job.kind==='castle'&&(job.id===from||job.id===to)?job.id===from&&s.castles[to].level<this.castleLevelLimit(to)?[{...job,id:to,targetLevel:s.castles[to].level+1}]:[]:[job]);
         s.captureRewards=[...new Set([...s.captureRewards.filter(value=>(keepFrom||value!==from)&&value!==to),to])];delete s.retainerSupport;};
-      if(this.isDeputy){if(!isHome){move(s.home,id);s.gameOver=false;return true;}source.owner=s.clan;if(s.cycle)s.cycle.home=id;delete s.retainerSupport;s.gameOver=false;return !owned;}
+      if(this.isDeputy){
+        // The verified deputy keeps Kagoshima during residence at Sento. These
+        // are separate holdings: neither retirement nor a repeated role refresh
+        // transfers, resets or replenishes either castle's troops and progress.
+        if(this.isSento){const missingReward=!s.captureRewards.includes(id);source.owner=s.clan;if(missingReward)s.captureRewards.push(id);delete s.retainerSupport;s.gameOver=false;return !owned||missingReward;}
+        if(!isHome){
+          // Leaving Sento restores the retained deputy home without replacing
+          // its development with the former imperial residence's castle state.
+          if(s.home===RETIRED_BASE_ID){source.owner=s.clan;s.home=id;s.cycle.home=id;if(!s.captureRewards.includes(id))s.captureRewards.push(id);delete s.retainerSupport;}
+          else move(s.home,id);
+          s.gameOver=false;return true;
+        }
+        source.owner=s.clan;if(s.cycle)s.cycle.home=id;delete s.retainerSupport;s.gameOver=false;return !owned;
+      }
       if(!owned&&!isHome){if(s.cycle?.home===id)s.cycle.home=s.home;return false;}
       const allowed=castleId=>CASTLE_BY_ID[castleId]&&!MAJOR_CITY_IDS.includes(castleId)&&castleId!==id&&castleId!==RETIRED_BASE_ID;
       // The recorded appointment home may be a conquered major city. Only an
@@ -1164,6 +1194,7 @@
       const s=this.state,id=RETIRED_BASE_ID,source=s.castles[id],wasHome=s.home===id,owned=source.owner===s.clan;
       const ordinary=castleId=>!!CASTLE_BY_ID[castleId]&&!['edo',STAFF_BASE_ID,DEPUTY_BASE_ID,id].includes(castleId),canonical=CLANS.find(clan=>clan.name===s.clan)?.home||'kiyosu';
       if(this.isSento){
+        this._ensureSentoDevelopment();
         if(!s.imperialResidence)s.imperialResidence={returnHome:ordinary(s.home)?s.home:canonical};
         s.home=id;s.cycle.home=id;source.owner=s.clan;s.gameOver=false;s.command=Math.min(s.command,this.commandMax());delete s.retainerSupport;
         s.jobs=s.jobs.filter(job=>job.kind!=='castle'||job.id!==id);
@@ -1171,7 +1202,7 @@
       }
       if(!owned&&!wasHome){delete s.imperialResidence;if(s.cycle.home===id)s.cycle.home=s.home;return false;}
       const released=new Set(this.releasedCastles()),returnHome=s.imperialResidence?.returnHome;
-      const fallback=ordinary(returnHome)&&!released.has(returnHome)?returnHome:CASTLES.find(c=>ordinary(c.id)&&!released.has(c.id)&&s.castles[c.id].owner===s.clan)?.id||(!released.has(canonical)?canonical:CASTLES.find(c=>ordinary(c.id)&&!released.has(c.id))?.id)||canonical;
+      const fallback=this.isDeputy?DEPUTY_BASE_ID:ordinary(returnHome)&&!released.has(returnHome)?returnHome:CASTLES.find(c=>ordinary(c.id)&&!released.has(c.id)&&s.castles[c.id].owner===s.clan)?.id||(!released.has(canonical)?canonical:CASTLES.find(c=>ordinary(c.id)&&!released.has(c.id))?.id)||canonical;
       if(wasHome){s.home=fallback;s.castles[fallback].owner=s.clan;if(!s.captureRewards.includes(fallback))s.captureRewards.push(fallback);}
       if(s.cycle.home===id)s.cycle.home=s.home;
       const original=CASTLE_BY_ID[id];s.castles[id]={owner:original.clan===s.clan?'在地衆':original.clan,troops:original.initialTroops,wall:original.wall,level:1};
@@ -1179,9 +1210,9 @@
     }
     setRoleAccess({isAdmin=false,isStaff=false,isDeputy=false,isSento=false}={},options={}){
       if(typeof isAdmin!=='boolean'||typeof isStaff!=='boolean'||typeof isDeputy!=='boolean'||typeof isSento!=='boolean')return fail('役職の認証状態が正しくありません。');
-      const wasSento=this.isSento,changed=this.isAdmin!==isAdmin||this.isSento!==(!isAdmin&&isSento)||this.isStaff!==(!isAdmin&&!isSento&&isStaff)||this.isDeputy!==(!isAdmin&&!isSento&&!isStaff&&isDeputy);if(changed){COURT_ACCESS.set(this,false);REGENT_ACCESS.set(this,false);COURT_PROTECTION.set(this,false);BRANCH_AUTHORITY.delete(this);BRANCH_PARENT_LOSSES.delete(this);}if(this.isStaff&&(!isStaff||isAdmin||isSento))this._clearStaffProjection();STAFF_ACCESS.set(this,isStaff);DEPUTY_ACCESS.set(this,isDeputy);SENTO_ACCESS.set(this,isSento);
+      const wasSento=this.isSento,changed=this.isAdmin!==isAdmin||this.isSento!==(!isAdmin&&isSento)||this.isStaff!==(!isAdmin&&!isSento&&isStaff)||this.isDeputy!==(!isAdmin&&(isSento||!isStaff)&&isDeputy);if(changed){COURT_ACCESS.set(this,false);REGENT_ACCESS.set(this,false);COURT_PROTECTION.set(this,false);BRANCH_AUTHORITY.delete(this);BRANCH_PARENT_LOSSES.delete(this);}if(this.isStaff&&(!isStaff||isAdmin||isSento))this._clearStaffProjection();STAFF_ACCESS.set(this,isStaff);DEPUTY_ACCESS.set(this,isDeputy);SENTO_ACCESS.set(this,isSento);
       if(wasSento&&!isSento)this._enforceSentoHome();
-      const result=this._setAdminAccess(isAdmin,options),migrated=this._enforceStaffHome(),deputyMigrated=this._enforceDeputyHome(options.deputyReturnHome),sentoMigrated=this._enforceSentoHome(),deputyRestored=this.isDeputy&&options.restoreAssets!==false?this.restoreDeputyAssets():null;if(!this.isStaff){this.state.command=Math.min(this.state.command,this.commandMax());this.state.governors=Object.fromEntries(Object.entries(this.state.governors).filter(([id])=>this.state.buildings[id]>0));if(this.constructionChains()>this.constructionSlots())this.state.staffService={baseId:STAFF_BASE_ID};}this._updateCampaignOutcome();return {...result,isStaff:this.isStaff,isDeputy:this.isDeputy,isSento:this.isSento,deputyRestored,changed:changed||result.changed||migrated||deputyMigrated||sentoMigrated||Boolean(deputyRestored?.changed)};
+      const result=this._setAdminAccess(isAdmin,options),migrated=this._enforceStaffHome(),deputyMigrated=this._enforceDeputyHome(options.deputyReturnHome),sentoMigrated=this._enforceSentoHome(),deputyRestored=this.isDeputy&&options.restoreAssets!==false?this.restoreDeputyAssets():null;if(!this.isStaff){this.state.command=Math.min(this.state.command,this.commandMax());this.state.governors=Object.fromEntries(Object.entries(this.state.governors).filter(([id])=>this.state.buildings[id]>0||this.state.sentoDevelopment?.buildings[id]>0));if(this.constructionChains()>this.constructionSlots())this.state.staffService={baseId:STAFF_BASE_ID};}this._updateCampaignOutcome();return {...result,isStaff:this.isStaff,isDeputy:this.isDeputy,isSento:this.isSento,deputyRestored,changed:changed||result.changed||migrated||deputyMigrated||sentoMigrated||Boolean(deputyRestored?.changed)};
     }
     setAdminAccess(isAdmin,options={}){if(typeof isAdmin!=='boolean')return fail('運営の認証状態が正しくありません。');return this.setRoleAccess({isAdmin,isStaff:STAFF_ACCESS.get(this)===true,isDeputy:DEPUTY_ACCESS.get(this)===true,isSento:SENTO_ACCESS.get(this)===true},options);}
     setSentoAccess(isSento,options={}){if(typeof isSento!=='boolean')return fail('仙洞御所の利用資格が正しくありません。');return this.setRoleAccess({isAdmin:ADMIN_ACCESS.get(this)===true,isStaff:STAFF_ACCESS.get(this)===true,isDeputy:DEPUTY_ACCESS.get(this)===true,isSento},options);}
@@ -1254,7 +1285,7 @@
     }
     constructionJobs(){
       const view=this.isStaff?STAFF_VIEW.get(this):null,elapsed=this.state.worldClock?.elapsedMs??this.state.turn*60000+this.state.realtime.elapsed*1000,waits=new Map(),positions=new Map();
-      const personal=this.state.jobs.map(job=>{
+      const personal=this._activeConstructionJobs().map(job=>{
         const key=job.kind+':'+job.id,queuePosition=(positions.get(key)||0)+1;
         const promisedStart=job.kind==='branch'&&Number.isSafeInteger(job.completesElapsedMs)?
           (job.completesElapsedMs-elapsed)/1000-job.remainingSeconds:0;
@@ -1637,10 +1668,12 @@
     adjacentTargets(){const ids=new Set();for(const ownId of this.ownedCastleIds())for(const id of CASTLE_BY_ID[ownId].neighbors)if((this.canOwnCastle(id)||id===DEPUTY_BASE_ID)&&this.state.castles[id].owner!==this.state.clan)ids.add(id);return [...ids].map(id=>this.castle(id));}
     commandMax(){return 3+Math.floor(this.buildingLevel('keep')/8);}
     constructionSlots(){return 2+Math.floor(this.buildingLevel('keep')/8);}
-    constructionChains(){return new Set(this.state.jobs.filter(j=>j.kind!=='research').map(j=>j.kind+':'+j.id)).size;}
+    _ensureSentoDevelopment(){return this.state.sentoDevelopment||(this.state.sentoDevelopment=newSentoDevelopment());}
+    _activeConstructionJobs(){return this.isSento?[...this.state.jobs.filter(job=>job.kind!=='building'),...this._ensureSentoDevelopment().jobs]:this.state.jobs;}
+    constructionChains(){return new Set(this._activeConstructionJobs().filter(j=>j.kind!=='research').map(j=>j.kind+':'+j.id)).size;}
     buildingCatalog(){return this.isSento?SENTO_BUILDINGS:BUILDINGS;}
     buildingMax(id){return this.isSento?(id===undefined||SENTO_BUILDING_SET.has(id)?SENTO_BUILDING_LIMIT:0):32;}
-    buildingLevel(id){return Math.min(this.state.buildings[id]||0,this.buildingMax(id));}
+    buildingLevel(id){return Math.min((this.isSento?this._ensureSentoDevelopment().buildings:this.state.buildings)[id]||0,this.buildingMax(id));}
     troopCapacity(){const buildings=this.effectiveBuildings(),extra=EXTRA_FACILITIES.filter(b=>b.category==='military').reduce((a,b)=>a+buildings[b.id]*b.capacity*this._governorBonus(b.id),0);return Math.min(ASSET_CAP,Math.floor((1000+buildings.barracks*2000+buildings.keep*500+(this.ownedCastleIds().filter(id=>id!==RETIRED_BASE_ID).length+(this._courtEstateLevelAt()>0?1:0)+homeRetainerCount(this.state)*RETAINER_SHARE)*INITIAL_CASTLE.capacity+extra)*this._governorBonus('barracks'))+this.branchFacilityBonuses().capacity);}
     log(text,kind='info'){this.state.log.unshift({turn:this.state.turn,text,kind});this.state.log=this.state.log.slice(0,160);}
     random(){const ctx=MARCH_CONTEXT.get(this);if(ctx){let x=ctx.seed>>>0;x^=x<<13;x^=x>>>17;x^=x<<5;ctx.seed=x>>>0;return(ctx.seed>>>0)/4294967296;}let x=this.state.seed>>>0;x^=x<<13;x^=x>>>17;x^=x<<5;this.state.seed=x>>>0;return(this.state.seed>>>0)/4294967296;}
@@ -1731,7 +1764,7 @@
     _governorViews(assignments=this.state.governors){const variants=new Set(this.state.officerVariants);return new Map([...new Set(Object.values(assignments))].map(id=>[id,this._governorOfficer(id,variants)]));}
     _governorBonus(id,officers,assignments=this.state.governors){return this.governorBonusFor(id,assignments[id],officers);}
     _facilityEffect(category,officers,assignments=this.state.governors){const buildings=this.effectiveBuildings();return EXTRA_FACILITIES.filter(b=>b.category===category).reduce((a,b)=>a+buildings[b.id]*b.effect*this._governorBonus(b.id,officers,assignments),0);}
-    buildingUnlock(id){const b=Object.hasOwn(BUILDING_BY_ID,id)?BUILDING_BY_ID[id]:null;if(!b)return{ok:false,requiredLevel:1,reason:'施設が見つかりません。'};if(this.isSento&&!SENTO_BUILDING_SET.has(id))return{ok:false,requiredLevel:b.requiredKeep,reason:'仙洞御所では12種類の施設を各20段階まで強化できます。'};const ok=this.buildingLevel('keep')>=b.requiredKeep;return{ok,requiredLevel:b.requiredKeep,reason:ok?'建設・増築できます。':`天守 Lv.${b.requiredKeep}が必要です。`};}
+    buildingUnlock(id){const b=Object.hasOwn(BUILDING_BY_ID,id)?BUILDING_BY_ID[id]:null;if(!b)return{ok:false,requiredLevel:1,reason:'施設が見つかりません。'};if(this.isSento&&!SENTO_BUILDING_SET.has(id))return{ok:false,requiredLevel:b.requiredKeep,reason:'仙洞御所では12種類の施設を各20段階まで強化できます。'};const requiredLevel=this.isSento?1:b.requiredKeep,ok=this.buildingLevel('keep')>=requiredLevel;return{ok,requiredLevel,reason:ok?'建設・増築できます。':`天守 Lv.${requiredLevel}が必要です。`};}
     governorDescription(id){const category=BUILDINGS.find(b=>b.id===id)?.category;const named={keep:'政治力に応じて武将の登用費用を軽減します。',barracks:'政治力に応じて兵数上限を増やし募兵費用を軽減します。',wall:'政治力に応じて本拠の防衛力を高めます。',academy:'政治力に応じて研究費用を軽減します。'};return named[id]||({gold:'政治力に応じてこの施設の金銭生産を増やします。',rice:'政治力に応じてこの施設の兵糧生産を増やします。',wood:'政治力に応じてこの施設の木材生産を増やします。',stone:'政治力に応じてこの施設の石材生産を増やします。',military:'政治力に応じてこの施設の攻撃力・兵数上限の効果を高めます。',defense:'政治力に応じてこの施設の防衛補正を高めます。',research:'政治力に応じてこの施設の研究費軽減を強化します。',diplomacy:'政治力に応じてこの施設の交渉・偵察・登用費軽減を強化します。'})[category]||'';}
     buildingSummary(id){const b=BUILDINGS.find(b=>b.id===id);if(!b)return'';const lv=this.buildingLevel(id);if(!lv)return'未建設';const gov=this._governorBonus(id),v=lv*b.effect*gov;if(!b.core){if(RESOURCES.includes(b.category))return`${({gold:'金銭',rice:'兵糧',wood:'木材',stone:'石材'})[b.category]} +${Math.floor(v).toLocaleString()} /月（技術補正前）`;if(b.category==='military')return`攻撃 +${(v*100).toFixed(1)}%・兵数 +${Math.floor(lv*b.capacity*gov).toLocaleString()}`;if(b.category==='defense')return`領国防衛 +${(v*100).toFixed(1)}%`;if(b.category==='research')return`研究効率 +${(v*100).toFixed(1)}%`;return`交渉効率 +${(v*100).toFixed(1)}%`;}
       if(id==='barracks')return `兵数上限 ${this.troopCapacity().toLocaleString()}`;
@@ -1883,17 +1916,17 @@
       // because a developed town produces more than the ordinary savings rate.
       return{...net,upkeep:maintenance.totalUpkeep.rice,grossRice,rankRiceBonus,gross,rawNet,surplusAdjustment,operatingNet,repairUpkeep,repair,net,troopUpkeep:maintenance.troopUpkeep,facilityUpkeep:maintenance.facilityUpkeep,governorCount:maintenance.governorCount,governorSalary:maintenance.governorSalary,totalTroops:maintenance.totalTroops,troopBreakdown:maintenance.troops,facilityLevels:maintenance.facilities};
     }
-    costs(id,fromLevel){const b=BUILDINGS.find(b=>b.id===id);if(fromLevel===undefined){const jobs=this.isStaff?STAFF_VIEW.get(this)?.base.jobs||[]:this.state.jobs;fromLevel=Math.max(this.state.buildings[id]??0,...jobs.filter(j=>j.kind==='building'&&j.id===id).map(j=>j.targetLevel));}if(!b||!Number.isInteger(fromLevel)||fromLevel<0||fromLevel>32||this.isSento&&(!SENTO_BUILDING_SET.has(id)||fromLevel>=SENTO_BUILDING_LIMIT))return null;const level=fromLevel,mult=1+level*.32+level*level*.025,turns=level>=16?3:level>=6||id==='keep'?2:1;return this.scaleUpgradeCost({gold:Math.round(b.base.gold*mult),wood:Math.round(b.base.wood*mult),stone:Math.round(b.base.stone*mult),rice:0,turns,seconds:turns*60});}
+    costs(id,fromLevel){const b=BUILDINGS.find(b=>b.id===id);if(fromLevel===undefined){const jobs=this.isStaff?STAFF_VIEW.get(this)?.base.jobs||[]:this.isSento?this._ensureSentoDevelopment().jobs:this.state.jobs;fromLevel=Math.max(this.isSento?this.buildingLevel(id):this.state.buildings[id]??0,...jobs.filter(j=>j.kind==='building'&&j.id===id).map(j=>j.targetLevel));}if(!b||!Number.isInteger(fromLevel)||fromLevel<0||fromLevel>32||this.isSento&&(!SENTO_BUILDING_SET.has(id)||fromLevel>=SENTO_BUILDING_LIMIT))return null;const level=fromLevel,mult=1+level*.32+level*level*.025,turns=level>=16?3:level>=6||id==='keep'?2:1;return this.scaleUpgradeCost({gold:Math.round(b.base.gold*mult),wood:Math.round(b.base.wood*mult),stone:Math.round(b.base.stone*mult),rice:0,turns,seconds:turns*60});}
     upgrade(id){
       if(this.isStaff)return fail('共同普請は通信で全スタッフへ反映します。');
       const g=this._guard();if(g)return g;
       const b=BUILDINGS.find(b=>b.id===id);if(!b)return fail('施設が見つかりません。');
-      const chain=this.state.jobs.filter(j=>j.kind==='building'&&j.id===id),level=chain.at(-1)?.targetLevel??this.state.buildings[id];
+      const jobs=this.isSento?this._ensureSentoDevelopment().jobs:this.state.jobs,chain=jobs.filter(j=>j.kind==='building'&&j.id===id),level=chain.at(-1)?.targetLevel??(this.isSento?this.buildingLevel(id):this.state.buildings[id]);
       if(level>=this.buildingMax(id))return fail(this.isSento?SENTO_BUILDING_SET.has(id)?'仙洞御所の施設は最高のLv.20まで建設・予約されています。':'仙洞御所では12種類の施設を各20段階まで強化できます。':'この施設は最高レベルまで建設・予約されています。');
       const unlock=this.buildingUnlock(id);if(!unlock.ok)return fail(unlock.reason);
       if(!chain.length&&this.constructionChains()>=this.constructionSlots())return fail(`同時に建設・増築できる施設は${this.constructionSlots()}つまでです。`);
       const cost=this.costs(id,level);if(!this._canPay(cost))return fail('増築に必要な資源が足りません。');
-      const startsInSeconds=chain.reduce((sum,j)=>sum+j.remainingSeconds,0);this._pay(cost);this.state.jobs.push({kind:'building',id,remaining:cost.turns,total:cost.turns,remainingSeconds:cost.turns*60,totalSeconds:cost.turns*60,targetLevel:level+1});
+      const startsInSeconds=chain.reduce((sum,j)=>sum+j.remainingSeconds,0);this._pay(cost);jobs.push({kind:'building',id,remaining:cost.turns,total:cost.turns,remainingSeconds:cost.turns*60,totalSeconds:cost.turns*60,targetLevel:level+1});
       return this._action(`${b.name}をLv.${level+1}へ${chain.length?'連続増築として予約':'建設・増築開始'}。${chain.length?'前の工事に続いて着工し、':''}工期${cost.turns*60}秒（通常速度）。`,'build',{queued:chain.length>0,targetLevel:level+1,startsInSeconds});
     }
     castleBenefits(id,level){const c=this.castle(id);if(!c)return null;const lv=level===undefined?c.level:level;if(!Number.isInteger(lv)||lv<1||lv>this.castleLevelLimit(id))return null;const shares=1+homeRetainerCount(this.state,id)*RETAINER_SHARE;
@@ -2647,9 +2680,9 @@
       const releasedCastles=this.releasedCastles(),released=new Set(releasedCastles),cycleHome=released.has(s.cycle.home)?s.home:s.cycle.home;
       let home=this.isAdmin?ADMIN_ASSETS.castleId:this.isSento?RETIRED_BASE_ID:beforeAppointment?view.personalCycleHome:this.isStaff?STAFF_BASE_ID:cycleHome;
       if(released.has(home))home=CASTLES.find(c=>this.canOwnCastle(c.id)&&!released.has(c.id)&&s.castles[c.id].owner===s.clan)?.id||CASTLES.find(c=>this.canOwnCastle(c.id)&&!released.has(c.id))?.id||home;
-      const captured=CASTLES.filter(c=>c.id!==home&&s.castles[c.id].owner===s.clan&&this.canOwnCastle(c.id)).length;
+      const retainedDeputy=this.isSento&&this.isDeputy, captured=CASTLES.filter(c=>c.id!==home&&(!retainedDeputy||c.id!==DEPUTY_BASE_ID)&&s.castles[c.id].owner===s.clan&&this.canOwnCastle(c.id)).length;
       const reward={cycle:s.cycle.index,captured,gold:captured*1000,rice:captured*1000,magatama:captured*100};
-      this.recordRegionConquests();const protectedRegions=this.protectedRegions(),retainedRegions=[...protectedRegions],retained=new Set([home,...REGION_CONQUEST.regions.filter(region=>retainedRegions.includes(region.region)).flatMap(region=>region.castleIds)].filter(id=>!released.has(id)));
+      this.recordRegionConquests();const protectedRegions=this.protectedRegions(),retainedRegions=[...protectedRegions],retained=new Set([home,...(retainedDeputy?[DEPUTY_BASE_ID]:[]),...REGION_CONQUEST.regions.filter(region=>retainedRegions.includes(region.region)).flatMap(region=>region.castleIds)].filter(id=>!released.has(id)));
       const homeBefore={...s.castles[home]},scale={easy:.8,normal:1,hard:1.2}[s.difficulty];
       s.castles=Object.fromEntries(CASTLES.map(c=>[c.id,c.id===home&&!released.has(home)?{...homeBefore,owner:s.clan,troops:Math.max(INITIAL_CASTLE.garrison,homeBefore.troops),wall:Math.max(homeBefore.wall,this.buildingLevel('wall'))}:retained.has(c.id)?copy(s.castles[c.id]):{owner:c.clan===s.clan?'在地衆':c.clan,troops:Math.round(c.initialTroops*scale),wall:c.wall,level:1}]));
       s.home=home;s.cycle={index,home,latestReward:reward,retainedRegions,protectedRegions,releasedCastles};s.jobs=s.jobs.filter(job=>job.kind!=='castle'||retained.has(job.id));
@@ -2677,9 +2710,11 @@
         // Rates only change at a monthly boundary or completion. Integrating each
         // interval makes long shared-clock catch-up exact without one loop per second.
         const elapsed=elapsedMillis(s);this._projectStaffAt(elapsed);const view=this.isStaff?STAFF_VIEW.get(this):null,nextShared=view?Math.min(...view.events.filter(e=>e.effectiveElapsedMs>elapsed).map(e=>e.effectiveElapsedMs),view.base.accessSinceElapsedMs>elapsed?view.base.accessSinceElapsedMs:Infinity,view.base.clanSinceElapsedMs>elapsed?view.base.clanSinceElapsedMs:Infinity):Infinity;
-        const activeJobs=new Set(),activeKeys=new Set();let nextBranchStart=Infinity;
-        for(const job of s.jobs){
-          const key=job.kind+':'+job.id;if(activeKeys.has(key))continue;activeKeys.add(key);
+        // Both paid queues share one clock, but never share a facility stage.
+        // Inactive residence work finishes in its own saved development record.
+        const sentoJobs=new Set(s.sentoDevelopment?.jobs||[]),allJobs=[...s.jobs,...sentoJobs],activeJobs=new Set(),activeKeys=new Set();let nextBranchStart=Infinity;
+        for(const job of allJobs){
+          const key=(sentoJobs.has(job)?'sento:':'')+job.kind+':'+job.id;if(activeKeys.has(key))continue;activeKeys.add(key);
           // A defender can receive a completed predecessor before catching up
           // its private clock. Its successor must still wait for the promised start.
           const start=job.kind==='branch'&&Number.isSafeInteger(job.completesElapsedMs)?
@@ -2705,20 +2740,22 @@
           rt.incomeRemainders[key]=Math.abs(accrued-units)<1e-8?0:accrued-units;
           if((after===0&&accrued<0)||(after===ASSET_CAP&&accrued>0))rt.incomeRemainders[key]=0;
         }
-        const pending=[];
-        for(const job of s.jobs){
+        const personalPending=[],sentoPending=[];
+        for(const job of allJobs){
+          const sentoJob=sentoJobs.has(job),pending=sentoJob?sentoPending:personalPending;
           if(!activeJobs.has(job)){pending.push(job);continue;}
           job.remainingSeconds=precise(Math.max(0,job.remainingSeconds-step));
           job.remaining=Math.max(0,Math.ceil((job.remainingSeconds-1e-8)/60));
           if(job.remainingSeconds<=1e-8){
             const def=job.kind==='branch'&&job.facilityId?BRANCH_FACILITIES.find(v=>v.id===job.facilityId):(job.kind==='building'?BUILDINGS:job.kind==='castle'?CASTLES:job.kind==='branch'?BRANCH_SITES:TECHS).find(v=>v.id===job.id);
             if(job.kind==='building'){
-              const staffView=this.isStaff?STAFF_VIEW.get(this):null,personal=staffView?.personalBuildings;
-              (personal||s.buildings)[job.id]=job.targetLevel;s.stats.upgrades++;
+              const staffView=!sentoJob&&this.isStaff?STAFF_VIEW.get(this):null,personal=staffView?.personalBuildings;
+              (sentoJob?s.sentoDevelopment.buildings:personal||s.buildings)[job.id]=job.targetLevel;s.stats.upgrades++;
               if(job.id==='wall'){
-                if(!staffView||staffView.phase==='personal')s.castles[s.home].wall=Math.max(s.castles[s.home].wall,job.targetLevel);
+                const home=sentoJob?RETIRED_BASE_ID:this.isSento?(this.isDeputy?DEPUTY_BASE_ID:s.imperialResidence?.returnHome):s.home;
+                if(!staffView||staffView.phase==='personal'){const castle=s.castles[home];if(castle?.owner===s.clan)castle.wall=Math.max(castle.wall,job.targetLevel);}
                 else if(!['edo',STAFF_BASE_ID].includes(staffView.personalHome)){staffView.personalHomeCastle.wall=Math.max(staffView.personalHomeCastle.wall,job.targetLevel);const former=s.castles[staffView.personalHome];if(former.owner===s.clan)former.wall=Math.max(former.wall,job.targetLevel);}
-                this._anchorCastleDurability(staffView&&staffView.phase!=='personal'?staffView.personalHome:s.home,Math.round(elapsed+step*1000));this._rememberStaffPersonalProgress();
+                const target=staffView&&staffView.phase!=='personal'?staffView.personalHome:home;if(s.castles[target]?.owner===s.clan)this._anchorCastleDurability(target,Math.round(elapsed+step*1000));this._rememberStaffPersonalProgress();
               }
             }
             else if(job.kind==='castle'){
@@ -2733,11 +2770,11 @@
             }
             else if(job.kind==='branch'){const branch=s.branches.find(row=>row.id===job.id);if(!branch)continue;if(job.facilityId){if(!completeBranchFacility(branch,job,elapsed+step*1000))continue;}else{branch.level=job.targetLevel;branch.fallen=false;if(job.repair)delete branch.durability;else this._anchorBranchDurability(branch.id,Math.round(elapsed+step*1000));}}
             else{s.tech[job.id]=job.targetLevel;s.stats.researches++;}
-            const name=job.kind==='branch'&&job.facilityId?BRANCH_BY_ID[job.id].name+'・'+def.name:def.name,text=`${name} Lv.${job.targetLevel}の${job.repair?'修復':job.kind==='research'?'研究':'普請'}が完成しました。`;
+            const name=(sentoJob?'仙洞御所・':'')+(job.kind==='branch'&&job.facilityId?BRANCH_BY_ID[job.id].name+'・'+def.name:def.name),text=`${name} Lv.${job.targetLevel}の${job.repair?'修復':job.kind==='research'?'研究':'普請'}が完成しました。`;
             events.push(text);this.log(text,'complete');completed.push({kind:job.kind,id:job.id,name,level:job.targetLevel,...(job.repair?{repair:true}:{}),...(job.facilityId?{facilityId:job.facilityId}:{})});
           }else pending.push(job);
         }
-        s.jobs=pending;
+        s.jobs=personalPending;if(s.sentoDevelopment)s.sentoDevelopment.jobs=sentoPending;
         if(s.command<this.commandMax()){
           rt.commandProgress=precise(rt.commandProgress+step);
           while(rt.commandProgress>=20-1e-8&&s.command<this.commandMax()){s.command++;rt.commandProgress=precise(Math.max(0,rt.commandProgress-20));}
@@ -2795,6 +2832,7 @@
       if(s.clan!==ADMIN_ASSETS.clanName&&!CLANS.some(c=>c.name===s.clan)||!CASTLE_BY_ID[s.home]||!['easy','normal','hard'].includes(s.difficulty))invalid();
       if(s.magatama===undefined)s.magatama=GACHA.initial;try{normalizeAssets(s);}catch(error){invalid();}
       const g=new SengokuEngine({clan:s.clan===ADMIN_ASSETS.clanName?'徳川家':s.clan,difficulty:s.difficulty,officers,isAdmin:options?.isAdmin===true,isStaff:options?.isStaff===true,isDeputy:options?.isDeputy===true,isSento:options?.isSento===true,isCourtEmperor:options?.isCourtEmperor===true,isCourtRegent:options?.isCourtRegent===true,isCourtProtected:options?.isCourtProtected===true});
+      if(s.sentoDevelopment!==undefined)try{s.sentoDevelopment=normalizeSentoDevelopment(s.sentoDevelopment);}catch{invalid();}
       if(isObj(s.castles)&&!Object.hasOwn(s.castles,RETIRED_BASE_ID)){const original=CASTLE_BY_ID[RETIRED_BASE_ID];s.castles[RETIRED_BASE_ID]={owner:original.clan===s.clan?'在地衆':original.clan,troops:original.initialTroops,wall:original.wall,level:1};}
       const oldMap=isObj(s.castles)&&!Object.hasOwn(s.castles,STAFF_BASE_ID)&&Object.keys(s.castles).length===CASTLES.length-1&&CASTLES.filter(c=>c.id!==STAFF_BASE_ID).every(c=>Object.hasOwn(s.castles,c.id));
       const legacyStaff=s.staffService?.baseId==='sunpu'||oldMap&&s.home==='sunpu'&&(s.clan===ADMIN_ASSETS.clanName||g.isStaff);
@@ -2812,14 +2850,15 @@
         }
         if(s.staffService)s.staffService={...s.staffService,baseId:STAFF_BASE_ID};
       }
-      const serviceSave=[STAFF_BASE_ID,'sunpu'].includes(s.staffService?.baseId);if(serviceSave&&!g.isStaff){s.command=Math.min(Number(s.command),3+Math.floor(s.buildings?.keep/8));if(isObj(s.governors))s.governors=Object.fromEntries(Object.entries(s.governors).filter(([id])=>!BUILDINGS.some(b=>b.id===id)||s.buildings?.[id]>0));}
+      const serviceSave=[STAFF_BASE_ID,'sunpu'].includes(s.staffService?.baseId);if(serviceSave&&!g.isStaff){s.command=Math.min(Number(s.command),3+Math.floor((g.isSento&&s.sentoDevelopment?s.sentoDevelopment.buildings.keep:s.buildings?.keep)/8));if(isObj(s.governors))s.governors=Object.fromEntries(Object.entries(s.governors).filter(([id])=>!BUILDINGS.some(b=>b.id===id)||s.buildings?.[id]>0||s.sentoDevelopment?.buildings[id]>0));}
       if(s.troopTransferSequence===undefined)s.troopTransferSequence=0;
       if(!num(s.turn,0,MAX_TURN)||!num(s.troops,0,ASSET_CAP)||!num(s.troopTransferSequence,0,1000000000)||!num(s.morale,0,100)||!num(s.prestige)||!num(s.command,0,7)||!num(s.seed,0,4294967295))invalid();
       s.upkeep=normalizeUpkeepState(s.upkeep,s.turn);
       s.repair=normalizeRepairState(s.repair,s.turn);
       if(!isObj(s.resources)||!RESOURCES.every(k=>num(s.resources[k])))invalid();
       if(!isObj(s.buildings)||Object.keys(s.buildings).length!==BUILDINGS.length||!BUILDINGS.every(b=>num(s.buildings[b.id],b.core?1:0,32)))invalid();
-      if(!g.isStaff&&s.command>3+Math.floor(s.buildings.keep/8))invalid();
+      const commandKeep=g.isSento&&s.sentoDevelopment?s.sentoDevelopment.buildings.keep:!g.isSento&&s.home===RETIRED_BASE_ID&&s.sentoDevelopment?Math.max(s.buildings.keep,s.sentoDevelopment.buildings.keep):s.buildings.keep;
+      if(!g.isStaff&&s.command>3+Math.floor(commandKeep/8))invalid();
       if(!isObj(s.tech)||!TECHS.every(t=>num(s.tech[t.id],0,t.max)))invalid();
       const validOwner=new Set([...CASTLES.map(c=>c.clan),'在地衆',ADMIN_ASSETS.clanName]);for(const c of CLANS)validOwner.add(c.name);
       // Legacy metropolitan saves used Lv.64. Validate that former range first,
@@ -2829,7 +2868,7 @@
       try{for(const row of Object.values(s.castles))if(row.durability!==undefined)row.durability=normalizeDurability(row.durability);}catch{invalid();}
       if(!Array.isArray(s.officers)||s.officers.length>g.roster.length||new Set(s.officers).size!==s.officers.length||s.officers.some(id=>typeof id!=='string'||!g.officer(id)))invalid();
       if(!Array.isArray(s.army)||s.army.length>3||new Set(s.army).size!==s.army.length||s.army.some(id=>!s.officers.includes(id)))invalid();
-      if(!isObj(s.governors)||Object.keys(s.governors).some(id=>!BUILDINGS.some(b=>b.id===id)||!g.isStaff&&s.buildings[id]<1)||Object.values(s.governors).some(id=>!s.officers.includes(id)||s.army.includes(id))||new Set(Object.values(s.governors)).size!==Object.values(s.governors).length)invalid();
+      if(!isObj(s.governors)||Object.keys(s.governors).some(id=>!BUILDINGS.some(b=>b.id===id)||!g.isStaff&&s.buildings[id]<1&&!(s.sentoDevelopment?.buildings[id]>0))||Object.values(s.governors).some(id=>!s.officers.includes(id)||s.army.includes(id))||new Set(Object.values(s.governors)).size!==Object.values(s.governors).length)invalid();
       const scalar=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
       if(s.realtime===undefined)s.realtime={running:true,speed:1,elapsed:0,commandProgress:0,incomeRemainders:{gold:0,rice:0,wood:0,stone:0}};
       const rt=s.realtime;
@@ -2867,7 +2906,13 @@
         if(!defs.some(d=>d.id===j.id)||j.targetLevel!==current+count+1||j.targetLevel>limit||
           castle&&s.castles[j.id]?.owner!==s.clan||count&&(j.kind!=='building'||j.remainingSeconds!==j.totalSeconds))invalid();
       }
-      if(s.jobs.filter(j=>j.kind==='research').length>1||[...jobkeys.keys()].filter(key=>!key.startsWith('research:')).length>(g.isStaff||serviceSave?6:2+Math.floor(s.buildings.keep/8)))invalid();
+      const personalSlots=g.isStaff||serviceSave?6:2+Math.floor(s.buildings.keep/8),constructionKeys=[...jobkeys.keys()].filter(key=>!key.startsWith('research:'));
+      // Former-town, imperial and common-castle work can coexist after a role
+      // change. Validate the saved banks separately; new work still checks the
+      // active combined queue in constructionChains before taking payment.
+      if(s.jobs.filter(j=>j.kind==='research').length>1)invalid();
+      if(s.sentoDevelopment){const commonSlots=Math.max(personalSlots,2+Math.floor(s.sentoDevelopment.buildings.keep/8));if(constructionKeys.filter(key=>key.startsWith('building:')).length>personalSlots||constructionKeys.filter(key=>!key.startsWith('building:')).length>commonSlots)invalid();}
+      else if(constructionKeys.length>personalSlots)invalid();
       s.jobs=s.jobs.filter(j=>j.kind!=='castle'||j.targetLevel<=g.castleLevelLimit(j.id));
       if(!isObj(s.treaties)||Object.entries(s.treaties).some(([k,v])=>!validOwner.has(k)||k===s.clan||!num(v,0,MAX_TURN+6)))invalid();
       if(!isObj(s.scouted)||Object.entries(s.scouted).some(([k,v])=>!CASTLE_BY_ID[k]||!num(v,0,MAX_TURN+6)))invalid();
@@ -2897,6 +2942,7 @@
       if(s.imperialResidence!==undefined&&(!isObj(s.imperialResidence)||Object.keys(s.imperialResidence).some(key=>key!=='returnHome')||!CASTLE_BY_ID[s.imperialResidence.returnHome]||['edo',STAFF_BASE_ID,DEPUTY_BASE_ID,RETIRED_BASE_ID].includes(s.imperialResidence.returnHome)))invalid();
       const n=g.state;for(const k of ['clan','home','turn','difficulty','upkeep','repair','resources','troops','troopTransferSequence','morale','prestige','command','buildings','jobs','branches','officers','officerVariants','officerHealth','army','governors','tech','castles','treaties','scouted','log','claimedQuests','giftReceipts','walking','roaming','covert','progress','magatama','captureRewards','gachaHistory','seed','stats','realtime','march','marchHistory'])n[k]=copy(s[k]);
       if(s.imperialResidence!==undefined)n.imperialResidence={returnHome:s.imperialResidence.returnHome};
+      if(s.sentoDevelopment!==undefined)n.sentoDevelopment=s.sentoDevelopment;
       n.jobs=n.jobs.map(j=>({...Object.fromEntries(['kind','id','remaining','total','remainingSeconds','totalSeconds','targetLevel'].map(k=>[k,j[k]])),...(j.kind==='branch'&&j.repair===true?{repair:true}:{}),...(j.kind==='branch'&&j.facilityId!==undefined?{facilityId:j.facilityId}:{}),...(j.kind==='branch'&&j.completesElapsedMs!==undefined?{completesElapsedMs:j.completesElapsedMs}:{})}));
       if(serviceSave){n.staffService={baseId:STAFF_BASE_ID};if(CLANS.some(c=>c.name===s.staffService.personalClan)){
         const clan=s.staffService.personalClan,valid=id=>CASTLE_BY_ID[id]&&!['edo',STAFF_BASE_ID].includes(id),home=valid(s.staffService.personalHome)?s.staffService.personalHome:CLANS.find(c=>c.name===clan).home,cycleHome=valid(s.staffService.personalCycleHome)?s.staffService.personalCycleHome:home,rawHome=s.staffService.personalHomeCastle;
@@ -2921,7 +2967,7 @@
       if(s.lastBattle?.durability!==undefined)try{s.lastBattle.durability=normalizeDurabilityBattle(s.lastBattle.durability);}catch{invalid();}
       if(s.lastBattle!==null&&s.lastBattle!==undefined){const b=s.lastBattle;if(!isObj(b)||typeof b.won!=='boolean'||!CASTLE_BY_ID[b.castleId]||!num(b.ourBefore)||!num(b.ourLost)||!num(b.enemyBefore)||!num(b.enemyLost)||!Array.isArray(b.phases)||b.phases.length>10||b.phases.some(p=>!isObj(p)||typeof p.title!=='string'||p.title.length>50||typeof p.text!=='string'||p.text.length>1000)||!isObj(b.rewards)||!num(b.rewards.gold)||!num(b.rewards.rice)||!num(b.rewards.magatama??0)||b.capturedOfficer!==null&&b.capturedOfficer!==undefined&&!g.officer(b.capturedOfficer))invalid();n.lastBattle={won:b.won,castleId:b.castleId,castleName:CASTLE_BY_ID[b.castleId].name,ourBefore:b.ourBefore,ourLost:b.ourLost,enemyBefore:b.enemyBefore,enemyLost:b.enemyLost,phases:copy(b.phases),rewards:{gold:b.rewards.gold,rice:b.rewards.rice,magatama:b.rewards.magatama??0},capturedOfficer:b.capturedOfficer||null,garrison:num(b.garrison)?b.garrison:0,tactic:TACTICS.some(t=>t.id===b.tactic)?b.tactic:'balanced',turn:num(b.turn,0,MAX_TURN)?b.turn:n.turn,...(b.durability?{durability:copy(b.durability)}:{})};if(b.branchId!==undefined){const site=BRANCH_BY_ID[b.branchId];if(!site||site.parentCastleId!==b.castleId||b.parentCastleId!==undefined&&b.parentCastleId!==site.parentCastleId||b.rewards.gold||b.rewards.rice||b.rewards.magatama||b.capturedOfficer||b.garrison)invalid();Object.assign(n.lastBattle,{branchId:site.id,parentCastleId:site.parentCastleId,castleName:site.name,captured:false});}}
       if(serviceSave&&!g.isStaff&&!g.isAdmin&&STAFF_ORIGIN.has(g))g._clearStaffProjection();
-      g._enforceAdminRestrictions();if(g.isAdmin)g.restoreAdminAssets();g._enforceStaffHome();g._enforceDeputyHome(options.deputyReturnHome);g._enforceSentoHome();if(g.isDeputy)g.restoreDeputyAssets();if(g.isAdmin)n.cycle.home='edo';else if(n.cycle.home==='edo')n.cycle.home=n.home;if(g.isStaff&&options.staffBase)g.applyStaffBase(options.staffBase);if(legacyRepair)g._migrateLegacyRepair();g._updateCampaignOutcome();if(options.branchAuthority!==undefined){const authority=g.setBranchAuthority(options.branchAuthority);if(!authority.ok)throw new Error(authority.message);}if(options.maintenanceAuthority!==undefined){const authority=g.setMaintenanceAuthority(options.maintenanceAuthority);if(!authority.ok)throw new Error(authority.message);}if(options.courtEstateProjection!==undefined){const authority=g.setCourtEstateProjection(options.courtEstateProjection);if(!authority.ok)throw new Error(authority.message);}return g;
+      g._enforceAdminRestrictions();if(g.isAdmin)g.restoreAdminAssets();g._enforceStaffHome();g._enforceDeputyHome(options.deputyReturnHome);g._enforceSentoHome();if(!g.isStaff)n.command=Math.min(n.command,g.commandMax());if(g.isDeputy)g.restoreDeputyAssets();if(g.isAdmin)n.cycle.home='edo';else if(n.cycle.home==='edo')n.cycle.home=n.home;if(g.isStaff&&options.staffBase)g.applyStaffBase(options.staffBase);if(legacyRepair)g._migrateLegacyRepair();g._updateCampaignOutcome();if(options.branchAuthority!==undefined){const authority=g.setBranchAuthority(options.branchAuthority);if(!authority.ok)throw new Error(authority.message);}if(options.maintenanceAuthority!==undefined){const authority=g.setMaintenanceAuthority(options.maintenanceAuthority);if(!authority.ok)throw new Error(authority.message);}if(options.courtEstateProjection!==undefined){const authority=g.setCourtEstateProjection(options.courtEstateProjection);if(!authority.ok)throw new Error(authority.message);}return g;
     }
   }
   // Player progression is an optional, versioned section. Older saves receive

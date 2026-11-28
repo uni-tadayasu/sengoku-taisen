@@ -2,21 +2,21 @@ import assert from 'node:assert/strict';
 import {assertSentoUpgradeTransition} from './sento-upgrades.js';
 import {GameEngine,GAME_OFFICERS} from './game-runtime.js';
 import {harness} from './test-support.mjs';
-import {fixture,post,row,appoint,nominateSuccessor,certifySuccessor} from './test-court-support.mjs';
+import {fixture,post,row,save,updateSave,appoint,nominateSuccessor,certifySuccessor} from './test-court-support.mjs';
 
 const clone=structuredClone,user={is_sento:true},fail=(status,code,message)=>{throw Object.assign(Error(message),{status,code});};
 const reject=(before,after)=>assert.throws(()=>assertSentoUpgradeTransition(before,after,user,fail),{code:'SENTO_UPGRADE_LIMIT'});
-let checks=0;
+let checks=0,calls=0;
 function test(name,run){run();checks++;console.log('PASS '+name);}
 const game=new GameEngine({officers:GAME_OFFICERS,isSento:true,seed:9}),base=JSON.parse(game.exportSave()),rules=globalThis.SENGOKU_DATA.sentoRules;
-test('each of the12 current facilities accepts20 but rejects21 for new growth',()=>{
+test('each of the12 residence facilities begins at1 and accepts20 but rejects21',()=>{
  assert.equal(rules.facilityIds.length,12);assert.equal(rules.limit,20);
- for(const id of rules.facilityIds){const next=clone(base);next.state.buildings[id]=20;assertSentoUpgradeTransition(base,next,user,fail);next.state.buildings[id]=21;reject(base,next);}
+ for(const id of rules.facilityIds){assert.equal(base.state.sentoDevelopment.buildings[id],1);const next=clone(base);next.state.sentoDevelopment.buildings[id]=20;assertSentoUpgradeTransition(base,next,user,fail);next.state.sentoDevelopment.buildings[id]=21;reject(base,next);}
 });
-test('other facilities cannot start or gain a new level',()=>{
- for(const building of globalThis.SENGOKU_DATA.buildings.filter(b=>!rules.facilityIds.includes(b.id))){
+test('Sento cannot mutate the preserved personal estate or start new personal queues',()=>{
+ for(const building of globalThis.SENGOKU_DATA.buildings){
   const next=clone(base);next.state.buildings[building.id]++;reject(base,next);
-  next.state.buildings[building.id]--;next.state.jobs.push({kind:'building',id:building.id,targetLevel:1});reject(base,next);
+  next.state.buildings[building.id]--;next.state.jobs.push({kind:'building',id:building.id,targetLevel:next.state.buildings[building.id]+1});reject(base,next);
  }
 });
 test('legacy high completed levels remain loadable but cannot start another over-cap job',()=>{
@@ -29,21 +29,78 @@ test('paid legacy queues may remain and complete, without authorizing further qu
  assertSentoUpgradeTransition(old,clone(old),user,fail);
  const complete=clone(old);complete.state.jobs=[];complete.state.buildings.farm=21;complete.state.buildings.dojo=8;assertSentoUpgradeTransition(old,complete,user,fail);
  const extra=clone(complete);extra.state.jobs.push({kind:'building',id:'dojo',targetLevel:9});reject(old,extra);
- const replay=clone(old);replay.state.walking.campaignId+='-new';reject(old,replay);
+});
+test('a departed holder can finish paid residence queues without starting new ones or losing progress',()=>{
+ const old=clone(base);old.state.sentoDevelopment.buildings.farm=5;old.state.sentoDevelopment.jobs=[{kind:'building',id:'farm',targetLevel:6}];
+ const complete=clone(old);complete.state.sentoDevelopment.jobs=[];complete.state.sentoDevelopment.buildings.farm=6;
+ assertSentoUpgradeTransition(old,complete,{},fail);
+ const extra=clone(complete);extra.state.sentoDevelopment.jobs.push({kind:'building',id:'farm',targetLevel:7});assert.throws(()=>assertSentoUpgradeTransition(old,extra,{},fail),{code:'SENTO_DEVELOPMENT_CHANGED'});
+ const discarded=clone(old);discarded.state.sentoDevelopment.jobs=[];assert.throws(()=>assertSentoUpgradeTransition(old,discarded,user,fail),{code:'SENTO_DEVELOPMENT_CHANGED'});
+ const rewind=clone(complete);rewind.state.sentoDevelopment.buildings.farm=1;assert.throws(()=>assertSentoUpgradeTransition(complete,rewind,user,fail),{code:'SENTO_DEVELOPMENT_CHANGED'});
+});
+test('a new story may reset the residence, while an ordinary account cannot preseed an unearned ledger',()=>{
+ const old=clone(base);old.state.sentoDevelopment.buildings.farm=5;old.state.sentoDevelopment.jobs=[{kind:'building',id:'farm',targetLevel:6}];
+ const fresh=clone(base);fresh.state.walking.campaignId+='-new';assertSentoUpgradeTransition(old,fresh,user,fail);
+ const ordinary=clone(fresh);delete ordinary.state.sentoDevelopment;assertSentoUpgradeTransition(old,ordinary,{},fail);
+ assert.throws(()=>assertSentoUpgradeTransition(ordinary,fresh,{},fail),{code:'SENTO_ENTITLEMENT_REQUIRED'});
 });
 test('ordinary and Kyoto players keep their existing32-level building rules',()=>{
  const next=clone(base);for(const id in next.state.buildings)next.state.buildings[id]=32;
  for(const actor of [{},{is_staff:true},{is_admin:true,is_sento:true}])assertSentoUpgradeTransition(base,next,actor,fail);
 });
 
-const h=harness(),realFetch=globalThis.fetch;globalThis.fetch=async()=>{throw Error('Sento upgrade tests must stay local');};
-try{
- const admin=await fixture(h,'仙洞普請の太政大臣',{admin:true}),retired=await fixture(h,'仙洞普請の天皇',{staff:true}),successor=await fixture(h,'仙洞普請の後継',{staff:true});
+const lease=async(h,p)=>(await h.api('/sync/lease',post(p,{deviceId:p.deviceId}))).data;
+const load=snapshot=>GameEngine.fromSave(snapshot.save,GAME_OFFICERS,{isSento:snapshot.user.isSento,isAdmin:snapshot.user.isAdmin,isStaff:snapshot.user.isStaff,isDeputy:snapshot.user.isDeputy,isCourtProtected:snapshot.entitlements.courtProtected,staffBase:snapshot.staffBase,maintenanceAuthority:snapshot.maintenanceAuthority,courtEstateProjection:snapshot.courtEstateProjection});
+const write=(h,p,snapshot,value,expected=200)=>h.api('/sync',{method:'PUT',token:p.token,expected,body:{deviceId:p.deviceId,revision:snapshot.revision,save:value,maintenanceRevision:snapshot.maintenanceAuthority.revision,courtEstateProof:snapshot.courtEstateProjection?.proof}});
+async function scope(name,run){const h=harness();try{await run(h);checks++;console.log('PASS '+name);}finally{calls+=h.calls;h.close();}}
+async function setup(h){
+ const admin=await fixture(h,'仙洞普請の太政大臣',{admin:true}),retired=await fixture(h,'仙洞普請の天皇'),successor=await fixture(h,'仙洞普請の後継',{staff:true});
+ updateSave(h,retired,s=>{for(const id of rules.facilityIds)s.buildings[id]=20;s.buildings.keep=32;s.buildings.dojo=7;s.command=7;s.troops=50000;s.castles[s.home].troops=23456;s.jobs=[{kind:'building',id:'farm',targetLevel:21,total:3,remaining:3,totalSeconds:180,remainingSeconds:180},{kind:'building',id:'dojo',targetLevel:8,total:2,remaining:2,totalSeconds:120,remainingSeconds:120}];});
+ const original=save(h,retired);
+ await h.api('/admin/staff',post(admin,{targetPlayerId:retired.user.id,action:'appoint',requestId:crypto.randomUUID()}));await lease(h,retired);
  await appoint(h,retired);const nomination=await nominateSuccessor(h,retired,successor);await certifySuccessor(h,admin,nomination.nomination);
- const snap=(await h.api('/sync/lease',post(retired,{deviceId:retired.deviceId}))).data;
- assert.equal(snap.entitlements.sentoGosho,true);
- const send=save=>h.api('/sync',{method:'PUT',token:retired.token,expected:409,body:{deviceId:retired.deviceId,revision:snap.revision,save,maintenanceRevision:snap.maintenanceAuthority.revision,courtEstateProof:snap.courtEstateProjection?.proof}});
- for(const [id,level] of [['farm',21],['dojo',1]]){const forged=clone(snap.save);forged.state.buildings[id]=level;const response=await send(forged);assert.equal(response.data.error.code,'SENTO_UPGRADE_LIMIT');assert.equal(row(h,retired).revision,snap.revision);}
- checks++;console.log('PASS real sync route rejects forbidden Sento upgrades without writing the save');
-}finally{globalThis.fetch=realFetch;h.close();}
-console.log(checks+' Sento server upgrade scenarios passed.');
+ return{admin,retired,successor,original,snapshot:await lease(h,retired)};
+}
+async function ordain(h,p){const retirement=(await h.api('/court/retirement',{token:p.token})).data.retirement;return h.api('/court/retirement/ordain',post(p,{requestId:crypto.randomUUID(),expectedRevision:retirement.revision,successionId:retirement.successionId,confirmed:true}));}
+const realFetch=globalThis.fetch;globalThis.fetch=async()=>{throw Error('Sento upgrade tests must stay local');};
+try{
+ await scope('retirement starts12 facilities at1 and preserves the personal estate, paid queues and both troop stocks',async h=>{
+  const{retired,original,snapshot}=await setup(h),s=snapshot.save.state;
+  assert.equal(snapshot.entitlements.sentoGosho,true);assert.deepEqual(s.buildings,original.state.buildings);assert.deepEqual(s.jobs,original.state.jobs);assert.deepEqual(s.resources,original.state.resources);assert.equal(s.troops,original.state.troops);assert.equal(s.castles[original.state.home].troops,original.state.castles[original.state.home].troops);
+  assert.deepEqual(s.sentoDevelopment,{version:1,buildings:Object.fromEntries(rules.facilityIds.map(id=>[id,1])),jobs:[]});
+  const targets=(await h.api('/field?limit=100')).data.targets,target=targets.find(t=>t.playerId===retired.user.id&&t.targetCastleId==='sento_gosho');assert(target);assert.equal(target.keepLevel,1);
+  const forged=clone(snapshot.save);forged.state.buildings.farm=22;forged.state.jobs=forged.state.jobs.filter(job=>job.id!=='farm');assert.equal((await write(h,retired,snapshot,forged,409)).data.error.code,'SENTO_UPGRADE_LIMIT');
+  const excessive=clone(snapshot.save);excessive.state.sentoDevelopment.buildings.farm=21;assert.equal((await write(h,retired,snapshot,excessive,400)).data.error.code,'INVALID_SAVE');
+  const outside=clone(snapshot.save);outside.state.sentoDevelopment.buildings.dojo=1;assert.equal((await write(h,retired,snapshot,outside,400)).data.error.code,'INVALID_SAVE');assert.equal(row(h,retired).revision,snapshot.revision);
+ });
+ await scope('existing Lv20 Sento saves migrate once without reducing troops or losing Kyoto effects',async h=>{
+  const{retired}=await setup(h);updateSave(h,retired,s=>{delete s.sentoDevelopment;});
+  const raw=row(h,retired),before=save(h,retired).state;
+  const shared=JSON.parse(h.sql.prepare("SELECT state_json FROM staff_base WHERE id='kyoto_gosho'").get().state_json);for(const id of Object.keys(shared.buildings)){shared.buildings[id]=32;shared.initial.buildings[id]=32;}h.sql.prepare("UPDATE staff_base SET state_json=?,revision=revision+1 WHERE id='kyoto_gosho'").run(JSON.stringify(shared));
+  const snapshot=await lease(h,retired),after=snapshot.save.state;assert.equal(snapshot.revision,raw.revision+1);assert.deepEqual(after.buildings,before.buildings);assert.deepEqual(after.jobs,before.jobs);assert.deepEqual(after.resources,before.resources);assert.equal(after.troops,before.troops);assert.deepEqual(after.castles,before.castles);assert(Object.values(after.sentoDevelopment.buildings).every(level=>level===1));
+  const stable=row(h,retired),again=await lease(h,retired);assert.equal(again.revision,stable.revision);assert.equal(row(h,retired).save_json,stable.save_json);
+  const g=load(snapshot);assert.equal(g.buildingLevel('farm'),1);assert.equal(g.effectiveBuildings().farm,32);assert.equal(g.effectiveBuildings().barracks,32);assert(g.troopCapacity()>after.troops);
+  h.now+=60000;const current=await lease(h,retired),progress=load(current),advanced=progress.applyWorldClock(current.clock);assert(advanced.ok&&!advanced.pending);assert.equal(progress.state.troops,before.troops);assert.equal(progress.state.upkeep.settledTurn,progress.state.turn);
+  const committed=(await write(h,retired,current,JSON.parse(progress.exportSave()))).data;assert.equal(committed.save.state.troops,before.troops);assert.equal(committed.save.state.sentoDevelopment.buildings.farm,1);
+ });
+ await scope('paid Sento upgrades persist through ordination, reload and clock completion independently of old paid work',async h=>{
+  const{retired,snapshot}=await setup(h),g=load(snapshot),before=clone(g.state.resources),cost=g.costs('farm');assert(g.upgrade('farm').ok);
+  for(const key of Object.keys(before))assert.equal(g.state.resources[key],before[key]-(cost[key]||0));assert.equal(g.state.sentoDevelopment.jobs[0].targetLevel,2);assert.equal(g.state.buildings.farm,20);
+  const started=(await write(h,retired,snapshot,JSON.parse(g.exportSave()))).data;assert.deepEqual(started.save.state.sentoDevelopment,g.state.sentoDevelopment);
+  const prior=row(h,retired);await ordain(h,retired);assert.deepEqual(row(h,retired),prior);const cloistered=await lease(h,retired);assert.deepEqual(cloistered.save.state.sentoDevelopment,g.state.sentoDevelopment);
+  const legacy=clone(cloistered.save);delete legacy.state.sentoDevelopment;assert.equal((await write(h,retired,cloistered,legacy,409)).data.error.code,'SENTO_DEVELOPMENT_REFRESH_REQUIRED');assert.deepEqual(row(h,retired),prior);
+  h.now+=180000;const current=await lease(h,retired),advanced=load(current);assert(advanced.applyWorldClock(current.clock).ok);const finished=(await write(h,retired,current,JSON.parse(advanced.exportSave()))).data;
+  assert.equal(finished.save.state.sentoDevelopment.buildings.farm,2);assert.deepEqual(finished.save.state.sentoDevelopment.jobs,[]);assert.equal(finished.save.state.buildings.farm,21);assert.equal(finished.save.state.buildings.dojo,8);assert.deepEqual(finished.save.state.jobs,[]);
+  const rewind=clone(finished.save);rewind.state.sentoDevelopment.buildings.farm=1;assert.equal((await write(h,retired,finished,rewind,409)).data.error.code,'SENTO_DEVELOPMENT_CHANGED');
+  const fresh=new GameEngine({officers:GAME_OFFICERS,isSento:true,seed:19});fresh.applyWorldClock(finished.clock);const restarted=(await write(h,retired,finished,JSON.parse(fresh.exportSave()))).data;assert.notEqual(restarted.save.state.walking.campaignId,finished.save.state.walking.campaignId);assert.equal(restarted.save.state.sentoDevelopment.buildings.farm,1);
+ });
+ await scope('reaccession retains Sento development and blocks an old client from dropping it while away',async h=>{
+  const{admin,retired,successor,snapshot}=await setup(h),g=load(snapshot);assert(g.upgrade('rice_paddy').ok);const started=(await write(h,retired,snapshot,JSON.parse(g.exportSave()))).data,development=clone(started.save.state.sentoDevelopment);
+  await ordain(h,retired);await h.api('/admin/staff',post(admin,{targetPlayerId:retired.user.id,action:'appoint',requestId:crypto.randomUUID()}));let nomination=await nominateSuccessor(h,successor,retired);await certifySuccessor(h,admin,nomination.nomination);
+  const reigning=await lease(h,retired);assert.equal(reigning.user.isSento,false);assert.equal(reigning.save.state.home,'kyoto_gosho');assert.deepEqual(reigning.save.state.sentoDevelopment,development);
+  const legacy=clone(reigning.save);delete legacy.state.sentoDevelopment;const before=row(h,retired);assert.equal((await write(h,retired,reigning,legacy,409)).data.error.code,'SENTO_DEVELOPMENT_REFRESH_REQUIRED');assert.deepEqual(row(h,retired),before);
+  await h.api('/admin/staff',post(admin,{targetPlayerId:successor.user.id,action:'appoint',requestId:crypto.randomUUID()}));nomination=await nominateSuccessor(h,retired,successor);await certifySuccessor(h,admin,nomination.nomination);
+  const returned=await lease(h,retired);assert.equal(returned.user.isSento,true);assert.deepEqual(returned.save.state.sentoDevelopment,development);assert.equal(returned.save.state.home,'sento_gosho');
+ });
+}finally{globalThis.fetch=realFetch;}
+console.log(`${checks} Sento server upgrade scenarios passed, ${calls} local API requests.`);

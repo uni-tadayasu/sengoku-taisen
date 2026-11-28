@@ -35,6 +35,17 @@ test('queued castle work and concurrent walls retain their separate deadlines',(
  reconcileCastleDurability(incoming,before,{elapsedMs:180000});assert.equal(castleDurability(incoming.state,'kiyosu').current,5500);assert.equal(castleDurability(incoming.state,'kiyosu').repairPendingHP,3725);assert.equal(incoming.state.castles.kiyosu.durability.updatedElapsedMs,120000);
 });
 
+test('retained Kagoshima and Sento wall queues prove only their own completion times',()=>{
+ const before=checkpoint({jobs:[{kind:'building',id:'wall',targetLevel:2,remainingSeconds:30}]});before.state.home='sento_gosho';before.state.imperialResidence={returnHome:'kiyosu'};
+ before.state.sentoDevelopment={version:1,buildings:{wall:1},jobs:[{kind:'building',id:'wall',targetLevel:2,remainingSeconds:60}]};
+ for(const id of ['kagoshima','sento_gosho'])before.state.castles[id]={owner:before.state.clan,level:1,wall:1,durability:record(1000,GameEngine.durabilityMax({castleId:id,level:1,wall:1}),0)};
+ const incoming=at(copy(before),120000);incoming.state.jobs=[];incoming.state.sentoDevelopment.jobs=[];incoming.state.sentoDevelopment.buildings.wall=2;
+ for(const id of ['kagoshima','sento_gosho']){const max=GameEngine.durabilityMax({castleId:id,level:1,wall:2});incoming.state.castles[id].wall=2;incoming.state.castles[id].durability=record(max,max,120000);}
+ reconcileCastleDurability(incoming,before,{elapsedMs:120000});
+ for(const [id,completed] of [['kagoshima',30000],['sento_gosho',60000]]){const view=castleDurability(incoming.state,id),old=before.state.castles[id].durability;assert.equal(view.current,1000+view.max-old.max);assert.equal(incoming.state.castles[id].durability.updatedElapsedMs,completed);}
+ assert.deepEqual(incoming.state.castles.kiyosu,before.state.castles.kiyosu);
+});
+
 test('an unproved owner change or forged capture receipt cannot refill damage',()=>{
  const before=checkpoint({current:0,owner:'在地衆'}),incoming=copy(before);incoming.state.castles.kiyosu.owner=incoming.state.clan;incoming.state.castles.kiyosu.durability.current=2500;
  incoming.state.marchHistory=[{status:'resolved',targetCastleId:'kiyosu',battle:{won:true,durability:{captured:true}}}];

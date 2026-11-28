@@ -52,11 +52,11 @@
 .sengoku-field .field-map-castle .field-castle-level{top:1px;bottom:auto;border:1px solid #d7c28e70;border-radius:3px;font-size:9px}
 @media(max-width:600px){.city-honor{--city-honor-size:28px}.city-honors-slot{gap:2px}.lord-public-name .city-honor{--city-honor-size:32px}.player-evaluation-person>.city-honors-slot{max-width:min(100%,148px)}}
 
-/* The cloistered Emperor's round enamel badge shares every public identity slot.
+/* The cloistered Emperor's openwork jewel badge shares every public identity slot.
    Its gold relief is static: no animation, timer, layout shift or extra layer. */
-.city-honor[data-city-honor="cloistered_emperor"]{--city-honor-size:30px;border-radius:50%}
+.city-honor[data-city-honor="cloistered_emperor"]{--city-honor-size:30px;border-radius:50%;background:transparent}
 .city-honor[data-city-honor="cloistered_emperor"] img{filter:drop-shadow(0 1px 1px #000b)}
-.city-honor[data-city-honor="cloistered_emperor"] .city-honor-fallback{border-color:#f4d78c;background:radial-gradient(circle at 35% 20%,#8b62aa,#30224f 70%);color:#fff1bc;box-shadow:inset 0 0 0 2px #d7b46755}
+.city-honor[data-city-honor="cloistered_emperor"] .city-honor-fallback{border-color:#f4d78c;background:transparent;color:#fff1bc;box-shadow:inset 0 0 0 2px #d7b46755}
 .lord-public-name .city-honor[data-city-honor="cloistered_emperor"]{--city-honor-size:36px}
 .voice-person-name .city-honor[data-city-honor="cloistered_emperor"]{--city-honor-size:24px}
 .field-map-owner-identity .city-honor[data-city-honor="cloistered_emperor"]{--city-honor-size:22px}
