@@ -1,5 +1,6 @@
 // Public, non-purchasable distinctions for the current holders of the game's
-// five major cities, the appointed Kagoshima deputy and regular-base players.
+// five major cities, the appointed Kagoshima deputy, regular-base players and
+// the current cloistered Emperor.
 // They never grant authority or alter combat/save data.
 import {RESIDENCY_CASTLES} from './residency.js';
 const statement=(db,sql,...args)=>db.prepare(sql).bind(...args);
@@ -13,7 +14,8 @@ export const CITY_HONORS=Object.freeze([
  {id:'kagoshima',cityName:'鹿児島城',title:'鹿児島城 不死身の紋章'}
 ].map(Object.freeze));
 export const CASTLE_LORD_HONOR=Object.freeze({id:'castle_lord',cityName:'一般拠点',title:'城主の紋章'});
-const PUBLIC_HONORS=Object.freeze([...CITY_HONORS,CASTLE_LORD_HONOR]);
+export const CLOISTERED_EMPEROR_HONOR=Object.freeze({id:'cloistered_emperor',cityName:'法皇',title:'法皇 鳳凰蓮華の紋章'});
+const PUBLIC_HONORS=Object.freeze([CLOISTERED_EMPEROR_HONOR,...CITY_HONORS,CASTLE_LORD_HONOR]);
 const regularCastleIds=JSON.stringify(RESIDENCY_CASTLES.map(castle=>castle.id));
 const SKIP=new Set(['save','state','entitlements','staffBase','appearance','courtOffice','cityHonors']);
 const FIELDS=[
@@ -57,7 +59,7 @@ export async function resolvePublicCityHonors(db,payload,now,{getWorldClock,even
  if(!ids.size)return payload;
  const clock=await getWorldClock(db,now),selected=[...ids],queries=[];
  for(let offset=0;offset<selected.length;offset+=80){
-  const page=selected.slice(offset,offset+80),args=[...page,now,now,now,regularCastleIds,now];
+  const page=selected.slice(offset,offset+80),args=[...page,now,now,now,regularCastleIds,now,now,now];
   const branches=[
    `SELECT u.id AS player_id,'edo' AS city_id FROM users u
     WHERE u.id IN(SELECT id FROM visible) AND u.id=(SELECT value FROM settings WHERE key='adminUserId')
@@ -85,12 +87,20 @@ export async function resolvePublicCityHonors(db,payload,now,{getWorldClock,even
     AND NOT EXISTS(SELECT 1 FROM staff_members sm WHERE sm.user_id=u.id)
     AND NOT EXISTS(SELECT 1 FROM deputy_operator_state ds WHERE ds.user_id=u.id)
     AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=u.id AND b.active=1)
+    AND NOT EXISTS(SELECT 1 FROM player_expulsions pe WHERE pe.user_id=u.id AND pe.pending=1)`,
+   // The shared retirement view binds the ordination to the certified
+   // abdication and excludes a holder who has returned to the throne.
+   `SELECT u.id AS player_id,'cloistered_emperor' AS city_id FROM users u
+    JOIN court_retirement_holders ih ON ih.user_id=u.id
+    WHERE u.id IN(SELECT id FROM visible) AND ih.kind='cloistered-emperor'
+    AND ih.retired_at<=? AND ih.ordained_at<=?
+    AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=u.id AND b.active=1)
     AND NOT EXISTS(SELECT 1 FROM player_expulsions pe WHERE pe.user_id=u.id AND pe.pending=1)`
   ];
   const visible=`/* public-city-honors */ WITH visible(id) AS (VALUES ${page.map(()=>'(?)').join(',')}) `;
   // D1 allows at most five SELECT terms in one compound statement. Keep the
-  // three appointment honors plus household membership separate from the
-  // three holdings, so all distinctions use one atomic ownership snapshot.
+  // three appointment honors, household membership and the cloistered crest
+  // separate from the three holdings, using one atomic ownership snapshot.
   queries.push(statement(db,visible+branches.join(' UNION ALL '),...args));
   const holdings=[],holdingArgs=[...page];
   // Reuse the shared field's canonical ownership predicate. A captured outpost

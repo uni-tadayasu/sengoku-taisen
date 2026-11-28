@@ -67,3 +67,7 @@
 .court-cloistered-reward>img{flex:0 0 96px;width:96px;height:128px;object-fit:cover;border-radius:10px;border:1px solid #d9be78}
 .court-cloistered-reward>div{min-width:0}.court-cloistered-reward h3{margin:.4rem 0}.court-cloistered-reward h3 b{color:var(--gold)}.court-cloistered-reward p{overflow-wrap:anywhere}
 @media(max-width:420px){.court-cloistered-reward{align-items:flex-start;gap:.75rem;padding:.75rem}.court-cloistered-reward>img{flex-basis:72px;width:72px;height:96px}}
+
+/* Self-accession uses the existing court confirmation layout and fixed controls. */
+.court-accession{border-color:#d5b97466}.court-accession>p,.court-accession-confirm>p{font-size:16px;line-height:1.8}.court-accession>.button,.court-accession-confirm .button,.court-accession-pending .button{min-height:48px;font-size:16px}.court-accession-confirm{margin-top:20px}.court-accession-confirm .court-actions{margin-top:18px}.court-accession-pending p{overflow-wrap:anywhere}
+@media(max-width:650px){.court-accession>.button{width:100%}.court-accession-confirm .court-actions>.button,.court-accession-pending .court-actions>.button{flex-basis:100%}.court-accession-confirm h3{font-size:20px;line-height:1.65}}

@@ -119,4 +119,36 @@ test('ordinary crests update in every mounted name when roles change without sta
  h.avatar.observe({id,cityHonors:[award('castle_lord')]},{requestSequence:returned});assert.equal(first.innerHTML,'');assert.equal(second.innerHTML,'');
  assert.equal(h.scope.document.activeElement,focus);assert.equal(JSON.stringify([h.draft,h.scroll]),before);
 });
+
+test('the cloistered crest is issued by accepted public honors, never by a local role, save or purchase',()=>{
+ const h=setup(),id='u_cloistered',crest='assets/branding/cloistered-emperor-crest.svg';
+ assert(!h.api.slot({id,isCloisteredEmperor:true,courtOffice:{kind:'cloistered-emperor',title:'法皇'},cityHonors:[award('cloistered_emperor')]}).includes('<img'));
+ h.avatar.observe({save:{state:{id,isCloisteredEmperor:true,cityHonors:[award('cloistered_emperor')]}},state:{id,cityHonors:[award('cloistered_emperor')]},entitlements:{id,cityHonors:[award('cloistered_emperor')]},appearance:{id,cityHonors:[award('cloistered_emperor')]}});assert.equal(h.api.resolve(id).length,0);
+ h.avatar.observe({player:{id,isAdmin:true,isDeputy:true,cityHonors:[award('cloistered_emperor'),award('cloistered_emperor')]}});
+ const html=h.api.slot(id);assert.equal((html.match(/data-city-honor=/g)||[]).length,1);assert(html.includes('src="'+crest+'"'));assert(html.includes('alt="法皇 鳳凰蓮華の紋章"'));assert.doesNotMatch(html,/untrusted|運営/);assert.equal(h.api.text(id),'法皇 鳳凰蓮華の紋章');
+});
+test('the cloistered crest appears between portrait and name and is primary on every compact castle identity',()=>{
+ const h=setup(),id='u_cloistered',crest='assets/branding/cloistered-emperor-crest.svg';
+ h.scope.SengokuPremiumRuntime={nameMarkup:name=>'<b data-premium-product="phoenix-medallion">'+name+'</b>'};h.scope.SengokuPublicCourt={slot:()=>'<i data-court-seal="lotus">法皇</i>'};vm.runInContext(read('field.js'),h.scope);
+ h.avatar.observe({id,cityHonors:[award('cloistered_emperor'),award('nagoya')]});
+ const row=h.scope.SengokuField.publicRow({playerId:id,name:'仙洞御所の領主',homeCastleId:'sento_gosho',homeCastleName:'仙洞御所',level:20,defenseTroops:1000});
+ assert(row.indexOf('data-player-avatar')<row.indexOf(crest));assert(row.indexOf(crest)<row.indexOf('data-premium-player'));assert(row.includes('data-court-seal="lotus"'));assert(row.includes('data-premium-product="phoenix-medallion"'));
+ for(const cityId of ['sento_gosho','kyoto_gosho','nagoya','inuyama']){const compact=h.api.slot(id,{cityId,compact:true});assert(compact.includes(crest));assert.equal((compact.match(/data-city-honor=/g)||[]).length,1);}
+ h.avatar.observe({participants:[{sessionId:'vc_'+'c'.repeat(32),cityHonors:[award('cloistered_emperor')]}],messages:[{authorId:'u_cloistered_author',authorCityHonors:[award('cloistered_emperor')]}]});
+ assert(h.api.slot('vc_'+'c'.repeat(32)).includes(crest));assert(h.api.slot('u_cloistered_author').includes(crest));
+});
+test('a cloistered crest survives unchanged polls but disappears in place after accession without stale restoration',()=>{
+ const h=setup(),id='u_cloistered',crest='assets/branding/cloistered-emperor-crest.svg';h.avatar.observe({id,cityHonors:[award('cloistered_emperor')]});const first=h.node(id),second=h.node(id),focus=h.scope.document.activeElement,before=JSON.stringify([h.draft,h.scroll]);
+ h.avatar.observe({id,cityHonors:[award('cloistered_emperor')]});assert.equal(first.writes,0);assert.equal(second.writes,0);
+ const old=h.avatar.beginRequest(),newer=h.avatar.beginRequest();h.avatar.observe({id,cityHonors:[award('kyoto_gosho')]},{requestSequence:newer});
+ for(const el of [first,second]){assert(!el.innerHTML.includes(crest));assert(el.innerHTML.includes('kyoto_gosho-v1.webp'));}
+ h.avatar.observe({id,cityHonors:[award('cloistered_emperor')]},{requestSequence:old});assert(!first.innerHTML.includes(crest));assert.equal(h.api.text(id),'京都御所の領主');
+ h.avatar.observe({id,cityHonors:[]});assert.equal(first.innerHTML,'');assert.equal(second.innerHTML,'');assert.equal(h.scope.document.activeElement,focus);assert.equal(JSON.stringify([h.draft,h.scroll]),before);
+});
+test('the ceremonial vector is self-contained, accessible and small enough for lazy public-name artwork',()=>{
+ const svg=read('assets/branding/cloistered-emperor-crest.svg');assert(Buffer.byteLength(svg)<12000);assert.match(svg,/viewBox="0 0 160 160"/);assert.match(svg,/<title[^>]*>法皇 鳳凰蓮華の紋章<\/title>/);assert.match(svg,/<desc[^>]*>[^<]+<\/desc>/);
+ assert.doesNotMatch(svg,/<(?:script|foreignObject|image|animate|filter)\b|\son\w+=|(?:href|src)="(?:https?:|data:|\/\/)/i);
+ const declared=new Set([...svg.matchAll(/\bid="([^"]+)"/g)].map(match=>match[1]));for(const [,ref]of svg.matchAll(/(?:href="#|url\(#)([^"\)]+)/g))assert(declared.has(ref),'every vector reference resolves locally');
+});
+
 for(const {name,run}of tests){run();console.log('PASS '+name);}console.log(`${tests.length} city-honor checks passed; synthetic identities only.`);
