@@ -153,9 +153,9 @@ test('a changed office appointment token invalidates admission and the exact tok
  await h.controller.confirmMembership();h.hook=(route,args)=>{if(args.method==='POST')throw Error('通信断');return h.respond(route,args);};assert.equal(await h.controller.submit('membership'),false);const sent=copy(writes(h)[0].data);assert.equal(sent.expectedOfficeToken,'appointment-two');assert.equal(sent.expectedJoinMode,'kyoto');h.controller.dispose();h.controller=Court.createController(h.options);assert.deepEqual(h.controller.snapshot().pending.data,sent);assert.equal([...h.records.values()].map(JSON.parse)[0].version,3);h.controller.dispose();
 });
 
-test('every new formal member starts at Sangi and the previous appointed office ends while the home is retained',async()=>{
+test('an ordinary appointed minister starts at Sangi and the previous office ends while the home is retained',async()=>{
  const h=harness();Object.assign(h.membership,{officeAppointmentToken:'current-right-minister-term',inheritedOffice:{id:'udaijin',title:'右大臣'},joinMode:'retained-base',destinationHomeCastleId:'kiyosu',destinationHomeCastleName:'清洲城',retainedCastles:[h.membership.ownedCastles[0]],retainedCastleCount:1,releasedCastles:[h.membership.ownedCastles[1]],releasedCastleCount:1});
- await h.controller.load();assert(await h.controller.confirmMembership());let html=Court.markup(h.controller.snapshot());assert.match(html,/正式加入後の官職/);assert.match(html,/正式官職<\/span> 参議/);assert.match(html,/現在の「右大臣」は正式加入時に終了/);assert.match(html,/本拠を保持する場合も、官職は全員同じ条件で開始/);assert.equal(writes(h).length,0);
+ await h.controller.load();assert(await h.controller.confirmMembership());let html=Court.markup(h.controller.snapshot());assert.match(html,/正式加入後の官職/);assert.match(html,/正式官職<\/span> 参議/);assert.match(html,/現在の「右大臣」は正式加入時に終了/);assert.match(html,/本拠を保持する場合も、太政官の正式官職は参議から始まります/);assert.equal(writes(h).length,0);
  h.membership.inheritedOffice={id:'sadaijin',title:'左大臣'};assert.equal(await h.controller.submit('membership'),false);assert.equal(writes(h).length,0);h.controller.dispose();
 });
 test('malformed former office metadata cannot be shown in an enrollment review',async()=>{
@@ -164,4 +164,36 @@ test('malformed former office metadata cannot be shown in an enrollment review',
 test('current retained membership displays one formal title in the membership panel',()=>{
  const h=harness();h.info.membership={isMember:true,canJoin:false,reason:'',requirement};h.info.self.title='右大臣';h.info.self.officeJurisdiction='kyoto';
  return h.controller.load().then(()=>{const {host}=require('./helpers/dom-model.cjs').setup();host.innerHTML=Court.markup(h.controller.snapshot());const panel=host.querySelector('.court-membership-formal-office');assert(panel);assert.equal((panel.textContent.match(/右大臣/g)||[]).length,1);assert.match(panel.textContent,/正式官職/);h.controller.dispose();});
+});
+
+const regency=token=>({isRegent:token!==null,appointmentToken:token,title:token===null?null:'摂政',retainedOnJoin:token!==null});
+function withRegency(h,token='regent-term-one'){
+ h.membership.regency=regency(token);h.info.self.isCourtRegent=token!==null;h.info.self.title=token===null?'':'摂政';
+ const old=h.result;h.result=data=>{const r=old(data);r.membership.regency=copy(h.membership.regency);r.admission.regency=copy(h.membership.regency);r.admission.formalOffice=h.membership.regency.isRegent?{id:'regent',title:'摂政',jurisdiction:'kyoto'}:{id:'sangi',title:'参議',jurisdiction:'kyoto'};return r;};return h;
+}
+test('an ordinary Regent reviews and joins Kyoto while retaining the exact Regent appointment',async()=>{
+ const h=withRegency(harness());await h.controller.load();assert.match(Court.markup(h.controller.snapshot()),/摂政を継続して正式加入/);assert(await h.controller.confirmMembership());
+ const {host}=require('./helpers/dom-model.cjs').setup();host.innerHTML=Court.markup(h.controller.snapshot());const review=host.querySelector('.court-membership-confirm');assert.match(review.textContent,/正式加入後の官職摂政（任命を継続）/);assert.match(review.textContent,/正式加入後も現在の摂政を続け/);assert.doesNotMatch(review.textContent,/官職は参議|正式官職「参議」/);
+ assert(await h.controller.submit('membership'));assert.equal(writes(h)[0].data.expectedRegentToken,'regent-term-one');assert.match(h.controller.snapshot().message,/摂政の任命を継続/);assert.equal(h.accepted[0].admission.formalOffice.id,'regent');assert.match(Court.markup(h.controller.snapshot()),/現在の役職：摂政（任命を継続）/);assert.equal(h.records.size,0);h.controller.dispose();
+});
+test('a Regent change, removal or new appointment during confirmation blocks the reviewed join',async()=>{
+ for(const [before,after]of [['term-one','term-two'],['term-one',null],[null,'term-new']]){const h=withRegency(harness(),before);await h.controller.load();assert(await h.controller.confirmMembership());h.membership.regency=regency(after);assert.equal(await h.controller.submit('membership'),false);assert.equal(writes(h).length,0);assert.equal(h.controller.snapshot().confirmation,null);assert.match(h.controller.snapshot().error,/摂政の在任状況が変わりました/);h.controller.dispose();}
+});
+test('Regent-bound v4 recovery persists the exact token and only looks up the original receipt',async()=>{
+ const h=withRegency(harness());await h.controller.load();await h.controller.confirmMembership();h.hook=(route,args)=>{if(args.method==='POST')throw Error('Response lost');return h.respond(route,args);};assert.equal(await h.controller.submit('membership'),false);const sent=copy(writes(h)[0].data);assert.equal([...h.records.values()].map(JSON.parse)[0].version,4);h.controller.dispose();
+ h.hook=(route,args)=>{const r=h.respond(route,args);if(args.method==='POST')r.admission.idempotent=true;return r;};h.controller=Court.createController(h.options);await h.controller.load();assert.deepEqual(h.controller.snapshot().pending.data,sent);assert(await h.controller.submit());assert.equal(writes(h).at(-1).route,'/court/membership?receipt=1');assert.deepEqual(writes(h).at(-1).data,sent);assert.equal(h.records.size,0);h.controller.dispose();
+});
+test('malformed Regent metadata cannot authorize or mislabel a formal membership review',async()=>{
+ for(const change of [v=>v.isRegent='true',v=>v.title='参議',v=>v.appointmentToken=null,v=>v.appointmentToken='',v=>v.retainedOnJoin=false,v=>{v.isRegent=false;v.retainedOnJoin=false;v.title=null;}]){const h=withRegency(harness());change(h.membership.regency);await h.controller.load();assert.equal(await h.controller.confirmMembership(),false);assert.equal(writes(h).length,0);h.controller.dispose();}
+ const h=withRegency(harness());delete h.membership.regency;await h.controller.load();assert.equal(await h.controller.confirmMembership(),false);assert.equal(writes(h).length,0);h.controller.dispose();
+});
+test('an incorrect new Regent receipt cannot apply a snapshot or discard receipt recovery',async()=>{
+ for(const change of [r=>r.admission.regency.appointmentToken='other-term',r=>r.admission.formalOffice={id:'sangi',title:'参議',jurisdiction:'kyoto'},r=>r.admission.formalOffice.jurisdiction='external',r=>r.admission.formalOffice.title='天皇',r=>delete r.admission.regency]){const h=withRegency(harness());await h.controller.load();await h.controller.confirmMembership();h.hook=(route,args)=>{const r=h.respond(route,args);if(args.method==='POST')change(r);return r;};assert.equal(await h.controller.submit('membership'),false);assert.equal(h.accepted.length,0);assert.equal(h.records.size,1);assert.equal(h.controller.snapshot().pending.lookup,true);h.controller.dispose();}
+});
+test('a former Regent receipt recovers current revoked status without restoring the old role',async()=>{
+ const h=withRegency(harness());await h.controller.load();await h.controller.confirmMembership();h.hook=(route,args)=>{if(args.method==='POST')throw Error('Lost');return h.respond(route,args);};await h.controller.submit('membership');h.membership.regency=regency(null);
+ h.hook=(route,args)=>{const r=h.respond(route,args);if(args.method==='POST')r.admission.idempotent=true;return r;};assert(await h.controller.submit());assert.equal(writes(h).at(-1).data.expectedRegentToken,'regent-term-one');assert.equal(h.accepted[0].membership.regency.isRegent,false);assert.doesNotMatch(h.controller.snapshot().message,/摂政の任命を継続/);assert.doesNotMatch(Court.markup(h.controller.snapshot()),/現在の役職：摂政/);assert.equal(h.records.size,0);h.controller.dispose();
+});
+test('ordinary members bind a verified empty Regent token while starting at Sangi',async()=>{
+ const h=withRegency(harness(),null);await h.controller.load();await h.controller.confirmMembership();assert(await h.controller.submit('membership'));assert.equal(writes(h)[0].data.expectedRegentToken,null);assert.equal(h.accepted[0].admission.formalOffice.id,'sangi');assert.match(h.controller.snapshot().message,/参議から始まります/);h.controller.dispose();
 });

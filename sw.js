@@ -1,10 +1,11 @@
 /* 本体は先に保存。大きな絵巻は、実際に開いたものから保存します。 */
-const RELEASE='5.29.0-20261129';
+const RELEASE='5.30.0-20261129';
 const CACHE='sengoku-taisen-v'+RELEASE;
 const scopeURL=()=>self.registration?.scope||self.location.origin+'/';
 const currentMatch=(request,name=CACHE)=>caches.open(name).then(cache=>cache.match(request));
 const pages=new Set(['./','./guide/','./guide/data-recovery/','./about/','./premium/','./sengoku-vs/','./en/','./press/','./news/','./tools/music-audition.html']);
 const optionalCode=new Set([
+  './shogunate-governance.js','./shogunate-governance.css','./insei.js','./insei.css','./interim-abdication.js','./interim-abdication.css',
   './public-theme.bundle.css','./public-reading.bundle.css',
   './operator-message-templates.js','./operator-template-picker.js','./operator-template-picker.css',
   './promotion.css','./promotion-share.js','./public-growth.js','./english-introduction.css','./guide.css','./share.css','./brand-discovery.css','./public-luxury.js','./public-luxury.css','./public-search.js','./variant-text.js','./premium-catalog.js','./premium.js','./premium.css',

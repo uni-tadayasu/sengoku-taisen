@@ -57,6 +57,7 @@ for (const [name, sources] of Object.entries(groups)) {
   setRevision(name, data);
 }
 setRevision('map-data.js', fs.readFileSync(path.join(root, 'map-data.js')));
+for (const name of require('./game-lazy.json')) setRevision(name, fs.readFileSync(path.join(root, name)));
 writeIfChanged('index.html', html);
 if (mismatches.length) throw Error(`Run node tools/build-game-entry.cjs to refresh ${mismatches.join(', ')}`);
 if (process.argv.includes('--stats')) console.log(JSON.stringify({bundles:stats,totalBytes:stats.reduce((sum,item)=>sum+item.bytes,0),totalGzipBytes:stats.reduce((sum,item)=>sum+item.gzipBytes,0)},null,2));

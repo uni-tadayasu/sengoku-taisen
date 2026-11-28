@@ -153,6 +153,7 @@ async function decide(ctx,id,action){
    // Returning to the throne ends any former retired/cloistered seat. The old
    // immutable receipts remain, but only this abdication can assign a new seat.
    S(db,`DELETE FROM court_retired_emperors WHERE user_id IN (?,?) AND ${GATE}`,row.emperor_id,row.successor_id,...args),
+   S(db,`DELETE FROM court_interim_retirements WHERE user_id IN (?,?) AND ${GATE}`,row.emperor_id,row.successor_id,...args),
    // Record retirement before moving the crown. This prevents the predecessor
    // briefly taking a merit seat and evicting an unrelated ordinary office.
    S(db,`INSERT INTO court_retired_emperors(user_id,succession_id,successor_id,retired_at) SELECT ?,?,?,? WHERE ${GATE}

@@ -29,6 +29,8 @@ import {courtRelationsSql,publicCourtRelations,handleCourtNegotiations} from './
 import {releaseFieldCastle,releasePersonalCastle} from './field-release.js';
 import {handleCourtSuccession} from './succession.js';
 import {handleCourtRetirement} from './retirement.js';
+import {handleInterimAbdication} from './interim-succession.js';
+import {handleInsei} from './insei.js';
 import {courtAccessionStatus,handleCourtAccession} from './accession.js';
 import {assertSentoUpgradeTransition} from './sento-upgrades.js';
 import {handleRegency,courtRegentAuthority} from './regency.js';
@@ -55,8 +57,8 @@ import {requirePromotionOrigin,recordPromotion,readPromotionReport} from './prom
 import {readMusicBroadcast,handleAdminMusic} from './admin-music.js';
 import {lordSupportSql,guardLordSupport,ensureResidency,residencySnapshot,residencyDirectory,residencyStart,initialResidencyStatements,residencyTargetGuard,prepareResidencySuccession,prepareResidencyCpuLosses} from './residency.js';
 const API = '/api/v1';
-const API_VERSION = '5.29.0';
-const API_FEATURES = Object.freeze({trades:true,moderation:true,playerExpulsion:true,moderatedNameReuse:true,deputyOperator:true,deputyOperations:true,privateOperationsLabels:true,deputyOfficer:true,kagoshimaProtected:true,premium:true,timedEvents:true,troopTrades:true,roamingBattles:true,roamingDeployment:true,covertDispatch:true,privatePlayerRoles:true,guildIcons:true,court:true,kyotoGosho:true,branches:true,branchBattles:true,branchFacilities:true,audioCalls:true,progression:true,armyPresets:true,allianceStrategy:true,sharedConquest:true,newcomerProtection:true,webPush:true,messagePush:true,pushDeviceTest:true,battleAdviser:true,battleCatalog:true,eventBattleRewards:true,shogunate:true,shogunateGovernance:true,attackTravel:true,castleResidency:true,retainerCastleStats:true,residencyRelocation:true,maintenanceUpkeep:true,strongholdDurability:true,chatReplies:true,chatMentions:true,covertReturnTravel:true,allianceUnitTravel:true,legacySaveRecovery:true,displayNameVariants:true,courtOffices:true,serverSummons:true,loginRewards:true,paidRerolls:true,supporterChoices:true,premiumGrowthMetrics:true,adminMusicBroadcast:true,rankRiceProduction:true,shogunateApproval:true,imperialSuccession:true,retiredEmperor:true,regency:true,courtEventRoom:true,imperialSuccessionApproval:true,courtEstate:true,fieldTerritories:true,fieldOwnerProjection:true,courtEstateField:true,courtMembership:true,fieldTerritoryAttacks:true,unifiedTerritoryOwners:true,regionalInheritance:true,regionalProtection:true,communityNotifications:true,manualChatRead:true,courtLineage:true,imperialHouse:true,fieldRelease:true,courtNegotiations:true,courtNobles:true,imperialSuccessionEligibility:true,cloisteredEmperor:true,imperialRetirementSlots:true,retiredShogunateIndependence:true,sentoGosho:true,sentoFacilityUpgrades:true,imperialPalaceEnhancements:true,cloisteredReward:true,imperialSelfAccession:true,cloisteredEmperorCrest:true});
+const API_VERSION = '5.30.0';
+const API_FEATURES = Object.freeze({trades:true,moderation:true,playerExpulsion:true,moderatedNameReuse:true,deputyOperator:true,deputyOperations:true,privateOperationsLabels:true,deputyOfficer:true,kagoshimaProtected:true,premium:true,timedEvents:true,troopTrades:true,roamingBattles:true,roamingDeployment:true,covertDispatch:true,privatePlayerRoles:true,guildIcons:true,court:true,kyotoGosho:true,branches:true,branchBattles:true,branchFacilities:true,audioCalls:true,progression:true,armyPresets:true,allianceStrategy:true,sharedConquest:true,newcomerProtection:true,webPush:true,messagePush:true,pushDeviceTest:true,battleAdviser:true,battleCatalog:true,eventBattleRewards:true,shogunate:true,shogunateGovernance:true,attackTravel:true,castleResidency:true,retainerCastleStats:true,residencyRelocation:true,maintenanceUpkeep:true,strongholdDurability:true,chatReplies:true,chatMentions:true,covertReturnTravel:true,allianceUnitTravel:true,legacySaveRecovery:true,displayNameVariants:true,courtOffices:true,serverSummons:true,loginRewards:true,paidRerolls:true,supporterChoices:true,premiumGrowthMetrics:true,adminMusicBroadcast:true,rankRiceProduction:true,shogunateApproval:true,imperialSuccession:true,retiredEmperor:true,regency:true,courtEventRoom:true,imperialSuccessionApproval:true,courtEstate:true,fieldTerritories:true,fieldOwnerProjection:true,courtEstateField:true,courtMembership:true,fieldTerritoryAttacks:true,unifiedTerritoryOwners:true,regionalInheritance:true,regionalProtection:true,communityNotifications:true,manualChatRead:true,courtLineage:true,imperialHouse:true,fieldRelease:true,courtNegotiations:true,courtNobles:true,imperialSuccessionEligibility:true,cloisteredEmperor:true,imperialRetirementSlots:true,retiredShogunateIndependence:true,sentoGosho:true,sentoFacilityUpgrades:true,imperialPalaceEnhancements:true,cloisteredReward:true,imperialSelfAccession:true,cloisteredEmperorCrest:true,insei:true,courtInterimAbdication:true,provisionalEmperorAI:true,regentMembershipRetention:true});
 const MAX_BODY = 16 * 1024;
 const MAX_SAVE_BODY = 2 * 1024 * 1024;
 const MAX_AVATAR_BYTES = 48 * 1024;
@@ -590,7 +592,7 @@ const USER_SELECT = `SELECT u.id,u.name,u.name_key,u.clan,u.created_at,u.last_se
   (SELECT house_id FROM court_lineages cl WHERE cl.user_id=u.id) AS court_house_id,
   (SELECT original_clan FROM court_lineages cl WHERE cl.user_id=u.id) AS court_original_clan,
   (SELECT imperial_house_name FROM court_lineages cl WHERE cl.user_id=u.id) AS imperial_house_name,
-  EXISTS(SELECT 1 FROM court_succession_requests cr WHERE cr.actor_id=u.id) AS imperial_heritage,
+  EXISTS(SELECT 1 FROM court_retirement_history cr WHERE cr.actor_id=u.id) AS imperial_heritage,
   (SELECT term_id FROM court_retained_memberships cm WHERE cm.user_id=u.id) AS court_retained_term,
   (SELECT base_id FROM court_retained_memberships cm WHERE cm.user_id=u.id) AS court_retained_base,
   (SELECT joined_at FROM court_retained_memberships cm WHERE cm.user_id=u.id) AS court_retained_joined_at,
@@ -2986,6 +2988,8 @@ async function route(request, env, now) {
       if(Number(castleArtSchema?.ready)!==3)throw Error('Castle appearance migration incomplete');
       await stmt(db,'SELECT (SELECT COUNT(*) FROM shogunate_approvals) AS approvals,(SELECT COUNT(*) FROM shogunate_approval_requests) AS approval_requests,(SELECT COUNT(*) FROM shogunate_palace_control) AS palace_control,(SELECT COUNT(*) FROM court_succession_requests) AS succession_requests,(SELECT COUNT(*) FROM court_retired_emperors) AS retired_emperors').first();
       await stmt(db,'SELECT (SELECT COUNT(*) FROM shogunate_governance_accounts) AS governance_accounts,(SELECT COUNT(*) FROM shogunate_governance_requests) AS governance_requests').first();
+      await stmt(db,'SELECT (SELECT COUNT(*) FROM insei_accounts) AS insei_accounts,(SELECT COUNT(*) FROM insei_requests) AS insei_requests').first();
+      await stmt(db,'SELECT (SELECT COUNT(*) FROM court_interim_abdication_requests) AS interim_requests,(SELECT COUNT(*) FROM court_interim_retirements) AS interim_retirements,(SELECT COUNT(*) FROM court_interim_ordination_requests) AS interim_ordinations,(SELECT COUNT(*) FROM court_provisional_emperor) AS provisional_emperor,(SELECT COUNT(*) FROM court_retirement_history) AS retirement_history,(SELECT COUNT(*) FROM court_provisional_shogunate_decisions) AS ai_decisions,(SELECT COUNT(*) FROM shogunate_approval_state) AS approval_state').first();
       await stmt(db,'SELECT (SELECT COUNT(*) FROM court_estate_policy) AS estate_policy,(SELECT COUNT(*) FROM court_estate_current) AS estate_current,(SELECT COUNT(*) FROM court_estate_accounts) AS estate_accounts,(SELECT COUNT(*) FROM court_estate_snapshots) AS estate_snapshots,(SELECT COUNT(imperial_enhancements) FROM court_estate_accounts) AS estate_enhanced_accounts,(SELECT COUNT(imperial_enhancements) FROM court_estate_snapshots) AS estate_enhanced_snapshots').first();
       const successionSchema=await stmt(db,"SELECT COUNT(*) AS triggers FROM sqlite_master WHERE type='trigger' AND name IN ('court_retirement_insert','court_retirement_update','court_retirement_delete')").first();
       if(Number(successionSchema?.triggers)!==3)throw Error('Imperial succession migration incomplete');
@@ -3128,6 +3132,8 @@ async function route(request, env, now) {
   if(path==='/castles/residency/relocate'&&method==='POST')return relocateResidence(expansionContext,await readBody(request));
   if(path==='/court/nobles'||path==='/court/nobles/exchange')return handleCourtNobles(expansionContext);
   if(path==='/court/retirement'||path==='/court/retirement/ordain')return handleCourtRetirement(expansionContext);
+  if(path==='/insei'||path==='/insei/action')return handleInsei(expansionContext);
+    if(path==='/court/interim-abdication')return handleInterimAbdication(expansionContext);
   if(path==='/court/accession')return handleCourtAccession(expansionContext);
   if(path==='/court/membership'&&method==='GET')return courtMembershipDetails(expansionContext);
   if(path==='/court/membership'&&method==='POST')return joinCourtMembership(expansionContext,await readBody(request));

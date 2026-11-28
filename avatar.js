@@ -24,7 +24,7 @@ function honorsFor(player){const id=honorPlayerId(player);return validHonorPlaye
 function honorLabel(row){return row.id==='cloistered_emperor'?'法皇 鳳凰蓮華の紋章':row.id==='castle_lord'?'城主の紋章':row.id==='kagoshima'?'鹿児島城 不死身の紋章':row.cityName+(row.id==='kyoto_gosho'?'の領主':'の城主');}
 function honorMarkup(rows){return rows.map(row=>{
  const crest=['cloistered_emperor','castle_lord','kagoshima'].includes(row.id),label=(crest?'':'都市勲章：')+honorLabel(row);
- const src=row.id==='cloistered_emperor'?'assets/branding/cloistered-emperor-crest.svg':row.id==='castle_lord'?'assets/branding/castle-lord-crest.svg':row.id==='kagoshima'?'assets/branding/kagoshima-immortal-crest.svg':`assets/city-honors/${row.id}-v1.webp`;
+ const src=row.id==='cloistered_emperor'?'assets/branding/cloistered-emperor-crest.svg?v=badge-5300':row.id==='castle_lord'?'assets/branding/castle-lord-crest.svg':row.id==='kagoshima'?'assets/branding/kagoshima-immortal-crest.svg':`assets/city-honors/${row.id}-v1.webp`;
  return `<span class="city-honor" data-city-honor="${row.id}" data-stable-key="city-honor-${row.id}" title="${esc(label)}"><span class="city-honor-fallback" aria-hidden="true">${esc(Array.from(row.cityName)[0])}</span><img src="${src}" width="32" height="32" alt="${esc(label)}" decoding="async" loading="lazy" draggable="false"></span>`;
 }).join('');}
 function scopedHonors(player,cityId,compact=false){const rows=honorsFor(player),selected=cityId?rows.filter(row=>row.id==='cloistered_emperor'||row.id==='castle_lord'||row.id===cityId):rows;return compact?selected.slice(0,1):selected;}

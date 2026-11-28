@@ -5,9 +5,7 @@ const S=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const ID=/^u_[A-Za-z0-9_]{1,96}$/;
 
 export function shogunateIndependenceSql(userIdSql){
- return `(EXISTS(SELECT 1 FROM court_retired_emperors si_retired
-  JOIN court_succession_requests si_succession ON si_succession.commit_token=si_retired.succession_id
-   AND si_succession.actor_id=si_retired.user_id AND si_succession.target_id=si_retired.successor_id
+ return `(EXISTS(SELECT 1 FROM court_retirement_holders si_retired
   WHERE si_retired.user_id=${userIdSql})
   AND ${userIdSql}<>COALESCE((SELECT value FROM settings WHERE key='adminUserId'),'')
   AND NOT EXISTS(SELECT 1 FROM court_kyoto_offices si_current WHERE si_current.user_id=${userIdSql} AND si_current.office_id='emperor'))`;

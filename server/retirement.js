@@ -16,12 +16,11 @@ export async function courtRetirementCapacity(db){
  return{shared:{limit:1,count:people.length,available,holder:person(people[0])},retired:seat('retired-emperor'),cloistered:seat('cloistered-emperor')};
 }
 async function history(db,userId){
- return S(db,`SELECT s.*,r.succession_id AS current_retirement,c.ordained_at,COALESCE(c.revision,0) AS retirement_revision,
+ return S(db,`SELECT s.*,r.succession_id AS current_retirement,r.ordained_at,CASE WHEN r.ordained_at IS NULL THEN 0 ELSE 1 END AS retirement_revision,
   EXISTS(SELECT 1 FROM court_leader l JOIN staff_members sm ON sm.user_id=l.user_id WHERE l.id=1 AND l.user_id=s.actor_id AND l.term_id=COALESCE(sm.term_id,'legacy:'||sm.appointed_at)) AS current_emperor
-  FROM court_succession_requests s
-  LEFT JOIN court_retired_emperors r ON r.user_id=s.actor_id AND r.succession_id=s.commit_token AND r.successor_id=s.target_id
-  LEFT JOIN court_cloistered_emperors c ON c.user_id=r.user_id AND c.succession_id=r.succession_id
-  WHERE s.actor_id=? ORDER BY s.created_at DESC,s.rowid DESC LIMIT 1`,userId).first();
+  FROM court_retirement_history s
+  LEFT JOIN court_retirement_holders r ON r.user_id=s.actor_id AND r.succession_id=s.commit_token
+  WHERE s.actor_id=? ORDER BY s.event_order DESC,s.created_at DESC,s.legacy_order DESC LIMIT 1`,userId).first();
 }
 export async function courtRetirementStatus(ctx){
  const{db,user}=ctx,row=await history(db,user.id),capacity=await courtRetirementCapacity(db),inactive=!row||!!row.current_emperor||!!user.is_admin,
@@ -39,8 +38,8 @@ async function reply(ctx,receipt=null,idempotent=false){
  const retirement=await courtRetirementStatus({...ctx,user:current}),guard=ctx.helpers.accountCommitGuard(current);
  // Preserve the final response fence if a concurrent coronation or ordination
  // changes this identity after it was read.
- guard.sql+=` AND COALESCE((SELECT r.succession_id FROM court_retired_emperors r JOIN court_succession_requests s ON s.commit_token=r.succession_id AND s.actor_id=r.user_id AND s.target_id=r.successor_id WHERE r.user_id=?),'')=?
-  AND COALESCE((SELECT c.ordained_at FROM court_cloistered_emperors c JOIN court_retired_emperors r ON r.user_id=c.user_id AND r.succession_id=c.succession_id WHERE c.user_id=?),-1)=?`;
+ guard.sql+=` AND COALESCE((SELECT succession_id FROM court_retirement_holders WHERE user_id=?),'')=?
+  AND COALESCE((SELECT ordained_at FROM court_retirement_holders WHERE user_id=?),-1)=?`;
  guard.args.push(current.id,retirement.isRetiredEmperor?retirement.successionId:'',current.id,retirement.ordainedAt??-1);
  // A reigning Emperor may retain an old historical row on an older version.
  // Such a row carries no retirement controls and is not used as a response fence.
@@ -53,7 +52,7 @@ function input(body,h){
 }
 async function ordain(ctx){
  const{db,user,now,helpers:h}=ctx,body=input(await h.readBody(ctx.request),h),digest=await h.hash(JSON.stringify(['court-ordination-v1',body.successionId,body.expectedRevision,true]));
- const prior=async()=>{const record=await S(db,'SELECT * FROM court_ordination_requests WHERE actor_id=? AND request_id=?',user.id,body.requestId).first();if(record&&record.request_hash!==digest)h.fail(409,'REQUEST_ID_REUSED','この操作番号は別の出家に使われています。');return record;};
+ const prior=async()=>{const record=await S(db,"SELECT * FROM court_ordination_requests WHERE actor_id=? AND request_id=? UNION ALL SELECT * FROM court_interim_ordination_requests WHERE actor_id=? AND request_id=?",user.id,body.requestId,user.id,body.requestId).first();if(record&&record.request_hash!==digest)h.fail(409,'REQUEST_ID_REUSED','この操作番号は別の出家に使われています。');return record;};
  const previous=await prior();if(previous)return reply(ctx,previous,true);
  const conflict=async()=>{
   const current=await h.getUser(db,user.id);await h.requireAccountAccess(db,current);const state=await courtRetirementStatus({...ctx,user:current});
@@ -63,16 +62,16 @@ async function ordain(ctx){
   if(!state.canOrdain)h.fail(409,'COURT_CLOISTERED_EMPEROR_OCCUPIED',OCCUPIED);
   return state;
  };
- await conflict();await h.budget(db,'court-ordination:'+user.id,12,60000,now);
+ await conflict();const source=await S(db,'SELECT source FROM court_retirement_holders WHERE user_id=? AND succession_id=?',user.id,body.successionId).first(),interim=source?.source==='interim',table=interim?'court_interim_ordination_requests':'court_ordination_requests';await h.budget(db,'court-ordination:'+user.id,12,60000,now);
  const guard=h.roleCommitGuard(user),nonce=crypto.randomUUID(),args=[user.id,body.requestId,nonce],receipt={requestId:body.requestId,action:'ordain',successionId:body.successionId,revision:1,ordainedAt:now,title:'法皇',reward:{...CLOISTERED_REWARD}};
  const result=await db.batch([
-  S(db,`INSERT INTO court_ordination_requests(actor_id,request_id,succession_id,request_hash,commit_token,result_json,created_at)
+  S(db,`INSERT INTO ${table}(actor_id,request_id,succession_id,request_hash,commit_token,result_json,created_at)
    SELECT ?,?,?,?,?,?,? WHERE ${guard.sql}
    AND EXISTS(SELECT 1 FROM court_retirement_holders h WHERE h.user_id=? AND h.succession_id=? AND h.kind='retired-emperor' AND h.retired_at<=?)
    AND NOT EXISTS(SELECT 1 FROM court_cloistered_emperors WHERE user_id=?)
    AND NOT EXISTS(SELECT 1 FROM court_retirement_holders WHERE user_id<>?)
    AND ?=0 ON CONFLICT(actor_id,request_id) DO NOTHING RETURNING *`,user.id,body.requestId,body.successionId,digest,nonce,JSON.stringify(receipt),now,...guard.args,user.id,body.successionId,now,user.id,user.id,body.expectedRevision),
-  S(db,`INSERT INTO court_cloistered_emperors(user_id,succession_id,ordained_at,revision) SELECT ?,?,?,1 WHERE ${GATE}`,user.id,body.successionId,now,...args)
+  ...(!interim?[S(db,`INSERT INTO court_cloistered_emperors(user_id,succession_id,ordained_at,revision) SELECT ?,?,?,1 WHERE ${GATE}`,user.id,body.successionId,now,...args)]:[])
  ]),accepted=result[0].results?.[0]||await prior();
  if(!accepted){await conflict();h.fail(409,'COURT_RETIREMENT_CHANGED',ACCESS);}
  return reply(ctx,accepted,!result[0].results?.length);

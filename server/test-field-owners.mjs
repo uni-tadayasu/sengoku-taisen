@@ -129,7 +129,7 @@ try{
 
  await scope('simultaneous audience polls share one maintenance attempt and failed attempts retry immediately',async h=>{
   await h.api('/config');let tickWrites=0,approvalScans=0;
-  h.beforeStatement=sql=>{if(sql.includes("VALUES('battleMarchTick'"))tickWrites++;if(sql.includes('SELECT a.right_id FROM shogunate_approvals'))approvalScans++;};
+  h.beforeStatement=sql=>{if(sql.includes("VALUES('battleMarchTick'"))tickWrites++;if(sql.includes('SELECT a.right_id FROM shogunate_approval_state'))approvalScans++;};
   async function burst(n){const pending=[];const start=performance.now();const result=await Promise.all(Array.from({length:n},()=>worker.fetch(new Request('https://local.invalid/api/v1/world-clock'),h.env,{waitUntil:promise=>pending.push(promise)})));assert(result.every(r=>r.status===200));await Promise.all(pending);return{requests:n,backgroundTasks:pending.length,ms:Math.round(performance.now()-start)};}
   const measured=await burst(100);assert.equal(tickWrites,1);assert.equal(approvalScans,1);assert.equal(measured.backgroundTasks,1);
   h.now+=1000;await burst(20);assert.equal(tickWrites,2);assert.equal(approvalScans,2);

@@ -8,8 +8,7 @@ export function courtProtectionSql(userIdSql) {
   OR EXISTS(SELECT 1 FROM court_kyoto_offices cp_kyoto WHERE cp_kyoto.user_id=${userIdSql})
   OR EXISTS(SELECT 1 FROM court_external_offices cp_external WHERE cp_external.user_id=${userIdSql})
   OR ((EXISTS(SELECT 1 FROM court_regent cp_regent WHERE cp_regent.id=1 AND cp_regent.user_id=${userIdSql})
-    OR EXISTS(SELECT 1 FROM court_retired_emperors cp_retired JOIN court_succession_requests cp_succession ON cp_succession.commit_token=cp_retired.succession_id
-      AND cp_succession.actor_id=cp_retired.user_id AND cp_succession.target_id=cp_retired.successor_id WHERE cp_retired.user_id=${userIdSql}))
+    OR EXISTS(SELECT 1 FROM court_retirement_holders cp_retired WHERE cp_retired.user_id=${userIdSql}))
    AND NOT EXISTS(SELECT 1 FROM player_bans cp_ban WHERE cp_ban.user_id=${userIdSql} AND cp_ban.active=1)
    AND NOT EXISTS(SELECT 1 FROM player_expulsions cp_expulsion WHERE cp_expulsion.user_id=${userIdSql} AND cp_expulsion.pending=1)))`;
 }

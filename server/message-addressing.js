@@ -8,11 +8,11 @@ const offices=['',...PUBLIC_COURT_TITLES.map(row=>row.title),'太政大臣','摂
 // the retired Emperor access to the reigning Emperor's approval functions.
 const tier=person=>['上皇','法皇'].includes(person.courtOffice?.title)?offices.indexOf('天皇'):Math.max(0,offices.indexOf(person.courtOffice?.title||''));
 const PUBLIC_PEER_LIMIT=32;
-const officials="SELECT value AS id FROM settings WHERE key='adminUserId' UNION SELECT user_id AS id FROM staff_members UNION SELECT user_id AS id FROM court_retained_memberships UNION SELECT g.user_id AS id FROM court_regent g WHERE g.id=1 AND NOT EXISTS(SELECT 1 FROM court_retired_emperors r WHERE r.user_id=g.user_id)";
+const officials="SELECT value AS id FROM settings WHERE key='adminUserId' UNION SELECT user_id AS id FROM staff_members UNION SELECT user_id AS id FROM court_retained_memberships UNION SELECT g.user_id AS id FROM court_regent g WHERE g.id=1 AND NOT EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=g.user_id)";
 // The public room reaches all current titles, including the external
 // appointments. The delegated regent can also answer private court audiences;
 // retired Emperors and ordinary external titles do not receive those powers.
-const publicOfficeHolders='SELECT id FROM ('+officials+') UNION SELECT user_id AS id FROM court_external_offices UNION SELECT user_id AS id FROM court_retired_emperors';
+const publicOfficeHolders='SELECT id FROM ('+officials+') UNION SELECT user_id AS id FROM court_external_offices UNION SELECT user_id AS id FROM court_retirement_holders';
 const active=id=>`NOT EXISTS(SELECT 1 FROM player_bans ban WHERE ban.user_id=${id} AND ban.active=1)`;
 
 function recipients(audience,senderId){
@@ -47,7 +47,7 @@ function audienceSnapshot(audience,senderId){
    sm.appointed_at,sm.term_id,leader.appointment_token,b.active,b.transition_token,b.updated_at AS backupUpdated,
    COALESCE((SELECT merit FROM court_rank_progress p WHERE p.user_id=u.id),0) AS merit,
    (SELECT term_id FROM court_retained_memberships cm WHERE cm.user_id=u.id) AS retainedTerm,
-   (SELECT r.succession_id FROM court_retired_emperors r WHERE r.user_id=u.id) AS retirement,
+   (SELECT r.succession_id FROM court_retirement_holders r WHERE r.user_id=u.id) AS retirement,
    (SELECT g.appointment_token FROM court_regent g WHERE g.id=1 AND g.user_id=u.id) AS regency
    FROM users u JOIN (${recipientsQuery.sql} UNION SELECT ? AS id) people ON people.id=u.id
    LEFT JOIN player_saves ps ON ps.user_id=u.id LEFT JOIN staff_members sm ON sm.user_id=u.id
