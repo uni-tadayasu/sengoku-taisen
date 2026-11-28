@@ -1,7 +1,7 @@
 'use strict';
 // Mounted operator controls with isolated request fixtures; no live broadcast.
 const assert = require('node:assert/strict');
-const { clean, markup, create } = require('../music-broadcast.js');
+const { clean, cleanCloistered, markup, create } = require('../music-broadcast.js');
 const { setup: dom } = require('./helpers/dom-model.cjs');
 const clone = value => JSON.parse(JSON.stringify(value));
 const NOW = '2026-11-27T07:00:00.000Z';
@@ -48,6 +48,15 @@ test('broadcast data is typed, bounded and independent from arbitrary extra fiel
   for (const change of [{ enabled: 'true' }, { mode: 'random' }, { revision: -1 }, { revision: .5 }, { revision: Number.MAX_SAFE_INTEGER + 1 }, { startedAt: null }, { updatedAt: null }, { startedAt: '2026-02-30T07:00:00.000Z' }, { startedAt: '2026-11-28T07:00:00.000Z' }, { updatedAt: 'bad' }]) assert.equal(clean({ ...on(), ...change }), null);
   assert.equal(clean({ ...OFF, startedAt: NOW }), null);
   assert.equal(clean({ ...OFF, revision: 1 }), null);
+});
+
+test('cloistered presence accepts only its minimal public programme and valid UTC timestamps', () => {
+  const active={active:true,trackId:'cloistered-emperor',title:'法皇院政',holder:{id:'verified-holder',name:'法皇'},startedAt:NOW,expiresAt:'2026-11-27T07:01:30.000Z'};
+  const inactive={active:false,trackId:'cloistered-emperor',title:'法皇院政',holder:null,startedAt:null,expiresAt:null};
+  assert.deepEqual(cleanCloistered(active),active);assert.deepEqual(cleanCloistered(inactive),inactive);
+  assert.deepEqual(cleanCloistered({...active,privateToken:'discard',holder:{...active.holder,deviceId:'discard'}}),active);
+  for(const change of [{active:'true'},{trackId:'operation-broadcast'},{title:'別の曲'},{holder:null},{holder:{id:'',name:'法皇'}},{holder:{id:'x',name:'a'.repeat(161)}},{startedAt:'2026-02-30T07:00:00.000Z'},{expiresAt:NOW},{expiresAt:'not-a-date'}])assert.equal(cleanCloistered({...active,...change}),null);
+  assert.equal(cleanCloistered({...inactive,holder:active.holder}),null);assert.equal(cleanCloistered({...inactive,expiresAt:active.expiresAt}),null);
 });
 
 test('unverified, suspended and non-operational accounts cannot make private requests or see role labels', async () => {

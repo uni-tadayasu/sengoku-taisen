@@ -35,7 +35,7 @@ await scope('frequent anonymous music polls have no gameplay or identity side ef
   const tables=h.sql.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all();
   const snapshot=()=>tables.map(({name})=>({name,rows:h.sql.prepare('SELECT * FROM "'+name+'"').all()}));
   const before=snapshot();
-  const music=(await h.api('/music')).data;assert.deepEqual(music,{ok:true,musicBroadcast:INITIAL,serverNow:new Date(BASE).toISOString()});
+  const music=(await h.api('/music')).data;assert.deepEqual(music,{ok:true,musicBroadcast:INITIAL,cloisteredMusic:{active:false,trackId:'cloistered-emperor',title:'法皇院政',holder:null,startedAt:null,expiresAt:null},serverNow:new Date(BASE).toISOString()});
   await h.api('/music',{headers:{Authorization:'Bearer deliberately-invalid'}});
   await h.api('/music',{origin:'https://www.kasai-solutions-inc.com.attacker.invalid',expected:403});
   assert.deepEqual(snapshot(),before);

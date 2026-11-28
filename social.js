@@ -22,6 +22,7 @@ s.unreadChat={world:0,guild:0,admin:0,friends:{},latestId:0};s.unreadSocial={fri
 let courtAccessSequence=0,courtDutyAccess=null;
 let voiceView=null,bodyScope='';
 let musicBroadcastController=null,musicBroadcastSnapshot=null,musicBroadcastServerNow=null,musicBroadcastTimer=null,musicBroadcastBusy=false,musicBroadcastGeneration=0;
+let cloisteredMusicSnapshot=null,cloisteredMusicServerNow=null;
 s.accountBanned=null;s.accountAccessPending=null;s.contentRevision=null;s.profileNameEdit=null;
 let accountEpoch=0,contentEpoch=0;
 const recoveryTools=()=>{if(!global.SengokuDomainRecovery)throw Error('復旧機能を読み込めませんでした。画面を再読み込みしてください。');return global.SengokuDomainRecovery;};
@@ -727,6 +728,12 @@ async function refreshMailStatus(){
  if(mailStatusBusy||pollBusy||s.meLoading||disposed||document.hidden||recoveryHeld||!s.identity||!s.user)return;
  mailStatusBusy=true;try{await loadMe({updateRelations:false});}catch(_){}finally{mailStatusBusy=false;}
 }
+function observeCloisteredMusic(value,serverNow){
+ const next=global.SengokuMusicBroadcast?.cleanCloistered?.(value),stamp=Date.parse(serverNow),previous=Date.parse(cloisteredMusicServerNow);
+ if(!next||!Number.isFinite(stamp)||next.active&&Date.parse(next.startedAt)>stamp||Number.isFinite(previous)&&stamp<=previous)return false;
+ cloisteredMusicSnapshot=next;cloisteredMusicServerNow=serverNow;
+ global.SengokuBridge?.applyCloisteredMusic?.(next,serverNow);return true;
+}
 function observeMusicBroadcast(value,serverNow){
  const next=global.SengokuMusicBroadcast?.clean?.(value);
  if(!next||musicBroadcastSnapshot&&next.revision<musicBroadcastSnapshot.revision)return false;
@@ -750,19 +757,19 @@ function mountMusicBroadcast(){
 }
 function pauseMusicBroadcast(){musicBroadcastGeneration++;clearTimeout(musicBroadcastTimer);musicBroadcastTimer=null;}
 function scheduleMusicBroadcast(delay=5000){
- if(disposed||document.hidden||!s.config.features?.adminMusicBroadcast||musicBroadcastTimer)return;
+ if(disposed||document.hidden||!s.config.features?.adminMusicBroadcast&&!s.config.features?.cloisteredEmperorMusic||musicBroadcastTimer)return;
  musicBroadcastTimer=setTimeout(loadMusicBroadcast,delay);
 }
 async function loadMusicBroadcast(){
  clearTimeout(musicBroadcastTimer);musicBroadcastTimer=null;
- if(musicBroadcastBusy||disposed||document.hidden||!s.config.features?.adminMusicBroadcast)return;
+ if(musicBroadcastBusy||disposed||document.hidden||!s.config.features?.adminMusicBroadcast&&!s.config.features?.cloisteredEmperorMusic)return;
  const generation=musicBroadcastGeneration;musicBroadcastBusy=true;let delay=5000;
- try{const r=await api('/music',{auth:false,background:true});if(generation===musicBroadcastGeneration&&!disposed&&!document.hidden)observeMusicBroadcast(r.musicBroadcast,r.serverNow);}
+ try{const r=await api('/music',{auth:false,background:true});if(generation===musicBroadcastGeneration&&!disposed&&!document.hidden){observeMusicBroadcast(r.musicBroadcast,r.serverNow);observeCloisteredMusic(r.cloisteredMusic,r.serverNow);}}
  catch(_){delay=15000;}finally{musicBroadcastBusy=false;scheduleMusicBroadcast(delay);}
 }
 async function loadConfig(){
  if(configBusy||disposed||document.hidden)return;configBusy=true;clearTimeout(configTimer);
- try{const r=await api('/config',{auth:false});s.config={announcement:typeof r.announcement==='string'?r.announcement:DEFAULT,onlineCount:Number(r.onlineCount)||0,features:{chatReplies:r.features?.chatReplies===true,chatMentions:r.features?.chatMentions===true,adminMusicBroadcast:r.features?.adminMusicBroadcast===true}};s.configLoaded=true;observeMusicBroadcast(r.musicBroadcast,r.serverNow);scheduleMusicBroadcast();refreshOperatorRecoveryAccess();refreshAchievementView();header();if(s.open){chatController?.updateDecorations();renderMessages();}}
+ try{const r=await api('/config',{auth:false});s.config={announcement:typeof r.announcement==='string'?r.announcement:DEFAULT,onlineCount:Number(r.onlineCount)||0,features:{chatReplies:r.features?.chatReplies===true,chatMentions:r.features?.chatMentions===true,adminMusicBroadcast:r.features?.adminMusicBroadcast===true,cloisteredEmperorMusic:r.features?.cloisteredEmperorMusic===true}};s.configLoaded=true;observeMusicBroadcast(r.musicBroadcast,r.serverNow);observeCloisteredMusic(r.cloisteredMusic,r.serverNow);scheduleMusicBroadcast();refreshOperatorRecoveryAccess();refreshAchievementView();header();if(s.open){chatController?.updateDecorations();renderMessages();}}
  catch(_){connected(false);}finally{configBusy=false;if(!disposed&&!document.hidden){refreshMailStatus();configTimer=setTimeout(loadConfig,30000);}}
 }
 async function loadChat(){
