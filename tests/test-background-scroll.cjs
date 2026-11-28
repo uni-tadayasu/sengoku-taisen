@@ -39,7 +39,7 @@ function fixture(){
   refreshLiveControls(){},refreshJobTimers(){}
  };
  vm.createContext(scope);vm.runInContext(['interactionLocator','locateInteraction','preserveInteraction'].map(fn).join('\n'),scope);
- return{doc,host,pane,scope,draw,row:host.querySelector('[data-row="c"]'),
+ return{doc,host,pane,scope,draw,frames,row:host.querySelector('[data-row="c"]'),
   refresh:height=>scope.preserveInteraction(host,()=>draw(height)),
   layout:height=>host.querySelector('[data-row="a"]').setAttribute('data-height',String(height)),
   settle(){let count=0;while(frames.length){assert(++count<20,'background work must settle');frames.shift()();}}
@@ -78,6 +78,26 @@ test('a mobile keyboard viewport change cancels the pending restore',()=>{
 test('navigation cannot inherit an older view\'s pending scroll position',()=>{
  const f=fixture();f.refresh(150);f.scope.currentView='town';f.scope.interactionEpoch++;f.pane.scrollTop=0;f.layout(180);f.settle();
  assert.equal(f.pane.scrollTop,0);assert.equal(f.host.style.overflowAnchor,'');
+});
+test('one background refresh measures and restores the scroll pane after its nested patches',()=>{
+ const f=fixture(),before=f.row.getBoundingClientRect().top,input=f.host.querySelector('#edit-c');input.value='still typing';input.focus();
+ const bounds=f.pane.getBoundingClientRect;let reads=0;f.pane.getBoundingClientRect=()=>{reads++;return bounds();};
+ f.scope.preserveInteraction(f.host,()=>{
+  const captured=reads;assert(captured>0,'capture the reading position before mutation');
+  for(let n=0;n<12;n++)stable.patch(f.row,`<p>report ${n}</p><input id="edit-c" value="0">`);
+  assert.equal(reads,captured,'nested patches must not alternate layout reads with DOM writes');
+ });
+ f.settle();assert.equal(f.row.getBoundingClientRect().top,before);assert.equal(input.value,'still typing');assert.strictEqual(f.doc.activeElement,input);assert.equal(f.row.querySelector('p').textContent,'report 11');
+});
+test('unscrolled background refreshes do not schedule redundant restoration frames',()=>{
+ const f=fixture();f.pane.scrollTop=0;f.refresh(150);
+ assert.equal(f.frames.length,0);assert.equal(f.host.style.overflowAnchor,'');assert.equal(f.pane.scrollTop,0);
+});
+test('a failed render releases layout suppression and cannot disable later independent scroll preservation',()=>{
+ const f=fixture();f.host.style.overflowAnchor='auto';
+ assert.throws(()=>f.scope.preserveInteraction(f.host,()=>{throw Error('render failed');}),/render failed/);
+ assert.equal(f.host.style.overflowAnchor,'auto');assert.equal(f.scope.refreshLiveControls.suspended,undefined);assert.equal(f.scope.refreshJobTimers.suspended,undefined);
+ const before=f.row.getBoundingClientRect().top;f.draw(180);assert.equal(f.row.getBoundingClientRect().top,before);assert.equal(f.pane.scrollTop,230);
 });
 for(const [name,run]of checks){run();console.log('PASS '+name);}
 console.log(checks.length+' background scroll scenarios passed. No external requests.');

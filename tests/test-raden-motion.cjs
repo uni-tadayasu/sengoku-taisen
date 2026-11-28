@@ -8,14 +8,14 @@ const {transformSync} = require('esbuild');
 // Exercise the actual lifecycle with controllable animation completions and
 // MutationObserver delivery. The DOM fixture has no layout/animation engine.
 const {doc, host: main} = setup();
-const timers = new Map(), frames = new Map();
+const timers = new Map(), frames = new Map(), animations = [];
 let handle = 0, mutation;
 Object.defineProperties(Node.prototype, {
   className: {get() { return this.getAttribute('class') || ''; }, set(value) { this.setAttribute('class', value); }},
   children: {get() { return this.childNodes.filter(node => node.nodeType === 1); }},
   childElementCount: {get() { return this.children.length; }}
 });
-Node.prototype.animate = function () { return {cancel() {}}; };
+Node.prototype.animate = function (keyframes, options) { animations.push({node:this,keyframes,options});return {cancel() {}}; };
 doc.documentElement = doc.createElement('html');
 doc.readyState = 'complete';
 doc.getElementById = id => doc.querySelector('#' + id);
@@ -23,7 +23,7 @@ doc.addEventListener = doc.body.addEventListener.bind(doc.body);
 doc.removeEventListener = doc.body.removeEventListener.bind(doc.body);
 main.id = 'main';
 main.dataset.view = 'town';
-main.innerHTML = '<header class="page-heading"><span class="chapter-symbol"></span></header><button>施設</button>';
+main.innerHTML = '<header class="page-heading"><span class="chapter-symbol"></span></header><button>施設</button><div class="toolbar"><input id="facility-search"></div>';
 const style = {display:'block', visibility:'visible', position:'static', transform:'none', opacity:'1', getPropertyValue:() => ''};
 let mediaQuery;
 const system = new EventTarget();
@@ -46,6 +46,12 @@ mutation(); flush(frames);
 assert.equal(heading.hasAttribute('data-chronicle-entry'), false);
 main.dataset.view = 'map'; mutation(); flush(frames);
 assert(heading.hasAttribute('data-chronicle-entry'));
+for (const node of [heading, main.querySelector('.toolbar')]) {
+  const entry = animations.find(item => item.node === node);
+  assert(entry, 'Visible headings and toolbars retain their entry fade');
+  assert(entry.keyframes[0].opacity < entry.keyframes[1].opacity);
+  for (const keyframe of entry.keyframes) assert.deepEqual(Object.keys(keyframe), ['opacity'], 'A sync captured during entry must never mistake moving content for a scroll-layout change');
+}
 flush(timers);
 assert.equal(heading.hasAttribute('data-chronicle-entry'), false);
 mutation(); assert.equal(frames.size, 0, 'Same view must not replay on a clock/DOM refresh');

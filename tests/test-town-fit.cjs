@@ -88,6 +88,34 @@ for (const clan of ['德川家', '徳川家']) {
   assert(crest.includes('<b>' + clan + '</b>'));
 }
 
+// Count real collision checks, rather than asserting machine-dependent time.
+// The formerly repeated full search used 6.8–7.0 million checks on these tight
+// layouts. Their existing adjacent-list fallback must still be deterministic.
+{
+  const vm=require('node:vm'),work={checks:0};
+  const measuredSource=placeLabels.toString()
+    .replace('const intersects=(a,b)=>','const intersects=(a,b)=>(work.checks++,')
+    .replace('a.top+a.height+gap > b.top;','a.top+a.height+gap > b.top);');
+  const measured=vm.runInNewContext('('+measuredSource+')',{labelRect,clamp:(value,min,max)=>Math.max(min,Math.min(max,value)),work});
+  for(const [width,labelWidth,labelHeight] of [[375,66,52],[440,80,60]]){
+    const height=width/1.5,items=points.map(([x,y],i)=>({x:width*x/100,y:height*y/100,width:labelWidth,height:labelHeight,pinSize:44,above:[3,7].includes(i)}));
+    work.checks=0;const labels=measured(items,width,height);
+    assert(labels.every(label=>label.unplaced),'Tight layouts retain the readable adjacent facility list');
+    assert(work.checks>0&&work.checks<600000,'A tight layout must not redo millions of already rejected collision checks: '+work.checks);
+  }
+  // Known production placements before the optimization, including a compact
+  // board and an ordinary desktop board. Search pruning must not move labels.
+  for(const [width,labelWidth,labelHeight,positions] of [
+    [440,66,52,[[132.4,106.2],[131.6,187],[203,208.8666666667],[349.8,41.2666666667],[286.4,213],[13.6,156.0666666667],[325.2,153.1333333333],[250.4,152.1333333333]]],
+    [819,120,32,[[259.41,174.42],[136.56,441.96],[357.69,365.52],[652.53,164.86],[644.34,458.34],[79.23,267.24],[496.92,261.78],[406.83,88.42]]]
+  ]){
+    const height=width/1.5,items=points.map(([x,y],i)=>({x:width*x/100,y:height*y/100,width:labelWidth,height:labelHeight,pinSize:44,above:[3,7].includes(i)}));
+    work.checks=0;const labels=measured(items,width,height);
+    assert(work.checks<130000,'Normal boards also bound collision work');
+    labels.forEach((label,i)=>{assert.equal(label.unplaced,false);assert(Math.abs(label.left-positions[i][0])<1e-8);assert(Math.abs(label.top-positions[i][1])<1e-8);});
+  }
+}
+
 // Repeated observer notifications can reuse geometry, while every input that
 // can move a label must still run the original, unchanged collision solver.
 {
