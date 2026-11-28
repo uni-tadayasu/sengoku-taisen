@@ -11,15 +11,18 @@ function fn(name){
 }
 function fixture(patch={}){
  let now=100000,listener=null,applies=0;
- const counts={evaluation:0,controls:0,strategy:0,hints:0,prime:0,branches:0,maintenance:0,header:0},controlStates=[],timers=new Map();let serial=0;
+ const counts={evaluation:0,controls:0,strategy:0,hints:0,prime:0,branches:0,maintenance:0,header:0,render:0,modal:0,music:0,travel:0},controlStates=[],timers=new Map();let serial=0;
  const game={state:{worldClock:{id:'shared',elapsedMs:1000},command:2},getMaintenanceStatus:()=>null,setBranchAuthority(){counts.branches++;},setMaintenanceAuthority(){counts.maintenance++;},applyWorldClock(clock){applies++;game.state.worldClock={id:clock.id,elapsedMs:clock.elapsedMs};return{ok:true,changed:true};}};
  let shared={ready:true,clock:{id:'shared',elapsedMs:1000,confirmedElapsedMs:1000,running:true,speed:1,calendar:{elapsed:1,cycle:1}}};
- const scope={game,syncAccess:{linked:true,ready:true,writable:true,banned:false,rolePending:false,reason:'writer',message:'',leaseExpiresAt:new Date(now+30000).toISOString(),...patch},evaluationOwnerId:'lord-one',startPending:false,fieldActionPending:false,walkingActionPending:false,strategyActionPending:false,worldSettlementPending:false,worldCatchingUp:false,worldCatchupTimer:null,worldClockStatusKey:'true:true:1:1',maintenanceCatchupPending:false,activeModal:'',lastRealtime:0,saveCounter:0,document:{hidden:false},Date:class extends Date{static now(){return now;}},performance:{now:()=>now},Promise,
+ const scope={game,syncAccess:{linked:true,ready:true,writable:true,banned:false,rolePending:false,reason:'writer',message:'',leaseExpiresAt:new Date(now+30000).toISOString(),...patch},evaluationOwnerId:'lord-one',startPending:false,fieldActionPending:false,walkingActionPending:false,strategyActionPending:false,worldSettlementPending:false,worldCatchingUp:false,worldCatchupTimer:null,worldClockStatusKey:'true:true:1:1:null',maintenanceCatchupPending:false,activeModal:'',lastRealtime:0,saveCounter:0,document:{hidden:false},Date:class extends Date{static now(){return now;}},performance:{now:()=>now},Promise,
   setTimeout(callback){const id=++serial;timers.set(id,callback);return id;},clearTimeout:id=>timers.delete(id),$:()=>null,
   refreshEvaluationUI:()=>counts.evaluation++,refreshLiveControls:()=>{counts.controls++;controlStates.push(scope.canMutate());},renderHeader:()=>counts.header++,refreshJobTimers(){},state:()=>game.state,save:()=>true,
-  window:{SengokuBridge:{primeProgress:()=>counts.prime++},SengokuSocial:{getUser:()=>({id:'lord-one'})},SengokuStrategy:{refreshAccess:()=>counts.strategy++},SengokuHintsUI:{refresh:()=>counts.hints++},SengokuWorldClock:{snapshot:()=>shared,subscribe(callback){listener=callback;}}}
+  render(){counts.render++;scope.renderHeader();scope.refreshLiveControls();scope.refreshJobTimers();},refreshActiveModal:()=>counts.modal++,syncMusic:()=>counts.music++,
+  window:{SengokuBridge:{primeProgress:()=>counts.prime++},SengokuSocial:{getUser:()=>({id:'lord-one'})},SengokuStrategy:{refreshAccess:()=>counts.strategy++},SengokuHintsUI:{refresh:()=>counts.hints++},SengokuTravelUI:{refresh:()=>counts.travel++},SengokuWorldClock:{snapshot:()=>shared,subscribe(callback){listener=callback;}}}
  };
- vm.createContext(scope);vm.runInContext(['confirmedWorldClock','clockIsApplied','canMutate','queueWorldProgress','setSyncAccess','processWorldClock'].map(fn).join('\n'),scope);
+ // With no mounted main surface, the actual preservation helper must still
+ // execute its render callback. The DOM preservation path is covered separately.
+ vm.createContext(scope);vm.runInContext(['confirmedWorldClock','clockIsApplied','canMutate','queueWorldProgress','setSyncAccess','preserveInteraction','processWorldClock'].map(fn).join('\n'),scope);
  const subscription=source.match(/window\.SengokuWorldClock\?\.subscribe\([^\n]*?\);window\.SengokuWorldClock\?\.start/);assert(subscription,'production clock subscription');
  vm.runInContext(subscription[0].slice(0,subscription[0].lastIndexOf(';window'))+';',scope);
  return{scope,counts,controlStates,timers,now:value=>{now=value;},emitClock(value){shared=value;listener(value);},run(){const queued=[...timers.entries()];for(const[id,callback]of queued){timers.delete(id);callback();}},applies:()=>applies};
@@ -61,6 +64,15 @@ test('clock samples apply once before controls repaint without a temporary disab
  const f=fixture();const clock={id:'shared',elapsedMs:5000,confirmedElapsedMs:5000,running:true,speed:1,calendar:{elapsed:5,cycle:1}};
  f.emitClock({ready:true,clock});f.emitClock({ready:true,clock});assert.equal(f.scope.canMutate(),false,'mutation guards block before catch-up');assert.equal(f.counts.controls,0);assert.equal(f.timers.size,1);
  f.run();assert.equal(f.applies(),1);assert.deepEqual(f.controlStates,[true]);assert.equal(f.scope.canMutate(),true);
+});
+test('a world-rule boundary redraws once after applying the clock and refreshes dependent surfaces',()=>{
+ const f=fixture(),neutral={production:{gold:0,rice:0,wood:0,stone:0},constructionCostPercent:0,recruitCostPercent:0},active={production:{gold:-10,rice:30,wood:0,stone:0},constructionCostPercent:-20,recruitCostPercent:-15};
+ f.scope.game.getWorldRuleEffects=()=>f.scope.game.state.worldClock.elapsedMs<5000?neutral:active;
+ f.scope.worldClockStatusKey='true:true:1:1:'+JSON.stringify(neutral);
+ const emit=elapsedMs=>{f.emitClock({ready:true,clock:{id:'shared',elapsedMs,confirmedElapsedMs:elapsedMs,running:true,speed:1,calendar:{elapsed:elapsedMs/1000,cycle:1}}});f.run();};
+ emit(4999);assert.equal(f.counts.render,0);assert.deepEqual(f.controlStates,[true]);
+ emit(5000);assert.equal(f.counts.render,1);assert.equal(f.counts.header,2);assert.equal(f.counts.modal,1);assert.equal(f.counts.music,1);assert.equal(f.counts.travel,2);assert.deepEqual(f.controlStates,[true,true]);assert.equal(f.scope.worldClockStatusKey,'true:true:1:1:'+JSON.stringify(active));
+ emit(5001);assert.equal(f.counts.render,1,'unchanged effects do not repeatedly replace the current view');assert.equal(f.counts.controls,3);assert.equal(f.counts.travel,3);
 });
 test('unavailable clocks still disable controls on the queued update',()=>{
  for(const unavailable of [{ready:false,clock:null},{ready:false,clock:{id:'shared',elapsedMs:5000,confirmedElapsedMs:5000,calendar:{elapsed:5}}}]){
