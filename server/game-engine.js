@@ -523,8 +523,22 @@
     }).sort((a,b)=>a.completesElapsedMs-b.completesElapsedMs);
     const events=[...history,...jobs.map(job=>({kind:job.kind,id:job.id,level:job.targetLevel,effectiveElapsedMs:job.completesElapsedMs}))].sort((a,b)=>a.effectiveElapsedMs-b.effectiveElapsedMs),previousLevels={castle:base.initial.castleLevel,...(enhanced?base.initial.buildings:{})};
     for(const event of events){const key=event.kind==='castle'?'castle':event.id;if(event.level!==previousLevels[key]+1)bad();previousLevels[key]=event.level;}
-    const projection={version:1,campaignId,revision:raw.revision,proof:raw.proof,asOfElapsedMs:raw.asOfElapsedMs,accessWindows,...(enhanced?{enhancementWindows}:{}),base:{id:STAFF_BASE_ID,revision:base.revision,createdElapsedMs:base.createdElapsedMs,initial:{castleLevel:base.initial.castleLevel,...(enhanced?{buildings:copy(base.initial.buildings)}:{})},history,jobs},...(raw.hasMore===true?{hasMore:true}:{})};
-    const boundaries=[...new Set([base.createdElapsedMs,...[...accessWindows,...enhancementWindows].flatMap(window=>window.toElapsedMs===null?[window.fromElapsedMs]:[window.fromElapsedMs,window.toElapsedMs]),...events.map(event=>event.effectiveElapsedMs)])].sort((a,b)=>a-b);
+    let worldRules;
+    if(raw.worldRules!==undefined){
+      const rules=raw.worldRules,percent=value=>Number.isInteger(value)&&value>=-50&&value<=100;
+      if(!obj(rules)||Object.keys(rules).some(key=>!['version','revision','points'].includes(key))||rules.version!==1||!num(rules.revision,Number.MAX_SAFE_INTEGER)||!Array.isArray(rules.points)||!rules.points.length||rules.points.length>513)bad();
+      let previousAt=-1,previousRevision=-1;
+      const points=rules.points.map(point=>{
+        const effects=point?.effects;
+        if(!obj(point)||Object.keys(point).some(key=>!['revision','effectiveElapsedMs','planId','effects'].includes(key))||!num(point.revision,Number.MAX_SAFE_INTEGER)||point.revision>rules.revision||point.revision<=previousRevision||!num(point.effectiveElapsedMs)||point.effectiveElapsedMs>raw.asOfElapsedMs||point.effectiveElapsedMs<=previousAt||typeof point.planId!=='string'||!point.planId||point.planId.length>100||!obj(effects)||Object.keys(effects).length!==3||!obj(effects.production)||Object.keys(effects.production).length!==RESOURCES.length||!RESOURCES.every(key=>percent(effects.production[key]))||!percent(effects.constructionCostPercent)||!percent(effects.recruitCostPercent))bad();
+        if(point.revision===0&&(point.effectiveElapsedMs!==0||point.planId!=='neutral'||RESOURCES.some(key=>effects.production[key]!==0)||effects.constructionCostPercent!==0||effects.recruitCostPercent!==0))bad();
+        previousAt=point.effectiveElapsedMs;previousRevision=point.revision;
+        return{revision:point.revision,effectiveElapsedMs:point.effectiveElapsedMs,planId:point.planId,effects:{production:Object.fromEntries(RESOURCES.map(key=>[key,effects.production[key]])),constructionCostPercent:effects.constructionCostPercent,recruitCostPercent:effects.recruitCostPercent}};
+      });
+      worldRules={version:1,revision:rules.revision,points};
+    }
+    const projection={version:1,campaignId,revision:raw.revision,proof:raw.proof,asOfElapsedMs:raw.asOfElapsedMs,accessWindows,...(enhanced?{enhancementWindows}:{}),base:{id:STAFF_BASE_ID,revision:base.revision,createdElapsedMs:base.createdElapsedMs,initial:{castleLevel:base.initial.castleLevel,...(enhanced?{buildings:copy(base.initial.buildings)}:{})},history,jobs},...(worldRules?{worldRules}:{}),...(raw.hasMore===true?{hasMore:true}:{})};
+    const boundaries=[...new Set([base.createdElapsedMs,...[...accessWindows,...enhancementWindows].flatMap(window=>window.toElapsedMs===null?[window.fromElapsedMs]:[window.fromElapsedMs,window.toElapsedMs]),...events.map(event=>event.effectiveElapsedMs),...(worldRules?.points||[]).map(point=>point.effectiveElapsedMs)])].sort((a,b)=>a-b);
     return{projection,events,boundaries};
   }
   function courtEstateWindowAt(windows,elapsed){
@@ -540,6 +554,13 @@
     const level=courtEstateLevelAt(view,elapsed),projection=view?.projection;if(!level||!courtEstateWindowAt(projection.enhancementWindows||[],elapsed))return null;
     const buildings=copy(projection.base.initial.buildings);for(const event of view.events){if(event.effectiveElapsedMs>elapsed)break;if(event.kind==='building')buildings[event.id]=event.level;}
     const value={active:true,mode:'maximum',castleLevel:level,buildings};view.enhancementCache={elapsed,value};return value;
+  }
+  const NEUTRAL_WORLD_RULE_EFFECTS=Object.freeze({production:Object.freeze({gold:0,rice:0,wood:0,stone:0}),constructionCostPercent:0,recruitCostPercent:0});
+  function worldRuleEffectsAt(view,elapsed){
+    const projection=view?.projection,points=projection?.worldRules?.points;
+    if(!points||!Number.isFinite(elapsed)||elapsed<0||elapsed>projection.asOfElapsedMs)return NEUTRAL_WORLD_RULE_EFFECTS;
+    let lo=0,hi=points.length;while(lo<hi){const mid=Math.floor((lo+hi)/2);if(points[mid].effectiveElapsedMs<=elapsed)lo=mid+1;else hi=mid;}
+    return points[lo-1]?.effects||NEUTRAL_WORLD_RULE_EFFECTS;
   }
   function courtEstateBoundaryAfter(view,elapsed){const bounds=view?.boundaries||[];let lo=0,hi=bounds.length;while(lo<hi){const mid=Math.floor((lo+hi)/2);if(bounds[mid]<=elapsed)lo=mid+1;else hi=mid;}return bounds[lo]??Infinity;}
   function normalizeUpkeepState(raw,turn){
@@ -921,6 +942,7 @@
     static scaleUpgradeCost(cost,ownedCastleCount){return scaleUpgradeCost(cost,ownedCastleCount);}
     static evaluationRank(score){return evaluationRank(score);}
     static get maxConstructionJobs(){return MAX_CONSTRUCTION_JOBS;}
+    static get worldRulesVersion(){return 1;}
     static normalizeSentoDevelopment(raw){return normalizeSentoDevelopment(raw);}
     static normalizeBranchState(value,options={}){return normalizeBranchState(value,options);}
     static pruneBranchState(state,options={}){return pruneBranchState(state,options);}
@@ -952,20 +974,21 @@
     setCourtProtection(value=false){if(typeof value!=='boolean')return fail('役職の確認情報が正しくありません。');const changed=this.isCourtProtected!==value;COURT_PROTECTION.set(this,value);return{ok:true,changed,isCourtProtected:value};}
     _courtEstateView(){const view=COURT_ESTATE_PROJECTIONS.get(this);if(view?.projection.campaignId===this.state.walking.campaignId)return view;COURT_ESTATE_PROJECTIONS.delete(this);return null;}
     getCourtEstateProjection(){const view=this._courtEstateView();return view?copy(view.projection):null;}
-    getCourtEstateStatus(){const projection=this._courtEstateView()?.projection;return projection?{campaignId:projection.campaignId,revision:projection.revision,baseRevision:projection.base.revision,proof:projection.proof,asOfElapsedMs:projection.asOfElapsedMs,...(projection.hasMore?{hasMore:true}:{})}:null;}
+    getCourtEstateStatus(){const projection=this._courtEstateView()?.projection;return projection?{campaignId:projection.campaignId,revision:projection.revision,baseRevision:projection.base.revision,proof:projection.proof,asOfElapsedMs:projection.asOfElapsedMs,...(projection.worldRules?{worldRulesRevision:projection.worldRules.revision}:{}),...(projection.hasMore?{hasMore:true}:{})}:null;}
+    getWorldRuleEffects(elapsed=elapsedMillis(this.state)){return copy(worldRuleEffectsAt(this._courtEstateView(),elapsed));}
     courtEstateProjectionRequiresReplay(raw,{fromElapsedMs=0}={}){
       if(!Number.isSafeInteger(fromElapsedMs)||fromElapsedMs<0)return true;
       let next=null;try{if(raw!==null)next=normalizeCourtEstateProjection(raw,this.state.walking.campaignId);}catch{return true;}
       const current=this._courtEstateView(),end=elapsedMillis(this.state);if(fromElapsedMs>=end)return false;
       const points=[...new Set([fromElapsedMs,end,...(current?.boundaries||[]),...(next?.boundaries||[]),current?.projection.asOfElapsedMs,next?.projection.asOfElapsedMs])].filter(at=>at>=fromElapsedMs&&at<=end).sort((a,b)=>a-b);
-      for(let i=1;i<points.length;i++){const at=(points[i-1]+points[i])/2;if(courtEstateLevelAt(current,at)!==courtEstateLevelAt(next,at)||JSON.stringify(courtEstateEnhancementsAt(current,at))!==JSON.stringify(courtEstateEnhancementsAt(next,at)))return true;}
+      for(let i=1;i<points.length;i++){const at=(points[i-1]+points[i])/2;if(courtEstateLevelAt(current,at)!==courtEstateLevelAt(next,at)||JSON.stringify(courtEstateEnhancementsAt(current,at))!==JSON.stringify(courtEstateEnhancementsAt(next,at))||JSON.stringify(worldRuleEffectsAt(current,at))!==JSON.stringify(worldRuleEffectsAt(next,at)))return true;}
       return false;
     }
     setCourtEstateProjection(raw){
       if(raw===null){const changed=COURT_ESTATE_PROJECTIONS.delete(this);return{ok:true,changed};}
       let view;try{view=normalizeCourtEstateProjection(raw,this.state.walking.campaignId);}catch(error){return{...fail(error.message),code:'COURT_ESTATE_PROJECTION_INVALID'};}
       const current=this._courtEstateView()?.projection,projection=view.projection;
-      if(current&&(projection.revision<current.revision||projection.base.revision<current.base.revision||projection.asOfElapsedMs<current.asOfElapsedMs))return{...fail('京都御所の領有情報が更新されています。最新の確定情報を確認してください。'),code:'COURT_ESTATE_PROJECTION_STALE'};
+      if(current&&(projection.revision<current.revision||projection.base.revision<current.base.revision||projection.asOfElapsedMs<current.asOfElapsedMs||current.worldRules&&(!projection.worldRules||projection.worldRules.revision<current.worldRules.revision)))return{...fail('領有情報と全拠点の法令が更新されています。最新の確定情報を確認してください。'),code:'COURT_ESTATE_PROJECTION_STALE'};
       const changed=JSON.stringify(current)!==JSON.stringify(projection);COURT_ESTATE_PROJECTIONS.set(this,view);return{ok:true,changed,...this.getCourtEstateStatus()};
     }
     _courtEstateLevelAt(elapsed=elapsedMillis(this.state)){
@@ -1664,7 +1687,7 @@
     ownedCastles(){return this.ownedCastleIds().map(id=>this.castle(id));}
     upgradeCastleCount(){return CASTLES.reduce((count,castle)=>count+(this.canOwnCastle(castle.id)&&castle.id!==RETIRED_BASE_ID&&!(this.isStaff&&castle.id===STAFF_BASE_ID)&&this.state.castles[castle.id]?.owner===this.state.clan?1:0),this._courtEstateLevelAt()>0?1:0);}
     upgradeCostMultiplier(){return upgradeCostMultiplier(this.upgradeCastleCount());}
-    scaleUpgradeCost(cost){return scaleUpgradeCost(cost,this.upgradeCastleCount());}
+    scaleUpgradeCost(cost){const scaled=scaleUpgradeCost(cost,this.upgradeCastleCount());if(scaled===null)return null;const percent=this.getWorldRuleEffects().constructionCostPercent;if(percent)for(const key of RESOURCES)if(Object.hasOwn(scaled,key))scaled[key]=Math.ceil(scaled[key]*(100+percent)/100);return scaled;}
     adjacentTargets(){const ids=new Set();for(const ownId of this.ownedCastleIds())for(const id of CASTLE_BY_ID[ownId].neighbors)if((this.canOwnCastle(id)||id===DEPUTY_BASE_ID)&&this.state.castles[id].owner!==this.state.clan)ids.add(id);return [...ids].map(id=>this.castle(id));}
     commandMax(){return 3+Math.floor(this.buildingLevel('keep')/8);}
     constructionSlots(){return 2+Math.floor(this.buildingLevel('keep')/8);}
@@ -1907,8 +1930,12 @@
       // Appointment previews evaluate their proposed governors without changing
       // the live save. Production gets one bonus before upkeep and surplus taper.
       const evaluation=evaluateState(assignments===s.governors?s:{...s,governors:assignments},{officers:this.roster});
-      const rankRiceBonus={rankId:evaluation.rankId,rankName:evaluation.rankName,rankIndex:evaluation.rankIndex,percent:evaluation.riceBonusPercent,baseRice,amount:Math.floor(baseRice*evaluation.riceBonusPercent/100)},grossRice=baseRice+rankRiceBonus.amount;
-      const gross={gold,rice:grossRice,wood:Math.floor((b.lumber*170*this._governorBonus('lumber',governors,assignments)+this._facilityEffect('wood',governors,assignments)+incomeShares*INITIAL_CASTLE.income.wood+expanded*5)*(1+t.forestry*.15))+branchIncome.wood,stone:Math.floor((b.quarry*130*this._governorBonus('quarry',governors,assignments)+this._facilityEffect('stone',governors,assignments)+incomeShares*INITIAL_CASTLE.income.stone+expanded*5)*(1+t.masonry*.15))+branchIncome.stone};
+      const rankRiceBonus={rankId:evaluation.rankId,rankName:evaluation.rankName,rankIndex:evaluation.rankIndex,percent:evaluation.riceBonusPercent,baseRice,amount:Math.floor(baseRice*evaluation.riceBonusPercent/100)},rankedRice=baseRice+rankRiceBonus.amount;
+      const gross={gold,rice:rankedRice,wood:Math.floor((b.lumber*170*this._governorBonus('lumber',governors,assignments)+this._facilityEffect('wood',governors,assignments)+incomeShares*INITIAL_CASTLE.income.wood+expanded*5)*(1+t.forestry*.15))+branchIncome.wood,stone:Math.floor((b.quarry*130*this._governorBonus('quarry',governors,assignments)+this._facilityEffect('stone',governors,assignments)+incomeShares*INITIAL_CASTLE.income.stone+expanded*5)*(1+t.masonry*.15))+branchIncome.stone};
+      // A world rule changes production once, after title bonuses and before
+      // salaries, troop/facility upkeep and the existing savings adjustment.
+      const production=this.getWorldRuleEffects().production;for(const key of RESOURCES)if(production[key])gross[key]=Math.floor(gross[key]*(100+production[key])/100);
+      const grossRice=gross.rice;
       const maintenance=this.maintenance({governors:assignments}),rawNet=Object.fromEntries(RESOURCES.map(key=>[key,gross[key]-maintenance.totalUpkeep[key]])),{net:operatingNet,surplusAdjustment}=balanceSurplus(rawNet);
       const untilMonth=60-s.realtime.elapsed,forecastResources=Object.fromEntries(RESOURCES.map(key=>{const accrued=s.realtime.incomeRemainders[key]+operatingNet[key]*untilMonth/60;return[key,clamp(s.resources[key]+Math.trunc(accrued+Math.sign(accrued)*1e-9),0,ASSET_CAP)];})),repair=this.repairQuote({resources:forecastResources}),repairUpkeep=repair.cost,net=Object.fromEntries(RESOURCES.map(key=>[key,operatingNet[key]-repairUpkeep[key]]));
       // Full production funds troops, facilities and salaries before excess savings
@@ -2032,7 +2059,7 @@
       return{ok:true,changed,governors,assignments,branchAssignments,branchFormations,branchAssignedCount,branchChangedCount,branchReplacedCount,branchRetainedCount,branchReleasedCount,facilityCount,candidateCount,assignedCount,vacantCount,staffingVacantCount,budgetLimitedCount,projectedNetGold,projectedRawNetGold,monthlySalary,changedCount,clearedCount,totalBonus,previousTotalBonus,message};
     }
     autoAssignGovernors(){const plan=this.planGovernorAssignments();if(plan.ok&&plan.changed){for(const formation of plan.branchFormations){const branch=this.state.branches.find(row=>row.id===formation.branchId);branch.commanders=[...formation.commanders];}this.state.governors={...plan.governors};}return plan;}
-    _recruitCostMultiplier(){return(1-this.state.tech.conscription*.08)*(this.state.clan==='伊達家'?.85:1)/this._governorBonus('barracks');}
+    _recruitCostMultiplier(){const base=(1-this.state.tech.conscription*.08)*(this.state.clan==='伊達家'?.85:1)/this._governorBonus('barracks'),percent=this.getWorldRuleEffects().recruitCostPercent;return percent?base*(100+percent)/100:base;}
     recruitTroopCost(amount){const n=int(amount),m=this._recruitCostMultiplier();return{gold:Math.ceil(n*.32*m),rice:Math.ceil(n*.45*m),wood:0,stone:0};}
     _previewRecruitment(amount,income,multiplier,capacity){
       const cost={gold:Math.ceil(amount*.32*multiplier),rice:Math.ceil(amount*.45*multiplier),wood:0,stone:0},totalTroops=income.totalTroops+amount;

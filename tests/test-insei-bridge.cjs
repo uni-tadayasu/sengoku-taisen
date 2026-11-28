@@ -6,7 +6,7 @@ const {harness:cloudHarness}=require('./test-court-protection-sync.cjs');
 const {SengokuEngine:E}=require('../engine.js');
 const app=fs.readFileSync(require.resolve('../app.js'),'utf8'),social=fs.readFileSync(require.resolve('../social.js'),'utf8');
 const facade=social.slice(social.indexOf('async function expansionRequest('),social.indexOf('function getCourtContext('));
-const copy=v=>JSON.parse(JSON.stringify(v)),ROUTE='/insei/action',NOW=2000000000000;
+const copy=v=>JSON.parse(JSON.stringify(v)),ROUTE='/insei/action',RULE_ROUTE='/insei/rules/adopt',NOW=2000000000000;
 function method(name){let start=app.indexOf('  function '+name+'(');if(start<0)start=app.indexOf('  async function '+name+'(');assert(start>=0,name);const line=app.indexOf('\n',start);if(app.slice(start,line).endsWith('}'))return app.slice(start,line);const end=app.indexOf('\n  }',start);assert(end>start,name);return app.slice(start,end+4);}
 async function harness(){
  const h=cloudHarness({sentoGosho:true,protectedOffice:true,writer:true}),c=h.c,actions=[],commits=new Map(),keys=new Set(),events=[],epochs={epoch:1,accountEpoch:1,privilegeEpoch:1};
@@ -19,12 +19,13 @@ async function harness(){
  const getContext=()=>({...epochs,playerId:c.SengokuSocial.getUser()?.id||'',user:blocked?null:c.SengokuSocial.getUser(),pending:blocked,banned:false});
  async function service(route,options){
   if((options.method||'GET')!=='POST')return{ok:true,insei:{available:true}};
-  assert.equal(route,ROUTE);const body=options.data,digest=JSON.stringify([body.kind,body.targetId,body.day,body.successionId,body.confirmed]);
+  assert([ROUTE,RULE_ROUTE].includes(route));const body=options.data,digest=JSON.stringify([body.contractVersion,body.kind,body.targetId,body.day,body.successionId,body.confirmed,body.quantity,body.enabled,body.quoteToken,body.planId,body.expectedRulesRevision]);
   const previous=commits.get(body.requestId);if(previous){assert.equal(previous.digest,digest);return{...h.snapshot(c.SengokuSocial.getUser().id,h.sync.getDevice().id),receipt:copy(previous.receipt),insei:{available:true},idempotent:true};}
   assert.equal(body.deviceId,h.sync.getDevice().id);assert.equal(body.expectedRevision,h.server.revision);assert.equal(body.confirmed,true);assert.equal(body.successionId,'retirement-term-one');
   const game=E.fromSave(h.server.save,c.roster,{isSento:true,isCourtProtected:true}),cost=body.targetId==='relief'?{rice:2000}:body.targetId==='temples'?{wood:1000,stone:1000}:{},reward=body.targetId==='audience'?{gold:600,rice:600,wood:300,stone:300,magatama:20}:{};
-  assert(game._canPay(cost));game._pay(cost);game._gain(reward);h.server.save=JSON.parse(game.exportSave());h.server.revision++;
-  const receipt={id:body.requestId,kind:body.kind,targetId:body.targetId,day:body.day,successionId:body.successionId,cost,reward};commits.set(body.requestId,{digest,receipt});return{...h.snapshot(c.SengokuSocial.getUser().id,h.sync.getDevice().id),receipt,insei:{available:true},idempotent:false};
+  if(body.contractVersion===2){const n=body.quantity||1;for(const key of Object.keys(cost))cost[key]*=n;for(const key of Object.keys(reward))reward[key]*=n;if(body.kind==='project')cost.gold=100*n;if(body.kind==='policy'&&body.enabled)cost.gold=500;}
+  assert(game._canPay(cost));game._pay(cost);game._gain(reward);h.server.save=JSON.parse(game.exportSave());if(route!==RULE_ROUTE)h.server.revision++;
+  const receipt={id:body.requestId,kind:route===RULE_ROUTE?'world-rule':body.kind,targetId:body.targetId,day:body.day,successionId:body.successionId,cost,reward,quantity:body.quantity,enabled:body.enabled,planId:body.planId};commits.set(body.requestId,{digest,receipt});return{...h.snapshot(c.SengokuSocial.getUser().id,h.sync.getDevice().id),receipt,insei:{available:true},idempotent:false};
  }
  const socialScope={getExpansionContext:getContext,staleIdentity:()=>Object.assign(Error('stale connection'),{code:'STALE_IDENTITY'}),api:async(route,options)=>{actions.push({route,options:copy(options)});events.push('send');return transport?transport(route,options,service):service(route,options);}};
  vm.createContext(socialScope);vm.runInContext(facade+'\nthis.request=expansionRequest;',socialScope);c.SengokuSocial.expansionRequest=socialScope.request;
@@ -75,10 +76,25 @@ test('app identity guards reject changed player, role or campaign before complet
  for(const invalidation of ['role','campaign','player'])await withHarness(async h=>{h.setTransport(async(route,options,service)=>{const result=await service(route,options);if(invalidation==='role')h.c.roleEpoch++;else if(invalidation==='campaign')h.c.game.state.walking.campaignId='new-campaign';else{h.setIdentity('other-player');h.sync.stop({pending:true});}return result;});await assert.rejects(h.api(ROUTE,{method:'POST',data:body()}),e=>e.code==='STALE_IDENTITY');assert.equal(h.pending().length,1);assert.equal(h.c.fieldActionPending,false);});
 });
 test('definitive stale day clears an uncommitted request while transient failures retain it',async()=>{
- for(const [status,code,retain] of [[409,'INSEI_DAY_CHANGED',false],[409,'INSEI_CHANGED',false],[429,'RATE_LIMITED',true],[503,'SERVICE_UNAVAILABLE',true]])await withHarness(async h=>{h.setTransport(async()=>{throw Object.assign(Error(code),{status,code});});const before=h.balance();await assert.rejects(h.api(ROUTE,{method:'POST',data:body()}));assert.equal(h.pending().length,retain?1:0);assert.equal(h.commits.size,0);assert.deepEqual(h.balance(),before);});
+ for(const [status,code,retain] of [[409,'INSEI_REFRESH_REQUIRED',false],[409,'INSEI_QUOTE_CHANGED',false],[409,'INSEI_RULES_CHANGED',false],[409,'INSEI_RULES_QUOTE_CHANGED',false],[409,'INSEI_RULES_SELECTED',false],[409,'INSEI_DAY_CHANGED',false],[409,'INSEI_CHANGED',false],[429,'RATE_LIMITED',true],[503,'SERVICE_UNAVAILABLE',true]])await withHarness(async h=>{h.setTransport(async()=>{throw Object.assign(Error(code),{status,code});});const before=h.balance();await assert.rejects(h.api(ROUTE,{method:'POST',data:body()}));assert.equal(h.pending().length,retain?1:0);assert.equal(h.commits.size,0);assert.deepEqual(h.balance(),before);});
 });
 test('facade accepts only exact Insei mutation routes and rejects late reads on blocked identity',()=>withHarness(async h=>{
  for(const route of ['/insei/action?x=1','/insei/action#x','/insei/action/other','/insei'])await assert.rejects(h.api(route,{method:'POST',data:body()}));assert.equal(h.actions.length,0);
  h.setTransport(async()=>{h.setBlocked(true);return{ok:true,insei:{available:true}};});await assert.rejects(h.api('/insei'),e=>e.code==='STALE_IDENTITY');assert.equal(h.commits.size,0);
+}));
+test('v2 batch quantity and reviewed quote survive lost responses without a second payment',()=>withHarness(async h=>{
+ const request={contractVersion:2,kind:'project',targetId:'academy',quantity:7,quoteToken:'f'.repeat(64),governanceRevision:3,requestId:'project-batch-seven',confirmed:true,successionId:'retirement-term-one'},before=h.balance();let lost=false;
+ h.setTransport(async(route,options,service)=>{const result=await service(route,options);if(!lost){lost=true;throw Error('lost bulk receipt');}return result;});
+ await assert.rejects(h.api(ROUTE,{method:'POST',data:request}));assert.equal(h.pending()[0].record.payload.quantity,7);assert.equal(h.pending()[0].record.payload.quoteToken,request.quoteToken);
+ const replay=await h.api(ROUTE,{method:'POST',data:{...request,requestId:'new-id-from-ui'}});assert.equal(replay.effectiveRequestId,request.requestId);assert(replay.idempotent);assert.equal(h.balance().gold,before.gold-700);assert.equal(h.commits.size,1);assert.equal(h.pending().length,0);
+}));
+test('independent policy on and off confirmations preserve the semantic enabled field',()=>withHarness(async h=>{
+ const request={contractVersion:2,kind:'policy',targetId:'balanced',quantity:1,enabled:true,quoteToken:'e'.repeat(64),governanceRevision:1,requestId:'policy-enable',confirmed:true,successionId:'retirement-term-one'},before=h.balance();
+ await h.api(ROUTE,{method:'POST',data:request});await h.api(ROUTE,{method:'POST',data:{...request,enabled:false,quoteToken:'d'.repeat(64),governanceRevision:2,requestId:'policy-disable'}});assert.equal(h.commits.size,2);assert.equal(h.balance().gold,before.gold-500);assert.deepEqual(h.actions.map(action=>action.options.data.enabled),[true,false]);
+}));
+test('AI world-rule adoption reconciles through the same save bridge even without a player revision increment',()=>withHarness(async h=>{
+ const request={contractVersion:1,planId:'harvest_rebuild_regular',quoteToken:'c'.repeat(64),expectedRulesRevision:2,requestId:'world-rule-adopt',confirmed:true,successionId:'retirement-term-one'},before=h.balance(),revision=h.server.revision;
+ const result=await h.api(RULE_ROUTE,{method:'POST',data:request});assert.equal(result.effectiveRequestId,request.requestId);assert.equal(h.server.revision,revision);assert.equal(h.actions[0].options.data.expectedRevision,revision);assert.deepEqual(h.balance(),before);assert.equal(h.pending().length,0);assert.deepEqual(h.events,['clock','save','flush','send','refresh']);
+ for(const route of [RULE_ROUTE+'?x=1',RULE_ROUTE+'/other',RULE_ROUTE+'#x'])await assert.rejects(h.api(route,{method:'POST',data:request}));
 }));
 (async()=>{for(const[name,run]of tests){await run();console.log('PASS '+name);}console.log(tests.length+' Insei real app/social/cloud/engine bridge groups passed. No external requests.');})().catch(error=>{console.error(error);process.exitCode=1;});

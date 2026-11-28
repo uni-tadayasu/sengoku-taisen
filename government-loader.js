@@ -30,7 +30,7 @@
     loaded.set(key, pending);
     return pending;
   }
-  async function open(kind) {
+  async function open(kind, options = {}) {
     const room = rooms[kind]; if (!room) return false;
     const ticket = ++intent, [stem, name, label] = room;
     try {
@@ -41,7 +41,7 @@
       }
       if (ticket !== intent) return false;
       if (typeof global[name]?.open !== 'function') throw Error('画面を準備できませんでした。ゲームを更新してください。');
-      await global[name].open(); return true;
+      await global[name].open(options); return true;
     } catch (error) {
       if (ticket === intent) global.SengokuBridge?.toast?.(error.message, true);
       return false;

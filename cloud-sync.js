@@ -306,7 +306,7 @@ function create(options={}){
    const old=previous.projection;
    // A role's historical windows persist after dismissal. An older queued
    // snapshot cannot remove them or reinstate a superseded appointment.
-   if(!projection||projection.revision<old.revision||projection.revision===old.revision&&(projection.base.revision<old.base.revision||projection.base.revision===old.base.revision&&projection.asOfElapsedMs<old.asOfElapsedMs))projection=old;
+   if(!projection||(projection.worldRules?.revision||0)<(old.worldRules?.revision||0)||projection.revision<old.revision||projection.revision===old.revision&&(projection.base.revision<old.base.revision||projection.base.revision===old.base.revision&&projection.asOfElapsedMs<old.asOfElapsedMs))projection=old;
   }
   courtEstateProjectionSnapshot={playerId,campaignId,projection:projection?JSON.parse(JSON.stringify(projection)):null};
   return{source:'cloud',playerId,sentoGoshoCampaignId:campaignId,courtEstateCampaignId:campaignId,courtEstateProjection:projection?JSON.parse(JSON.stringify(projection)):null};
@@ -320,7 +320,7 @@ function create(options={}){
  function courtEstateReplayRequired(snapshot){
   const current=bridge(),live=current?.getState?.(),canonical=snapshot.save?.state,previous=current?.getCourtEstateProjection?.()||courtEstateProjectionSnapshot?.projection||null,next=snapshot.courtEstateProjection||null;
   if(!initialized||!live?.walking?.campaignId||live.walking.campaignId!==canonical?.walking?.campaignId||(previous?.proof||null)===(next?.proof||null))return false;
-  if(previous&&next&&(next.revision<previous.revision||next.revision===previous.revision&&next.base.revision<previous.base.revision))return false;
+  if(previous&&next&&((next.worldRules?.revision||0)<(previous.worldRules?.revision||0)||next.revision<previous.revision||next.revision===previous.revision&&next.base.revision<previous.base.revision))return false;
   const elapsed=state=>state.worldClock?.elapsedMs??state.turn*60000+(state.realtime?.elapsed||0)*1000;
   // A new proof must not validate balances already advanced using an older
   // entitlement. Restore the canonical checkpoint and retain a local backup.
@@ -468,8 +468,9 @@ function create(options={}){
    // Replacement campaigns still prove the last accepted server baseline;
    // the response supplies a fresh projection bound to the new campaign.
    const courtEstateProof=courtProjection?.proof;
+   const worldRulesVersion=Number(global.SengokuEngine?.worldRulesVersion)||0;
    finishUpkeep=currentBridge?.beginUpkeepSync?.()||null;
-   const result=await request(g,'/sync',{method:'PUT',data:{deviceId:device.id,revision,save,maintenanceRulesVersion,...(Number.isSafeInteger(maintenanceRevision)?{maintenanceRevision}:{}),...(typeof courtEstateProof==='string'?{courtEstateProof}:{})},keepalive});if(!result)return{ok:false};
+   const result=await request(g,'/sync',{method:'PUT',data:{deviceId:device.id,revision,save,maintenanceRulesVersion,worldRulesVersion,...(Number.isSafeInteger(maintenanceRevision)?{maintenanceRevision}:{}),...(typeof courtEstateProof==='string'?{courtEstateProof}:{})},keepalive});if(!result)return{ok:false};
    if(!Number.isSafeInteger(result.revision)||result.revision<=revision||!fingerprint(result.save))throw Error('自動保存の結果を確認できませんでした。');
    const estateReplay=courtEstateReplayRequired(result);setRole(result);const journal=finishUpkeep?.(),canonical=fingerprint(result.save),currentSave=local(),current=fingerprint(currentSave),staleBranch=olderBranchSnapshot(result);let effective=result;
    // A save response must never erase actions performed while that request was in flight.
@@ -502,7 +503,7 @@ function create(options={}){
     if(!suspended)scheduleSave();
     return{ok:false,pending:true};
    }
-   if(['REVISION_CONFLICT','LEASE_REQUIRED','CYCLE_SETTLEMENT_REQUIRED','REGION_INHERITANCE_REQUIRED','CLOCK_REWIND','MAINTENANCE_REFRESH_REQUIRED','COURT_ESTATE_REFRESH_REQUIRED'].includes(error.code)){await recoverConflict(g);return{ok:false,conflict:true};}throw error;}
+   if(['REVISION_CONFLICT','LEASE_REQUIRED','CYCLE_SETTLEMENT_REQUIRED','REGION_INHERITANCE_REQUIRED','CLOCK_REWIND','MAINTENANCE_REFRESH_REQUIRED','COURT_ESTATE_REFRESH_REQUIRED','INSEI_RULES_REFRESH_REQUIRED'].includes(error.code)){await recoverConflict(g);return{ok:false,conflict:true};}throw error;}
   finally{finishUpkeep?.();}
  }
  async function refreshCore(g,{takeOver=false,settleCycle=false}={}){

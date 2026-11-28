@@ -69,3 +69,80 @@
 @media(max-width:620px){.insei-heading .insei-seal{width:36px;height:36px}.insei-proclamations>li{padding:16px}.insei-proclamation-head{gap:11px}.insei-proclamation-head h3{font-size:1rem}.insei-dialog blockquote{padding:12px;font-size:.9375rem}.insei-footer-note{font-size:.75rem}.insei-footer .button{flex:0 1 auto}.insei-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}}
 
 @media(max-width:480px){.insei-dialog .insei-confirm-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}.insei-dialog .insei-confirm-actions>.button{width:100%;min-width:0}}
+
+/* Open-ended government: compact navigation and a bounded, persistent catalogue. */
+.insei-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}
+.insei-hero{padding:18px;gap:18px}.insei-heading h3{font-size:1.4rem}.insei-heading .insei-seal{width:44px;height:50px;font-size:1.65rem}
+.insei-synergy{margin:12px 0;padding:12px 14px;border:1px solid #a98e5d55;border-radius:10px;background:#aa863b12}
+.insei-synergy summary{cursor:pointer;min-height:30px;font-size:.875rem;color:#ecd6a5}
+.insei-synergy p{margin:7px 0;font-size:.875rem;color:#bfd1c6;line-height:1.8}
+.insei-synergy-list{display:flex;flex-wrap:wrap;gap:7px 14px;margin:9px 0;font-size:.8125rem;color:#c4d8cd}
+.insei-synergy-list strong{color:#efdaa8;font-variant-numeric:tabular-nums}
+.insei-toolbar{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr);gap:10px;margin:0 0 14px}
+.insei-toolbar label{display:flex;flex-direction:column;gap:5px;min-width:0;font-size:.8125rem;color:#c4d4cd}
+.insei-dialog .insei-toolbar :is(input,select){box-sizing:border-box;min-width:0;width:100%;min-height:44px;padding:9px 10px;border:1px solid #8daca655;border-radius:8px;background:#160e20;color:#f2e8d3;font-size:.9375rem}
+.insei-dialog :is(input,select):focus-visible{outline:2px solid #ddc1ff;outline-offset:2px}
+.insei-catalog-count{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 14px;color:#bccfc4;font-size:.875rem}.insei-catalog-count p{margin:0}.insei-catalog-count strong{color:#ebd5a0}
+.insei-card-details{margin:10px 0 14px;font-size:.875rem;color:#c0cfc5}.insei-card-details summary{cursor:pointer;min-height:30px;color:#d8d0ba}.insei-card-details p{margin:7px 0;line-height:1.8}
+.insei-card .insei-values{padding-top:10px;gap:7px}.insei-card .insei-values>small:not(:first-child){margin-top:2px}
+.insei-quantity{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:14px}
+.insei-quantity label{display:flex;align-items:center;gap:8px;min-width:0;font-size:.8125rem;color:#c4d4cd}
+.insei-dialog .insei-quantity input{width:78px;min-width:0;min-height:44px;padding:8px;border:1px solid #8daca65c;border-radius:7px;background:#160e20;color:#f4e9ce;font-size:1rem;font-variant-numeric:tabular-nums}
+.insei-dialog .insei-quantity .button{min-width:44px;padding:8px;font-size:.8125rem;background:#281d31}
+.insei-quantity-help{font-size:.75rem;color:#b5c9bd;margin:6px 0 0;line-height:1.65}
+.insei-card .insei-action-total{margin-top:12px;padding:10px 0 0;border-top:1px solid #8cab9a26;min-width:0}
+.insei-action-total p{margin:5px 0;font-size:.875rem;line-height:1.8;color:#d3decf}.insei-action-total .is-shortage,.insei-quantity-error{color:#ffd2b8}
+.insei-project-state{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px;margin:8px 0;color:#d9d2b7;font-size:.875rem}.insei-project-state strong{font-size:1.125rem;color:#f0d7a0}
+.insei-project-effect{margin:7px 0;font-size:.875rem;color:#a9d9c4;line-height:1.7}
+.insei-pagination{display:flex;align-items:center;justify-content:center;gap:16px;margin:18px 0 4px}.insei-pagination>span{min-width:64px;text-align:center;font-size:.875rem;color:#c5d5cb}
+.insei-confirm{scroll-margin-top:12px}.insei-confirm .insei-reviewed-effects{padding:10px 0;margin:10px 0;border-top:1px solid #bca36544;border-bottom:1px solid #bca36544}
+.insei-list-results{min-height:90px}.insei-result-count{font-variant-numeric:tabular-nums}
+.insei-history details{margin-top:8px}.insei-history summary{cursor:pointer;min-height:30px;color:#c8d8cb;font-size:.875rem}
+.insei-dialog .insei-card-title h3{font-size:1.0625rem}.insei-dialog .insei-card .insei-badge{white-space:normal;text-align:center}
+@media(max-width:620px){
+ .insei-dialog .insei-tabs{grid-template-columns:repeat(5,minmax(0,1fr));padding:4px;gap:3px}
+ dialog.insei-dialog .insei-tabs>button.button[data-insei="tab"]{font-size:.8125rem;padding:7px 1px;min-height:44px;line-height:1.4}
+ .insei-hero{padding:12px;gap:10px}.insei-heading h3{font-size:1.125rem}.insei-heading .insei-seal{width:32px;height:36px;font-size:1.3rem}.insei-authority strong{font-size:1.125rem}
+ .insei-toolbar{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.insei-toolbar label:first-child{grid-column:1/-1}.insei-toolbar label{font-size:.75rem}
+ .insei-dialog .insei-toolbar :is(input,select){font-size:.875rem;padding:8px}
+ .insei-synergy{padding:9px 11px}.insei-synergy summary{font-size:.8125rem}.insei-synergy-list{gap:6px 12px;font-size:.75rem}
+ .insei-card{padding:14px}.insei-card-details{margin:8px 0 12px}.insei-pagination{gap:10px}.insei-pagination .button{padding:8px 12px}
+ .insei-confirm .insei-confirm-actions{position:sticky;bottom:-14px;margin:12px -14px -14px;padding:12px 14px;background:#33243cf2;border-top:1px solid #ae8f4855;border-radius:0 0 10px 10px}
+}
+@media(forced-colors:active){.insei-synergy,.insei-dialog .insei-toolbar :is(input,select),.insei-dialog .insei-quantity input{border-color:CanvasText}.insei-confirm .insei-confirm-actions{background:Canvas}}
+
+.insei-subtabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}.insei-subtabs .button{flex:1;min-width:0}
+.insei-quote-effects{margin-top:8px}.insei-quote-effects p{font-size:.8125rem;color:#b8d2c4}
+
+/* The adviser renders three proposals; the remaining combinations stay in selects. */
+.insei-tabs{grid-template-columns:repeat(6,minmax(0,1fr))}
+.insei-rule-current{padding:18px;border:1px solid #c3a35f85;border-radius:12px;background:linear-gradient(120deg,#72562c22,#294d4326)}
+.insei-rule-current>p{margin:10px 0;font-size:.9375rem}.insei-rule-current .insei-muted{font-size:.8125rem}
+.insei-rule-effects{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.insei-rule-effects>div{min-width:0;padding:8px 10px;border:1px solid #8eae9c30;border-radius:7px;background:#120b1c40}
+.insei-rule-effects dt{font-size:.75rem;color:#b7c9bf}.insei-rule-effects dd{margin:4px 0 0;font-size:1rem;color:#e7dbc2;font-weight:600;font-variant-numeric:tabular-nums}
+.insei-dialog .is-benefit{color:#a9e3c4}.insei-dialog .is-tradeoff{color:#f0b99b}
+.insei-rule-adviser{margin-top:24px}.insei-rule-adviser>h3,.insei-rule-custom>h3{font-size:1.125rem;color:#efd7a4;margin:0 0 12px}
+.insei-rule-adviser>label,.insei-rule-fields>label{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:.875rem;color:#c9d7c9}
+.insei-rule-adviser select,.insei-rule-fields select{box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:9px 10px;border:1px solid #8daca655;border-radius:8px;background:#160e20;color:#f2e8d3;font-size:1rem}
+.insei-rule-adviser>label{max-width:380px}.insei-rule-analysis{padding:11px 13px;margin:12px 0;border-left:3px solid #7ba793;background:#3a695c21;font-size:.875rem;color:#c5dfcf}
+.insei-rule-proposals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px}
+.insei-rule-proposals .insei-card{padding:15px}.insei-rule-proposals h3{margin:6px 0;font-size:1rem;line-height:1.7;color:#efdcaf}.insei-rule-proposals .insei-card>p{font-size:.875rem;margin:7px 0 12px}.insei-rule-proposals .insei-card>.button{width:100%;margin-top:auto}
+.insei-rule-proposals ul{padding-left:20px;font-size:.8125rem;line-height:1.8}.insei-rule-proposals li+li{margin-top:6px}.insei-rule-proposals .insei-rule-effects{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.insei-rule-proposals .insei-rule-effects dd{font-size:.875rem}
+.insei-rule-rank{font-size:.8125rem;color:#cabd91;letter-spacing:.05em}
+.insei-rule-editor,.insei-rule-neutral,.insei-rule-history{padding:14px 16px;margin-top:16px;border:1px solid #8faaa04a;border-radius:10px;background:#1a122145}
+.insei-rule-editor>summary,.insei-rule-neutral>summary,.insei-rule-history>summary{cursor:pointer;color:#e5d3a7;min-height:30px;font-size:.9375rem;line-height:1.7}
+.insei-rule-neutral>p,.insei-rule-history>p{font-size:.875rem;line-height:1.8;color:#c3d1c5}
+.insei-rule-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0 18px}.insei-rule-fields small{font-size:.8125rem;color:#b8cabd;line-height:1.7}
+.insei-rule-comparison{width:100%;table-layout:fixed;border-collapse:collapse;margin:12px 0 18px;font-size:.875rem;color:#ddd6bf}.insei-rule-comparison caption{text-align:left;font-size:.8125rem;color:#bad1c2;padding:0 0 8px}
+.insei-rule-comparison :is(th,td){padding:9px 8px;border-bottom:1px solid #8dac9b38;overflow-wrap:anywhere;text-align:left;font-variant-numeric:tabular-nums}.insei-rule-comparison th{font-weight:500;color:#bfd0c3}.insei-rule-comparison small{display:block;font-size:.75rem;margin-top:3px}.insei-rule-comparison tbody td:last-child{font-weight:600}
+.insei-rule-history .insei-history{margin-top:14px}.insei-rule-history .insei-history strong{font-size:.875rem}.insei-rule-history .insei-history time{display:inline;font-size:.75rem}
+@media(max-width:760px){.insei-rule-proposals{grid-template-columns:minmax(0,1fr)}.insei-rule-fields{grid-template-columns:minmax(0,1fr)}.insei-rule-proposals .insei-rule-effects{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:620px){
+ .insei-dialog .insei-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .insei-rule-current{padding:13px}.insei-rule-current .insei-card-title{flex-wrap:wrap;gap:6px}.insei-rule-effects{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.insei-rule-effects>div{padding:7px 8px}.insei-rule-effects dd{font-size:.9375rem}
+ .insei-rule-proposals .insei-rule-effects{grid-template-columns:repeat(2,minmax(0,1fr))}.insei-rule-adviser>label{max-width:none}
+ .insei-rule-editor,.insei-rule-neutral,.insei-rule-history{padding:12px}.insei-rule-editor>summary,.insei-rule-neutral>summary,.insei-rule-history>summary{min-height:32px;font-size:.875rem}
+ .insei-rule-comparison{font-size:.8125rem}.insei-rule-comparison :is(th,td){padding:8px 5px}.insei-rule-comparison small{font-size:.6875rem}
+}
+@media(forced-colors:active){.insei-rule-current,.insei-rule-effects>div,.insei-rule-editor,.insei-rule-neutral,.insei-rule-history,.insei-rule-adviser select,.insei-rule-fields select{border-color:CanvasText}.insei-dialog .is-benefit,.insei-dialog .is-tradeoff{color:CanvasText}}

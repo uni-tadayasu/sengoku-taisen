@@ -484,6 +484,20 @@
       "when": 1799280000020,
       "tag": "0068_provisional_emperor_ai",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "6",
+      "when": 1799280000021,
+      "tag": "0069_insei_development",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "6",
+      "when": 1799280000022,
+      "tag": "0070_insei_world_rules",
+      "breakpoints": true
     }
   ]
 }

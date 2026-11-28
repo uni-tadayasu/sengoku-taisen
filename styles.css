@@ -97,3 +97,6 @@
 .portrait-frame.court-noble-portrait-frame{border:1px solid #d1b16c;border-radius:8px;box-shadow:inset 0 0 0 3px #d6b57216,0 6px 20px #09071255;background:linear-gradient(145deg,#3d2b49,#171823)}.portrait-frame.court-noble-portrait-frame:after{border-color:#e0c68a66}.court-noble-officer-offer{margin-top:16px;padding:14px;border:1px solid #c5a96955;border-radius:9px;background:linear-gradient(115deg,#2b2236,#1e202b)}.court-noble-officer-offer h3{color:#ebd49c}.court-noble-officer-offer p{margin-top:5px;font-size:1rem;line-height:1.7}
 
 .retained-residence-entry{flex-wrap:wrap}.retained-residence-entry strong{font-size:1rem;letter-spacing:.04em}.retained-residence-entry .button{margin-left:auto}.castle-detail .retained-residence-entry{padding:12px;gap:10px}.castle-detail .retained-residence-entry .button{width:100%;margin:0}
+
+/* The same rule summary is available beside every resource ledger. */
+.economy-world-rules{display:block;overflow-wrap:anywhere}.economy-world-rules p{margin:.4rem 0;font-size:.8rem;line-height:1.6}.economy-world-rules .text-link{min-height:44px;text-align:left}

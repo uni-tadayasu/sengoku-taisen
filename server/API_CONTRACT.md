@@ -1,5 +1,76 @@
 # 戦国VS（SENGOKU VS）通信API
 
+## 院政AIと全拠点の天下令（v5.33.0）
+
+`GET /insei/rules?goal=balanced|livelihood|development|readiness` は、全領主の全拠点へ適用する天下令を返します。goal省略時はbalancedです。認証済みの一般領主も現行ルール・提案理由・公開履歴を閲覧でき、採用できるのは現在の上皇・法皇本人だけです。採用には資源費用や日次回数制限がありません。施行済みの天下令は、現職の交代後も次の変更まで継続します。
+
+院政AIは、保存済み資源の不足割合・育成状況と選んだ目標に基づき、次の36通りの組み合わせを数値で比較するゲーム内の状況評価機能です。上位3案と理由を返します。外部モデルへの送信や自由文からのルール生成は行いません。応答には個別領主の資源・保存内容を含めず、個人を指定する入力もありません。
+
+| 分野 | 選択肢 | 全拠点への効果 |
+| --- | --- | --- |
+| 生産方針 economy | balanced / harvest / commerce / materials | 全資源+10% / 兵糧+30%・金銭−10% / 金銭+30%・兵糧−10% / 木材+30%・石材+20%・金銭−5% |
+| 普請・研究 works | standard / rebuild / industry | 通常 / 費用−20%・金銭生産−10% / 木材・石材生産+25%・費用+10% |
+| 募兵 military | regular / volunteers / demobilize | 通常 / 費用−15%・金銭生産−5% / 兵糧生産+20%・費用+10% |
+
+planIdは3分野のIDをアンダースコアで結びます。`neutral` を採用すると天下令の補正をすべて解除するため、カタログは36案と解除の計37件です。生産増減率は分野間で加算してから一度適用し、普請・研究費と募兵費は各係数で補正します。例えば `harvest_rebuild_volunteers` は兵糧生産+30%、金銭生産−25%、普請・研究費−20%、募兵費−15%です。一般城、特別拠点、共同御所、支拠点の対応する生産・費用へ適用し、工期は変えません。
+
+応答は `{ok:true,worldRules:{version:1,available,reason,holder,revision,serverNow,goal,scope:'all-bases',scopeLabel,analysis,goals,categories,current,plans,proposals,history}}` です。holderの形は院政v2と同じです。
+
+- `analysis` は `baseCount,observedPlayers,observedBases,foodShortagePercent,materialShortagePercent,goldShortagePercent,developmentPercent,summary`。割合は0～100で、個別の資産やIDの一覧を返しません。
+- `goals` は `{id,name,description}`、`categories` は `{id,name,options:[{id,name,description}]}`。
+- `current` は `id,name,rules:{economy,works,military},effects,effectLabels,revision,effectiveElapsedMs,adoptedAt,actorName,actorTitle`。
+- `effects` は `{production:{gold,rice,wood,stone},constructionCostPercent,recruitCostPercent}`。値は増減率のパーセントで、`-20` は20%の低下です。
+- `plans` は `{id,name,rules,effects,effectLabels,token,canAdopt,reason}`。本人以外へは空tokenとcanAdopt:falseを返します。現在と同じ案は採用できません。
+- `proposals` は `{planId,score,reasons:[string]}` の上位3件、`history` は公開の確定receiptを新しいrevisionから最大20件返します。
+
+`POST /insei/rules/adopt` は次の項目だけを受け付けます。
+
+```js
+{
+  contractVersion: 1, planId, quoteToken, expectedRulesRevision,
+  successionId, confirmed: true, requestId, deviceId, expectedRevision
+}
+```
+
+任意の効果・割合・対象ユーザー・資源を指定できません。quoteTokenは本人・退位記録・天下令revision・サーバー定義の案と効果に束縛されます。採用時に現在の退位記録と種別、BAN・追放、操作端末と保存revision、天下令revision、共通時計revisionを同じD1トランザクションで検証し、世界状態・履歴・receiptを一度だけ確定します。成功応答は完全な同期スナップショットに `worldRules,receipt,idempotent` を加えます。
+
+receiptは `{id,kind:'world-rule',actorId,successionId,planId,name,revision,effectiveElapsedMs,at,actorName,actorTitle,effectLabels}` です。同じrequestIdと同じ意味的内容の再試行は元のreceiptを返し、端末や保存番号の更新による復旧も許可します。役職失効後の復旧は既存receiptの再取得だけで、再施行や資格の復元は行いません。異なる内容へのrequestId再利用は `409 REQUEST_ID_REUSED` です。
+
+全拠点への伝達は、サーバーが確認した `courtEstateProjection.worldRules:{version:1,revision,points}` を使います。各pointは `{revision,effectiveElapsedMs,planId,effects}`。保存データ内の同名項目や役職フラグは権限や天下令の根拠にしません。通常の領主に付けるprojectionの `accessWindows` は空配列で、京都御所の所属資格を付与しません。同期PUTは適用済みの天下令がある場合に `worldRulesVersion:1` と最新の `courtEstateProof` を必要とします。
+
+新しい天下令の開始時刻は、初回を含めて全確認済みの共通時計区間より後へ単調に進めます。並行する読取がより先の時刻を確認した場合も、その区間へ新しい補正を遡及しません。生産は施行境界で区切って計算し、過去の収入や支払済みの普請・研究を変更しません。長い履歴は最大513点ずつのprojectionと `hasMore` で順に追いつきます。天下令revisionを京都御所・保存・院政の書込条件へ組み込み、処理中の変更による古い計算の確定を防ぎます。
+
+主なエラーは `403 INSEI_HOLDER_REQUIRED`、`409 INSEI_RULES_CHANGED`、`409 INSEI_RULES_QUOTE_CHANGED`、`409 INSEI_RULES_SELECTED`、`400 INVALID_INPUT` です。旧同期クライアントは `409 INSEI_RULES_REFRESH_REQUIRED`、古いprojectionは `409 COURT_ESTATE_REFRESH_REQUIRED` で最新版への読込みを要求します。移行 `0070_insei_world_rules` は世界状態・不変の施行履歴・操作receiptの3表を追加し、既存の個人保存や院政育成記録を移動しません。
+
+## 院政の継続的な発展（v5.33.0）
+
+`GET /insei` は `insei.version:2` を返します。現在の認証済み上皇・法皇は、8施策・12政務・12院宣・6恒久事業を最初から利用できます。日次回数、日付切替による期限、院威1,500での行動停止はありません。施策は複数を同時に施行でき、施行には金銭500、停止には費用も報酬もありません。施行中の施策1件ごとに、政務・院宣・事業投資1回あたり金銭100の運営費が加わります。各行動には資源費用があり、返礼は同じ行動で支払った各資源の80%以下です。
+
+`GET /insei?quantity=N` は整数1～100の一括見積を返します。省略時は1です。政務・事業の見積数量にNを使い、施策と院宣は常に1です。ほかのクエリ、範囲外や重複したquantityは拒否します。1取引では開始時点の単価・施策・事業効果を固定して数量倍し、全額を事前に所持していることを確認します。事業の進捗と段階は取引の最後にまとめて更新され、その効果は次の取引から反映されます。事業の待ち時間やゲーム上の段階上限はありません。院威と事業の計算は安全な整数の範囲を検証します。
+
+応答は `available,reason,holder,serverNow,calendar,revision,quantity,resources,authority,activePolicies,stats,policies,duties,decrees,projects,history,proclamations` を持ちます。`authority` は `points,level,name,levelStart,nextLevelAt,totalLevels:null,cap:null`。`calendar` の日本時間5時切替は履歴の日付ラベルであり、操作の期限ではありません。本人の `stats` は `actions,duties,decrees,investments,policyChanges`、履歴は最新30件です。見学者の資源は全種類0、statsは空オブジェクト、履歴は空配列、すべての操作フラグはfalseです。公開院宣は最新20件まで返します。
+
+各カードは `id,name,category,tags,description,effect,reason,quote` と、施策の `selected,canSelect`、政務の `canComplete`、院宣の `text,canIssue`、事業の `level,progress,requiredProgress,maxLevel:null,canInvest` を返します。`quote` は `kind,targetId,quantity,enabled?,token,cost,offeredReward,reward,authorityGained,authorityOffered,projectChanges,completedProjects,unit,effects` です。costは合計費用、offeredRewardは上限適用前の返礼、rewardは費用控除後の資産から計算した受取実額です。`unit` は一回分の費用・返礼・院威・進捗、`effects` は適用施策・事業と加算率を持ちます。`projectChanges` は `{id,fromLevel,fromProgress,level,progress,requiredProgress,progressGained,levelsGained}`、`completedProjects` は `{id,levelsGained,level}` の配列です。UIは見積を再計算せず、取得した数量の合計と効果を表示します。
+
+`POST /insei/action` は次の項目だけを受け付けます。
+
+```js
+{
+  contractVersion: 2,
+  kind: 'policy' | 'duty' | 'decree' | 'project',
+  targetId, quantity, quoteToken,
+  enabled, // policyのみ必須。それ以外では送らない
+  governanceRevision, requestId, deviceId, expectedRevision,
+  confirmed: true, successionId
+}
+```
+
+価格・報酬・院威・進捗・権限・対象ユーザーを指定する項目はありません。quoteTokenはサーバーが発行するSHA-256値で、本人・退位記録・院政リビジョン・種類・対象・数量・施策のON/OFF・計算済み費用と効果に束縛されます。日付は送信しません。古い見積は `409 INSEI_QUOTE_CHANGED`、資源不足は `409 INSEI_SHORTAGE` です。数量や施策の変更後は再見積して確認します。現在の上皇・法皇の資格、退位記録と種別、BAN・追放、操作端末と保存リビジョン、院政リビジョン、共通時計、京都御所の効果を同じ書込条件で検証します。
+
+費用・返礼・施策・院威・事業・履歴は1つのD1トランザクションで確定します。成功応答は完全な同期スナップショットに `insei,receipt,idempotent` を加えます。同じrequestIdの再試行は元のreceiptを返し、再消費や再付与をしません。v2の意味的ダイジェストには数量・enabled・quoteTokenを含め、端末や保存番号だけの更新による復旧は許可します。院宣は一度の確認につき1通を公開し、同日の追加発布にも新しい確認と費用が必要です。
+
+移行 `0069_insei_development` は既存receiptを内容そのままでコピーし、project種別と `protocol_version` を追加します。既存アカウントの院威・選択方針・日付は読取時にv2として扱い、次の成功操作で保存します。確定済みv1のrequestIdは旧ダイジェストと照合して元のreceiptを取得できます。未確定v1操作は `409 INSEI_REFRESH_REQUIRED` とし、旧画面で無料と表示された行動へ新しい費用を課しません。healthは新しい列の存在まで確認します。
+
 ## 法皇の活動連動BGM（v5.31.0）
 
 `GET /music` と `GET /config` は既存の `musicBroadcast` を保ち、`cloisteredMusic` を追加します。`features.cloisteredEmperorMusic:true` が対応フラグです。`GET /music` は匿名・読み取り専用で、既存の5秒間隔の確認を共用します。認証状態、接続時刻、ゲーム進行を書き換えません。
