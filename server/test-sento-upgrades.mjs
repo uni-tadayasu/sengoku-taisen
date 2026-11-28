@@ -48,6 +48,20 @@ test('ordinary and Kyoto players keep their existing32-level building rules',()=
  const next=clone(base);for(const id in next.state.buildings)next.state.buildings[id]=32;
  for(const actor of [{},{is_staff:true},{is_admin:true,is_sento:true}])assertSentoUpgradeTransition(base,next,actor,fail);
 });
+test('active Sento castle work cannot disappear before completion or rewind a completed level',()=>{
+ const old=clone(base);old.state.castles.sento_gosho.level=7;old.state.jobs=[{kind:'castle',id:'sento_gosho',targetLevel:8}];
+ assertSentoUpgradeTransition(old,clone(old),user,fail);
+ const lost=clone(old);lost.state.jobs=[];assert.throws(()=>assertSentoUpgradeTransition(old,lost,user,fail),{code:'SENTO_CASTLE_CHANGED'});
+ const complete=clone(lost);complete.state.castles.sento_gosho.level=8;assertSentoUpgradeTransition(old,complete,user,fail);
+ const next=clone(complete);next.state.jobs=[{kind:'castle',id:'sento_gosho',targetLevel:9}];assertSentoUpgradeTransition(old,next,user,fail);
+ const rewind=clone(complete);rewind.state.castles.sento_gosho.level=7;assert.throws(()=>assertSentoUpgradeTransition(complete,rewind,user,fail),{code:'SENTO_CASTLE_CHANGED'});
+});
+test('castle continuity keeps revocation and new-story resets valid without constraining ordinary castles',()=>{
+ const old=clone(base);old.state.castles.sento_gosho.level=7;old.state.jobs=[{kind:'castle',id:'sento_gosho',targetLevel:8}];
+ const reset=clone(base);for(const actor of [{},{is_staff:true},{is_admin:true,is_sento:true}])assertSentoUpgradeTransition(old,reset,actor,fail);
+ reset.state.walking.campaignId+='-new';assertSentoUpgradeTransition(old,reset,user,fail);
+ const ordinary=clone(base);ordinary.state.castles.kiyosu.level=7;ordinary.state.jobs=[{kind:'castle',id:'kiyosu',targetLevel:8}];assertSentoUpgradeTransition(ordinary,clone(base),user,fail);
+});
 
 const lease=async(h,p)=>(await h.api('/sync/lease',post(p,{deviceId:p.deviceId}))).data;
 const load=snapshot=>GameEngine.fromSave(snapshot.save,GAME_OFFICERS,{isSento:snapshot.user.isSento,isAdmin:snapshot.user.isAdmin,isStaff:snapshot.user.isStaff,isDeputy:snapshot.user.isDeputy,isCourtProtected:snapshot.entitlements.courtProtected,staffBase:snapshot.staffBase,maintenanceAuthority:snapshot.maintenanceAuthority,courtEstateProjection:snapshot.courtEstateProjection});
@@ -93,6 +107,24 @@ try{
   assert.equal(finished.save.state.sentoDevelopment.buildings.farm,2);assert.deepEqual(finished.save.state.sentoDevelopment.jobs,[]);assert.equal(finished.save.state.buildings.farm,21);assert.equal(finished.save.state.buildings.dojo,8);assert.deepEqual(finished.save.state.jobs,[]);
   const rewind=clone(finished.save);rewind.state.sentoDevelopment.buildings.farm=1;assert.equal((await write(h,retired,finished,rewind,409)).data.error.code,'SENTO_DEVELOPMENT_CHANGED');
   const fresh=new GameEngine({officers:GAME_OFFICERS,isSento:true,seed:19});fresh.applyWorldClock(finished.clock);const restarted=(await write(h,retired,finished,JSON.parse(fresh.exportSave()))).data;assert.notEqual(restarted.save.state.walking.campaignId,finished.save.state.walking.campaignId);assert.equal(restarted.save.state.sentoDevelopment.buildings.farm,1);
+ });
+ await scope('Sento castle work survives server normalization, ordination and reload and completes once on the shared clock',async h=>{
+  const{retired,snapshot}=await setup(h),g=load(snapshot),id='sento_gosho',before=clone(g.state.resources),command=g.state.command,cost=g.castleUpgradeCost(id),originalBuildings=clone(g.state.buildings);
+  assert.equal(g.castle(id).level,1);assert(g.upgradeCastle(id).ok);assert.equal(g.state.command,command-1);
+  for(const key of Object.keys(before))assert.equal(g.state.resources[key],before[key]-(cost[key]||0));
+  const pending=clone(g.state.jobs),started=(await write(h,retired,snapshot,JSON.parse(g.exportSave()))).data;
+  assert.deepEqual(started.save.state.jobs,pending);assert.equal(started.save.state.jobs.find(job=>job.kind==='castle'&&job.id===id).targetLevel,2);
+  const queuedRow=row(h,retired),lostWork=clone(started.save);lostWork.state.jobs=lostWork.state.jobs.filter(job=>job.kind!=='castle'||job.id!==id);
+  assert.equal((await write(h,retired,started,lostWork,409)).data.error.code,'SENTO_CASTLE_CHANGED');assert.deepEqual(row(h,retired),queuedRow);
+  await ordain(h,retired);const cloistered=await lease(h,retired),restored=load(cloistered);assert.equal(cloistered.user.isSento,true);assert.deepEqual(cloistered.save.state.jobs,pending);assert.deepEqual(restored.state.resources,g.state.resources);
+  const paid=clone(restored.state);assert.equal(restored.upgradeCastle(id).ok,false);assert.deepEqual(restored.state,paid);
+  h.now+=cost.seconds*1000;const current=await lease(h,retired),advanced=load(current);assert(advanced.applyWorldClock(current.clock).ok);
+  const finished=(await write(h,retired,current,JSON.parse(advanced.exportSave()))).data;
+  assert.equal(finished.save.state.castles[id].level,2);assert.equal(finished.save.state.stats.castleUpgrades,1);assert(!finished.save.state.jobs.some(job=>job.kind==='castle'&&job.id===id));assert.deepEqual(finished.save.state.buildings,originalBuildings);
+  const again=await lease(h,retired);assert.equal(again.save.state.castles[id].level,2);assert.equal(again.save.state.stats.castleUpgrades,1);
+  const completedRow=row(h,retired),rewind=clone(again.save);rewind.state.castles[id].level=1;
+  assert.equal((await write(h,retired,again,rewind,409)).data.error.code,'SENTO_CASTLE_CHANGED');assert.deepEqual(row(h,retired),completedRow);
+  const stable=row(h,retired),excessive=clone(again.save);excessive.state.castles[id].level=129;assert.equal((await write(h,retired,again,excessive,400)).data.error.code,'INVALID_SAVE');assert.deepEqual(row(h,retired),stable);
  });
  await scope('reaccession retains Sento development and blocks an old client from dropping it while away',async h=>{
   const{admin,retired,successor,snapshot}=await setup(h),g=load(snapshot);assert(g.upgrade('rice_paddy').ok);const started=(await write(h,retired,snapshot,JSON.parse(g.exportSave()))).data,development=clone(started.save.state.sentoDevelopment);

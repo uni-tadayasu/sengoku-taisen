@@ -30,6 +30,12 @@ export function assertSentoUpgradeTransition(before,after,user,fail){
   for(const [key,job] of paid)if(!pending.has(key)&&development.buildings[job.id]<job.targetLevel)changed();
  }
  if(!active||!before||!sameCampaign)return;
+ // Older clients discard this castle's paid queue during role normalization.
+ // While the title remains active, only completion may remove that work.
+ const castleId=globalThis.SENGOKU_DATA.retiredBaseId,castleLevel=next.castles?.[castleId]?.level??1;
+ const castleChanged=()=>fail(409,'SENTO_CASTLE_CHANGED','仙洞御所の城郭強化が更新されています。最新版を開き、最新の保存を読み込んでください。');
+ if(castleLevel<(old.castles?.[castleId]?.level??1))castleChanged();
+ for(const job of old.jobs||[])if(job.kind==='castle'&&job.id===castleId&&castleLevel<job.targetLevel&&!(next.jobs||[]).some(pending=>pending.kind==='castle'&&pending.id===castleId&&pending.targetLevel===job.targetLevel))castleChanged();
  const paid=new Map();
  if(sameCampaign)for(const job of old.jobs||[])if(job.kind==='building')paid.set(job.id+':'+job.targetLevel,job);
  const ceiling=new Map(Object.entries(old.buildings||{}));
