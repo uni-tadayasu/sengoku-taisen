@@ -47,7 +47,7 @@ const groups=JSON.parse(read('tools/game-entry.json'));assert(groups['game-inter
 // Settings has no modal context; role changes must still remove stale art.
 {
  const begin=app.indexOf('  function refreshActiveModal(){'),finish=app.indexOf('  function upgradeDurableBuilding',begin),g=make({isDeputy:true}),panel={html:''};
- const ctx={activeModal:'settings',activeModalContext:null,gachaPresentation:null,game:g,window:scope,$:selector=>selector==='#modal'?{open:true}:panel,preserveInteraction:(_host,fn)=>fn(),patchHTML:(host,html)=>{host.html=html;}};
+ const ctx={activeModal:'settings',activeModalContext:null,gachaPresentation:null,game:g,window:scope,refreshLiveControls(){},$:selector=>selector==='#modal'?{open:true}:panel,preserveInteraction:(_host,fn)=>fn(),patchHTML:(host,html)=>{host.html=html;}};
  vm.runInNewContext(app.slice(begin,finish)+';this.refresh=refreshActiveModal;',ctx);
  ctx.refresh();assert(panel.html.includes('復元して総大将に配備'));g.restoreDeputyAssets({assignCommander:true});ctx.refresh();assert(panel.html.includes('総大将に配備済み'));
  g.setRoleAccess({isDeputy:false});ctx.refresh();assert.equal(panel.html,'');
