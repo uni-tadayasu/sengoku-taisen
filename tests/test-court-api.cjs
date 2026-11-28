@@ -270,5 +270,45 @@ test('ordination rejects unconfirmed, broadened, malformed and queried commands 
 test('a delayed ordination result cannot be adopted by another identity',async()=>{
  const h=harness(),wait=deferred();h.setTransport(()=>wait.promise);const request=h.api.courtRequest('/court/retirement/ordain',{method:'POST',data:{requestId:payload.requestId,expectedRevision:0,successionId:'succession-one',confirmed:true}});h.control.changeIdentity();wait.resolve({data:{ok:true,retirement:{title:'法皇'}}});await assert.rejects(request,error=>error.code==='STALE_IDENTITY');assert.equal(h.authority.length,0);
 });
+
+const accessionCommand={requestId:payload.requestId,expectedTermId:'current-imperial-term',confirmed:true};
+const accessionResponse=()=>({ok:true,idempotent:true,needsSync:true,accession:{canAccede:false,termId:'current-imperial-term',isImperialFamily:true,isMember:true,isEmperor:true,emperor:{id:PLAYER,name:'即位した領主'},reasonCode:'already_emperor',reason:'すでに天皇に即位しています。',approvalRequired:false,base:{id:'kyoto_gosho',name:'京都御所'}},receipt:{requestId:payload.requestId,action:'accede',playerId:PLAYER,termId:'current-imperial-term',appointmentToken:'appointment-one',accededAt:1795700000000}});
+test('self accession and read-only receipt recovery use the current identity for staff and retained-home members',async()=>{
+ for(const roles of [{},{staff:true}]){
+  const h=harness(roles);h.setTransport(async()=>({data:accessionResponse()}));
+  await h.api.courtRequest('/court/accession',{auth:false,token:'forged'});
+  for(const route of ['/court/accession','/court/accession?receipt=1'])await h.api.courtRequest(route,{method:'POST',data:accessionCommand,auth:false,token:'forged'});
+  assert.equal(h.calls.length,3);assert(h.calls.every(call=>call.headers.Authorization==='Bearer '+TOKEN));assert.deepEqual(h.calls[1].body,accessionCommand);assert.deepEqual(h.calls[2].body,accessionCommand);
+  assert.equal(h.writer.writable,false);assert.equal(h.api.getUser().isStaff,!!roles.staff);assert.equal(h.authority.length,0);assert.equal(h.syncs.length,0,'the validated controller owns the subsequent current-role and home refresh');
+ }
+});
+test('self accession rejects unconfirmed, malformed, expanded and foreign-player command shapes before HTTP',async()=>{
+ const h=harness();
+ for(const data of [null,[],{...accessionCommand,confirmed:false},{...accessionCommand,requestId:''},{...accessionCommand,requestId:'a'.repeat(91)},{...accessionCommand,expectedTermId:''},{...accessionCommand,expectedTermId:'../other'},{...accessionCommand,expectedTermId:'term\nother'},{...accessionCommand,expectedTermId:'a'.repeat(151)},{...accessionCommand,playerId:PLAYER},{...accessionCommand,targetPlayerId:PLAYER},{...accessionCommand,isCourtEmperor:true}])await assert.rejects(h.api.courtRequest('/court/accession',{method:'POST',data}),error=>error.status===400&&error.code==='COURT_ACCESSION_REQUEST_INVALID');
+ for(const [route,method]of [['/court/accession?receipt=1','GET'],['/court/accession?receipt=0','POST'],['/court/accession?receipt=1&receipt=1','POST'],['/court/accession?receipt=1&playerId='+PLAYER,'POST'],['/court/accession?playerId='+PLAYER,'GET'],['/court/accession?receipt=1?receipt=1','POST'],['/court/accession/../succession','POST'],['/court/accession#confirm','POST'],['/court/accession','PUT']])await assert.rejects(h.api.courtRequest(route,{method,data:accessionCommand}),error=>error.status===400);
+ await assert.rejects(h.api.courtRequest('/court/accession',{data:accessionCommand}),error=>error.status===400);assert.equal(h.calls.length,0);
+});
+test('self accession requires a currently verified account including for historical receipt lookup',async()=>{
+ for(const scenario of ['guest','unverified','mismatched','banned','pending','hold']){
+  const h=harness({guest:scenario==='guest'});if(scenario==='unverified')h.control.s.user=null;else if(scenario==='mismatched')h.control.s.user.id='another';else if(scenario==='banned')h.control.s.accountBanned={playerId:PLAYER};else if(['pending','hold'].includes(scenario))h.control[scenario]();
+  for(const [route,options]of [['/court/accession',{}],['/court/accession',{method:'POST',data:accessionCommand}],['/court/accession?receipt=1',{method:'POST',data:accessionCommand}]])await assert.rejects(h.api.courtRequest(route,options),error=>error.status===403);assert.equal(h.calls.length,0);
+ }
+});
+test('self accession responses cannot cross an account, role, pending-access or recovery change',async()=>{
+ for(const change of ['changeIdentity','changeRole','pending','hold'])for(const [route,options]of [['/court/accession',{}],['/court/accession',{method:'POST',data:accessionCommand}],['/court/accession?receipt=1',{method:'POST',data:accessionCommand}]]){
+  const h=harness(),wait=deferred();h.setTransport(()=>wait.promise);const request=h.api.courtRequest(route,options);h.control[change]();wait.resolve({data:accessionResponse()});await assert.rejects(request,error=>error.code==='STALE_IDENTITY');assert.equal(h.authority.length,0);assert.equal(h.syncs.length,0);
+ }
+});
+test('an old accession receipt cannot restore authority after a newer current-role response revoked it',async()=>{
+ const h=harness({staff:true}),wait=deferred();h.setTransport(async(url)=>url.endsWith('/court/accession?receipt=1')?wait.promise:{data:{ok:true,self:{id:PLAYER,isCourtEmperor:false}}});
+ const receipt=h.api.courtRequest('/court/accession?receipt=1',{method:'POST',data:accessionCommand});await h.api.courtRequest('/court');wait.resolve({data:accessionResponse()});await receipt;
+ assert.equal(h.authority.length,1);assert.equal(h.authority[0].value.isCourtEmperor,false);assert.equal(h.syncs.length,0);assert.equal(h.api.getUser().isStaff,true);
+});
+test('server refusal of self accession preserves occupancy and eligibility errors without granting privileges',async()=>{
+ for(const [status,code]of [[409,'COURT_EMPEROR_OCCUPIED'],[409,'COURT_ACCESSION_CHANGED'],[403,'COURT_IMPERIAL_FAMILY_REQUIRED'],[403,'COURT_MEMBERSHIP_REQUIRED'],[404,'COURT_ACCESSION_RECEIPT_PENDING']]){
+  const h=harness();h.setTransport(async()=>({status,data:{ok:false,error:{code,message:'即位条件を確認してください。'}}}));await assert.rejects(h.api.courtRequest('/court/accession'+(status===404?'?receipt=1':''),{method:'POST',data:accessionCommand}),error=>error.status===status&&error.code===code);assert.equal(h.authority.length,0);assert.equal(h.syncs.length,0);
+ }
+});
+
 (async()=>{for(const[name,run]of tests){await run();console.log('PASS '+name);}console.log(tests.length+' real social court transport checks passed. No live requests.');})().catch(error=>{console.error(error);process.exitCode=1;});
 

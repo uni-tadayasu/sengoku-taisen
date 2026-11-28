@@ -29,6 +29,7 @@ import {courtRelationsSql,publicCourtRelations,handleCourtNegotiations} from './
 import {releaseFieldCastle,releasePersonalCastle} from './field-release.js';
 import {handleCourtSuccession} from './succession.js';
 import {handleCourtRetirement} from './retirement.js';
+import {courtAccessionStatus,handleCourtAccession} from './accession.js';
 import {assertSentoUpgradeTransition} from './sento-upgrades.js';
 import {handleRegency,courtRegentAuthority} from './regency.js';
 import {handleCourtEvents} from './court-events.js';
@@ -3127,6 +3128,7 @@ async function route(request, env, now) {
   if(path==='/castles/residency/relocate'&&method==='POST')return relocateResidence(expansionContext,await readBody(request));
   if(path==='/court/nobles'||path==='/court/nobles/exchange')return handleCourtNobles(expansionContext);
   if(path==='/court/retirement'||path==='/court/retirement/ordain')return handleCourtRetirement(expansionContext);
+  if(path==='/court/accession')return handleCourtAccession(expansionContext);
   if(path==='/court/membership'&&method==='GET')return courtMembershipDetails(expansionContext);
   if(path==='/court/membership'&&method==='POST')return joinCourtMembership(expansionContext,await readBody(request));
   if(path==='/court/house'||path==='/court/imperial-house')return handleCourtLineage(expansionContext);
@@ -3151,6 +3153,7 @@ async function route(request, env, now) {
     if(path==='/court'&&method==='GET'){
       result.membership=courtMembershipStatus(user,result.evaluation);
       result.lineage=await courtLineageStatus(expansionContext);
+      result.accession=await courtAccessionStatus(expansionContext);
       const estate=await courtEstateAuthority(db,user,expansionContext.helpers);
       result.self.canDevelopEstate=estate.eligible;result.features.estate=estate.eligible;
       result.accessStamp=await hash(JSON.stringify([result.accessStamp,estate.accessStamp]));

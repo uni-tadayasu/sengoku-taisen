@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {harness} from './test-support.mjs';
-import {fixture,post,appoint,updateSave,row} from './test-court-support.mjs';
-import {CITY_HONORS,CASTLE_LORD_HONOR,resolvePublicCityHonors} from './city-honors.js';
+import {fixture,post,appoint,updateSave,row,nominateSuccessor,certifySuccessor} from './test-court-support.mjs';
+import {CITY_HONORS,CASTLE_LORD_HONOR,CLOISTERED_EMPEROR_HONOR,resolvePublicCityHonors} from './city-honors.js';
 import {RESIDENCY_CASTLES} from './residency.js';
 
 const ids=person=>(person.cityHonors||[]).map(honor=>honor.id);
@@ -206,7 +206,7 @@ await scenario('all ordinary castles work across bounded pages while special or 
  }
  assert(people.length>80);await resolveMembership(h,{players:people});
  for(const [index,person]of people.entries())assert.deepEqual(ids(person),index<RESIDENCY_CASTLES.length?['castle_lord']:[],castles[index]);
- assert.equal(maxBindings,85,'one bounded membership query adds five parameters to at most eighty public identities');
+ assert.equal(maxBindings,87,'one bounded honors query adds seven parameters to at most eighty public identities');
 });
 
 await scenario('voice participants receive the ordinary crest without exposing their private player IDs',async h=>{
@@ -223,6 +223,57 @@ await scenario('private campaign identities are not decorated and anonymous cour
  let queried=false;
  const result=await resolvePublicCityHonors(h.db,payload,h.now,{getWorldClock:async()=>{queried=true;throw Error('Unexpected identity read');},eventCastleCandidates:()=>null});
  assert.equal(result,payload);assert.equal(queried,false);assert(!Object.hasOwn(person,'cityHonors'));assert.deepEqual(payload.messages[0].author,{kind:'court',id:null,name:'朝廷'});
+});
+
+
+async function ordainedHolder(h,label){
+ const admin=await fixture(h,label+'大臣',{admin:true}),former=await fixture(h,label+'法皇候補',{staff:true}),successor=await fixture(h,label+'後継者',{staff:true});
+ await appoint(h,former);const nomination=await nominateSuccessor(h,former,successor);await certifySuccessor(h,admin,nomination.nomination);
+ assert(!ids(await profile(h,former)).includes('cloistered_emperor'),'the retired Emperor has no cloistered crest before ordination');
+ const retirement=(await h.api('/court/retirement',{token:former.token})).data.retirement,body={requestId:crypto.randomUUID(),expectedRevision:retirement.revision,successionId:retirement.successionId,confirmed:true};
+ await h.api('/court/retirement/ordain',post(former,body));await h.api('/sync?deviceId='+former.deviceId,{token:former.token});
+ return{admin,former,successor,body};
+}
+await scenario('the current cloistered Emperor earns one public crest across anonymous profiles, chat, online and field identities',async h=>{
+ const{former,successor}=await ordainedHolder(h,'法皇宝紋の'),viewer=await fixture(h,'宝紋を見る領主',{startCastle:'inuyama'});
+ await h.api('/chat',post(former,{channel:'world',text:'仙洞御所からの挨拶'}));await h.api('/presence',post(former,{deviceId:former.deviceId,online:true}));
+ const before=h.sql.prepare('SELECT user_id,save_json,revision FROM player_saves ORDER BY user_id').all(),registry=h.sql.prepare('SELECT * FROM court_cloistered_emperors').all();
+ for(const audience of [undefined,viewer]){
+  const visible=await profile(h,former,audience);assert.deepEqual(visible.cityHonors,[CLOISTERED_EMPEROR_HONOR]);assert.deepEqual(visible.courtOffice,{title:'法皇',kind:'cloistered-emperor'});
+  for(const flag of ['isAdmin','isStaff','isDeputy'])assert(!Object.hasOwn(visible,flag),'a public honor must not expose administrative role flags');
+ }
+ assert(!ids(await profile(h,successor)).includes('cloistered_emperor'),'the current Emperor keeps the Kyoto honor');
+ const chat=(await h.api('/chat?channel=world',{token:viewer.token})).data.messages.find(message=>message.userId===former.user.id),online=(await h.api('/online')).data.players.find(person=>person.id===former.user.id);
+ assert.deepEqual(ids(chat),['cloistered_emperor']);assert.deepEqual(ids(online),['cloistered_emperor']);
+ const field=(await h.api('/field')).data.targets.filter(person=>person.playerId===former.user.id);assert(field.length);for(const person of field)assert.deepEqual(ids(person),['cloistered_emperor']);
+ const flat={authorId:former.user.id,authorName:former.user.name,attackerPlayerId:former.user.id,attackerName:former.user.name};await resolveMembership(h,flat);assert.deepEqual(flat.authorCityHonors,[CLOISTERED_EMPEROR_HONOR]);assert.deepEqual(flat.attackerCityHonors,[CLOISTERED_EMPEROR_HONOR]);
+ assert.deepEqual(h.sql.prepare('SELECT user_id,save_json,revision FROM player_saves ORDER BY user_id').all(),before);assert.deepEqual(h.sql.prepare('SELECT * FROM court_cloistered_emperors').all(),registry);
+});
+await scenario('self accession removes the cloistered crest and a historical ordination receipt cannot restore it',async h=>{
+ const{admin,former,body}=await ordainedHolder(h,'法皇復位の');assert(ids(await profile(h,former)).includes('cloistered_emperor'));
+ await h.api('/admin/staff',post(admin,{action:'appoint',targetPlayerId:former.user.id,requestId:crypto.randomUUID()}));await appoint(h,null);
+ const accession=(await h.api('/court/accession',{token:former.token})).data.accession;assert.equal(accession.canAccede,true);
+ await h.api('/court/accession',post(former,{requestId:crypto.randomUUID(),expectedTermId:accession.termId,confirmed:true}));
+ assert.deepEqual(ids(await profile(h,former)),['kyoto_gosho']);assert.equal(h.sql.prepare('SELECT COUNT(*) n FROM court_cloistered_emperors WHERE user_id=?').get(former.user.id).n,0);
+ const replay=(await h.api('/court/retirement/ordain',post(former,body))).data;assert.equal(replay.idempotent,true);assert.equal(replay.retirement.isCloisteredEmperor,false);assert.deepEqual(ids(await profile(h,former)),['kyoto_gosho']);
+});
+await scenario('cloistered honors reject forged flags and are withheld for future, suspended or expelled holders',async h=>{
+ const{admin,former}=await ordainedHolder(h,'法皇確認の'),ordinary=await fixture(h,'法皇を装う領主',{startCastle:'inuyama'});
+ updateSave(h,ordinary,state=>{state.isCloisteredEmperor=true;state.cityHonors=[CLOISTERED_EMPEROR_HONOR];state.courtOffice={title:'法皇',kind:'cloistered-emperor'};});
+ const forged={id:ordinary.user.id,name:ordinary.user.name,isCloisteredEmperor:true,courtOffice:{title:'法皇',kind:'cloistered-emperor'},cityHonors:[CLOISTERED_EMPEROR_HONOR]};await resolveMembership(h,forged);assert.deepEqual(ids(forged),['castle_lord']);
+ h.sql.prepare('UPDATE court_cloistered_emperors SET ordained_at=? WHERE user_id=?').run(h.now+1,former.user.id);assert(!ids(await profile(h,former)).includes('cloistered_emperor'));
+ h.now+=1;assert(ids(await profile(h,former)).includes('cloistered_emperor'));
+ h.sql.prepare('INSERT INTO player_bans(user_id,active,revision,banned_by,updated_at) VALUES(?,1,1,?,?)').run(former.user.id,admin.user.id,h.now);
+ const visible={id:former.user.id,name:former.user.name,cityHonors:[CLOISTERED_EMPEROR_HONOR]};await resolveMembership(h,visible);assert.deepEqual(ids(visible),[]);
+ h.sql.prepare('UPDATE player_bans SET active=0 WHERE user_id=?').run(former.user.id);
+ h.sql.prepare('INSERT INTO player_expulsions(user_id,revision,pending,castle_id,lord_epoch,role,source_save_json,expelled_by,expelled_at) VALUES(?,1,1,?,0,?,?,?,?)').run(former.user.id,'sento_gosho','lord',row(h,former).save_json,admin.user.id,h.now);
+ await resolveMembership(h,visible);assert.deepEqual(ids(visible),[]);
+});
+await scenario('a retirement withdrawn during public response projection removes every cloistered crest immediately',async h=>{
+ const{former}=await ordainedHolder(h,'法皇失効の');let changed=false;
+ h.beforeBatch=statements=>{if(changed||!statements.some(s=>s.sql.includes('public-city-honors')))return;changed=true;h.sql.prepare('DELETE FROM court_retired_emperors WHERE user_id=?').run(former.user.id);};
+ const payload={players:[{id:former.user.id,name:former.user.name,cityHonors:[CLOISTERED_EMPEROR_HONOR]}],history:[{authorId:former.user.id,authorName:former.user.name,authorCityHonors:[CLOISTERED_EMPEROR_HONOR]}]};
+ await resolveMembership(h,payload);assert(changed);assert.deepEqual(ids(payload.players[0]),[]);assert.deepEqual(payload.history[0].authorCityHonors,[]);
 });
 
 console.log(JSON.stringify({passed:cases,localHttpRequests:calls,maxBindings,maxCompoundTerms,externalRequests:0}));
