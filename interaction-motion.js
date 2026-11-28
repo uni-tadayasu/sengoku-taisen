@@ -121,8 +121,9 @@ function enter(el, index) {
   if (entries.has(el)) removeEntry(el, entries.get(el));
   const style = global.getComputedStyle(el), opacity = Number(style.opacity) || 1;
   const from = { opacity: opacity * .38 }, to = { opacity };
-  const safe = el.matches('.page-heading,.realtime-strip,.toolbar,.section-heading,.hero-copy,.hero-figure,.modal-header,.modal-footer,.social-header,.social-tabs,.social-footer');
-  if (safe && style.transform === 'none' && !['fixed', 'absolute', 'sticky'].includes(style.position) && (!style.translate || ['none', '0px', '0px 0px'].includes(style.translate))) { from.translate = '0 8px'; to.translate = '0 0'; }
+  // Keep section geometry fixed during entry: a sync can capture a visible
+  // heading halfway through its animation. Translating that anchor used to
+  // make its remaining 8px of motion become a false document-scroll correction.
   const chapterSelector = '.page-heading,.town-scene-heading,.covert-heading,.roaming-heading,.court-heading,.modal-header,.navigation-dialog-header';
   const chapter = el.matches(chapterSelector) ? el : el.querySelector(chapterSelector);
   const duration = chapter ? 420 : 220;

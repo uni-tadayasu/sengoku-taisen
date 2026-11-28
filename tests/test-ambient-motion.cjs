@@ -15,7 +15,7 @@ Object.defineProperty(Node.prototype, 'className', {
 });
 const matches = Node.prototype.matches;
 Node.prototype.matches = function (selector, scope) {
-  if (selector.includes('.edition-mast') && selector.includes('input:not')) this.ownerDocument.ambientCandidateChecks = (this.ownerDocument.ambientCandidateChecks || 0) + 1;
+  if (selector.includes('.edition-mast') && selector.includes('.panel')) this.ownerDocument.ambientCandidateChecks = (this.ownerDocument.ambientCandidateChecks || 0) + 1;
   // The shared renderer fixture does not otherwise need this pseudo class.
   return matches.call(this, selector.replace(/:disabled\b/g, '[disabled]'), scope);
 };
@@ -107,36 +107,37 @@ function fixture(markup, {intersection = true} = {}) {
 }
 
 {
-  const f = fixture('<header class="page-heading" id="heading">内政</header>' +
+  const f = fixture('<header class="chronicle-ledger" id="heading">内政</header>' +
     Array.from({length: 90}, (_, i) => '<button id="control-' + i + '">命令</button>').join('') +
     Array.from({length: 45}, (_, i) => '<section class="panel" id="card-' + i + '">施設</section>').join(''));
   f.visible();
-  assert.equal(f.marked().length, 64, 'Desktop has a fixed visible paint budget.');
+  assert.equal(f.marked().length, 8, 'Desktop composites at most eight panel backgrounds.');
   assert(f.byId('heading').hasAttribute(marker), 'Major shell should remain animated.');
-  assert(f.marked().some(el => el.localName === 'button'));
-  assert(f.marked().some(el => el.classList.contains('panel')), 'Controls must not starve cards.');
-  const before = new Set(f.marked()), leaving = f.byId('control-0');
+  assert(!f.marked().some(el => el.localName === 'button'), 'Controls never receive continuous animation.');
+  assert(![...f.io.observed].some(el => el.localName === 'button'), 'Controls do not occupy intersection observers.');
+  assert(f.marked().some(el => el.classList.contains('panel')), 'The shell and UI panel backgrounds both participate.');
+  const before = new Set(f.marked()), leaving = f.byId('card-0');
   f.io.emit([leaving], false); f.flush();
   assert.equal(leaving.hasAttribute(marker), false);
-  assert.equal(f.marked().length, 64);
+  assert.equal(f.marked().length, 8);
   assert(f.marked().some(el => !before.has(el)), 'Offscreen work must yield its slot.');
   f.coarse.matches = true; f.coarse.fire('change'); f.flush();
-  assert.equal(f.marked().length, 40, 'Touch input uses the smaller active budget.');
-  const disabled = f.marked().find(el => el.localName === 'button');
-  disabled.disabled = true; f.flush();
-  assert.equal(disabled.hasAttribute(marker), false);
-  assert.equal(f.marked().length, 40, 'An unavailable control releases its slot.');
+  assert.equal(f.marked().length, 4, 'Touch input composites at most four panel backgrounds.');
+  const hidden = f.marked().find(el => el.classList.contains('panel'));
+  hidden.setAttribute('hidden', ''); f.flush();
+  assert.equal(hidden.hasAttribute(marker), false);
+  assert.equal(f.marked().length, 4, 'A hidden panel releases its slot.');
   const reads = f.reads(); f.flush(); f.flush();
   assert.equal(f.reads(), reads, 'Idle time must not reread styles.');
   f.win.SengokuAmbientMotion.destroy(); f.stopped('destroy');
 }
 
 {
-  const f = fixture('<input id="draft" value="編集中の文章"><button id="ok">進む</button>' +
+  const f = fixture('<input id="draft" value="編集中の文章"><button id="ok">進む</button><section class="panel" id="readable-panel">内政</section><header class="modal-header">設定</header>' +
     '<button id="disabled" disabled>待機</button><button id="aria-disabled" aria-disabled="true">待機</button>' +
-    '<button id="busy" aria-busy="true">準備中</button><section hidden><button id="hidden">隠す</button></section>' +
-    '<section inert><button id="inert">隠す</button></section><section aria-hidden="true"><button id="aria-hidden">隠す</button></section>' +
-    '<dialog><button id="closed-dialog">隠す</button></dialog><button id="marker" class="sg-map-marker">城</button>' +
+    '<button id="busy" aria-busy="true">準備中</button><section hidden><section class="panel" id="hidden">隠す</section></section>' +
+    '<section inert><section class="panel" id="inert">隠す</section></section><section aria-hidden="true"><section class="panel" id="aria-hidden">隠す</section></section>' +
+    '<dialog><section class="panel" id="closed-dialog">隠す</section></dialog><button id="marker" class="sg-map-marker">城</button>' +
     '<button id="hotspot" class="hotspot"><span role="button" id="hotspot-child">施設</span></button>' +
     '<button id="handle" data-layout-handle>配置</button><svg><g id="svg" role="button"></g></svg>' +
     '<section class="panel" id="paint-hidden">見えない</section><span id="clock">12:00</span>');
@@ -157,7 +158,7 @@ function fixture(markup, {intersection = true} = {}) {
   assert.equal(f.timers.size, 0, 'A text-only clock refresh must schedule no scan.');
   f.notify({type: 'characterData', target: newText});
   assert.equal(f.timers.size, 0);
-  const added = f.doc.createElement('button'); added.id = 'added'; f.host.append(added);
+  const added = f.doc.createElement('section'); added.className = 'panel'; added.id = 'added'; f.host.append(added);
   f.notify({type: 'childList', target: f.host, addedNodes: [added], removedNodes: []});
   f.visible(); assert(added.hasAttribute(marker));
   added.remove();
@@ -187,29 +188,32 @@ function fixture(markup, {intersection = true} = {}) {
 }
 
 {
-  const f = fixture('<button id="underlying">背面</button><dialog open id="front"><button id="front-button">操作</button></dialog><dialog open id="other"><button id="other-button">別画面</button></dialog>');
+  const f = fixture('<section class="panel" id="underlying">背面</section><dialog open id="front"><header class="modal-header" id="front-panel"><button id="front-button">操作</button></header></dialog><dialog open id="other"><header class="modal-header" id="other-panel"><button id="other-button">別画面</button></header></dialog>');
   f.byId('front-button').focus(); f.visible();
-  assert(f.byId('front-button').hasAttribute(marker));
+  assert(f.byId('front-panel').hasAttribute(marker));
   assert.equal(f.byId('underlying').hasAttribute(marker), false);
-  assert.equal(f.byId('other-button').hasAttribute(marker), false, 'The focused dialog has priority over DOM order.');
+  assert.equal(f.byId('other-panel').hasAttribute(marker), false, 'The focused dialog has priority over DOM order.');
   f.byId('front').open = false; f.byId('other-button').focus(); f.visible();
-  assert(f.byId('other-button').hasAttribute(marker));
-  assert.equal(f.byId('front-button').hasAttribute(marker), false);
+  assert(f.byId('other-panel').hasAttribute(marker));
+  assert.equal(f.byId('front-panel').hasAttribute(marker), false);
   f.win.SengokuAmbientMotion.destroy();
 }
 
 {
-  const f = fixture('<section id="list">' + Array.from({length: 960}, (_, i) => '<button id="large-' + i + '">命令</button>').join('') + '</section>');
+  const f = fixture('<section id="list">' + Array.from({length: 960}, (_, i) => '<button id="control-' + i + '">命令</button>').join('') + Array.from({length: 80}, (_, i) => '<section class="panel" id="large-' + i + '">施設</section>').join('') + '</section>');
   f.flush();
+  assert.equal(f.io.observed.size, 80, 'A long control list adds no observer or animation work.');
   const controls = [f.byId('large-0'), f.byId('large-1'), f.byId('large-2')];
   f.io.emit(controls); f.flush();
   f.doc.ambientCandidateChecks = 0;
   f.io.emit([controls[0]], false); f.flush();
-  assert(f.doc.ambientCandidateChecks <= 2, 'Changing one intersection only rechecks the 2 visible candidates, not 960 retained controls.');
+  assert(f.doc.ambientCandidateChecks <= 2, 'Changing one intersection only rechecks the 2 visible panels, not the retained list.');
   assert.equal(f.marked().length, 2);
   f.io.emit(controls.slice(1));
   assert.equal(f.timers.size, 0, 'Repeated unchanged intersections do not schedule work.');
   f.doc.ambientCandidateChecks = 0;
+  f.byId('control-0').classList.add('active');
+  f.byId('control-1').disabled = true;
   f.byId('list').classList.add('art-ready');
   assert.equal(f.timers.size, 0, 'Decoded panel artwork must not traverse the retained list.');
   assert.equal(f.doc.ambientCandidateChecks, 0);
@@ -221,7 +225,7 @@ function fixture(markup, {intersection = true} = {}) {
 }
 
 {
-  const f = fixture('<section id="container"><button id="candidate">操作</button></section><span id="late">後から追加</span>');
+  const f = fixture('<section id="container"><section class="panel" id="candidate">施設</section></section><section id="late">後から追加</section>');
   f.visible();
   const container = f.byId('container'), control = f.byId('candidate'), late = f.byId('late');
   container.classList.add('hotspot'); f.flush();
@@ -229,10 +233,28 @@ function fixture(markup, {intersection = true} = {}) {
   assert.equal(f.io.observed.has(control), false);
   container.classList.remove('hotspot'); f.visible();
   assert(control.hasAttribute(marker), 'Removing an exclusion restores descendant admission.');
-  late.setAttribute('role','button'); f.visible();
-  assert(late.hasAttribute(marker), 'A new interactive role is registered without a subtree rescan.');
+  late.classList.add('panel'); f.visible();
+  assert(late.hasAttribute(marker), 'A new panel class is registered without a subtree rescan.');
   late.setAttribute('role','separator'); f.flush();
   assert.equal(late.hasAttribute(marker), false);
+  f.win.SengokuAmbientMotion.destroy();
+}
+
+{
+  const f = fixture('<section class="panel" id="outer"><section class="panel" id="inner">施設</section></section>');
+  f.flush();
+  const outer = f.byId('outer'), inner = f.byId('inner');
+  // Intersection entries are not guaranteed to arrive in DOM order.
+  f.io.emit([inner, outer]); f.flush();
+  assert.equal(f.marked().length, 1, 'A child reported before its parent still gets only one nested background layer.');
+  assert(inner.hasAttribute(marker), 'The first eligible panel keeps its layer.');
+  assert.equal(outer.hasAttribute(marker), false);
+  f.io.emit([inner], false); f.flush();
+  assert.equal(f.marked().length, 1, 'The ancestor can use the released background slot.');
+  assert(outer.hasAttribute(marker));
+  f.io.emit([inner]); f.flush();
+  assert.equal(f.marked().length, 1, 'An already visible ancestor also excludes its child.');
+  assert(outer.hasAttribute(marker));
   f.win.SengokuAmbientMotion.destroy();
 }
 
@@ -244,9 +266,9 @@ function fixture(markup, {intersection = true} = {}) {
   f.win.SengokuAmbientMotion.destroy(); f.stopped('fallback destroy');
 }
 
-// Follow each animation to its keyframes. Geometry or opacity animation on
-// live UI would move hit targets or fade labels; only decorative pseudos may
-// use those properties. This checks the emitted CSS rather than source wording.
+// Follow each animation to its keyframes. Every continuous effect must be a
+// decorative pseudo with compositor-only properties; text and controls never
+// animate or repaint their borders. Check the emitted CSS, not source wording.
 const sheet = fs.readFileSync(require.resolve('../ambient-motion.css'), 'utf8');
 const {code, warnings} = transformSync(sheet, {loader: 'css', minifyWhitespace: true});
 assert.deepEqual(warnings, []);
@@ -272,9 +294,9 @@ for (const [, body, delimiter] of code.matchAll(/([^{}]*)([{}])/g)) {
 assert(animations.length > 0);
 for (const {selector, name} of animations) {
   assert(keyframes.has(name), 'Missing keyframes for ' + name);
-  if (!selector.includes('::')) {
-    assert(selector.includes('data-ambient-visible=true'), 'Live targets require intersection admission.');
-    assert.deepEqual([...keyframes.get(name)], ['border-top-color'], 'Live text and hit targets must stay stationary and opaque.');
-  }
+  assert(selector.includes('::'), 'Only decorative pseudo layers may animate.');
+  assert([...keyframes.get(name)].every(property => ['transform', 'opacity'].includes(property)),
+    'No continuous border, shadow, filter, background-position or layout repaint.');
+  if (!selector.includes('.ambient-atmosphere')) assert(selector.includes('data-ambient-visible=true'), 'Panel backgrounds require intersection admission.');
 }
-console.log('PASS ambient visible budgets, offscreen reuse, excluded targets, observer/timer cleanup, no clock polling, focus/input continuity, all preference lifecycle gates, dialog priority and decorative-only motion.');
+console.log('PASS ambient network panel budgets (8 desktop / 4 touch), unobserved controls, offscreen reuse, observer/timer cleanup, no clock polling, focus/input continuity, preference lifecycle, dialog priority and compositor-only decorative motion.');

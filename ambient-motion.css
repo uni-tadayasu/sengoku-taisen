@@ -1,39 +1,18 @@
-/* 螺鈿の灯 — a quiet, continuous current through the existing lacquer UI.
-   Only decorative paint moves. Text, portraits, hit areas and map coordinates
-   keep their original geometry. The observer limits active, visible surfaces. */
+/* 結びの回路 — one reusable circuit/asanoha tile on bounded decorative layers.
+   Only transform and opacity animate. Labels, controls and their boxes stay still. */
 .ambient-atmosphere { display: none; }
-
-@keyframes ambient-lantern {
-  from { transform: translate3d(-1%, -.7%, 0); opacity: .44; }
-  to { transform: translate3d(1%, .7%, 0); opacity: .78; }
+@keyframes ambient-network-drift {
+  from { transform: translate3d(-12px, -6px, 0); opacity: .18; }
+  to { transform: translate3d(12px, 6px, 0); opacity: .30; }
 }
-@keyframes ambient-seigaiha {
-  from { transform: translate3d(0, 7px, 0); opacity: .10; }
-  to { transform: translate3d(0, -7px, 0); opacity: .19; }
+@keyframes ambient-network-current {
+  from { transform: translate3d(-3px, 0, 0); opacity: .12; }
+  to { transform: translate3d(3px, 0, 0); opacity: .24; }
 }
-/* Missing end keyframes intentionally interpolate back to each component's
-   own border colour, preserving gold, vermilion and selected-state styling. */
-@keyframes ambient-inlay {
-  50% { border-top-color: var(--ambient-glint, #8ac6bb); }
-}
-@keyframes ambient-rim {
-  from { opacity: .50; }
-  to { opacity: .88; }
-}
-@keyframes ambient-crest {
-  from { opacity: .12; }
-  to { opacity: .23; }
-}
-@keyframes ambient-trace {
-  from { background-position: -45% 0; }
-  to { background-position: 145% 0; }
-}
-@keyframes ambient-rail {
-  from { background-position: 0 -45%; }
-  to { background-position: 0 145%; }
-}
-
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) and (prefers-contrast: no-preference) {
+  html[data-presentation-motion="standard"][data-cyber-fx="full"][data-ambient-running="true"] {
+    --ambient-network: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='384' height='224' viewBox='0 0 384 224'%3E%3Cg fill='none' stroke='%2368d8cf' stroke-width='.8'%3E%3Cpath d='M0 48h64l32 32h80l48-48h96l64 64M0 176h48l48-48h96l48 48h96l48-48M64 0v48m32 32v48m80-48v-48m16 96v96m48-48v48m80-192v64h64'/%3E%3C/g%3E%3Cg fill='%2387f1df'%3E%3Ccircle cx='64' cy='48' r='2'/%3E%3Ccircle cx='96' cy='128' r='2'/%3E%3Ccircle cx='240' cy='176' r='2'/%3E%3Ccircle cx='320' cy='96' r='2'/%3E%3C/g%3E%3Cg fill='none' stroke='%23e5c78f' stroke-width='.8'%3E%3Cpath d='m176 68 10 6v12l-10 6-10-6V74zm0 0v24m-10-18 20 12m0-12-20 12M176 80h28m-40 0h-28'/%3E%3C/g%3E%3Cg fill='%23bca8e5'%3E%3Ccircle cx='48' cy='176' r='2'/%3E%3Ccircle cx='320' cy='32' r='2'/%3E%3C/g%3E%3C/svg%3E");
+  }
   html[data-presentation-motion="standard"][data-cyber-fx="full"][data-ambient-running="true"] .ambient-atmosphere {
     display: block;
     position: fixed;
@@ -43,72 +22,36 @@
     contain: strict;
     pointer-events: none;
     user-select: none;
-  }
-  .ambient-atmosphere::before, .ambient-atmosphere::after {
-    content: "";
-    position: absolute;
-    inset: -3%;
-    pointer-events: none;
+    mask-image: linear-gradient(90deg, #000, #0003 18%, transparent 38% 62%, #0003 82%, #000);
   }
   html[data-ambient-running="true"] .ambient-atmosphere::before {
-    background: radial-gradient(ellipse at 1% 42%, #59dccb1c, transparent 35%),
-      radial-gradient(ellipse at 98% 19%, #a48cdf1a, transparent 37%),
-      radial-gradient(ellipse at 63% 105%, #e5bb7212, transparent 31%);
-    animation: ambient-lantern 24s ease-in-out -9s infinite alternate;
-  }
-  html[data-ambient-running="true"] .ambient-atmosphere::after {
-    background: repeating-radial-gradient(circle at 50% 100%, transparent 0 13px, #89e8d64d 14px 15px, transparent 16px 28px) 0 0 / 112px 56px;
-    mask-image: linear-gradient(90deg, #000, transparent 17% 83%, #000);
-    animation: ambient-seigaiha 32s ease-in-out -16s infinite alternate;
-  }
-
-  /* One narrow edge per visible UI element: no text flashing, full-card
-     shadows, image filters or continuously moving controls. */
-  html[data-presentation-motion="standard"][data-cyber-fx="full"][data-ambient-running="true"] [data-ambient-visible="true"]:not(:disabled):not([aria-disabled="true"]):not([aria-busy="true"]):not(:focus-within):not(:hover) {
-    animation: ambient-inlay 16s ease-in-out var(--ambient-phase, -3s) infinite;
-  }
-  [data-ambient-visible="true"]:nth-child(3n + 1) { --ambient-glint: #a3b5cf; --ambient-phase: -8s; }
-  [data-ambient-visible="true"]:nth-child(3n + 2) { --ambient-phase: -13s; }
-  [data-ambient-visible="true"]:is(.gold,.resource,.clan-panel,.brand,.chapter-symbol,.edition-enter,.primary) { --ambient-glint: #e2cb9b; }
-  [data-ambient-visible="true"]:is(.danger,.is-danger,[aria-invalid="true"]) { --ambient-glint: #e4a095; }
-
-  /* The existing frame and crest art softly catch the light; their pseudo
-     elements, backgrounds and masks remain owned by the original theme. */
-  html[data-presentation-motion="standard"][data-cyber-fx="full"][data-ambient-running="true"] :is(.town-scene-board,.sg-map,.edition-cover)[data-ambient-visible="true"]::after {
-    pointer-events: none;
-    animation: ambient-rim 12s ease-in-out -4s infinite alternate;
-  }
-  html[data-presentation-motion="standard"][data-cyber-fx="full"][data-ambient-running="true"] :is(.chapter-copy,.town-castle-heading)[data-ambient-visible="true"]:not([data-chronicle-entry])::after {
-    pointer-events: none;
-    animation: ambient-crest 15s ease-in-out -6s infinite alternate;
-  }
-
-  /* These two unused shell pseudo elements are fine inlay strips, never
-     overlays on content. Their owners already establish positioned boxes. */
-  html[data-presentation-motion="standard"][data-cyber-fx="full"][data-ambient-running="true"] .chronicle-ledger[data-ambient-visible="true"]::before {
     content: "";
     position: absolute;
-    inset: 0 0 auto;
-    height: 2px;
-    z-index: 2;
+    inset: -14px;
     pointer-events: none;
-    opacity: .48;
-    background: linear-gradient(90deg, transparent, #75e3cf, #f3d9a5, #a59bd3, transparent) -45% 0 / 28% 100% no-repeat;
-    animation: ambient-trace 19s linear -5s infinite;
+    background: var(--ambient-network) center / 384px 224px repeat;
+    animation: ambient-network-drift 28s ease-in-out -9s infinite alternate;
   }
-  html[data-presentation-motion="standard"][data-cyber-fx="full"][data-ambient-running="true"] .chronicle-rail[data-ambient-visible="true"]::after {
+  /* A low-specificity containing block preserves existing sticky/fixed shells.
+     Isolation keeps the network behind text, without clipping menus or focus. */
+  :where([data-ambient-visible="true"]) { position: relative; isolation: isolate; }
+  html[data-presentation-motion="standard"][data-cyber-fx="full"][data-ambient-running="true"] [data-ambient-visible="true"]::after {
     content: "";
     position: absolute;
-    inset: 0 0 0 auto;
-    width: 2px;
+    inset: 6px 6px auto;
+    height: min(280px, calc(100% - 12px));
+    z-index: -1;
+    border: 0;
+    border-radius: inherit;
+    contain: strict;
     pointer-events: none;
-    opacity: .45;
-    background: linear-gradient(transparent, #b6a3d3, #85e1cb, #e5c487, transparent) 0 -45% / 100% 24% no-repeat;
-    animation: ambient-rail 23s linear -11s infinite;
+    background: var(--ambient-network) right top / 384px 224px repeat;
+    mask-image: linear-gradient(120deg, transparent 8%, #0009 52%, #000);
+    animation: ambient-network-current 18s ease-in-out -5s infinite alternate;
   }
+  [data-ambient-visible="true"]:nth-child(2n)::after { animation-direction: alternate-reverse; }
   @media (hover: none), (pointer: coarse) {
-    html[data-ambient-running="true"] .ambient-atmosphere { opacity: .65; }
-    html[data-ambient-running="true"] .ambient-atmosphere::before { animation-duration: 30s; }
-    html[data-ambient-running="true"] .ambient-atmosphere::after { display: none; }
+    html[data-ambient-running="true"] .ambient-atmosphere { opacity: .75; }
+    html[data-ambient-running="true"] .ambient-atmosphere::before { animation-duration: 36s; }
   }
 }

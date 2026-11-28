@@ -5,17 +5,18 @@
   const doc = global.document, root = doc?.documentElement;
   if (!root || global.SengokuAmbientMotion) return;
 
-  const marker = 'data-ambient-visible', limit = 1000;
-  const shells = '.edition-mast,.edition-cover,.edition-story,.edition-foot,.edition-print,.brand,.brand-crest,.clan-panel,.chronicle-rail,.chronicle-ledger,.page-heading,.town-scene-heading,.town-castle-heading,.roaming-heading,.court-heading,.covert-heading,.chapter-symbol,.chapter-copy,.town-scene-board,.sg-map,dialog[open],.modal-header,.modal-footer,.social-header,.social-footer,.navigation-dialog-header,.progress-header';
-  const controls = 'button,summary,a.button,a.action-link,a.nav-play,.launch-guide-nav a,input:not([type="hidden"]):not([type="range"]):not([type="checkbox"]):not([type="radio"]),select,textarea,[role="button"],[role="tab"]';
-  const cards = '.geographic-map-panel,.facility-planner-overview,.army-muster-overview,.research-overview,.panel,.town-panel,.town-overview,.castle-detail,.officer-card,.army-slot,.research-card,.building-card,.facility-entry,.quest-row,.tactic-card,.roaming-panel,.field-card,.covert-panel,.court-panel,.domain-briefing,.resource,.touch-header-stat,.toolbar,.town-console-nav,.settings-group,.navigation-entry-row,.social-message,.premium-product,.gacha-pack,.portrait-frame,.officer-kamon';
-  const candidates = shells + ',' + controls + ',' + cards;
-  const excluded = 'svg,.sg-map-marker,.hotspot,[data-layout-handle],.layout-resize-handle,[role="separator"],.loading-mon,.ui-motion-layer,.ambient-atmosphere';
+  const marker = 'data-ambient-visible', limit = 256;
+  const shells = '.edition-mast,.edition-story,.edition-foot,.chronicle-rail,.chronicle-ledger,.modal-header,.social-header,.navigation-dialog-header,.progress-header';
+  const panels = '.panel,.town-panel,.court-panel,.covert-panel,.roaming-panel,.settings-group';
+  const candidates = shells + ',' + panels;
+  const excluded = 'svg,button,a,input,select,textarea,summary,.sg-map-marker,.hotspot,[data-layout-handle],.layout-resize-handle,[role="separator"],.loading-mon,.ui-motion-layer,.ambient-atmosphere';
+  const meaningfulClasses = new Set(Array.from((candidates + ',' + excluded).matchAll(/\.([\w-]+)/g), match => match[1]));
+  const classKey = value => String(value || '').split(/\s+/).filter(name => meaningfulClasses.has(name)).sort().join(' ');
   const hidden = '[hidden],[inert],[aria-hidden="true"],dialog:not([open])';
   const tracked = new Map(), visible = new Set(), active = new Set(), pending = new Set(), changed = new Set(), removers = [];
   let atmosphere, intersections, subtree, preferences, timer = 0;
   let running = false, disposed = false, suspended = false, rescan = false, saturated = false, prune = false;
-  let quiet, coarse;
+  let quiet, coarse, focusedDialog;
   try { quiet = global.matchMedia?.('(prefers-reduced-motion: reduce), (forced-colors: active), (prefers-contrast: more)'); } catch (_) {}
   try { coarse = global.matchMedia?.('(pointer: coarse)'); } catch (_) {}
 
@@ -47,7 +48,7 @@
   function untrack(el) {
     intersections?.unobserve(el); tracked.delete(el); visible.delete(el); active.delete(el); unmark(el);
   }
-  function bucket(el) { return el.matches(shells) ? 0 : el.matches(controls) ? 1 : 2; }
+  function bucket(el) { return el.matches(shells) ? 0 : 1; }
   function register(el) {
     if (tracked.has(el) || !selectable(el)) return;
     if (tracked.size >= limit) { saturated = true; return; }
@@ -63,10 +64,10 @@
     if (!disposed && running && !timer) timer = global.setTimeout(flush, 90);
   }
   function reconcile() {
-    const buckets = [[], [], []], dialogs = doc.querySelectorAll('dialog[open]');
+    const buckets = [[], []], dialogs = doc.querySelectorAll('dialog[open]');
     const dialog = doc.activeElement?.closest?.('dialog[open]') || dialogs[dialogs.length - 1];
-    const cap = coarse?.matches ? 40 : 64;
-    // Retained dialogs and long lists can contain 1,000 tracked surfaces.
+    const cap = coarse?.matches ? 4 : 8;
+    // Only panel backgrounds participate; buttons, inputs and portraits do not.
     // Viewport changes only need to reconsider the intersecting subset.
     for (const el of visible) {
       if (eligible(el, dialog)) buckets[tracked.get(el).bucket].push(el);
@@ -75,13 +76,13 @@
     function admit(el) {
       // IntersectionObserver excludes display:none and clipped scroll content.
       // Visibility is the only remaining paint check, limited to admitted nodes.
-      if (chosen.size < cap && global.getComputedStyle?.(el).visibility !== 'hidden') chosen.add(el);
+      if (chosen.size >= cap) return;
+      // IO can report a child before its parent. Either order must keep only
+      // one decorative layer on the same nested branch.
+      for (const selected of chosen) if (selected.contains(el) || el.contains(selected)) return;
+      if (global.getComputedStyle?.(el).visibility !== 'hidden') chosen.add(el);
     }
-    for (const el of buckets[0].slice(0, 16)) admit(el);
-    for (let i = 0; chosen.size < cap && i < Math.max(buckets[1].length, buckets[2].length); i++) {
-      if (buckets[1][i]) admit(buckets[1][i]);
-      if (buckets[2][i]) admit(buckets[2][i]);
-    }
+    for (const bucket of buckets) for (const el of bucket) { admit(el); if (chosen.size >= cap) break; }
     for (const el of active) if (!chosen.has(el)) { unmark(el); active.delete(el); }
     for (const el of chosen) {
       if (el.getAttribute(marker) !== 'true') el.setAttribute(marker, 'true');
@@ -120,16 +121,15 @@
       if (record.type === 'attributes') {
         const name = record.attributeName, target = record.target;
         if (name === 'class') {
-          // Image decoding changes paint only. It must not rescan a panel or
-          // re-admit every visible control for each completed portrait.
-          const classes = value => String(value || '').split(/\s+/).filter(name => name && name !== 'art-ready' && name !== 'art-error').sort().join(' ');
-          if (record.oldValue !== undefined && classes(record.oldValue) === classes(target.getAttribute('class'))) continue;
-          // Only these classes change membership of descendant candidates.
-          const descendants = /(?:^|\s)(?:launch-guide-nav|sg-map-marker|hotspot|layout-resize-handle|loading-mon)(?:\s|$)/;
-          if (descendants.test(record.oldValue || '') || descendants.test(target.getAttribute('class') || '')) { pending.add(target); prune = true; }
+          // Clock state, selected controls and decoded portraits are paint-only
+          // changes. They never rediscover or restyle the panel backgrounds.
+          if (classKey(record.oldValue) === classKey(target.getAttribute('class'))) continue;
+          changed.add(target);
+          if (/hotspot|sg-map-marker|layout-resize-handle|loading-mon/.test((record.oldValue || '') + ' ' + target.getAttribute('class'))) {
+            pending.add(target); prune = true;
+          }
         }
-        if (['class', 'open', 'role', 'type', 'data-layout-handle'].includes(name)) changed.add(target);
-        if (name === 'role' || name === 'data-layout-handle') { pending.add(target); prune = true; }
+        if (name === 'data-layout-handle' || name === 'role') { pending.add(target); prune = true; }
         work = true;
       } else {
         if (record.target.closest?.(excluded)) continue;
@@ -160,7 +160,7 @@
     // Older browsers keep the ambient backdrop without polling UI geometry.
     if (!intersections) return;
     subtree?.observe(doc.body, { subtree: true, childList: true, attributes: true, attributeOldValue: true,
-      attributeFilter: ['class', 'hidden', 'open', 'inert', 'aria-hidden', 'disabled', 'aria-disabled', 'aria-busy', 'role', 'type', 'data-layout-handle'] });
+      attributeFilter: ['class', 'hidden', 'open', 'inert', 'aria-hidden', 'role', 'data-layout-handle'] });
     rescan = true; schedule();
   }
   function refresh() { if (running && intersections) rescan = true; sync(); }
@@ -185,6 +185,10 @@
     preferences.observe(root, { attributes: true, attributeFilter: ['data-presentation-motion', 'data-cyber-fx'] });
   }
   listen(doc, 'visibilitychange', sync);
+  listen(doc, 'focusin', () => {
+    const dialog = doc.activeElement?.closest?.('dialog[open]');
+    if (dialog !== focusedDialog) { focusedDialog = dialog; schedule(); }
+  });
   listen(global, 'pagehide', () => { suspended = true; sync(); });
   listen(global, 'pageshow', () => { suspended = false; sync(); });
   listen(global, 'sengoku-presentation-change', sync);

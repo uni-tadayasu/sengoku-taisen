@@ -2547,31 +2547,21 @@
     if(!container){draw();return;}
     const epoch=interactionEpoch,view=currentView,previous=interactionRestores.get(container),token={anchor:previous?.anchor??container.style?.overflowAnchor??'',epoch,view,pending:true},focused=document.activeElement,focus=interactionLocator(focused,container),selection=focus?{start:focused.selectionStart,end:focused.selectionEnd,direction:focused.selectionDirection}:null;
     interactionRestores.set(container,token);
-    const fields=[...container.querySelectorAll('input,select,textarea')].filter(el=>el.type!=='file').map(el=>({locator:interactionLocator(el,container),value:el.value,checked:el.checked}));
-    const scrollers=[container,...container.querySelectorAll('*')].filter(el=>el===container||el.id==='town-console'||el.scrollTop||el.scrollLeft).map(el=>({locator:interactionLocator(el,container),top:el.scrollTop,left:el.scrollLeft}));
-    // Role, save and shared-base updates can redraw in one response. A new
-    // console may clamp its offset to zero before the desktop layout settles;
-    // carry the pending position through those redraws, but never past input.
+    const pendingScroll=previous?.pending&&previous.epoch===epoch&&previous.view===view&&previous.scrollSnapshot;
+    const scrollSnapshot=pendingScroll&&window.SengokuStableDOM?.resumeScroll?.(pendingScroll)?pendingScroll:window.SengokuStableDOM?.captureScroll?.(container);
+    token.scrollSnapshot=scrollSnapshot;
+    const fields=[...container.querySelectorAll('input,select,textarea')].filter(el=>el.type!=='file').map(el=>({node:el,locator:interactionLocator(el,container),value:el.value,checked:el.checked}));
+    // StableDOM already captured descendant and ancestor scroll containers.
+    // The compatibility path is needed only when that module is unavailable.
+    const scrollers=scrollSnapshot?[]:[container,...container.querySelectorAll('*')].filter(el=>el===container||el.id==='town-console'||el.scrollTop||el.scrollLeft).map(el=>({locator:interactionLocator(el,container),top:el.scrollTop,left:el.scrollLeft}));
     if(previous?.pending&&previous.epoch===epoch&&previous.view===view){
       const retained=previous.scrollers?.find(saved=>saved.locator?.id==='town-console'),current=scrollers.find(saved=>saved.locator?.id==='town-console');
       if(retained&&current){if(current.top===0&&retained.top>0)current.top=retained.top;if(current.left===0&&retained.left>0)current.left=retained.left;}
     }
     token.scrollers=scrollers;
-    const pendingScroll=previous?.pending&&previous.epoch===epoch&&previous.view===view&&previous.scrollSnapshot;
-    const scrollSnapshot=pendingScroll&&window.SengokuStableDOM?.resumeScroll?.(pendingScroll)?pendingScroll:window.SengokuStableDOM?.captureScroll?.(container);
-    token.scrollSnapshot=scrollSnapshot;
-    const dialog=$('#modal'),dialogScroll={top:dialog?.scrollTop||0,left:dialog?.scrollLeft||0},scrollX=window.scrollX,scrollY=window.scrollY;
-    // A redraw is not navigation. Disable scroll anchoring while replacement
-    // nodes and asynchronous artwork sizing settle, then restore each pane.
+    const dialog=$('#modal'),dialogScroll=scrollSnapshot?null:{top:dialog?.scrollTop||0,left:dialog?.scrollLeft||0},scrollX=window.scrollX,scrollY=window.scrollY;
     if(container.style)container.style.overflowAnchor='none';
-    // Renderers and modal builders normally refresh their controls. Delay those
-    // reads until the saved input values are restored, then perform one pass.
-    const suspendedControls=refreshLiveControls.suspended,suspendedTimers=refreshJobTimers.suspended;
-    refreshLiveControls.suspended=refreshJobTimers.suspended=true;
-    try{draw();}finally{refreshLiveControls.suspended=suspendedControls;refreshJobTimers.suspended=suspendedTimers;}
-    for(const field of fields){const el=locateInteraction(field.locator,container);if(!el)continue;if(el.value!==field.value)el.value=field.value;if(typeof field.checked==='boolean'&&el.checked!==field.checked)el.checked=field.checked;}
-    const replacement=locateInteraction(focus,container);
-    if(replacement){if(document.activeElement!==replacement)replacement.focus?.({preventScroll:true});if(typeof selection?.start==='number'&&replacement.setSelectionRange&&(replacement.selectionStart!==selection.start||replacement.selectionEnd!==selection.end||replacement.selectionDirection!==selection.direction)){try{replacement.setSelectionRange(selection.start,selection.end,selection.direction||'none');}catch(_){}}}
+    const finish=()=>{token.pending=false;if(interactionRestores.get(container)===token&&container.style)container.style.overflowAnchor=token.anchor;};
     const restore=()=>{
       if(interactionEpoch!==epoch||currentView!==view||interactionRestores.get(container)!==token)return false;
       if(scrollSnapshot&&window.SengokuStableDOM?.restoreScroll)return window.SengokuStableDOM.restoreScroll(scrollSnapshot);
@@ -2580,11 +2570,22 @@
       if(window.scrollX!==scrollX||window.scrollY!==scrollY)window.scrollTo({left:scrollX,top:scrollY,behavior:'instant'});
       return true;
     };
-    const recruitAmount=$('#recruit-amount'),recruitCost=$('#recruit-cost');if(recruitAmount&&recruitCost)patchHTML(recruitCost,costHtml(game.recruitTroopCost(Number(recruitAmount.value))));
-    refreshLiveControls();refreshJobTimers();
+    const paint=()=>{
+      // Delay control reads until retained values are restored. All nested DOM
+      // patches share one scroll snapshot and one final position correction.
+      const suspendedControls=refreshLiveControls.suspended,suspendedTimers=refreshJobTimers.suspended;
+      refreshLiveControls.suspended=refreshJobTimers.suspended=true;
+      try{draw();}finally{refreshLiveControls.suspended=suspendedControls;refreshJobTimers.suspended=suspendedTimers;}
+      for(const field of fields){const el=container.contains(field.node)?field.node:locateInteraction(field.locator,container);if(!el)continue;if(el.value!==field.value)el.value=field.value;if(typeof field.checked==='boolean'&&el.checked!==field.checked)el.checked=field.checked;}
+      const replacement=container.contains(focused)?focused:locateInteraction(focus,container);
+      if(replacement){if(document.activeElement!==replacement)replacement.focus?.({preventScroll:true});if(typeof selection?.start==='number'&&replacement.setSelectionRange&&(replacement.selectionStart!==selection.start||replacement.selectionEnd!==selection.end||replacement.selectionDirection!==selection.direction)){try{replacement.setSelectionRange(selection.start,selection.end,selection.direction||'none');}catch(_){}}}
+      const recruitAmount=$('#recruit-amount'),recruitCost=$('#recruit-cost');if(recruitAmount&&recruitCost)patchHTML(recruitCost,costHtml(game.recruitTroopCost(Number(recruitAmount.value))));
+      refreshLiveControls();refreshJobTimers();
+    };
+    try{if(window.SengokuStableDOM?.withScrollSnapshot)window.SengokuStableDOM.withScrollSnapshot(scrollSnapshot,paint);else paint();}catch(error){finish();throw error;}
     restore();
-    const finish=()=>{token.pending=false;if(interactionRestores.get(container)===token&&container.style)container.style.overflowAnchor=token.anchor;};
-    if(window.requestAnimationFrame)window.requestAnimationFrame(()=>{if(!restore()){finish();return;}window.requestAnimationFrame(()=>{restore();finish();});});
+    const scrolled=scrollSnapshot?scrollSnapshot.entries.some(entry=>entry.top||entry.left):scrollers.some(entry=>entry.top||entry.left)||dialogScroll.top||dialogScroll.left||scrollX||scrollY;
+    if(scrolled&&window.requestAnimationFrame)window.requestAnimationFrame(()=>{if(!restore()){finish();return;}window.requestAnimationFrame(()=>{restore();finish();});});
     else finish();
   }
   function diplomacyModal(id){const c=game.castle(id);if(!c)return;modal(`${c.owner}と同盟を結ぶ`,'6か月間、互いの領地への攻撃を停止します。',`<p>同盟は最大2勢力まで。同盟期間が終わると再び攻撃の対象になります。</p>${costHtml(game.diplomacyCost(id))}<p>指示を1回使います。</p>`,`<button class="button" data-action="close">やめる</button><button class="button gold" data-action="diplomacy" data-id="${id}">同盟を結ぶ</button>`,'diplomacy',{id});}

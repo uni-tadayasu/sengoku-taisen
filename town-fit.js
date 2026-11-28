@@ -52,21 +52,26 @@
       candidates.sort((a,b)=>a.cost-b.cost||a.top-b.top||a.left-b.left);
       return{index,preferred,candidates};
     });
-    // Place constrained labels first; bounded backtracking resolves tight
-    // layouts without moving any facility marker away from its illustration.
+    // Place constrained labels first. Carry each remaining label's available
+    // positions down the search: only the newly placed label adds a collision.
+    // Rechecking all earlier labels at every depth made tight phone layouts
+    // spend millions of comparisons rediscovering the same rejected positions.
     let attempts=0,solution=null;
     function solve(remaining,placed){
       if(!remaining.length){solution=placed.slice();return true;}
       if(++attempts>12000)return false;
-      const options=remaining.map(choice=>({...choice,available:choice.candidates.filter(rect=>!placed.some(other=>other&&intersects(rect,other)))})).sort((a,b)=>a.available.length-b.available.length||a.index-b.index);
-      const next=options[0];if(!next.available.length)return false;
+      let next=remaining[0];
+      for(const choice of remaining)if(choice.available.length<next.available.length||choice.available.length===next.available.length&&choice.index<next.index)next=choice;
+      if(!next.available.length)return false;
+      const rest=remaining.filter(choice=>choice!==next);
       for(const rect of next.available.slice(0,80)){
         placed[next.index]=rect;
-        if(solve(remaining.filter(choice=>choice.index!==next.index),placed))return true;
+        const following=rest.map(choice=>({index:choice.index,available:choice.available.filter(candidate=>!intersects(candidate,rect))}));
+        if(solve(following,placed))return true;
       }
       placed[next.index]=null;return false;
     }
-    solve(choices,Array(items.length).fill(null));
+    solve(choices.map(choice=>({index:choice.index,available:choice.candidates})),Array(items.length).fill(null));
     // An exceptionally small artwork uses its adjacent facility list instead
     // of overlapping labels; its circular location markers remain visible.
     return items.map((item,index)=>{

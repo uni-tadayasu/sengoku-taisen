@@ -2,6 +2,7 @@
 (function(global){
  'use strict';
  const states=new WeakMap(),forgotten=new WeakSet(),ELEMENT=1,TEXT=3,COMMENT=8;
+ let scrollScope=null;
  const attrs=node=>new Map(Array.from(node.attributes||[],a=>[a.name,a.value]));
  const names=node=>Array.from(node.style||[],name=>[name,node.style.getPropertyValue(name),node.style.getPropertyPriority(name)]);
  const tokens=value=>new Set(String(value||'').split(/\s+/).filter(Boolean));
@@ -247,6 +248,13 @@
   for(const entry of snapshot.entries)entry.applied=false;
   return true;
  }
+ function withScrollSnapshot(snapshot,draw){
+  // A view refresh patches its header, lists, controls and timers in one task.
+  // Its caller already owns the scroll snapshot: nested patches must not each
+  // read layout and move the same pane while that task is still being drawn.
+  const previous=scrollScope;scrollScope=snapshot?.host?snapshot:previous;
+  try{return draw();}finally{scrollScope=previous;}
+ }
  function patch(host,source,settings={}){
   if(!host?.ownerDocument?.createElement)throw TypeError('StableDOM.patch requires a DOM host.');
   const html=String(source??''),key=normalizedKey(settings.key),selectors=Array.isArray(settings.preserveSelectors)?settings.preserveSelectors.filter(v=>typeof v==='string'):typeof settings.preserveSelectors==='string'?[settings.preserveSelectors]:[],preserveInputs=settings.preserveInputs!==false;
@@ -262,7 +270,7 @@
   if(!previous||previous.key!==key){
    host.replaceChildren(...fresh);states.set(host,{key,html,optionKey,records:fresh.map(record),dirty:false});dirtyAncestors(host);return{...stats,changed:true,replaced:true,artwork:fresh.some(n=>element(n)&&(n.hasAttribute('data-art-url')||n.querySelector?.('[data-art-url]'))),added:fresh.length};
   }
-  const active=host.ownerDocument.activeElement,owned=active&&host.contains(active),focusState=owned?retainInput(active,true):null,scroll=captureScroll(host);
+  const active=host.ownerDocument.activeElement,owned=active&&host.contains(active),focusState=owned?retainInput(active,true):null,scroll=scrollScope?.host.contains(host)?null:captureScroll(host);
   const next=patchChildren(host,previous.records,fresh,options,stats);states.set(host,{key,html,optionKey,records:next.records,dirty:false});dirtyAncestors(host);stats.artwork=next.artwork;
   if(owned&&host.contains(active)&&host.ownerDocument.activeElement!==active){
    active.focus?.({preventScroll:true});
@@ -272,5 +280,5 @@
   restoreScroll(scroll);
   stats.changed=stats.added+stats.removed+stats.moved+stats.text+stats.attributes>0;return stats;
  }
- const api={patch,captureScroll,restoreScroll,resumeScroll,forget:host=>{forgotten.add(host);return states.delete(host);}};global.SengokuStableDOM=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+ const api={patch,captureScroll,restoreScroll,resumeScroll,withScrollSnapshot,forget:host=>{forgotten.add(host);return states.delete(host);}};global.SengokuStableDOM=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
