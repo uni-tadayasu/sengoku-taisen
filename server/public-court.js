@@ -50,11 +50,10 @@ export async function resolvePublicCourtOffices(db,payload,now=Date.now()){
     AND l.term_id=COALESCE(sm.term_id,'legacy:'||sm.appointed_at) AND l.updated_at<=?) AS emperor,
    COALESCE((SELECT merit FROM court_rank_progress p WHERE p.user_id=u.id),0) AS merit,
    (SELECT a.office_id FROM court_external_offices a WHERE a.user_id=u.id AND a.appointed_at<=?) AS external_office,
-   EXISTS(SELECT 1 FROM court_retired_emperors r JOIN court_succession_requests cr ON cr.commit_token=r.succession_id AND cr.actor_id=r.user_id AND cr.target_id=r.successor_id WHERE r.user_id=u.id AND r.retired_at<=?) AS retired_emperor,
-   EXISTS(SELECT 1 FROM court_cloistered_emperors c JOIN court_retired_emperors r ON r.user_id=c.user_id AND r.succession_id=c.succession_id
-    JOIN court_succession_requests cr ON cr.commit_token=r.succession_id AND cr.actor_id=r.user_id AND cr.target_id=r.successor_id WHERE c.user_id=u.id AND c.ordained_at<=?) AS cloistered_emperor,
+   EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=u.id AND r.retired_at<=?) AS retired_emperor,
+   EXISTS(SELECT 1 FROM court_retirement_holders c WHERE c.user_id=u.id AND c.ordained_at<=?) AS cloistered_emperor,
    EXISTS(SELECT 1 FROM court_regent g WHERE g.id=1 AND g.user_id=u.id AND g.appointed_at<=?
-    AND NOT EXISTS(SELECT 1 FROM court_retired_emperors r WHERE r.user_id=u.id)) AS regent
+    AND NOT EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=u.id)) AS regent
    FROM users u LEFT JOIN staff_members sm ON sm.user_id=u.id
    WHERE u.id IN (${page.map(()=>'?').join(',')})
     AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=u.id AND b.active=1)`,now,now,now,now,now,now,...page));

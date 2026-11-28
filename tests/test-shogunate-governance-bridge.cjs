@@ -52,7 +52,7 @@ async function run(){
  // authenticated epoch guard. This supplements the bridge's behavioral cases.
  const social=fs.readFileSync(require.resolve('../social.js'),'utf8');
  assert(social.includes("'/shogunate/governance'"));assert(social.includes("'/shogunate/governance/action'"));
- assert(source.includes("case 'shogunate-governance':closeModal();window.SengokuShogunateGovernance?.open();break;"));
+ assert(source.includes("case 'shogunate-governance':closeModal();window.SengokuGovernment?.open('shogunate');break;"));
  console.log(`${count} governance save-bridge scenarios passed.`);
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});

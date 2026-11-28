@@ -17,7 +17,7 @@ async function run(){
   const player=new musicFixture.Music({volume:23});player.setAuto(false);await player.play('battle-storm');
   const calls=[],errors=[],timers=new Map();let timerId=0,hold=null;
   const document=musicFixture.document;document.readyState='loading';
-  const context={URL,URLSearchParams,AbortController,crypto,console,document,localStorage:{getItem(){return null;}},SENGOKU_API_BASE:'https://api.example.invalid',music:player,musicBroadcastState:null,musicBroadcastNow:null,musicBroadcastReceivedAt:0,refreshMusicPlayback(){},musicPlaybackFailed:error=>errors.push(error),setTimeout:(fn,ms)=>{const id=++timerId;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id)};
+  const context={URL,URLSearchParams,AbortController,crypto,console,Date:musicFixture.context.Date,document,localStorage:{getItem(){return null;}},SENGOKU_API_BASE:'https://api.example.invalid',music:player,musicBroadcastState:null,musicBroadcastNow:null,musicBroadcastReceivedAt:0,cloisteredMusicState:null,cloisteredMusicNow:null,cloisteredMusicReceivedAt:0,refreshMusicPlayback(){},musicPlaybackFailed:error=>errors.push(error),setTimeout:(fn,ms)=>{const id=++timerId;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id)};
   context.window=context;
   context.fetch=async(url,options)=>{
     const route=new URL(url).pathname.replace('/api/v1','');calls.push({route,options:clone({...options,signal:undefined})});
@@ -27,11 +27,12 @@ async function run(){
   };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(root,'music-broadcast.js'),'utf8'),context);
-  const app=fs.readFileSync(path.join(root,'app.js'),'utf8'),begin=app.indexOf('  function applyMusicBroadcast('),end=app.indexOf('  function ensureAudio(',begin);
+  const app=fs.readFileSync(path.join(root,'app.js'),'utf8'),begin=app.indexOf('  function applyCloisteredMusic('),end=app.indexOf('  function ensureAudio(',begin);
   assert(begin>=0&&end>begin,'real app bridge must be present');vm.runInContext(app.slice(begin,end),context);
-  context.SengokuBridge={applyMusicBroadcast:context.applyMusicBroadcast,setRoleAccess(){},setSyncAccess(){}};
+  vm.runInContext(app.split('\n').find(line=>line.startsWith('  function broadcastMusicNotice(')),context);
+  context.SengokuBridge={applyMusicBroadcast:context.applyMusicBroadcast,applyCloisteredMusic:context.applyCloisteredMusic,setRoleAccess(){},setSyncAccess(){}};
   let social=fs.readFileSync(path.join(root,'social.js'),'utf8');
-  social=social.replace('global.SengokuSocial={open','global.__musicTest={s,loadConfig,loadMusicBroadcast,pauseMusicBroadcast,observeMusicBroadcast,musicBroadcastRequest,getPromotionContext,setController:value=>musicBroadcastController=value,bumpPrivilege:()=>privilegeEpoch++};global.SengokuSocial={open');
+  social=social.replace('global.SengokuSocial={open','global.__musicTest={s,loadConfig,loadMusicBroadcast,pauseMusicBroadcast,observeMusicBroadcast,observeCloisteredMusic,musicBroadcastRequest,getPromotionContext,setController:value=>musicBroadcastController=value,bumpPrivilege:()=>privilegeEpoch++};global.SengokuSocial={open');
   vm.runInContext(social,context);
   const test=context.__musicTest;
   let checks=0,controller;
@@ -78,6 +79,35 @@ async function run(){
 
     const originalFetch=context.fetch,late=deferred();context.fetch=async(url,options)=>{const result=await originalFetch(url,options);await late.promise;return result;};
     const stale=test.musicBroadcastRequest('/admin/music');await flush();test.bumpPrivilege();late.resolve();await assert.rejects(stale,error=>error.code==='STALE_IDENTITY');context.fetch=originalFetch;checks++;
+
+    // A legally retired player takes the real ordination route. Public music
+    // polling then travels through Social, the app bridge and the real player.
+    h.now+=1000;musicFixture.setNow(h.now);
+    const cloistered=await h.session('接合試験の法皇'),successor=await h.session('接合試験の後継者'),term=crypto.randomUUID();
+    h.sql.prepare('INSERT INTO court_succession_requests VALUES(?,?,?,?,?,?,?,?)').run(cloistered.user.id,crypto.randomUUID(),successor.user.id,'isolated-music-integration',term,crypto.randomUUID(),'{}',h.now);
+    h.sql.prepare('INSERT INTO court_retired_emperors VALUES(?,?,?,?)').run(cloistered.user.id,term,successor.user.id,h.now);
+    const retirement=(await h.api('/court/retirement',{token:cloistered.token})).data.retirement;
+    await h.api('/court/retirement/ordain',{method:'POST',token:cloistered.token,body:{requestId:crypto.randomUUID(),expectedRevision:retirement.revision,successionId:retirement.successionId,confirmed:true}});
+    const presence=online=>h.api('/presence',{method:'POST',token:cloistered.token,body:{online,deviceId:'integration-device',deviceName:'local fixture'}});
+    await presence(true);await test.loadMusicBroadcast();await flush();
+    assert.equal(context.cloisteredMusicState.active,true);assert.equal(player.broadcast.source,'cloistered-emperor');assert.equal(player.playing,false,'a shared programme preserves a personal pause');assert.equal(test.s.config.features.cloisteredEmperorMusic,true);checks++;
+
+    player._context.decodeAudioData=async()=>({duration:360});await player.attemptPlayback('battle-storm');musicFixture.files.at(-1).resolve({ok:true,arrayBuffer:async()=>new ArrayBuffer(4)});await flush();
+    assert.equal(player.currentId,'cloistered-emperor');assert.equal(player.currentTrack.name,'法皇院政');assert.match(context.broadcastMusicNotice(),/法皇院政/);assert.equal(player.volume,23);
+    const session=player._session,recording=session.recording.source,fileCount=musicFixture.files.length;
+    h.now+=5000;musicFixture.setNow(h.now);player._context.advance(5);await presence(true);await test.loadMusicBroadcast();await flush();
+    assert.equal(player._session,session);assert.equal(player._session.recording.source,recording);assert.equal(musicFixture.files.length,fileCount);checks++;
+
+    const snapshot=clone(context.cloisteredMusicState),stamp=context.cloisteredMusicNow,received=context.cloisteredMusicReceivedAt;
+    musicFixture.setNow(h.now+20000);assert.equal(test.observeCloisteredMusic(snapshot,stamp),false);assert.equal(context.applyCloisteredMusic(snapshot,stamp),false);assert.equal(context.cloisteredMusicReceivedAt,received,'duplicate app snapshots do not renew a lease before audio starts');
+    assert.equal(context.applyCloisteredMusic({...snapshot,startedAt:new Date(h.now+50000).toISOString()},new Date(h.now+20000).toISOString()),false);checks++;
+
+    h.now+=21000;musicFixture.setNow(h.now);hold=deferred();const outdated=hold,poll=test.loadMusicBroadcast();await flush();
+    h.now+=1000;musicFixture.setNow(h.now);await presence(false);await test.loadConfig();await flush();assert.equal(player.currentId,'operation-broadcast');assert.equal(context.cloisteredMusicState.active,false);
+    outdated.resolve();await poll;await flush();assert.equal(player.currentId,'operation-broadcast','late active responses cannot replace the newer offline state');assert.equal(context.cloisteredMusicState.active,false);checks++;
+
+    h.now+=1000;musicFixture.setNow(h.now);await put({enabled:false,mode:'loop',expectedRevision:4});test.s.config.features.adminMusicBroadcast=false;
+    await test.loadMusicBroadcast();await flush();assert.equal(player.currentId,'battle-storm');assert.equal(context.broadcastMusicNotice(),'');assert([...timers.values()].some(t=>t.ms===5000),'the same public poll supports the cloistered feature alone');checks++;
 
     assert.equal(errors.length,0);assert(newer.musicBroadcast.enabled);assert.equal(stopped.musicBroadcast.enabled,false);
     console.log(`Music broadcast integration passed (${checks} scenarios, ${h.calls} local Worker API calls). Real Social transport, operator controller, public polling, app bridge and audio player connected; no external requests.`);

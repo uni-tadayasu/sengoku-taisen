@@ -6,7 +6,7 @@ const TERM="COALESCE(sm.term_id,'legacy:'||sm.appointed_at)";
 const CROWN=alias=>`EXISTS(SELECT 1 FROM court_leader l JOIN staff_members sm ON sm.user_id=l.user_id WHERE l.id=1 AND l.user_id=${alias} AND l.term_id=${TERM})`;
 const ELIGIBLE=alias=>`${alias}<>COALESCE((SELECT value FROM settings WHERE key='adminUserId'),'')
  AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=${alias} AND b.active=1)
- AND NOT EXISTS(SELECT 1 FROM court_retired_emperors r WHERE r.user_id=${alias})
+ AND NOT EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=${alias})
  AND NOT ${CROWN(alias)}`;
 const HOME="CASE WHEN sm.user_id IS NOT NULL THEN 'kyoto_gosho' WHEN json_valid(ps.save_json) THEN json_extract(ps.save_json,'$.state.home') END";
 const TARGET=`${ELIGIBLE('u.id')} AND (${HOME}) IS NOT NULL AND (${HOME})<>'edo'

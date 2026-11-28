@@ -22,6 +22,7 @@ s.unreadChat={world:0,guild:0,admin:0,friends:{},latestId:0};s.unreadSocial={fri
 let courtAccessSequence=0,courtDutyAccess=null;
 let voiceView=null,bodyScope='';
 let musicBroadcastController=null,musicBroadcastSnapshot=null,musicBroadcastServerNow=null,musicBroadcastTimer=null,musicBroadcastBusy=false,musicBroadcastGeneration=0;
+let cloisteredMusicSnapshot=null,cloisteredMusicServerNow=null;
 s.accountBanned=null;s.accountAccessPending=null;s.contentRevision=null;s.profileNameEdit=null;
 let accountEpoch=0,contentEpoch=0;
 const recoveryTools=()=>{if(!global.SengokuDomainRecovery)throw Error('復旧機能を読み込めませんでした。画面を再読み込みしてください。');return global.SengokuDomainRecovery;};
@@ -727,6 +728,12 @@ async function refreshMailStatus(){
  if(mailStatusBusy||pollBusy||s.meLoading||disposed||document.hidden||recoveryHeld||!s.identity||!s.user)return;
  mailStatusBusy=true;try{await loadMe({updateRelations:false});}catch(_){}finally{mailStatusBusy=false;}
 }
+function observeCloisteredMusic(value,serverNow){
+ const next=global.SengokuMusicBroadcast?.cleanCloistered?.(value),stamp=Date.parse(serverNow),previous=Date.parse(cloisteredMusicServerNow);
+ if(!next||!Number.isFinite(stamp)||next.active&&Date.parse(next.startedAt)>stamp||Number.isFinite(previous)&&stamp<=previous)return false;
+ cloisteredMusicSnapshot=next;cloisteredMusicServerNow=serverNow;
+ global.SengokuBridge?.applyCloisteredMusic?.(next,serverNow);return true;
+}
 function observeMusicBroadcast(value,serverNow){
  const next=global.SengokuMusicBroadcast?.clean?.(value);
  if(!next||musicBroadcastSnapshot&&next.revision<musicBroadcastSnapshot.revision)return false;
@@ -750,19 +757,19 @@ function mountMusicBroadcast(){
 }
 function pauseMusicBroadcast(){musicBroadcastGeneration++;clearTimeout(musicBroadcastTimer);musicBroadcastTimer=null;}
 function scheduleMusicBroadcast(delay=5000){
- if(disposed||document.hidden||!s.config.features?.adminMusicBroadcast||musicBroadcastTimer)return;
+ if(disposed||document.hidden||!s.config.features?.adminMusicBroadcast&&!s.config.features?.cloisteredEmperorMusic||musicBroadcastTimer)return;
  musicBroadcastTimer=setTimeout(loadMusicBroadcast,delay);
 }
 async function loadMusicBroadcast(){
  clearTimeout(musicBroadcastTimer);musicBroadcastTimer=null;
- if(musicBroadcastBusy||disposed||document.hidden||!s.config.features?.adminMusicBroadcast)return;
+ if(musicBroadcastBusy||disposed||document.hidden||!s.config.features?.adminMusicBroadcast&&!s.config.features?.cloisteredEmperorMusic)return;
  const generation=musicBroadcastGeneration;musicBroadcastBusy=true;let delay=5000;
- try{const r=await api('/music',{auth:false,background:true});if(generation===musicBroadcastGeneration&&!disposed&&!document.hidden)observeMusicBroadcast(r.musicBroadcast,r.serverNow);}
+ try{const r=await api('/music',{auth:false,background:true});if(generation===musicBroadcastGeneration&&!disposed&&!document.hidden){observeMusicBroadcast(r.musicBroadcast,r.serverNow);observeCloisteredMusic(r.cloisteredMusic,r.serverNow);}}
  catch(_){delay=15000;}finally{musicBroadcastBusy=false;scheduleMusicBroadcast(delay);}
 }
 async function loadConfig(){
  if(configBusy||disposed||document.hidden)return;configBusy=true;clearTimeout(configTimer);
- try{const r=await api('/config',{auth:false});s.config={announcement:typeof r.announcement==='string'?r.announcement:DEFAULT,onlineCount:Number(r.onlineCount)||0,features:{chatReplies:r.features?.chatReplies===true,chatMentions:r.features?.chatMentions===true,adminMusicBroadcast:r.features?.adminMusicBroadcast===true}};s.configLoaded=true;observeMusicBroadcast(r.musicBroadcast,r.serverNow);scheduleMusicBroadcast();refreshOperatorRecoveryAccess();refreshAchievementView();header();if(s.open){chatController?.updateDecorations();renderMessages();}}
+ try{const r=await api('/config',{auth:false});s.config={announcement:typeof r.announcement==='string'?r.announcement:DEFAULT,onlineCount:Number(r.onlineCount)||0,features:{chatReplies:r.features?.chatReplies===true,chatMentions:r.features?.chatMentions===true,adminMusicBroadcast:r.features?.adminMusicBroadcast===true,cloisteredEmperorMusic:r.features?.cloisteredEmperorMusic===true}};s.configLoaded=true;observeMusicBroadcast(r.musicBroadcast,r.serverNow);observeCloisteredMusic(r.cloisteredMusic,r.serverNow);scheduleMusicBroadcast();refreshOperatorRecoveryAccess();refreshAchievementView();header();if(s.open){chatController?.updateDecorations();renderMessages();}}
  catch(_){connected(false);}finally{configBusy=false;if(!disposed&&!document.hidden){refreshMailStatus();configTimer=setTimeout(loadConfig,30000);}}
 }
 async function loadChat(){
@@ -1150,8 +1157,8 @@ function getExpansionContext(){
 }
 async function expansionRequest(route,options={}){
  const method=options.method||'GET',path=String(route).split('?')[0];
- const read=method==='GET'&&['/rewards','/progress','/shogunate','/shogunate/governance','/court/estate','/alliance','/conquest','/conquest/history','/protection','/notifications'].includes(path);
- const write=method==='POST'&&['/rewards/login','/gacha/draw','/gacha/reroll','/gacha/choose','/progress/claim','/progress/exchange','/progress/acknowledge','/shogunate/open','/shogunate/approve','/shogunate/governance/action','/court/estate/upgrade','/alliance/policy','/alliance/apply','/alliance/invite','/alliance/membership','/alliance/operations/create','/alliance/operations/rsvp','/alliance/operations/assign','/alliance/operations/cancel','/alliance/operations/complete','/alliance/rally/join','/alliance/rally/launch','/alliance/reinforcements/send','/alliance/units/recall','/alliance/units/claim','/alliance/treasury/request','/alliance/treasury/approve','/alliance/treasury/claim','/conquest/join','/conquest/action','/protection/end','/notifications/preferences','/notifications/subscribe','/notifications/unsubscribe','/notifications/device','/notifications/test','/guild/join'].includes(path)&&route===path;
+ const read=method==='GET'&&['/rewards','/progress','/shogunate','/shogunate/governance','/insei','/court/estate','/alliance','/conquest','/conquest/history','/protection','/notifications'].includes(path);
+ const write=method==='POST'&&['/rewards/login','/gacha/draw','/gacha/reroll','/gacha/choose','/progress/claim','/progress/exchange','/progress/acknowledge','/shogunate/open','/shogunate/approve','/shogunate/governance/action','/insei/action','/court/estate/upgrade','/alliance/policy','/alliance/apply','/alliance/invite','/alliance/membership','/alliance/operations/create','/alliance/operations/rsvp','/alliance/operations/assign','/alliance/operations/cancel','/alliance/operations/complete','/alliance/rally/join','/alliance/rally/launch','/alliance/reinforcements/send','/alliance/units/recall','/alliance/units/claim','/alliance/treasury/request','/alliance/treasury/approve','/alliance/treasury/claim','/conquest/join','/conquest/action','/protection/end','/notifications/preferences','/notifications/subscribe','/notifications/unsubscribe','/notifications/device','/notifications/test','/guild/join'].includes(path)&&route===path;
  if(!read&&!write||typeof route!=='string'||route.length>500||route.includes('#'))throw Error('成長・同盟・大会の操作を確認してください。');
  const initial=getExpansionContext();if(!initial.user)throw Object.assign(Error(initial.banned?'この領主は利用停止中です。':'交流で領主登録・接続を確認してください。'),{code:'EXPANSION_IDENTITY_REQUIRED'});
  const scoped=path.startsWith('/alliance')||path.startsWith('/conquest');
@@ -1250,17 +1257,19 @@ async function courtNobleRequest(route,options={}){
 }
 async function courtRequest(route,options={}){
  const method=options.method||'GET';if(typeof route!=='string'||route.length>1400||route.includes('#'))throw Object.assign(Error('御所の操作を確認してください。'),{status:400});
- const [pathname,query='']=route.split('?'),params=new URLSearchParams(query),thread=/^\/court\/audiences\/ca_[a-f0-9]{32}$/.test(pathname),reply=/^\/court\/audiences\/ca_[a-f0-9]{32}\/replies$/.test(pathname),offices=pathname==='/admin/court/offices',regency=pathname==='/admin/court/regent',succession=pathname==='/court/succession',successionReview=pathname==='/admin/court/succession',successionDecision=/^\/admin\/court\/succession\/csn_[a-f0-9]{32}\/(?:approve|reject)$/.test(pathname),successionCancel=/^\/court\/succession\/csn_[a-f0-9]{32}\/cancel$/.test(pathname),membership=pathname==='/court/membership',accession=pathname==='/court/accession',lineage=['/court/house','/court/imperial-house'].includes(pathname),membershipReceipt=membership&&method==='POST'&&query==='receipt=1',lineageReceipt=lineage&&method==='POST'&&query==='receipt=1',accessionReceipt=accession&&method==='POST'&&query==='receipt=1',read=method==='GET'&&(['/court','/court/membership','/court/accession','/court/chat','/court/audiences','/court/succession','/court/retirement','/staff/court','/admin/court/offices','/admin/court/regent'].includes(pathname)||thread||successionReview),write=method==='POST'&&(['/court/membership','/court/accession','/court/house','/court/imperial-house','/court/chat','/court/audiences','/court/succession','/court/retirement/ordain','/admin/court/leader','/admin/court/offices','/admin/court/regent'].includes(pathname)||reply||successionDecision||successionCancel),keys=membershipReceipt||lineageReceipt||accessionReceipt?['receipt']:offices||regency?['q','limit']:pathname==='/court/chat'?['after','contentRevision','limit']:pathname==='/court/audiences'?['cursor','limit']:thread?['before','limit']:[];
+ const [pathname,query='']=route.split('?'),params=new URLSearchParams(query),thread=/^\/court\/audiences\/ca_[a-f0-9]{32}$/.test(pathname),reply=/^\/court\/audiences\/ca_[a-f0-9]{32}\/replies$/.test(pathname),offices=pathname==='/admin/court/offices',regency=pathname==='/admin/court/regent',succession=pathname==='/court/succession',successionReview=pathname==='/admin/court/succession',successionDecision=/^\/admin\/court\/succession\/csn_[a-f0-9]{32}\/(?:approve|reject)$/.test(pathname),successionCancel=/^\/court\/succession\/csn_[a-f0-9]{32}\/cancel$/.test(pathname),membership=pathname==='/court/membership',accession=pathname==='/court/accession',interim=pathname==='/court/interim-abdication',lineage=['/court/house','/court/imperial-house'].includes(pathname),membershipReceipt=membership&&method==='POST'&&query==='receipt=1',lineageReceipt=lineage&&method==='POST'&&query==='receipt=1',accessionReceipt=accession&&method==='POST'&&query==='receipt=1',interimReceipt=interim&&method==='POST'&&query==='receipt=1',read=method==='GET'&&(['/court','/court/membership','/court/accession','/court/interim-abdication','/court/chat','/court/audiences','/court/succession','/court/retirement','/staff/court','/admin/court/offices','/admin/court/regent'].includes(pathname)||thread||successionReview),write=method==='POST'&&(['/court/membership','/court/accession','/court/interim-abdication','/court/house','/court/imperial-house','/court/chat','/court/audiences','/court/succession','/court/retirement/ordain','/admin/court/leader','/admin/court/offices','/admin/court/regent'].includes(pathname)||reply||successionDecision||successionCancel),keys=membershipReceipt||lineageReceipt||accessionReceipt||interimReceipt?['receipt']:offices||regency?['q','limit']:pathname==='/court/chat'?['after','contentRevision','limit']:pathname==='/court/audiences'?['cursor','limit']:thread?['before','limit']:[];
  const entries=[...params.entries()],validQuery=entries.every(([key,value])=>keys.includes(key)&&value.length<=(key==='q'?80:1000)&&![...value].some(c=>c.charCodeAt(0)<32)&&(key==='cursor'||key==='q'||/^\d+$/.test(value)))&&new Set(entries.map(([key])=>key)).size===entries.length&&(!params.has('limit')||Number(params.get('limit'))>=1&&Number(params.get('limit'))<=50);
- if(!read&&!write||!validQuery||write&&query&&!membershipReceipt&&!lineageReceipt&&!accessionReceipt||accession&&read&&(options.data!==undefined||options.body!==undefined)||route.split('?').length>2)throw Object.assign(Error('御所の操作を確認してください。'),{status:400});
+ if(!read&&!write||!validQuery||write&&query&&!membershipReceipt&&!lineageReceipt&&!accessionReceipt&&!interimReceipt||(accession||interim)&&read&&(options.data!==undefined||options.body!==undefined)||route.split('?').length>2)throw Object.assign(Error('御所の操作を確認してください。'),{status:400});
  const initial=getCourtContext(),management=pathname==='/staff/court'||pathname==='/admin/court/leader'||offices||regency||successionReview||successionDecision;
  if(!initial.user||initial.pending||initial.banned)throw Object.assign(Error('領主の接続を確認してから参内してください。'),{status:403});
  if(management&&!initial.user.isAdmin&&!initial.user.isStaff&&!initial.isCourtRegent||(pathname==='/admin/court/leader'||offices||regency||successionReview||successionDecision)&&!initial.user.isAdmin)throw Object.assign(Error('朝廷の管理権限を確認してください。'),{status:403});
  const verify=(legacyReplay=false)=>{const current=getCourtContext();if(initial.epoch!==current.epoch||initial.accountEpoch!==current.accountEpoch||(!legacyReplay&&initial.privilegeEpoch!==current.privilegeEpoch)||initial.playerId!==current.playerId||!current.user||current.pending||current.banned)throw staleIdentity();};
  if(membership&&write){
   const data=options.data,sync=global.SengokuCloudSync,status=sync?.getStatus?.();
+  const hasRegent=data&&Object.hasOwn(data,'expectedRegentToken'),regentValid=hasRegent&&(data.expectedRegentToken===null||typeof data.expectedRegentToken==='string'&&data.expectedRegentToken.length>0&&data.expectedRegentToken.length<=150&&!/[\u0000-\u001f\u007f]/u.test(data.expectedRegentToken));
   const hasHouse=data&&Object.hasOwn(data,'houseId'),houseValid=hasHouse&&['konoe','kujo','ichijo','nijo','takatsukasa'].includes(data.houseId),hasPlan=data&&(Object.hasOwn(data,'expectedJoinMode')||Object.hasOwn(data,'expectedOfficeToken')),planValid=hasPlan&&['kyoto','retained-base'].includes(data.expectedJoinMode)&&(data.expectedOfficeToken===null||typeof data.expectedOfficeToken==='string'&&data.expectedOfficeToken.length>0&&data.expectedOfficeToken.length<=150&&!/[\u0000-\u001f\u007f]/u.test(data.expectedOfficeToken));
-  if(!data||Object.keys(data).sort().join(',')!==(hasPlan?'confirmed,deviceId,expectedHomeCastleId,expectedJoinMode,expectedOfficeToken,expectedRevision,houseId,requestId':hasHouse?'confirmed,deviceId,expectedHomeCastleId,expectedRevision,houseId,requestId':'confirmed,deviceId,expectedHomeCastleId,expectedRevision,requestId')||hasPlan&&!planValid||!membershipReceipt&&!planValid||(!houseValid&&!(membershipReceipt&&!hasHouse&&!hasPlan))||data.confirmed!==true||typeof data.requestId!=='string'||!/^[A-Za-z0-9_-]{8,120}$/.test(data.requestId)||typeof data.expectedHomeCastleId!=='string'||!/^[A-Za-z0-9_-]{1,90}$/.test(data.expectedHomeCastleId)||typeof data.deviceId!=='string'||!/^[A-Za-z0-9_-]{1,150}$/.test(data.deviceId)||!Number.isSafeInteger(data.expectedRevision)||data.expectedRevision<0)throw Object.assign(Error('手放す拠点と正式加入の確認内容を確認してください。'),{status:400});
+  const expectedKeys=(hasPlan?'confirmed,deviceId,expectedHomeCastleId,expectedJoinMode,expectedOfficeToken,expectedRevision,houseId,requestId':hasHouse?'confirmed,deviceId,expectedHomeCastleId,expectedRevision,houseId,requestId':'confirmed,deviceId,expectedHomeCastleId,expectedRevision,requestId').split(',');if(hasRegent)expectedKeys.push('expectedRegentToken');
+  if(!data||Object.keys(data).sort().join(',')!==expectedKeys.sort().join(',')||hasRegent&&(!hasPlan||!regentValid)||hasPlan&&!planValid||!membershipReceipt&&!planValid||(!houseValid&&!(membershipReceipt&&!hasHouse&&!hasPlan))||data.confirmed!==true||typeof data.requestId!=='string'||!/^[A-Za-z0-9_-]{8,120}$/.test(data.requestId)||typeof data.expectedHomeCastleId!=='string'||!/^[A-Za-z0-9_-]{1,90}$/.test(data.expectedHomeCastleId)||typeof data.deviceId!=='string'||!/^[A-Za-z0-9_-]{1,150}$/.test(data.deviceId)||!Number.isSafeInteger(data.expectedRevision)||data.expectedRevision<0)throw Object.assign(Error('手放す拠点と正式加入の確認内容を確認してください。'),{status:400});
   if(!membershipReceipt&&options.recoverMembership!==true&&(!status?.linked||!status.ready||!status.writable||data.deviceId!==sync?.getDevice?.().id||data.expectedRevision!==status.revision))throw Object.assign(Error('操作端末と最新の拠点を確認し、正式加入の内容をもう一度確認してください。'),{status:409,code:'LOCAL_WRITER_CHANGED'});
  }
  if(lineage&&write){
@@ -1270,6 +1279,10 @@ async function courtRequest(route,options={}){
  if(accession&&write){
   const data=options.data;
   if(!data||Array.isArray(data)||Object.keys(data).sort().join(',')!=='confirmed,expectedTermId,requestId'||data.confirmed!==true||typeof data.requestId!=='string'||!/^[A-Za-z0-9_-]{1,90}$/.test(data.requestId)||typeof data.expectedTermId!=='string'||!/^[A-Za-z0-9:_-]{1,150}$/.test(data.expectedTermId))throw Object.assign(Error('即位する皇族の在任情報と確認内容を確認してください。'),{status:400,code:'COURT_ACCESSION_REQUEST_INVALID'});
+ }
+ if(interim&&write){
+  const data=options.data;
+  if(!data||Array.isArray(data)||Object.keys(data).sort().join(',')!=='confirmed,expectedRetirementKind,regentAppointmentToken,requestId,sourceAppointmentToken'||data.confirmed!==true||typeof data.requestId!=='string'||!/^[A-Za-z0-9_-]{1,90}$/.test(data.requestId)||!['sourceAppointmentToken','regentAppointmentToken'].every(key=>typeof data[key]==='string'&&/^[A-Za-z0-9:_-]{1,150}$/.test(data[key]))||!['retired-emperor','imperial'].includes(data.expectedRetirementKind))throw Object.assign(Error('譲位する天皇・摂政の在任情報と退位先を確認してください。'),{status:400,code:'COURT_INTERIM_REQUEST_INVALID'});
  }
  if(pathname==='/court/retirement/ordain'&&write){
   const data=options.data;

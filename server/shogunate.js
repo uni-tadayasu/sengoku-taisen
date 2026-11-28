@@ -2,10 +2,11 @@
 // Government approval and political sovereignty never change account roles.
 import {GameEngine,GAME_OFFICERS} from './game-runtime.js';
 import {handleShogunateGovernance} from './shogunate-governance.js';
+import {settleProvisionalEmperorAI,readProvisionalEmperorAI} from './provisional-emperor-ai.js';
 import {shogunateIndependenceSql,readShogunateIndependence} from './shogunate-independence.js';
 const S=(db,sql,...args)=>db.prepare(sql).bind(...args),rows=r=>r?.results||[];
 export const SHOGUNATE_APPROVAL_WINDOW_MS=3*24*60*60*1000;
-const RIGHT_SELECT='SELECT r.*,a.status AS approval_status,a.requested_at,a.deadline_at,a.resolved_at FROM shogunate_rights r LEFT JOIN shogunate_approvals a ON a.right_id=r.id';
+const RIGHT_SELECT='SELECT r.*,a.status AS approval_status,a.requested_at,a.deadline_at,a.resolved_at FROM shogunate_rights r LEFT JOIN shogunate_approval_state a ON a.right_id=r.id';
 const dto=r=>r?{id:r.id,sourceType:r.source_type,sourceId:r.source_id,title:r.title,battleId:r.battle_id||null,earnedAt:Number(r.earned_at),openedAt:r.opened_at==null?null:Number(r.opened_at),governmentName:r.government_name||null,rank:r.opened_at==null?null:'征夷大将軍',approvalStatus:r.approval_status||(r.opened_at==null?'available':'legacy'),requestedAt:r.requested_at==null?null:Number(r.requested_at),deadlineAt:r.deadline_at==null?null:Number(r.deadline_at),resolvedAt:r.resolved_at==null?null:Number(r.resolved_at)}:null;
 const activeApplicant=alias=>`NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=${alias} AND b.active=1)`;
 const approvalGate='EXISTS(SELECT 1 FROM shogunate_approval_requests WHERE actor_id=? AND request_id=? AND commit_token=?)';
@@ -47,7 +48,8 @@ export function conquestShogunateStatements({db,seasonId,guildId,title,now,gateS
 // approval or another sweep from applying the same consequence twice.
 export async function settleShogunateApprovals(db,now=Date.now()){
  if(!Number.isSafeInteger(now)||now<0)throw Error('A server timestamp is required.');
- const due=rows(await S(db,`SELECT a.right_id FROM shogunate_approvals a JOIN shogunate_rights r ON r.id=a.right_id
+ await settleProvisionalEmperorAI(db,now);
+ const due=rows(await S(db,`SELECT a.right_id FROM shogunate_approval_state a JOIN shogunate_rights r ON r.id=a.right_id
   WHERE a.status='pending' AND a.deadline_at<=? AND r.opened_at IS NULL AND ${activeApplicant('r.user_id')}
   ORDER BY a.deadline_at,a.right_id LIMIT 100`,now).all());
  let settled=0;
@@ -58,7 +60,7 @@ export async function settleShogunateApprovals(db,now=Date.now()){
     WHERE right_id=? AND status='pending' AND deadline_at<=? AND EXISTS(SELECT 1 FROM shogunate_rights r WHERE r.id=right_id AND r.opened_at IS NULL AND ${activeApplicant('r.user_id')}) RETURNING right_id`,nonce,now,item.right_id,now),
    S(db,`UPDATE shogunate_rights SET opened_at=(SELECT deadline_at FROM shogunate_approvals WHERE right_id=?) WHERE id=? AND opened_at IS NULL AND ${gate}`,item.right_id,item.right_id,item.right_id,nonce),
    S(db,`INSERT INTO shogunate_palace_control(castle_id,right_id,controller_id,government_name,controlled_at)
-    SELECT 'kyoto_gosho',r.id,r.user_id,r.government_name,a.deadline_at FROM shogunate_rights r JOIN shogunate_approvals a ON a.right_id=r.id
+    SELECT 'kyoto_gosho',r.id,r.user_id,r.government_name,a.deadline_at FROM shogunate_rights r JOIN shogunate_approval_state a ON a.right_id=r.id
     WHERE r.id=? AND r.opened_at=a.deadline_at AND ${gate}
     ON CONFLICT(castle_id) DO UPDATE SET right_id=excluded.right_id,controller_id=excluded.controller_id,government_name=excluded.government_name,controlled_at=excluded.controlled_at
     WHERE excluded.controlled_at>shogunate_palace_control.controlled_at OR (excluded.controlled_at=shogunate_palace_control.controlled_at AND excluded.right_id>shogunate_palace_control.right_id)`,item.right_id,item.right_id,nonce)
@@ -75,14 +77,14 @@ export async function readPalaceControl(db,subjectUserId=null){
 
 async function view(ctx,requestedRightId=null){
  const {db,user,helpers:h}=ctx,authority=await h.courtImperialAuthority(db,user);
- const [history,opened,requested,pending,queue,palaceControl,shogunateIndependent]=await Promise.all([
+ const [history,opened,requested,pending,queue,palaceControl,shogunateIndependent,aiEmperor]=await Promise.all([
   S(db,RIGHT_SELECT+' WHERE r.user_id=? ORDER BY r.earned_at DESC,r.id DESC LIMIT 100',user.id).all(),
   S(db,RIGHT_SELECT+' WHERE r.user_id=? AND r.opened_at IS NOT NULL ORDER BY r.opened_at DESC,r.id DESC LIMIT 1',user.id).first(),
   requestedRightId?S(db,RIGHT_SELECT+' WHERE r.user_id=? AND r.id=?',user.id,requestedRightId).first():null,
   S(db,RIGHT_SELECT+" WHERE r.user_id=? AND a.status='pending' ORDER BY a.deadline_at,r.id LIMIT 101",user.id).all(),
-  authority.canActForEmperor?S(db,`SELECT r.*,a.status AS approval_status,a.requested_at,a.deadline_at,a.resolved_at,u.name AS applicant_name FROM shogunate_approvals a JOIN shogunate_rights r ON r.id=a.right_id JOIN users u ON u.id=r.user_id
+  authority.canActForEmperor?S(db,`SELECT r.*,a.status AS approval_status,a.requested_at,a.deadline_at,a.resolved_at,u.name AS applicant_name FROM shogunate_approval_state a JOIN shogunate_rights r ON r.id=a.right_id JOIN users u ON u.id=r.user_id
    WHERE a.status='pending' AND ${activeApplicant('r.user_id')} AND ${authority.guard.sql} ORDER BY a.deadline_at,a.right_id LIMIT 101`,...authority.guard.args).all():null,
-  readPalaceControl(db,user.id),readShogunateIndependence(db,user.id)
+  readPalaceControl(db,user.id),readShogunateIndependence(db,user.id),readProvisionalEmperorAI(db,ctx.now)
  ]),selected=rows(history),priority=[...(opened?[opened]:[]),...(requested&&requested.id!==opened?.id?[requested]:[])],priorityIds=new Set(priority.map(r=>r.id));
  // Keep unresolved applications visible after receipt delivery and reload,
  // even when subsequent earned rights would push them outside the history.
@@ -96,7 +98,7 @@ async function view(ctx,requestedRightId=null){
  if(current?.save_json){const g=GameEngine.fromSave(JSON.parse(current.save_json),GAME_OFFICERS,{isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected});const p=g.getUnificationProof();campaign={owned:p.owned,target:p.target,achieved:p.achieved,cycle:p.cycle};}
  // The final response pass rechecks this exact appointment after decoration.
  if(authority.canActForEmperor)h.registerResponseGuard(authority.guard);
- return{rights,current:dto(opened),campaign,serverNow:ctx.now,approvalWindowMs:SHOGUNATE_APPROVAL_WINDOW_MS,canApprove:authority.canActForEmperor,approvals:rows(queue).slice(0,100).map(r=>({...dto(r),applicant:{id:r.user_id,name:r.applicant_name}})),approvalsHasMore:rows(queue).length>100,pendingHasMore,palaceControl,shogunateIndependent};
+ return{rights,current:dto(opened),campaign,serverNow:ctx.now,approvalWindowMs:SHOGUNATE_APPROVAL_WINDOW_MS,canApprove:authority.canActForEmperor,approvals:rows(queue).slice(0,100).map(r=>({...dto(r),applicant:{id:r.user_id,name:r.applicant_name}})),approvalsHasMore:rows(queue).length>100,pendingHasMore,palaceControl,shogunateIndependent,aiEmperor};
 }
 async function reconcileCampaign(ctx){
  const {db,user,helpers:h}=ctx,row=await h.getSyncRow(db,user.id);if(!row?.save_json)return;
@@ -116,7 +118,7 @@ async function approve(ctx,body){
  await db.batch([
   S(db,`INSERT INTO shogunate_approval_requests(actor_id,request_id,right_id,request_hash,commit_token,result_json,created_at)
    SELECT ?,?,?,?,?,?,? WHERE ${authority.guard.sql}
-   AND EXISTS(SELECT 1 FROM shogunate_approvals a JOIN shogunate_rights r ON r.id=a.right_id WHERE a.right_id=? AND a.status='pending' AND a.deadline_at>? AND r.opened_at IS NULL AND ${activeApplicant('r.user_id')})
+   AND EXISTS(SELECT 1 FROM shogunate_approval_state a JOIN shogunate_rights r ON r.id=a.right_id WHERE a.right_id=? AND a.status='pending' AND a.deadline_at>? AND r.opened_at IS NULL AND ${activeApplicant('r.user_id')})
    ON CONFLICT DO NOTHING`,user.id,requestId,rightId,digest,nonce,JSON.stringify(receipt),now,...authority.guard.args,rightId,now),
   S(db,`UPDATE shogunate_approvals SET status='approved',resolved_at=?,approved_by=?,commit_token=?,updated_at=? WHERE right_id=? AND status='pending' AND ${approvalGate}`,now,user.id,nonce,now,rightId,...args),
   S(db,`UPDATE shogunate_rights SET opened_at=? WHERE id=? AND opened_at IS NULL AND ${approvalGate}`,now,rightId,...args)
@@ -145,7 +147,7 @@ export async function handleShogunate(ctx){
  const nonce=crypto.randomUUID(),name=(String(user.clan||user.name||'天下').replace(/家$/,''))+'幕府',deadline=now+SHOGUNATE_APPROVAL_WINDOW_MS,receipt={rightId,governmentName:name,status:'pending',requestedAt:now,deadlineAt:deadline,rank:null,openedAt:null,title:right.title},guard=h.roleCommitGuard(user),gate='EXISTS(SELECT 1 FROM shogunate_requests WHERE user_id=? AND request_id=? AND commit_token=?)',args=[user.id,requestId,nonce];
  await db.batch([
   S(db,`INSERT INTO shogunate_requests(user_id,request_id,right_id,request_hash,commit_token,result_json,created_at) SELECT ?,?,?,?,?,?,? WHERE ${guard.sql}
-   AND EXISTS(SELECT 1 FROM shogunate_rights r WHERE r.id=? AND r.user_id=? AND r.opened_at IS NULL AND NOT EXISTS(SELECT 1 FROM shogunate_approvals a WHERE a.right_id=r.id)) ON CONFLICT DO NOTHING`,user.id,requestId,rightId,digest,nonce,JSON.stringify(receipt),now,...guard.args,rightId,user.id),
+   AND EXISTS(SELECT 1 FROM shogunate_rights r WHERE r.id=? AND r.user_id=? AND r.opened_at IS NULL AND NOT EXISTS(SELECT 1 FROM shogunate_approval_state a WHERE a.right_id=r.id)) ON CONFLICT DO NOTHING`,user.id,requestId,rightId,digest,nonce,JSON.stringify(receipt),now,...guard.args,rightId,user.id),
   S(db,`INSERT INTO shogunate_approvals(right_id,status,requested_at,deadline_at,updated_at) SELECT ?,'pending',?,?,? WHERE ${gate}`,rightId,now,deadline,now,...args),
   S(db,`UPDATE shogunate_rights SET government_name=?,opened_request_id=? WHERE id=? AND user_id=? AND opened_at IS NULL AND ${gate}`,name,requestId,rightId,user.id,...args)
  ]);

@@ -231,5 +231,30 @@ test('the server-issued independence flag shows retired rulers outside Kyoto con
  const s=modernFixture(),record=modernRight('expired');s.server.views.set(OWNER,modernView([record],{shogunateIndependent:true,palaceControl:{castleId:'kyoto_gosho',rightId:RIGHT,controller:{id:OWNER,name:'支配領主'},governmentName:'試験幕府',controlledAt:record.deadlineAt}}));
  await s.api.open();assert.match(s.get('.shogunate-palace').textContent,/幕府から独立/);assert.doesNotMatch(s.get('.shogunate-palace').textContent,/試験幕府の支配下/);assert.match(s.get('.shogunate-content').textContent,/上皇・法皇は支配の対象になりません/);s.api.close();
 });
+const aiDecision=()=>({rightId:OTHER_RIGHT,governmentName:'仙台幕府',applicant:{id:OTHER,name:'奥州の領主'},status:'approved',reasonCode:'QUALIFIED_SHOGUNATE_RIGHT',reason:'天下統一による幕府開設資格を確認したため、開設を承認しました。',decidedAt:NOW-60000});
+const aiState=(extra={})=>({kind:'provisional-emperor',name:'AI天皇',active:true,policy:'資格確認による幕府開設承認',reviewDelayMs:60000,pendingCount:2,nextReviewAt:NOW+60000,decisions:[aiDecision()],...extra});
+test('AI Emperor displays provisional policy, pending review and actual approval reasons without granting powers',async()=>{
+ const s=modernFixture();s.server.views.get(OWNER).aiEmperor=aiState();assert(await s.api.open());const panel=s.get('.shogunate-ai');assert.match(panel.textContent,/AI天皇/);assert.match(panel.textContent,/自動政務中/);assert.match(panel.textContent,/60秒/);assert.match(panel.textContent,/確認待ち 2件/);assert.match(panel.textContent,/摂政も手動で承認/);assert.match(panel.textContent,/プレイヤーの天皇が即位すると/);assert.match(panel.textContent,/仙台幕府/);assert.match(panel.textContent,/資格を確認したため/);assert.equal(s.get('[data-shogunate="prepare-approval"]'),null);assert.equal(s.posts().length,0);
+ const reads=s.calls.length;s.tick(180000);await drain();assert.equal(s.calls.length,reads,'AI status must not add network polling for public queue counts');s.api.close();
+});
+test('AI Emperor decisions safely render user names and reasons while dropping unrelated fields',async()=>{
+ const s=modernFixture(),row=aiDecision();Object.assign(row,{governmentName:'<img src=x onerror=evil()>',reason:'<script>evil()</script>',secret:'PRIVATE'});row.applicant.name='<b>untrusted</b>';row.applicant.token='PRIVATE';s.server.views.get(OWNER).aiEmperor=aiState({decisions:[row]});assert(await s.api.open());const panel=s.get('.shogunate-ai');assert.equal(panel.querySelector('img'),null);assert.equal(panel.querySelector('script'),null);assert.match(panel.textContent,/<img/);assert.doesNotMatch(panel.textContent,/PRIVATE/);s.api.close();
+});
+test('stopped AI retains public history but hides pending review and offers no automatic action',async()=>{
+ const s=modernFixture();s.server.views.get(OWNER).aiEmperor=aiState();await s.api.open();s.server.views.get(OWNER).aiEmperor=aiState({active:false,pendingCount:0,nextReviewAt:null});s.click('reload');await drain();assert.match(s.get('.shogunate-ai').textContent,/自動政務停止中/);assert.equal(s.get('.shogunate-ai-queue'),null);assert.match(s.get('.shogunate-ai-history').textContent,/仙台幕府/);assert.equal(s.posts().length,0);
+ s.server.views.get(OWNER).aiEmperor=aiState({active:false,pendingCount:0,nextReviewAt:null,decisions:[]});s.click('reload');await drain();assert.equal(s.get('.shogunate-ai'),null);s.api.close();
+});
+test('invalid or inconsistent AI summaries cannot replace verified server records',async()=>{
+ for(const mutate of [v=>v.active='true',v=>v.kind='player',v=>v.name='天皇',v=>v.reviewDelayMs=0,v=>v.pendingCount=-1,v=>v.nextReviewAt=null,v=>v.active=false,v=>v.decisions=Array(21).fill(aiDecision()),v=>v.decisions.push(aiDecision()),v=>v.decisions[0].applicant.id='../other',v=>v.decisions[0].status='rejected',v=>v.decisions[0].reasonCode='FORGED_GRANT',v=>v.decisions[0].decidedAt='client-clock']){const s=modernFixture(),summary=aiState();mutate(summary);s.server.views.get(OWNER).aiEmperor=summary;assert.equal(await s.api.open(),false);assert(s.api.getState().error);assert.equal(s.get('.shogunate-ai'),null);assert.equal(s.posts().length,0);s.api.close();}
+});
+test('an AI-era application still requires explicit confirmation and only sends the earned right',async()=>{
+ const s=modernFixture();s.server.views.get(OWNER).aiEmperor=aiState({pendingCount:0,nextReviewAt:null,decisions:[]});await s.api.open();s.click('prepare');const review=s.get('.shogunate-confirm').textContent;assert.match(review,/AI天皇が60秒/);assert.match(review,/京都御所の支配権は移りません/);assert.equal(s.posts().length,0);s.click('confirm');await drain();assert.equal(s.posts().length,1);assert.equal(s.posts()[0].route,'/shogunate/open');assert.deepEqual(Object.keys(s.posts()[0].options.data).sort(),['requestId','rightId']);s.api.close();
+});
+test('human Regent manual approval remains available alongside the AI summary',async()=>{
+ const s=modernFixture({emperor:true});s.server.views.get(OWNER).aiEmperor=aiState();await s.api.open();assert(s.get('.shogunate-ai'));assert(s.get('[data-shogunate="prepare-approval"]'));s.click('prepare-approval');s.click('confirm');await drain();assert.equal(s.posts()[0].route,'/shogunate/approve');assert.equal(s.api.getState().hasPending,false);s.api.close();
+});
+test('opening a government uses the lazy loader and closes the shogunate record dialog',async()=>{
+ const s=modernFixture(),calls=[];s.scope.SengokuGovernment={open:kind=>calls.push(kind)};s.server.views.set(OWNER,modernView([modernRight('approved')]));await s.api.open();s.click('governance');assert.deepEqual(calls,['shogunate']);assert.equal(s.get('.shogunate-dialog'),null);assert.equal(s.posts().length,0);
+});
 (async () => { for (const [name, run] of tests) { await run(); console.log('PASS ' + name); } console.log(tests.length + ' shogunate UI checks passed; no live requests.'); })().catch(error => { console.error(error); process.exitCode = 1; });
 

@@ -13,6 +13,7 @@ const supplied = ['shitaku','asakatsu','hirukatsu','yorukatsu'].map(id=>{
   const entry=catalog.SENGOKU_MUSIC_TRACKS.find(item=>item.id===id);assert(entry,id+' exists in the real player catalogue');return entry;
 });
 supplied.push(catalog.SENGOKU_BROADCAST_TRACK);
+supplied.push(catalog.SENGOKU_CLOISTERED_TRACK);
 const body = Uint8Array.from([12,21,33,46,57,62,74,84]);
 const cache = new Map(), events = {};
 let offline = false, policy = '', calls = 0, expectedTrack = track;

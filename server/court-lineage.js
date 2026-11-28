@@ -16,7 +16,7 @@ const member=user=>!!user.court_retained_term||kyotoService(user);
 const term=user=>user.court_retained_term||(kyotoService(user)?user.staff_term||null:null);
 
 export const courtImperialFamilySql=userId=>`(EXISTS(SELECT 1 FROM court_lineages ic_lineage WHERE ic_lineage.user_id=${userId} AND ic_lineage.imperial_house_name IS NOT NULL AND length(trim(ic_lineage.imperial_house_name))>0)
- OR EXISTS(SELECT 1 FROM court_succession_requests ic_history WHERE ic_history.actor_id=${userId}))`;
+ OR EXISTS(SELECT 1 FROM court_retirement_history ic_history WHERE ic_history.actor_id=${userId}))`;
 export const courtImperialMemberTermSql=userId=>`COALESCE((SELECT COALESCE(ic_staff.term_id,'legacy:'||ic_staff.appointed_at) FROM staff_members ic_staff WHERE ic_staff.user_id=${userId}),(SELECT ic_member.term_id FROM court_retained_memberships ic_member WHERE ic_member.user_id=${userId}))`;
 export const courtImperialCandidateSql=(userId,termSql=null)=>`${courtImperialFamilySql(userId)} AND ${courtImperialMemberTermSql(userId)} IS NOT NULL${termSql?` AND ${courtImperialMemberTermSql(userId)}=${termSql}`:''}`;
 export const isCourtImperialFamily=user=>!!user.imperial_heritage||!!BY_ID[user.court_house_id]&&typeof user.imperial_house_name==='string'&&!!user.imperial_house_name.trim();

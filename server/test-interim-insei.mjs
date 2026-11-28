@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {harness} from './test-support.mjs';
+import {fixture,post,row,save,count,appoint} from './test-court-support.mjs';
+let checks=0,calls=0,maxBindings=0;
+const network=globalThis.fetch;globalThis.fetch=async()=>{throw Error('Interim Insei tests cannot use real services');};
+async function scope(name,run){const h=harness(),statement=h.db.statement.bind(h.db);h.db.statement=(sql,params)=>{maxBindings=Math.max(maxBindings,params.length);assert(params.length<=100);return statement(sql,params);};try{await run(h);checks++;console.log('PASS '+name);}finally{calls+=h.calls;h.close();}}
+async function setup(h){const admin=await fixture(h,'仮天皇期の太政大臣',{admin:true}),emperor=await fixture(h,'仮天皇に譲る天皇',{staff:true}),regent=await fixture(h,'院政を支える摂政',{score:35000,startCastle:'inuyama'});await appoint(h,emperor);const d=(await h.api('/admin/court/regent',{token:admin.token})).data;await h.api('/admin/court/regent',post(admin,{requestId:crypto.randomUUID(),action:'appoint',targetPlayerId:regent.user.id,expectedRevision:d.revision}));h.sql.prepare('UPDATE world_clock SET running=0').run();return{admin,emperor,regent};}
+async function abdicate(h,p){const d=(await h.api('/court/interim-abdication',{token:p.token})).data.interimAbdication,b={requestId:crypto.randomUUID(),sourceAppointmentToken:d.sourceAppointmentToken,regentAppointmentToken:d.regent.appointmentToken,expectedRetirementKind:d.retirementPreview.kind,confirmed:true};return{body:b,...await h.api('/court/interim-abdication',post(p,b))};}
+async function read(h,p){return(await h.api('/insei',{token:p.token})).data.insei;}
+async function body(h,p,kind,targetId){const view=await read(h,p);return{kind,targetId,requestId:crypto.randomUUID(),day:view.calendar.day,governanceRevision:view.revision,deviceId:p.deviceId,expectedRevision:row(h,p).revision,confirmed:true,successionId:view.holder.successionId};}
+const act=(h,p,b,expected=200)=>h.api('/insei/action',post(p,b,expected));
+try{
+ await scope('regent-backed abdication grants canonical Insei and ordination preserves its term and resources',async h=>{
+  const{emperor,regent}=await setup(h),transition=await abdicate(h,emperor),term=transition.data.retirement.successionId;assert.equal(transition.data.retirement.title,'上皇');assert.equal(count(h,'court_succession_requests'),0);assert.equal(count(h,'court_interim_retirements'),1);await h.api('/sync/lease',post(emperor,{deviceId:emperor.deviceId}));
+  const first=await read(h,emperor);assert.equal(first.available,true);assert.equal(first.holder.successionId,term);assert.equal(first.holder.kind,'retired-emperor');assert.equal(save(h,emperor).state.home,'sento_gosho');
+  await act(h,emperor,await body(h,emperor,'policy','agriculture'));const before=save(h,emperor).state.resources.rice,paid=(await act(h,emperor,await body(h,emperor,'duty','audience'))).data;assert.equal(paid.insei.authority.points,10);assert.equal(save(h,emperor).state.resources.rice,before+paid.receipt.reward.rice);
+  const retired=(await h.api('/court/retirement',{token:emperor.token})).data.retirement;const ordained=(await h.api('/court/retirement/ordain',post(emperor,{requestId:crypto.randomUUID(),expectedRevision:retired.revision,successionId:term,confirmed:true}))).data;assert.equal(ordained.retirement.title,'法皇');assert.equal(count(h,'court_interim_ordination_requests'),1);assert.equal(count(h,'court_ordination_requests'),0);
+  const ordainedView=await read(h,emperor);assert.equal(ordainedView.holder.successionId,term);assert.equal(ordainedView.holder.kind,'cloistered-emperor');assert.equal(ordainedView.policyId,'agriculture');assert.equal(ordainedView.authority.points,10);assert.equal(ordainedView.history.length,2);
+  await act(h,emperor,await body(h,emperor,'decree','peace'));const publicView=await read(h,regent);assert.equal(publicView.available,false);assert.equal(publicView.holder.title,'法皇');assert.equal(publicView.proclamations[0].actorTitle,'法皇');assert.deepEqual(publicView.history,[]);assert.equal(publicView.authority.points,15);assert.equal(count(h,'insei_requests'),3);
+ });
+ await scope('a formally enrolled Regent remains Regent while supporting a provisional abdication',async h=>{
+  const{admin,emperor,regent}=await setup(h),token=h.sql.prepare('SELECT appointment_token FROM court_regent').get().appointment_token,m=(await h.api('/court/membership',{token:regent.token})).data.membership;
+  await h.api('/court/membership',post(regent,{requestId:crypto.randomUUID(),deviceId:regent.deviceId,expectedRevision:m.expectedRevision,expectedHomeCastleId:m.homeCastleId,expectedJoinMode:m.joinMode,expectedOfficeToken:m.officeAppointmentToken,expectedRegentToken:token,houseId:'kujo',confirmed:true}));assert.equal(h.sql.prepare('SELECT appointment_token FROM court_regent').get().appointment_token,token);
+  const transition=await abdicate(h,emperor);assert.equal(transition.data.retirement.title,'上皇');assert.equal((await h.api('/court',{token:regent.token})).data.self.title,'摂政');assert.equal((await h.api('/court/estate',{token:regent.token})).data.courtEstate.role.id,'regent');assert.equal((await read(h,emperor)).available,true);assert.equal((await read(h,regent)).available,false);assert.equal((await read(h,admin)).available,false);
+ });
+ await scope('coronation revokes interim Insei immediately and old receipts cannot restore retirement',async h=>{
+  const{admin,emperor}=await setup(h);await abdicate(h,emperor);await h.api('/sync/lease',post(emperor,{deviceId:emperor.deviceId}));const b=await body(h,emperor,'duty','audience'),accepted=(await act(h,emperor,b)).data,stale=await body(h,emperor,'duty','relief');
+  await h.api('/admin/staff',post(admin,{requestId:crypto.randomUUID(),action:'appoint',targetPlayerId:emperor.user.id}));await appoint(h,emperor);assert.equal(count(h,'court_interim_retirements'),0);assert.equal(count(h,'court_provisional_emperor'),0);assert.equal((await read(h,emperor)).available,false);await act(h,emperor,stale,403);
+  const replay=(await act(h,emperor,b)).data;assert.equal(replay.idempotent,true);assert.equal(replay.insei.available,false);assert.deepEqual(replay.receipt,accepted.receipt);assert.equal(count(h,'insei_accounts'),1);assert.equal(count(h,'insei_requests'),1);assert.equal(count(h,'court_interim_abdication_requests'),1);assert.equal(count(h,'court_interim_retirements'),0);
+ });
+}finally{globalThis.fetch=network;}
+console.log(JSON.stringify({ok:true,checks,calls,maxBindings,productionRequests:0}));

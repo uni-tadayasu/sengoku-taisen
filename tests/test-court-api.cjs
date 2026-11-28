@@ -310,5 +310,33 @@ test('server refusal of self accession preserves occupancy and eligibility error
  }
 });
 
+test('Regent-preserving membership binds an optional current token and keeps original receipt recovery exact',async()=>{
+ const data={requestId:'membership-with-regent',deviceId:'device-one',expectedRevision:12,expectedHomeCastleId:'kiyosu',expectedJoinMode:'kyoto',expectedOfficeToken:null,expectedRegentToken:'regent-term-one',houseId:'konoe',confirmed:true};
+ for(const expectedRegentToken of ['regent-term-one',null]){const h=harness();h.writer.writable=true;const body={...data,expectedRegentToken};await h.api.courtRequest('/court/membership',{method:'POST',data:body});assert.deepEqual(h.calls.at(-1).body,body);h.writer.writable=false;h.writer.revision=50;await h.api.courtRequest('/court/membership?receipt=1',{method:'POST',data:body});assert.deepEqual(h.calls.at(-1).body,body);assert(h.calls.every(c=>c.headers.Authorization==='Bearer '+TOKEN));assert.equal(h.authority.length,0);}
+});
+test('malformed Regent tokens and unreviewed membership plans never reach the server',async()=>{
+ const h=harness();h.writer.writable=true;const data={requestId:'membership-with-regent',deviceId:'device-one',expectedRevision:12,expectedHomeCastleId:'kiyosu',expectedJoinMode:'kyoto',expectedOfficeToken:null,expectedRegentToken:'regent-term-one',houseId:'konoe',confirmed:true};
+ for(const token of ['',false,{},'x'.repeat(151),'bad\nterm'])await assert.rejects(h.api.courtRequest('/court/membership',{method:'POST',data:{...data,expectedRegentToken:token}}),e=>e.status===400);
+ const missing={...data};delete missing.expectedJoinMode;delete missing.expectedOfficeToken;await assert.rejects(h.api.courtRequest('/court/membership',{method:'POST',data:missing}),e=>e.status===400);assert.equal(h.calls.length,0);
+});
+const interimCommand={requestId:'interim-request-one',sourceAppointmentToken:'source-term:one',regentAppointmentToken:'regent-term:one',expectedRetirementKind:'retired-emperor',confirmed:true};
+test('interim abdication and receipt recovery use exact authenticated routes and preserve reviewed terms',async()=>{
+ const h=harness();await h.api.courtRequest('/court/interim-abdication');for(const kind of ['retired-emperor','imperial'])for(const route of ['/court/interim-abdication','/court/interim-abdication?receipt=1']){const data={...interimCommand,expectedRetirementKind:kind};await h.api.courtRequest(route,{method:'POST',data});assert.deepEqual(h.calls.at(-1).body,data);}
+ assert(h.calls.every(c=>c.headers.Authorization==='Bearer '+TOKEN));assert.equal(h.authority.length,0);assert.equal(h.syncs.length,0);
+});
+test('unconfirmed, broadened or malformed interim abdication commands cannot reach HTTP',async()=>{
+ const h=harness();for(const patch of [{confirmed:false},{requestId:''},{sourceAppointmentToken:null},{regentAppointmentToken:'bad term'},{expectedRetirementKind:'cloistered-emperor'},{expectedRetirementKind:undefined},{targetPlayerId:PLAYER},{amount:100}])await assert.rejects(h.api.courtRequest('/court/interim-abdication',{method:'POST',data:{...interimCommand,...patch}}),e=>e.code==='COURT_INTERIM_REQUEST_INVALID');
+ for(const route of ['/court/interim-abdication?receipt=0','/court/interim-abdication?receipt=1&receipt=1','/court/interim-abdication?target=1','/court/interim-abdication/../succession'])await assert.rejects(h.api.courtRequest(route,{method:'POST',data:interimCommand}),e=>e.status===400);
+ await assert.rejects(h.api.courtRequest('/court/interim-abdication?receipt=1'),e=>e.status===400);await assert.rejects(h.api.courtRequest('/court/interim-abdication',{data:interimCommand}),e=>e.status===400);assert.equal(h.calls.length,0);
+});
+test('interim receipts and Insei reads cannot cross account or privilege changes',async()=>{
+ for(const route of ['/court/interim-abdication?receipt=1','/insei'])for(const change of ['changeIdentity','changeRole','pending','hold']){const h=harness(),pause=deferred();h.setTransport(()=>pause.promise);const pending=route==='/insei'?h.api.expansionRequest(route):h.api.courtRequest(route,{method:'POST',data:interimCommand});h.control[change]();pause.resolve({data:{ok:true}});await assert.rejects(pending,e=>e.code==='STALE_IDENTITY');}
+ const guest=harness({guest:true});await assert.rejects(guest.api.courtRequest('/court/interim-abdication',{method:'POST',data:interimCommand}),e=>e.status===403);assert.equal(guest.calls.length,0);
+});
+test('Insei facade admits the read and command routes with existing authenticated identity fences',async()=>{
+ const h=harness();await h.api.expansionRequest('/insei');await h.api.expansionRequest('/insei/action',{method:'POST',data:{kind:'duty',targetId:'audience'}});assert(h.calls.every(c=>c.headers.Authorization==='Bearer '+TOKEN));assert.equal(h.calls.length,2);
+ for(const [route,method]of [['/insei/action','GET'],['/insei','POST'],['/insei/other','GET'],['/insei/action?player=other','POST'],['/insei/../admin/staff','POST']])await assert.rejects(h.api.expansionRequest(route,{method}));assert.equal(h.calls.length,2);
+});
+
 (async()=>{for(const[name,run]of tests){await run();console.log('PASS '+name);}console.log(tests.length+' real social court transport checks passed. No live requests.');})().catch(error=>{console.error(error);process.exitCode=1;});
 

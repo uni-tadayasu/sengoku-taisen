@@ -11,6 +11,7 @@ on:
       - 'social.js'
       - 'server/index.js'
       - 'server/admin-music.js'
+      - 'server/cloistered-music.js'
       - 'server/drizzle/0042_admin_music_broadcast.sql'
       - 'app.js'
       - 'boot.js'
@@ -39,6 +40,7 @@ on:
       - 'social.js'
       - 'server/index.js'
       - 'server/admin-music.js'
+      - 'server/cloistered-music.js'
       - 'server/drizzle/0042_admin_music_broadcast.sql'
       - 'app.js'
       - 'boot.js'
@@ -92,6 +94,8 @@ jobs:
           node tests/test-music-broadcast.mjs
           node tests/test-music-broadcast-ui.cjs
           node tests/test-music-broadcast-integration.cjs
+          node tests/test-cloistered-music.mjs
+          node tests/test-cloistered-music-streaming.mjs
           node tests/test-broadcast-recording.cjs
       - name: Check menu and time-of-day selection
         run: node tests/test-music-time-of-day.mjs

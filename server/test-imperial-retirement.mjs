@@ -145,6 +145,9 @@ try{
   }
   const preserved=['court_succession_requests','court_lineages','player_saves'],before=preserved.map(table=>db.prepare('SELECT * FROM '+table+' ORDER BY rowid').all());apply('0064_imperial_retirement');
   assert.deepEqual(db.prepare('SELECT user_id FROM court_retirement_holders').all().map(row=>row.user_id),['second']);assert.deepEqual(db.prepare('SELECT user_id FROM court_retired_emperors').all().map(row=>row.user_id),['second']);assert.deepEqual(preserved.map(table=>db.prepare('SELECT * FROM '+table+' ORDER BY rowid').all()),before);
+  // Current helpers run only after the remaining current schema migrations.
+  for(const entry of journal.entries.filter(e=>e.idx>64))apply(entry.tag);
+  assert.deepEqual(preserved.map(table=>db.prepare('SELECT * FROM '+table+' ORDER BY rowid').all()),before);
   const d1={prepare:sql=>({bind:(...params)=>({first:async()=>db.prepare(sql).get(...params)||null,all:async()=>({results:db.prepare(sql).all(...params)})})})};
   for(const id of ['first','third']){const status=await courtRetirementStatus({db:d1,user:{id}});assert.equal(status.kind,'imperial');assert.equal(status.isReturnedImperial,true);assert.equal(status.isRetiredEmperor,false);assert.equal(status.shogunateIndependent,false);assert.equal(status.canRelocate,true);assert.equal(status.base,null);assert.equal(db.prepare('SELECT '+courtImperialFamilySql('u.id')+' AS royal FROM users u WHERE u.id=?').get(id).royal,1);}
   assert.equal((await courtRetirementStatus({db:d1,user:{id:'second'}})).title,'上皇');assert.equal((await courtRetirementStatus({db:d1,user:{id:'reigning'}})).kind,'none');assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);checks++;console.log('PASS legacy migration keeps the earliest single seat and returns later holders to royalty with history, lineage and assets intact');

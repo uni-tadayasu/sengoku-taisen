@@ -1,78 +1,63 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-labelledby="cec-title cec-desc">
   <title id="cec-title">法皇 鳳凰蓮華の紋章</title>
-  <desc id="cec-desc">金の双鳳凰が紫水晶の宝輪を守り、中央に白金の蓮華、頂に宝珠、下に翡翠の飾りを配した法皇専用の紋章。</desc>
+  <desc id="cec-desc">厚い金属の金縁と紫の七宝を持つ丸い法皇専用バッジ。中央に白金の蓮華を浮き彫りにし、双鳳凰の彫金と翡翠の宝珠を円の中に収めた意匠。</desc>
   <defs>
-    <linearGradient id="cec-gold" x1="0" y1="0" x2=".8" y2="1">
-      <stop stop-color="#fff9dc"/><stop offset=".22" stop-color="#f8de91"/>
-      <stop offset=".46" stop-color="#bc812a"/><stop offset=".61" stop-color="#fff0b0"/>
-      <stop offset="1" stop-color="#a36021"/>
+    <linearGradient id="cec-gold" x1=".15" y1="0" x2=".8" y2="1">
+      <stop stop-color="#fff9dc"/><stop offset=".22" stop-color="#f7df93"/>
+      <stop offset=".43" stop-color="#bb7a28"/><stop offset=".59" stop-color="#ffeab1"/>
+      <stop offset=".82" stop-color="#c18c37"/><stop offset="1" stop-color="#704219"/>
     </linearGradient>
-    <linearGradient id="cec-feather" x1="0" y1="0" x2=".6" y2="1">
-      <stop stop-color="#fff1b8"/><stop offset=".5" stop-color="#e3b857"/><stop offset="1" stop-color="#7d441f"/>
+    <linearGradient id="cec-inset" x1=".15" y1="0" x2=".8" y2="1">
+      <stop stop-color="#795026"/><stop offset=".5" stop-color="#b98636"/><stop offset="1" stop-color="#fff1bb"/>
     </linearGradient>
     <linearGradient id="cec-platinum" x1=".1" y1="0" x2=".8" y2="1">
-      <stop stop-color="#fffef1"/><stop offset=".45" stop-color="#fff0ba"/><stop offset="1" stop-color="#be913f"/>
+      <stop stop-color="#ffffff"/><stop offset=".42" stop-color="#fff6da"/>
+      <stop offset=".76" stop-color="#e6d1a0"/><stop offset="1" stop-color="#a88246"/>
     </linearGradient>
-    <radialGradient id="cec-amethyst" cx=".32" cy=".22" r=".82">
-      <stop stop-color="#b995de"/><stop offset=".3" stop-color="#775098"/>
-      <stop offset=".7" stop-color="#3d235d"/><stop offset="1" stop-color="#170f32"/>
+    <radialGradient id="cec-enamel" cx=".35" cy=".2" r=".85">
+      <stop stop-color="#8764aa"/><stop offset=".42" stop-color="#4f316e"/>
+      <stop offset=".8" stop-color="#2b1945"/><stop offset="1" stop-color="#190e2b"/>
     </radialGradient>
     <linearGradient id="cec-jade" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="#e2ffe6"/><stop offset=".28" stop-color="#70dbb7"/>
-      <stop offset=".62" stop-color="#1d927e"/><stop offset="1" stop-color="#0b454d"/>
+      <stop stop-color="#e1ffed"/><stop offset=".35" stop-color="#78dcb8"/>
+      <stop offset=".65" stop-color="#258e7b"/><stop offset="1" stop-color="#114d50"/>
     </linearGradient>
-    <g id="cec-phoenix" stroke-linejoin="round">
-      <path d="M48 48C33 41 21 28 14 12C10 30 15 47 26 60L7 47C9 65 20 78 36 86L15 83C24 103 38 114 57 117L60 88Z" fill="url(#cec-feather)" stroke="#351b2f" stroke-width="3"/>
-      <path d="M18 26C21 44 32 57 45 64M15 59C25 74 35 81 48 85M25 94C34 103 42 106 53 108" fill="none" stroke="#6b3c43" stroke-width="3.5" stroke-linecap="round"/>
-      <path d="M17 21C23 36 30 43 39 49M13 53L32 68M23 88L41 97" fill="none" stroke="#fff4c6" stroke-width="2" stroke-linecap="round"/>
-      <path d="M43 57C36 47 35 38 42 32C46 29 52 30 55 34L63 35L55 40C55 48 51 55 47 63Z" fill="url(#cec-gold)" stroke="#351b2f" stroke-width="2.3"/>
-      <path d="M42 32L41 22L48 28L51 20L54 33" fill="url(#cec-gold)" stroke="#351b2f" stroke-width="2"/>
-      <circle cx="48" cy="36" r="2" fill="#412851"/>
-      <path d="M40 111C27 114 20 124 22 135C28 123 36 124 46 125C37 131 33 140 36 149C42 137 50 135 61 130" fill="url(#cec-gold)" stroke="#351b2f" stroke-width="2.5"/>
+    <g id="cec-phoenix" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M37 64C31 55 33 47 42 43L41 35L48 40L54 39L49 46C48 53 44 59 37 64ZM37 64L31 73M39 58L34 52M43 52L39 46" stroke="#21142c" stroke-width="3.5"/>
+      <path d="M37 63C32 54 34 47 43 43L42 36L48 41L53 40L48 46C47 53 43 58 37 63ZM37 63L31 72M39 57L35 52M43 51L40 46" stroke="#ddb86d" stroke-width="1.8"/>
     </g>
   </defs>
 
-  <!-- Large feather groups preserve the ceremonial silhouette at name-row size. -->
+  <!-- The continuous bevel and offset rear edge give the small icon a pin-badge profile. -->
+  <circle cx="80" cy="83" r="73" fill="#241626"/>
+  <circle cx="80" cy="80" r="73" fill="#825327"/>
+  <circle cx="80" cy="77" r="72" fill="url(#cec-gold)" stroke="#3b2831" stroke-width="2"/>
+  <circle cx="80" cy="77" r="68" fill="none" stroke="#fff0bd" stroke-width="1.6"/>
+  <circle cx="80" cy="77" r="64" fill="none" stroke="#966425" stroke-width="1.4"/>
+  <circle cx="80" cy="77" r="60" fill="url(#cec-inset)"/>
+  <circle cx="80" cy="77" r="56" fill="url(#cec-enamel)" stroke="#311b34" stroke-width="1.8"/>
+  <circle cx="80" cy="77" r="53" fill="none" stroke="#c6a165" stroke-width="1"/>
+  <path d="M19 60A65 65 0 0 1 65 14M94 140A65 65 0 0 0 139 105" fill="none" stroke="#fff8da" stroke-width="2.8" stroke-linecap="round"/>
+  <g fill="#fff1ba" stroke="#a27130" stroke-width="1">
+    <circle cx="80" cy="13" r="2.4"/><circle cx="125" cy="32" r="2.4"/>
+    <circle cx="144" cy="77" r="2.4"/><circle cx="125" cy="122" r="2.4"/>
+    <circle cx="80" cy="141" r="2.4"/><circle cx="35" cy="122" r="2.4"/>
+    <circle cx="16" cy="77" r="2.4"/><circle cx="35" cy="32" r="2.4"/>
+  </g>
+
+  <!-- Restrained engravings stay inside the enamel; the lotus remains the primary mark. -->
   <use href="#cec-phoenix"/>
   <use href="#cec-phoenix" transform="translate(160 0) scale(-1 1)"/>
-
-  <!-- Lotus crown, crystal finial and triple pendant. -->
-  <path d="M61 32L55 15L69 24L80 3L91 24L105 15L99 32L80 43Z" fill="url(#cec-gold)" stroke="#351b2f" stroke-width="2.5" stroke-linejoin="round"/>
-  <path d="M80 9L88 24L80 31L72 24Z" fill="url(#cec-jade)" stroke="#fff0b6" stroke-width="1.5"/>
-  <path d="M80 10V29L74 24Z" fill="#f0fff0" opacity=".6"/>
-  <path d="M59 112L48 137L65 132L80 157L95 132L112 137L101 112Z" fill="url(#cec-gold)" stroke="#351b2f" stroke-width="2.5" stroke-linejoin="round"/>
-  <path d="M80 127L89 140L80 152L71 140Z" fill="url(#cec-jade)" stroke="#fff2c4" stroke-width="2"/>
-  <path d="M80 130V149L74 140Z" fill="#caffdc" opacity=".7"/>
-  <path d="M60 121L57 130L65 127M100 121L103 130L95 127" fill="none" stroke="#fff0b6" stroke-width="2"/>
-
-  <!-- Relief rings and eight pearl settings surround the amethyst enamel. -->
-  <circle cx="80" cy="77" r="46" fill="#302040" stroke="#34192c" stroke-width="3"/>
-  <circle cx="80" cy="77" r="43" fill="url(#cec-gold)"/>
-  <circle cx="80" cy="77" r="38" fill="#553659" stroke="#80522a" stroke-width="1.4"/>
-  <circle cx="80" cy="77" r="34" fill="url(#cec-amethyst)" stroke="#fff0bc" stroke-width="2.4"/>
-  <circle cx="80" cy="77" r="30" fill="none" stroke="#d3ac65" stroke-width=".9"/>
-  <g fill="#fff5cb" stroke="#805632" stroke-width="1.1">
-    <circle cx="80" cy="36" r="2.7"/><circle cx="109" cy="48" r="2.7"/>
-    <circle cx="121" cy="77" r="2.7"/><circle cx="109" cy="106" r="2.7"/>
-    <circle cx="80" cy="118" r="2.7"/><circle cx="51" cy="106" r="2.7"/>
-    <circle cx="39" cy="77" r="2.7"/><circle cx="51" cy="48" r="2.7"/>
+  <g fill="url(#cec-platinum)" stroke="#62482e" stroke-width="2" stroke-linejoin="round">
+    <path d="M80 103C57 105 43 93 40 77C59 76 75 88 80 103Z"/>
+    <path d="M80 103C103 105 117 93 120 77C101 76 85 88 80 103Z"/>
+    <path d="M80 101C60 94 55 75 61 59C76 67 84 86 80 101Z"/>
+    <path d="M80 101C100 94 105 75 99 59C84 67 76 86 80 101Z"/>
+    <path d="M80 97C62 81 68 61 80 44C92 61 98 81 80 97Z"/>
   </g>
-  <g fill="url(#cec-jade)" stroke="#fff2bc" stroke-width="1.1">
-    <path d="M80 37L84 42L80 47L76 42Z"/>
-    <path d="M115 73L119 77L115 81L111 77Z"/>
-    <path d="M80 107L84 112L80 117L76 112Z"/>
-    <path d="M45 73L49 77L45 81L41 77Z"/>
-  </g>
-
-  <!-- A broad platinum lotus remains recognizable in the compact map crest. -->
-  <g fill="url(#cec-platinum)" stroke="#63462e" stroke-width="1.5" stroke-linejoin="round">
-    <path d="M80 96C63 95 54 86 53 73C67 73 76 81 80 96Z"/>
-    <path d="M80 96C97 95 106 86 107 73C93 73 84 81 80 96Z"/>
-    <path d="M80 93C65 86 61 74 65 61C76 66 82 79 80 93Z"/>
-    <path d="M80 93C95 86 99 74 95 61C84 66 78 79 80 93Z"/>
-    <path d="M80 91C67 80 70 65 80 52C90 65 93 80 80 91Z"/>
-  </g>
-  <path d="M80 59V86M58 78L75 91M102 78L85 91" fill="none" stroke="#fffdf0" stroke-width="2" stroke-linecap="round"/>
-  <path d="M61 97Q80 106 99 97M68 103Q80 109 92 103" fill="none" stroke="url(#cec-gold)" stroke-width="3" stroke-linecap="round"/>
-  <path d="M53 51A37 37 0 0 1 73 40M40 70A41 41 0 0 1 45 57" fill="none" stroke="#fff9db" stroke-width="2" stroke-linecap="round"/>
+  <path d="M80 52V88M48 83L72 98M112 83L88 98" fill="none" stroke="#fffdf2" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M52 106Q80 120 108 106" fill="none" stroke="#23152b" stroke-width="6" stroke-linecap="round"/>
+  <path d="M52 105Q80 119 108 105" fill="none" stroke="url(#cec-gold)" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M80 116L86 123L80 131L74 123Z" fill="url(#cec-jade)" stroke="#f8e5a2" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M80 118V127L77 123Z" fill="#eefff3" opacity=".75"/>
 </svg>

@@ -7,8 +7,9 @@ const PAIR=CLOISTERED_REWARD.officerId+':'+CLOISTERED_REWARD.rank;
 
 export async function readCloisteredReward(db,userId){
  const row=await S(db,`SELECT MIN(o.created_at) AS earned_at
-  FROM court_ordination_requests o JOIN court_succession_requests s
-   ON s.commit_token=o.succession_id AND s.actor_id=o.actor_id
+  FROM (SELECT actor_id,succession_id,created_at FROM court_ordination_requests
+   UNION ALL SELECT actor_id,succession_id,created_at FROM court_interim_ordination_requests) o
+  JOIN court_retirement_history s ON s.commit_token=o.succession_id AND s.actor_id=o.actor_id
   WHERE o.actor_id=? AND o.created_at>=s.created_at`,userId).first();
  const earnedAt=row?.earned_at==null?null:Number(row.earned_at);
  return{...CLOISTERED_REWARD,earned:Number.isSafeInteger(earnedAt)&&earnedAt>=0,earnedAt};

@@ -1,5 +1,15 @@
 # 戦国VS（SENGOKU VS）通信API
 
+## 法皇の活動連動BGM（v5.31.0）
+
+`GET /music` と `GET /config` は既存の `musicBroadcast` を保ち、`cloisteredMusic` を追加します。`features.cloisteredEmperorMusic:true` が対応フラグです。`GET /music` は匿名・読み取り専用で、既存の5秒間隔の確認を共用します。認証状態、接続時刻、ゲーム進行を書き換えません。
+
+活動中の応答は `{active:true,trackId:"cloistered-emperor",title:"法皇院政",holder:{id,name},startedAt,expiresAt}` です。`holder` は公開IDと公開名だけ、時刻はISO形式です。非活動中は `active:false` とし、`holder/startedAt/expiresAt` は `null` です。サーバーは認証済み退位ビューの現在の法皇と、90秒以内のオンライン端末を確認します。BAN、追放、身分の喪失、不正・未来時刻は有効な活動になりません。複数端末のうち一つでも有効なら継続します。
+
+`startedAt` は現在の法皇の出家時刻で固定し、端末の接続確認は `expiresAt` だけを更新します。クライアントは `serverNow` と経過時間から同じ曲内位置を求め、接続更新のたびに再読込・先頭再生しません。通知の期限切れ・活動終了時は従来の全体BGM、または本人の通常・手動選曲へ戻ります。停止・音量・通話中の減音は本人の設定を尊重します。
+
+音源は提供されたファイルと同一の `assets/music/cloistered-emperor.mp3` です。タイトルは「法皇院政」。新しいテーブル、移行、定期取得処理は追加しません。
+
 ## Imperial retirement and Sento residence (v5.26.0)
 
 The latest retirement rules replace the unconditional retirement behavior documented for v5.11.1 below. Only currently enrolled imperial-family members can become the next Emperor. A retained-home formal member is eligible; the original membership term and imperial qualification are revalidated when nominating and approving.

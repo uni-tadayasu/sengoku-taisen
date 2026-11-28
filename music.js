@@ -150,8 +150,10 @@
   }))]);
   const BROADCAST_TRACK = Object.freeze({id:'operation-broadcast',name:'全体BGM 00004',title:'全体BGM 00004',scene:'broadcast',recordingOnly:true,
     recording:'assets/music/operation-broadcast.mp3',duration:202.12,durationSeconds:202,sampleRate:48000,description:'全プレイヤーに向けて流す共通BGM。'});
+  const CLOISTERED_TRACK = Object.freeze({id:'cloistered-emperor',name:'法皇院政',title:'法皇院政',scene:'broadcast',recordingOnly:true,
+    recording:'assets/music/cloistered-emperor.mp3',duration:360,durationSeconds:360,sampleRate:48000,description:'法皇が活動している間、全プレイヤーへ流れるBGM。'});
   const BROADCAST_PLAYLIST=Object.freeze([BROADCAST_TRACK,...TRACKS]);
-  const trackById = new Map([...TRACKS,BROADCAST_TRACK].map(track=>[track.id,track]));
+  const trackById = new Map([...TRACKS,BROADCAST_TRACK,CLOISTERED_TRACK].map(track=>[track.id,track]));
   const byId = new Map(SCORES.map(t=>[t.id,t]));
   const compiled = new Map();
   const clamp = (n,a,b)=>Math.max(a,Math.min(b,n));
@@ -377,7 +379,9 @@
       this._timer=null;this._pauseTimer=null;this._token=0;this._resumePosition=0;this._disposed=false;
       this._daypartTimer=null;this._daypartSync=null;
       this._manualId=null;this._broadcast=null;this._broadcastRevision=-1;this._broadcastClock=null;
+      this._cloistered=null;this._cloisteredClock=null;
       this._noise=null;this._drumCache=new Map();this._pluckCache=new Map();this._waveCache=new Map();this._sessions=new Set();
+      this._streamPreparations=new Set();
       this._voices=new Set();this._sourceCount=0;this._droppedVoices=0;
       this._audioElement=null;this._streamDestination=null;this._audioSession=null;
       this._previousSessionType=null;this._ownsAudioSession=false;this._outputToken=0;this._pageActive=true;this._voiceActive=false;
@@ -407,35 +411,69 @@
     }
     get currentId(){return this._currentId;}
     get currentTrack(){return trackById.get(this._currentId)||null;}
-    get broadcast(){return this._broadcast?{...this._broadcast}:null;}
-    _normalTrackId(){return this._auto?automaticTrackId(this._scene):this._manualId||(this._currentId!==BROADCAST_TRACK.id&&this._currentId)||SCORES[0].id;}
+    get broadcast(){const active=this._cloisteredPlan();return active?{enabled:true,mode:'loop',source:CLOISTERED_TRACK.id,revision:active.revision,startedAt:this._cloistered.startedAt,expiresAt:this._cloistered.expiresAt}:this._broadcast?{...this._broadcast}:null;}
+    _normalTrackId(){return this._auto?automaticTrackId(this._scene):this._manualId||(![BROADCAST_TRACK.id,CLOISTERED_TRACK.id].includes(this._currentId)&&this._currentId)||SCORES[0].id;}
+    _cloisteredPlan(){
+      const state=this._cloistered,clock=this._cloisteredClock;if(!state?.active||!clock)return null;
+      const now=clock.serverMs+Math.max(0,Date.now()-clock.receivedAt),remaining=(Date.parse(state.expiresAt)-now)/1000;
+      if(remaining<=0)return null;
+      const position=Math.max(0,(now-Date.parse(state.startedAt))/1000)%CLOISTERED_TRACK.duration;
+      return{id:CLOISTERED_TRACK.id,position,remaining:Math.min(remaining,CLOISTERED_TRACK.duration-position),revision:'cloistered:'+state.holder.id+':'+state.startedAt,mode:'loop'};
+    }
     _broadcastPlan(){
+      const cloistered=this._cloisteredPlan();if(cloistered)return cloistered;
       const state=this._broadcast,clock=this._broadcastClock;if(!state?.enabled||!clock)return null;
       const elapsed=Math.max(0,(clock.serverMs+Date.now()-clock.receivedAt-Date.parse(state.startedAt))/1000),tracks=state.mode==='continuous'?BROADCAST_PLAYLIST:[BROADCAST_TRACK];
       const total=tracks.reduce((sum,track)=>sum+track.duration,0);let position=elapsed%total;
       for(let i=0;i<tracks.length;i++){const track=tracks[i];if(position<track.duration||i===tracks.length-1)return{id:track.id,position,remaining:Math.max(.001,track.duration-position),revision:state.revision,mode:state.mode};position-=track.duration;}
       return null;
     }
+    async _programmeChanged(previous){
+      const next=this._broadcastPlan(),changed=(previous?.revision??null)!==(next?.revision??null)||(previous?.id??null)!==(next?.id??null)||this._currentId===CLOISTERED_TRACK.id&&next?.id!==CLOISTERED_TRACK.id;
+      this._clearDaypartTimer();
+      if(this._playing&&changed){
+        // Supersede an in-flight transition only when the audible programme
+        // changes. Presence heartbeats and masked operator updates never seek
+        // or restart the recording that is already playing.
+        ++this._token;this._daypartSync=null;
+        const change=this._syncDaypartTrack(true);if(change)await change.catch(error=>this._playbackFailed(error));
+      }else this._armDaypartTimer();
+      this._notifyState();return true;
+    }
+    async setCloisteredMusic(value,serverNow){
+      if(this._disposed||!value||typeof value.active!=='boolean'||value.trackId!==CLOISTERED_TRACK.id||value.title!==CLOISTERED_TRACK.title)return false;
+      const serverMs=Date.parse(serverNow),previousMs=this._cloisteredClock?.serverMs;
+      if(!Number.isFinite(serverMs)||previousMs!==undefined&&serverMs<previousMs)return false;
+      let next;
+      if(value.active){
+        const holder=value.holder,startedMs=Date.parse(value.startedAt),expiresMs=Date.parse(value.expiresAt);
+        if(!holder||typeof holder.id!=='string'||!holder.id||holder.id.length>180||typeof holder.name!=='string'||!holder.name||holder.name.length>160||typeof value.startedAt!=='string'||typeof value.expiresAt!=='string'||!Number.isFinite(startedMs)||!Number.isFinite(expiresMs)||startedMs>serverMs||expiresMs<=startedMs)return false;
+        next={active:true,trackId:CLOISTERED_TRACK.id,title:CLOISTERED_TRACK.title,holder:{id:holder.id,name:holder.name},startedAt:new Date(startedMs).toISOString(),expiresAt:new Date(expiresMs).toISOString()};
+      }else{
+        if(value.holder!==null||value.startedAt!==null||value.expiresAt!==null)return false;
+        next={active:false,trackId:CLOISTERED_TRACK.id,title:CLOISTERED_TRACK.title,holder:null,startedAt:null,expiresAt:null};
+      }
+      // Replayed equal-timestamp responses must not renew a presence lease.
+      if(serverMs===previousMs)return false;
+      const previous=this._broadcastPlan();
+      this._cloistered=next;this._cloisteredClock={serverMs,receivedAt:Date.now()};
+      return this._programmeChanged(previous);
+    }
     async setBroadcast(value,serverNow){
       if(this._disposed||!value||typeof value.enabled!=='boolean'||!['loop','continuous'].includes(value.mode)||!Number.isSafeInteger(value.revision)||value.revision<0||value.revision<=this._broadcastRevision)return false;
       const serverMs=Date.parse(serverNow),startedMs=Date.parse(value.startedAt);
       if(!Number.isFinite(serverMs)||value.enabled&&!Number.isFinite(startedMs))return false;
+      const previous=this._broadcastPlan();
       this._broadcast={enabled:value.enabled,mode:value.mode,revision:value.revision,startedAt:value.enabled?new Date(startedMs).toISOString():null,updatedAt:typeof value.updatedAt==='string'?value.updatedAt:null};
-      this._broadcastRevision=value.revision;this._broadcastClock={serverMs,receivedAt:Date.now()};this._clearDaypartTimer();
-      if(this._playing){
-        // A new server revision supersedes an in-flight transition. This does
-        // not change the player's own pause, mute, volume or manual selection.
-        ++this._token;this._daypartSync=null;
-        const change=this._syncDaypartTrack(true);if(change)await change.catch(error=>this._playbackFailed(error));
-      }
-      this._notifyState();return true;
+      this._broadcastRevision=value.revision;this._broadcastClock={serverMs,receivedAt:Date.now()};
+      return this._programmeChanged(previous);
     }
     get playing(){return this._playing;}
     get auto(){return this._auto;}
     get volume(){return this._volume;}
     get scene(){return this._scene;}
     get resuming(){return Boolean(this._daypartSync);}
-    get audible(){return Boolean(this._playing&&this._volume>0&&!this._hidden()&&this._context?.state==='running'&&this._audioSession?.state!=='interrupted'&&this._session&&(!trackById.get(this._currentId)?.recordingOnly||this._session.recording));}
+    get audible(){const recording=this._session?.recording;return Boolean(this._playing&&this._volume>0&&!this._hidden()&&this._context?.state==='running'&&this._audioSession?.state!=='interrupted'&&this._session&&(!trackById.get(this._currentId)?.recordingOnly||recording&&(!recording.streaming||!recording.waiting&&!recording.element.paused&&recording.element.readyState>=2)));}
     _notifyState(){if(typeof this._onStateChange==='function')this._onStateChange();}
     _cancelPendingResume(){if(this._daypartSync){++this._token;this._daypartSync=null;this._notifyState();}}
     setScene(value){
@@ -467,13 +505,14 @@
     }
     _hidden(){return this._voiceActive||!this._pageActive||(typeof document!=='undefined'&&document.hidden);}
     _clearDaypartTimer(){clearTimeout(this._daypartTimer);this._daypartTimer=null;}
-    _canAutoSync(){return (this._auto||this._broadcast?.enabled)&&this._playing&&this._volume>0&&!this._hidden()&&!this._disposed&&this._audioSession?.state!=='interrupted';}
+    _canAutoSync(){return (this._auto||this._broadcast?.enabled||this._cloisteredPlan()||this._currentId===CLOISTERED_TRACK.id)&&this._playing&&this._volume>0&&!this._hidden()&&!this._disposed&&this._audioSession?.state!=='interrupted';}
     _armDaypartTimer(){
       this._clearDaypartTimer();
-      if(!this._canAutoSync()||!this._broadcast?.enabled&&this._scene==='title')return;
+      const broadcast=this._broadcastPlan();
+      if(!this._canAutoSync()||!broadcast&&this._scene==='title'&&this._currentId!==CLOISTERED_TRACK.id)return;
       // Check at the boundary, with at most one quiet wall-clock check per
       // minute so a changed device clock/timezone does not leave a stale track.
-      const broadcast=this._broadcastPlan(),delay=broadcast?Math.min(60000,broadcast.remaining*1000+25):Math.min(60000,nextDaypartDelay()+25);
+      const delay=broadcast?Math.min(60000,broadcast.remaining*1000+25):Math.min(60000,nextDaypartDelay()+25);
       this._daypartTimer=setTimeout(()=>{
         this._daypartTimer=null;
         if(!this._canAutoSync())return;
@@ -483,7 +522,7 @@
       },delay);
     }
     _syncDaypartTrack(forceResume=false){
-      if(!this._playing||!this._volume||this._hidden()||this._disposed||this._audioSession?.state==='interrupted'||!this._auto&&!this._broadcast?.enabled&&!forceResume)return null;
+      if(!this._playing||!this._volume||this._hidden()||this._disposed||this._audioSession?.state==='interrupted'||!this._auto&&!this._broadcastPlan()&&this._currentId!==CLOISTERED_TRACK.id&&!forceResume)return null;
       const id=this._broadcastPlan()?.id||this._normalTrackId();if(id===this._currentId&&!forceResume)return null;
       if(this._daypartSync?.id===id)return this._daypartSync.promise;
       const pending={id,promise:null};this._daypartSync=pending;
@@ -549,8 +588,64 @@
           if(source.playbackRate&&source.playbackRate.value!==1){source.playbackRate.cancelScheduledValues?.(now);source.playbackRate.setValueAtTime(1,now);}
           if(source.detune&&source.detune.value!==0){source.detune.cancelScheduledValues?.(now);source.detune.setValueAtTime(0,now);}
         }
+        for(const record of [...this._streamPreparations,...Array.from(this._sessions,s=>s.recording).filter(r=>r?.streaming)]){
+          const audio=record.element;if(audio.defaultPlaybackRate!==1)audio.defaultPlaybackRate=1;if(audio.playbackRate!==1)audio.playbackRate=1;if('preservesPitch' in audio)audio.preservesPitch=true;
+        }
       }catch(_){/* Unsupported platform properties retain their native 1x default. */}
       finally{this._normalizingRate=false;}
+    }
+    _createCloisteredStream(id){
+      if(id!==CLOISTERED_TRACK.id||typeof this._context?.createMediaElementSource!=='function'||!global.document?.createElement)return null;
+      let element,source,gain,record;
+      try{
+        element=global.document.createElement('audio');element.preload='none';element.autoplay=false;element.controls=false;element.loop=true;element.defaultPlaybackRate=1;element.playbackRate=1;
+        element.setAttribute('playsinline','');element.setAttribute('webkit-playsinline','');if('preservesPitch' in element)element.preservesPitch=true;
+        source=this._context.createMediaElementSource(element);gain=this._context.createGain();gain.gain.value=0;source.connect(gain);gain.connect(this._master);
+        record={streaming:true,element,source,gain,session:null,disposed:false,error:null,retireTimer:null,playPending:false,playEpoch:0,waiting:false};
+        record.metadata=()=>{if(record.disposed)return;this._syncStreamingPosition(record,this._broadcastPlan(),true);this._notifyState();};
+        record.stateChange=()=>{if(!record.disposed)this._notifyState();};
+        record.waitingChange=()=>{if(!record.disposed){record.waiting=true;this._notifyState();}};
+        record.playing=()=>{
+          if(record.disposed)return;if(record.session&&!record.session.active){element.pause();return;}
+          record.waiting=false;const plan=this._broadcastPlan();
+          if(record.session&&plan?.id!==CLOISTERED_TRACK.id){const change=this._syncDaypartTrack(true);change?.catch(error=>this._playbackFailed(error));}
+          else this._syncStreamingPosition(record,plan);
+          this._notifyState();
+        };
+        record.failure=()=>{if(record.disposed)return;record.error=new Error('音源を読み込めませんでした。通信を確認して、再生ボタンでお試しください。');if(record.session?.active&&this._session===record.session)this._playbackFailed(record.error);};
+        element.addEventListener('loadedmetadata',record.metadata);element.addEventListener('error',record.failure);element.addEventListener('ratechange',this._rateChangeHandler);
+        element.addEventListener('playing',record.playing);for(const event of ['waiting','stalled'])element.addEventListener(event,record.waitingChange);for(const event of ['canplay','pause'])element.addEventListener(event,record.stateChange);
+        element.src=CLOISTERED_TRACK.recording;this._streamPreparations.add(record);return record;
+      }catch(_){
+        try{element?.pause();element?.removeAttribute?.('src');element?.load?.();source?.disconnect();gain?.disconnect();}catch(_){}
+        return null;
+      }
+    }
+    _syncStreamingPosition(record,plan,force=false){
+      if(record?.disposed||!record?.streaming||plan?.id!==CLOISTERED_TRACK.id||record.element.readyState<1)return;
+      const duration=Number.isFinite(record.element.duration)&&record.element.duration>0?record.element.duration:CLOISTERED_TRACK.duration,position=plan.position%duration;
+      if(force||Math.abs(record.element.currentTime-position)>.35){try{record.element.currentTime=position;}catch(_){return;}}
+      if(record.session){record.session.position=position;record.session.start=this._context.currentTime-position;record.session.score.duration=duration;}
+    }
+    _startStreamingPlayback(record){
+      if(!record||record.disposed||this._hidden()||!this._volume)return;
+      this._syncStreamingPosition(record,this._broadcastPlan());
+      if(record.playPending&&!record.element.paused)return;
+      const epoch=++record.playEpoch;record.playPending=true;record.error=null;
+      // Call in the same user gesture as the output sink/context. Native media
+      // buffers compressed data incrementally; it never creates a six-minute
+      // stereo PCM AudioBuffer. Loading may outlast the autoplay deadline.
+      try{Promise.resolve(record.element.play()).then(()=>{if(epoch!==record.playEpoch||record.disposed)return;record.playPending=false;record.playing();},error=>{
+        if(epoch!==record.playEpoch||record.disposed)return;record.playPending=false;if(this._hidden()||!this._volume)return;
+        record.error=error;if(record.session?.active&&this._session===record.session)this._playbackFailed(error);
+      });}catch(error){record.playPending=false;record.error=error;}
+    }
+    _releaseStreaming(record){
+      if(!record||record.disposed)return;record.disposed=true;clearTimeout(record.retireTimer);this._streamPreparations.delete(record);
+      const element=record.element;element.removeEventListener('loadedmetadata',record.metadata);element.removeEventListener('error',record.failure);element.removeEventListener('ratechange',this._rateChangeHandler);
+      element.removeEventListener('playing',record.playing);for(const event of ['waiting','stalled'])element.removeEventListener(event,record.waitingChange);for(const event of ['canplay','pause'])element.removeEventListener(event,record.stateChange);
+      try{element.pause();element.removeAttribute('src');element.load();}catch(_){}
+      try{record.source.disconnect();record.gain.disconnect();}catch(_){}record.session=null;
     }
     _connectOutput(ctx){
       if(this._preparePlaybackSession()){this._master.connect(ctx.destination);return;}
@@ -574,7 +669,7 @@
       }
       this._master.connect(ctx.destination);
     }
-    async _resumeOutput(){
+    async _resumeOutput(stream=null){
       const token=++this._outputToken;
       if(this._disposed||!this._context||this._hidden()||!this._volume)return false;
       this._preparePlaybackSession();
@@ -585,8 +680,10 @@
       try {
         const resume=this._context.resume();
         let play;try {play=this._audioElement?.play();}catch(error){play=Promise.reject(error);}
+        this._startStreamingPlayback(stream);
         await Promise.all([resume,play]);
         if(token!==this._outputToken||this._disposed||this._hidden()||!this._volume)return false;
+        if(stream?.error)throw stream.error;
         return true;
       } catch(error){
         if(token!==this._outputToken||this._disposed)return false;
@@ -596,6 +693,7 @@
     _suspendOutput(){
       ++this._outputToken;
       try {this._audioElement?.pause();}catch(_){}
+      for(const record of [...this._streamPreparations,...Array.from(this._sessions,s=>s.recording).filter(r=>r?.streaming)])try{record.playEpoch++;record.playPending=false;record.element.pause();}catch(_){}
       this._releasePlaybackSession();
       return this._context?.suspend().catch(()=>{});
     }
@@ -660,12 +758,24 @@
     async play(id=this._normalTrackId()){
       if(this._disposed)throw new Error('Music player has been disposed.');
       if(!trackById.has(id))throw new RangeError(`Unknown music track: ${id}`);
-      if(!this._auto&&id!==BROADCAST_TRACK.id)this._manualId=id;
+      if(!this._auto&&id!==BROADCAST_TRACK.id&&id!==CLOISTERED_TRACK.id)this._manualId=id;
       const plan=this._broadcastPlan();return this._playTrack(plan?.id||id,plan);
     }
     async _playTrack(id,broadcast=null){
       const current=this._session,elapsed=current&&this._context?Math.max(0,(this._context.currentTime-current.start)%current.score.duration):0;
       const needsSeek=broadcast&&(current?.broadcastRevision!==broadcast.revision||Math.abs(elapsed-broadcast.position)>.35)||!broadcast&&current?.broadcastRevision!==undefined;
+      if(this._playing&&this._currentId===id&&current?.recording?.streaming){
+        const token=this._token,record=current.recording;
+        this._syncStreamingPosition(record,broadcast,needsSeek);
+        try{
+          if(await this._resumeOutput(record)){
+            if(token!==this._token||this._disposed)return;
+            const latest=this._broadcastPlan();if((latest?.revision??null)!==(broadcast?.revision??null)||latest?.id!==id)return this.play(this._normalTrackId());
+            current.broadcastRevision=latest.revision;this._syncStreamingPosition(record,latest);this._schedule();this._armDaypartTimer();this._notifyState();
+          }
+        }catch(error){if(token!==this._token||this._disposed)return;this.pause();throw error;}
+        return;
+      }
       if(this._playing&&this._currentId===id&&!needsSeek){
         const token=this._token;
         try {if(await this._resumeOutput()){this._schedule();this._armDaypartTimer();}}
@@ -676,14 +786,15 @@
       this._clearDaypartTimer();
       clearTimeout(this._pauseTimer);this._pauseTimer=null;
       this._ensureContext();
-      try {if(!this._hidden()&&this._volume)await this._resumeOutput();}
-      catch(error){if(token!==this._token||this._disposed)return;this.pause();throw error;}
-      if(token!==this._token||this._disposed)return;
+      const stream=this._createCloisteredStream(id);
+      try {if(!this._hidden()&&this._volume)await this._resumeOutput(stream);}
+      catch(error){this._releaseStreaming(stream);if(token!==this._token||this._disposed)return;this.pause();throw error;}
+      if(token!==this._token||this._disposed){this._releaseStreaming(stream);return;}
       this._clearScheduler();
       // The shared programme may have changed while autoplay was awaiting a
       // gesture. Resolve it again before committing the newly resumed source.
       const latest=this._broadcastPlan();
-      if((latest?.revision??null)!==(broadcast?.revision??null)||latest&&latest.id!==id)return this.play(this._normalTrackId());
+      if((latest?.revision??null)!==(broadcast?.revision??null)||latest&&latest.id!==id){this._releaseStreaming(stream);return this.play(this._normalTrackId());}
       broadcast=latest;
       const same=id===this._currentId,position=broadcast?broadcast.position:same?this._resumePosition:0;
       const previous=this._session;this._retire(previous,.25);
@@ -699,6 +810,7 @@
       const session={id,bus,roomBus,score,voices:new Set(),recording:null,recordingTried:false,active:true,start:ctx.currentTime+.055-position,position,eventIndex:0,cycle:0};
       while(session.eventIndex<score.events.length&&score.events[session.eventIndex].beat*score.secondsPerBeat<position)session.eventIndex++;
       if(broadcast)session.broadcastRevision=broadcast.revision;
+      if(stream){session.recording=stream;session.recordingTried=true;stream.session=session;this._streamPreparations.delete(stream);this._syncStreamingPosition(stream,broadcast,true);this._smoothGain(stream.gain.gain,1,.18);}
       this._session=session;this._sessions.add(session);
       bus.gain.linearRampToValueAtTime(1,ctx.currentTime+.25);
       roomBus.gain.linearRampToValueAtTime(1,ctx.currentTime+.25);
@@ -711,6 +823,7 @@
     }
     pause(){
       ++this._token;this._playing=false;this._daypartSync=null;this._clearScheduler();this._clearDaypartTimer();
+      for(const record of [...this._streamPreparations])this._releaseStreaming(record);
       this._notifyState();
       clearTimeout(this._pauseTimer);this._pauseTimer=null;
       const ctx=this._context;if(!ctx)return;
@@ -757,11 +870,11 @@
         // removes these samples so loop points describe the written bars.
         const seconds=track.recordingOnly?buffer.duration:Math.min(buffer.duration,track.duration);
         if(!Number.isFinite(seconds)||seconds<1)throw new Error('音源の読み込みを完了できませんでした。再生ボタンでお試しください。');
-        const source=ctx.createBufferSource(),gain=ctx.createGain(),now=ctx.currentTime;
-        const broadcast=session.broadcastRevision===undefined?null:this._broadcastPlan();
-        if(broadcast&&(broadcast.revision!==session.broadcastRevision||broadcast.id!==session.id)){
+        const now=ctx.currentTime,broadcast=this._broadcastPlan();
+        if((broadcast?.revision??null)!==(session.broadcastRevision??null)||broadcast&&broadcast.id!==session.id){
           const change=this._syncDaypartTrack(true);if(change)await change;return;
         }
+        const source=ctx.createBufferSource(),gain=ctx.createGain();
         source.buffer=buffer;source.loop=!broadcast||broadcast.mode==='loop';source.loopStart=0;source.loopEnd=seconds;
         source.playbackRate?.setValueAtTime(1,now);source.detune?.setValueAtTime(0,now);
         // Supplied recordings have no substitute synthesized score. Preserve
@@ -822,7 +935,8 @@
       session.active=false;session.recordingRequest?.abort();
       if(session.recording){
         this._smoothGain(session.recording.gain.gain,0,fade);
-        try{session.recording.source.stop(this._context.currentTime+fade+.025);}catch(_){}
+        if(session.recording.streaming){session.recording.retireTimer=setTimeout(()=>{if(!session.active)this._releaseSession(session);},(fade+.025)*1000);}
+        else try{session.recording.source.stop(this._context.currentTime+fade+.025);}catch(_){}
       }
       this._smoothGain(session.bus.gain,0,fade);
       if(session.roomBus)this._smoothGain(session.roomBus.gain,0,fade);
@@ -832,12 +946,15 @@
     }
     _releaseSession(session){
       if(session.recording){
+        if(session.recording.streaming){this._releaseStreaming(session.recording);session.recording=null;}
+        else{
         const {source,gain}=session.recording;source.onended=null;
         try{source.stop(this._context.currentTime);}catch(_){}
         // Disconnect even if a platform rejects stopping an ended source, so
         // a replaced recording cannot retain an audible connection.
         try{source.disconnect();}catch(_){}try{gain.disconnect();}catch(_){}try{source.buffer=null;}catch(_){}
         session.recording=null;
+        }
       }
       try{session.bus.disconnect();session.roomBus?.disconnect();}catch(_){}
       this._sessions.delete(session);
@@ -1057,6 +1174,7 @@
     async dispose(){
       if(this._disposed)return;this._disposed=true;++this._token;this._playing=false;this._daypartSync=null;
       this._clearScheduler();this._clearDaypartTimer();clearTimeout(this._pauseTimer);this._pauseTimer=null;
+      for(const record of [...this._streamPreparations])this._releaseStreaming(record);
       if(typeof document!=='undefined')document.removeEventListener('visibilitychange',this._visibilityHandler);
       global.removeEventListener?.('pagehide',this._pageHideHandler);
       global.removeEventListener?.('pageshow',this._pageShowHandler);
@@ -1269,6 +1387,7 @@
   global.SengokuSoundEffects=SengokuSoundEffects;
   global.SENGOKU_MUSIC_TRACKS=TRACKS;
   global.SENGOKU_BROADCAST_TRACK=BROADCAST_TRACK;
+  global.SENGOKU_CLOISTERED_TRACK=CLOISTERED_TRACK;
   global.SENGOKU_BROADCAST_PLAYLIST=BROADCAST_PLAYLIST;
   global.SengokuMusic=SengokuMusic;
 })(typeof window!=='undefined'?window:globalThis);
