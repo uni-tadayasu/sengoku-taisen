@@ -1,0 +1,215 @@
+// The Insei adviser scores explicit, inspectable game rules. No generated text
+// can become executable code, and no player save can grant world authority.
+const S = (db, sql, ...args) => db.prepare(sql).bind(...args);
+const rows = result => result?.results || [];
+const copy = value => JSON.parse(JSON.stringify(value));
+const RESOURCES = ['gold', 'rice', 'wood', 'stone'];
+const LABELS = {gold:'金銭',rice:'兵糧',wood:'木材',stone:'石材'};
+const zero = () => ({production:{gold:0,rice:0,wood:0,stone:0},constructionCostPercent:0,recruitCostPercent:0});
+const CHANGED = '全拠点の天下令・身分・保存が更新されました。最新の案を確認してください。';
+const ACCESS = '天下令を決められるのは、現在の上皇・法皇本人だけです。';
+const HOLDER = `SELECT r.* FROM court_retirement_holders r WHERE r.retired_at<=?
+ AND (r.ordained_at IS NULL OR r.ordained_at<=?)
+ AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=r.user_id AND b.active=1)
+ AND NOT EXISTS(SELECT 1 FROM player_expulsions e WHERE e.user_id=r.user_id AND e.pending=1)
+ ORDER BY r.retired_at,r.user_id LIMIT 1`;
+
+export const WORLD_RULE_CATEGORIES = [
+ {id:'economy',name:'生産方針',options:[
+  {id:'balanced',name:'均衡発展',description:'金銭・兵糧・木材・石材の生産 +10%。',production:{gold:10,rice:10,wood:10,stone:10}},
+  {id:'harvest',name:'農本振興',description:'兵糧生産 +30%、金銭生産 −10%。',production:{gold:-10,rice:30}},
+  {id:'commerce',name:'交易繁栄',description:'金銭生産 +30%、兵糧生産 −10%。',production:{gold:30,rice:-10}},
+  {id:'materials',name:'山林開発',description:'木材生産 +30%、石材生産 +20%、金銭生産 −5%。',production:{gold:-5,wood:30,stone:20}}
+ ]},
+ {id:'works',name:'普請・研究方針',options:[
+  {id:'standard',name:'通常の普請',description:'普請・研究費を通常どおりにします。'},
+  {id:'rebuild',name:'復興支援',description:'普請・研究の資源費 −20%、金銭生産 −10%。',production:{gold:-10},constructionCostPercent:-20},
+  {id:'industry',name:'工房奨励',description:'木材・石材生産 +25%、普請・研究の資源費 +10%。',production:{wood:25,stone:25},constructionCostPercent:10}
+ ]},
+ {id:'military',name:'募兵方針',options:[
+  {id:'regular',name:'通常の募兵',description:'募兵費を通常どおりにします。'},
+  {id:'volunteers',name:'志願兵奨励',description:'募兵の資源費 −15%、金銭生産 −5%。',production:{gold:-5},recruitCostPercent:-15},
+  {id:'demobilize',name:'帰農奨励',description:'兵糧生産 +20%、募兵の資源費 +10%。',production:{rice:20},recruitCostPercent:10}
+ ]}
+];
+export const WORLD_RULE_GOALS = [
+ {id:'balanced',name:'天下の均衡',description:'資源不足と育成状況を総合して比較します。'},
+ {id:'livelihood',name:'領民の暮らし',description:'兵糧と不足資源の安定供給を重視します。'},
+ {id:'development',name:'拠点の発展',description:'普請・研究の負担と木材・石材を重視します。'},
+ {id:'readiness',name:'軍備の充実',description:'募兵の負担と兵糧を重視します。'}
+];
+function effectLabels(effects) {
+ const signed = n => (n > 0 ? '+' : '−') + Math.abs(n) + '%';
+ return [
+  ...RESOURCES.filter(key => effects.production[key]).map(key => LABELS[key] + '生産 ' + signed(effects.production[key])),
+  ...(effects.constructionCostPercent ? ['普請・研究費 ' + signed(effects.constructionCostPercent)] : []),
+  ...(effects.recruitCostPercent ? ['募兵費 ' + signed(effects.recruitCostPercent)] : [])
+ ];
+}
+function plans() {
+ const result = [];
+ for (const economy of WORLD_RULE_CATEGORIES[0].options) for (const works of WORLD_RULE_CATEGORIES[1].options) for (const military of WORLD_RULE_CATEGORIES[2].options) {
+  const effects = zero();
+  for (const option of [economy, works, military]) {
+   for (const key of RESOURCES) effects.production[key] += option.production?.[key] || 0;
+   effects.constructionCostPercent += option.constructionCostPercent || 0;
+   effects.recruitCostPercent += option.recruitCostPercent || 0;
+  }
+  result.push({id:[economy.id,works.id,military.id].join('_'),name:[economy.name,works.name,military.name].join('・'),rules:{economy:economy.id,works:works.id,military:military.id},effects,effectLabels:effectLabels(effects)});
+ }
+ result.push({id:'neutral',name:'天下令を解除して通常のルールへ',rules:{economy:'neutral',works:'standard',military:'regular'},effects:zero(),effectLabels:['天下令による補正なし']});
+ return result;
+}
+export const WORLD_RULE_PLANS = plans();
+const BY_ID = new Map(WORLD_RULE_PLANS.map(plan => [plan.id, plan]));
+const defaultState = () => ({revision:0,plan_id:'neutral',effective_elapsed_ms:0,sealed_elapsed_ms:0,actor_id:null,actor_name:'',actor_title:'',updated_at:0});
+const stateRow = async db => await S(db,'SELECT * FROM insei_world_rule_state WHERE id=1').first() || defaultState();
+const stateGuard = revision => ({sql:'COALESCE((SELECT revision FROM insei_world_rule_state WHERE id=1),0)=?',args:[revision]});
+const holderDto = holder => holder ? {id:holder.user_id,name:holder.name,title:holder.kind==='cloistered-emperor'?'法皇':'上皇',kind:holder.kind,successionId:holder.succession_id} : null;
+const combine = (a,b) => ({...a,sql:'('+a.sql+') AND ('+b.sql+')',args:[...a.args,...b.args]});
+
+function currentDto(state) {
+ const plan = BY_ID.get(state.plan_id) || BY_ID.get('neutral');
+ return {...copy(plan),revision:Number(state.revision),effectiveElapsedMs:Number(state.effective_elapsed_ms),adoptedAt:Number(state.updated_at),actorName:state.actor_name||'',actorTitle:state.actor_title||''};
+}
+async function analysis(db) {
+ const stats = await S(db,`SELECT COUNT(*) AS players,
+  COUNT(DISTINCT json_extract(p.save_json,'$.state.home')) AS bases,
+  COALESCE(AVG(CASE WHEN COALESCE(json_extract(p.save_json,'$.state.resources.rice'),0)<2000 THEN 1.0 ELSE 0 END),0) AS food_shortage,
+  COALESCE(AVG(CASE WHEN MIN(COALESCE(json_extract(p.save_json,'$.state.resources.wood'),0),COALESCE(json_extract(p.save_json,'$.state.resources.stone'),0))<1500 THEN 1.0 ELSE 0 END),0) AS material_shortage,
+  COALESCE(AVG(CASE WHEN COALESCE(json_extract(p.save_json,'$.state.resources.gold'),0)<2000 THEN 1.0 ELSE 0 END),0) AS gold_shortage,
+  COALESCE(AVG(MIN(20,COALESCE(json_extract(p.save_json,'$.state.sentoDevelopment.buildings.keep'),json_extract(p.save_json,'$.state.buildings.keep'),1))/20.0),0) AS development
+ FROM player_saves p JOIN users u ON u.id=p.user_id
+ WHERE NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=u.id AND b.active=1)
+ AND NOT EXISTS(SELECT 1 FROM player_expulsions e WHERE e.user_id=u.id AND e.pending=1)`).first();
+ const observedPlayers=Number(stats.players||0),observedBases=Number(stats.bases||0),foodShortagePercent=Math.round(100*Number(stats.food_shortage||0)),materialShortagePercent=Math.round(100*Number(stats.material_shortage||0)),goldShortagePercent=Math.round(100*Number(stats.gold_shortage||0)),developmentPercent=Math.round(100*Number(stats.development||0));
+ return {baseCount:129,observedPlayers,observedBases,foodShortagePercent,materialShortagePercent,goldShortagePercent,developmentPercent,
+  summary:observedPlayers ? `${observedPlayers}領主・${observedBases}種類の本拠の保存済み状況を集計。兵糧が少ない領主 ${foodShortagePercent}%、資材が少ない領主 ${materialShortagePercent}%。` : '集計できる領主データがないため、選んだ目標に沿って標準的な案を比較しています。'};
+}
+export function proposeWorldRules(stats, goal='balanced') {
+ const food=Number(stats.foodShortagePercent||0)/100,materials=Number(stats.materialShortagePercent||0)/100,gold=Number(stats.goldShortagePercent||0)/100,development=Number(stats.developmentPercent||0)/100;
+ const weight={gold:1+gold*2,rice:1+food*2,wood:.65+materials,stone:.65+materials,works:.5+(1-development),recruit:.5};
+ if(goal==='livelihood'){weight.rice+=3;weight.gold+=.5;}
+ if(goal==='development'){weight.wood+=1.8;weight.stone+=1.8;weight.works+=3;}
+ if(goal==='readiness'){weight.rice+=1.5;weight.gold+=.5;weight.recruit+=4;}
+ const goalName=WORLD_RULE_GOALS.find(item=>item.id===goal)?.name||'天下の均衡';
+ return WORLD_RULE_PLANS.filter(plan=>plan.id!=='neutral').map(plan=>{
+  const e=plan.effects,score=Math.round((RESOURCES.reduce((sum,key)=>sum+e.production[key]*weight[key],0)-e.constructionCostPercent*weight.works-e.recruitCostPercent*weight.recruit)*10)/10;
+  const reasons=[`${goalName}を目標に、36通りの生産・普請・募兵方針を比較しました。`];
+  if(food>=.25&&e.production.rice>0)reasons.push(`兵糧が少ない領主 ${stats.foodShortagePercent}% に対し、兵糧生産を ${e.production.rice}% 高めます。`);
+  if(materials>=.25&&(e.production.wood>0||e.production.stone>0))reasons.push(`資材が少ない領主 ${stats.materialShortagePercent}% の発展を、木材・石材の増産で支えます。`);
+  if(e.constructionCostPercent<0)reasons.push(`普請・研究費を ${-e.constructionCostPercent}% 下げ、拠点の育成を進めやすくします。`);
+  if(e.recruitCostPercent<0)reasons.push(`募兵費を ${-e.recruitCostPercent}% 下げ、兵力の補充を支えます。`);
+  const tradeoffs=[...RESOURCES.filter(key=>e.production[key]<0).map(key=>LABELS[key]+'生産 '+e.production[key]+'%'),...(e.constructionCostPercent>0?['普請・研究費 +'+e.constructionCostPercent+'%']:[]),...(e.recruitCostPercent>0?['募兵費 +'+e.recruitCostPercent+'%']:[])];
+  if(tradeoffs.length)reasons.push('配分の代わりに '+tradeoffs.join('、')+' となります。');
+  if(reasons.length===1)reasons.push('四つの資源を広く支える配分です。');
+  return {planId:plan.id,score,reasons};
+ }).sort((a,b)=>b.score-a.score||a.planId.localeCompare(b.planId)).slice(0,3);
+}
+const quoteToken = (h,user,holder,revision,plan) => h.hash(JSON.stringify(['insei-world-rule-v1',user.id,holder?.succession_id||'',revision,plan.id,plan.effects]));
+async function display(ctx, goal='balanced') {
+ const {db,user,helpers:h,now}=ctx;
+ const [state,holder,stats,history]=await Promise.all([stateRow(db),S(db,HOLDER,now,now).first(),analysis(db),S(db,'SELECT result_json FROM insei_world_rule_events ORDER BY revision DESC LIMIT 20').all()]);
+ const available=holder?.user_id===user.id&&!user.expulsion_pending;
+ const catalog=await Promise.all(WORLD_RULE_PLANS.map(async plan=>({...copy(plan),token:available?await quoteToken(h,user,holder,Number(state.revision),plan):'',canAdopt:available&&plan.id!==state.plan_id,reason:!available?ACCESS:plan.id===state.plan_id?'現在の天下令です。':null})));
+ let guard=combine(h.roleCommitGuard(user),stateGuard(Number(state.revision)));
+ guard=combine(guard,{sql:`COALESCE((SELECT json_array(user_id,succession_id,kind) FROM (${HOLDER})), '')=?`,args:[now,now,holder?JSON.stringify([holder.user_id,holder.succession_id,holder.kind]):'']});
+ h.registerResponseGuard?.({...guard,code:'INSEI_RULES_CHANGED',message:CHANGED});
+ return {version:1,available,reason:available?null:ACCESS,holder:holderDto(holder),revision:Number(state.revision),serverNow:now,goal,scope:'all-bases',scopeLabel:'全領主の全拠点',analysis:stats,goals:copy(WORLD_RULE_GOALS),categories:WORLD_RULE_CATEGORIES.map(category=>({id:category.id,name:category.name,options:category.options.map(({id,name,description})=>({id,name,description}))})),current:currentDto(state),plans:catalog,proposals:proposeWorldRules(stats,goal),history:rows(history).map(row=>JSON.parse(row.result_json))};
+}
+
+// Add a verified world-rule timeline to the existing temporal economy proof.
+// Empty accessWindows deliberately grant no Kyoto ownership or appointment.
+export async function attachWorldRulesContext(db,user,save,clock,context,h) {
+ if(!save?.state?.walking?.campaignId){const state=await stateRow(db);return {...context,guard:combine(context.guard,stateGuard(Number(state.revision)))}};
+ const elapsed=Math.max(0,Math.floor(clock.elapsedMs)),anchor=Math.max(0,Math.floor(save.state.worldClock?.elapsedMs||0));
+ const result=await db.batch([
+  // Seal neutral time too: the very first adoption must not precede an
+  // ordinary player's already confirmed income interval.
+  S(db,`INSERT INTO insei_world_rule_state(id,sealed_elapsed_ms) VALUES(1,?)
+   ON CONFLICT(id) DO UPDATE SET sealed_elapsed_ms=MAX(sealed_elapsed_ms,excluded.sealed_elapsed_ms)
+   WHERE excluded.sealed_elapsed_ms>sealed_elapsed_ms`,elapsed),
+  S(db,'SELECT * FROM insei_world_rule_state WHERE id=1'),
+  S(db,`SELECT revision,plan_id,effective_elapsed_ms FROM insei_world_rule_events
+   WHERE effective_elapsed_ms<=? AND (effective_elapsed_ms>? OR revision=COALESCE((SELECT revision FROM insei_world_rule_events WHERE effective_elapsed_ms<=? ORDER BY effective_elapsed_ms DESC LIMIT 1),0))
+   ORDER BY effective_elapsed_ms LIMIT 514`,elapsed,anchor,anchor)
+ ]);
+ const state=rows(result[1])[0];
+ if(!state.revision)return {...context,guard:combine(context.guard,stateGuard(0))};
+ const points=rows(result[2]).map(row=>({revision:Number(row.revision),effectiveElapsedMs:Number(row.effective_elapsed_ms),planId:row.plan_id,effects:copy((BY_ID.get(row.plan_id)||BY_ID.get('neutral')).effects)}));
+ if(!points.length||points[0].effectiveElapsedMs>anchor)points.unshift({revision:0,effectiveElapsedMs:0,planId:'neutral',effects:zero()});
+ const truncated=points.length>513;if(truncated)points.length=513;
+ const through=truncated?points.at(-1).effectiveElapsedMs:elapsed;
+ const campaignId=save.state.walking.campaignId,old=context.projection;
+ const projection=old?copy(old):{version:1,campaignId,revision:0,proof:'',asOfElapsedMs:through,accessWindows:[],base:{id:'kyoto_gosho',revision:0,createdElapsedMs:0,initial:{castleLevel:1},history:[],jobs:[]}};
+ projection.asOfElapsedMs=Math.min(projection.asOfElapsedMs,through);
+ const clip=windows=>windows.filter(window=>window.fromElapsedMs<=projection.asOfElapsedMs).map(window=>({...window,toElapsedMs:window.toElapsedMs===null||window.toElapsedMs>projection.asOfElapsedMs?null:window.toElapsedMs}));
+ projection.accessWindows=clip(projection.accessWindows);
+ if(projection.enhancementWindows)projection.enhancementWindows=clip(projection.enhancementWindows);
+ projection.base.createdElapsedMs=Math.min(projection.base.createdElapsedMs,projection.asOfElapsedMs);
+ projection.worldRules={version:1,revision:Number(state.revision),points:points.filter(point=>point.effectiveElapsedMs<=projection.asOfElapsedMs)};
+ if(!projection.worldRules.points.length)projection.worldRules.points=[{revision:0,effectiveElapsedMs:0,planId:'neutral',effects:zero()}];
+ if(truncated)projection.hasMore=true;
+ projection.proof=await h.hash(JSON.stringify(['insei-world-projection-v1',user.id,campaignId,old?.proof||'',Number(state.revision)]));
+ return {projection,guard:combine(context.guard,stateGuard(Number(state.revision)))};
+}
+
+async function findReceipt(db,userId,requestId,digest,h) {
+ const row=await S(db,'SELECT * FROM insei_world_rule_requests WHERE actor_id=? AND request_id=?',userId,requestId).first();
+ if(row&&row.request_hash!==digest)h.fail(409,'REQUEST_ID_REUSED','この操作番号は別の天下令に使用されています。');
+ return row;
+}
+async function result(ctx,row,deviceId,idempotent) {
+ const {db,helpers:h}=ctx,user=await h.getUser(db,ctx.user.id);await h.requireAccountAccess(db,user);
+ const now=Date.now();
+ return {...await h.syncSnapshot(db,await h.getSyncRow(db,user.id),user,deviceId,now),worldRules:await display({...ctx,user,now}),receipt:JSON.parse(row.result_json),idempotent};
+}
+async function adopt(ctx) {
+ const {db,user,helpers:h}=ctx,raw=await h.readBody(ctx.request);
+ const allowed=['contractVersion','planId','quoteToken','expectedRulesRevision','successionId','confirmed','requestId','deviceId','expectedRevision'];
+ if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(key=>!allowed.includes(key))||raw.contractVersion!==1||raw.confirmed!==true||!Number.isSafeInteger(raw.expectedRulesRevision)||raw.expectedRulesRevision<0||!Number.isSafeInteger(raw.expectedRevision)||raw.expectedRevision<0||typeof raw.quoteToken!=='string'||!/^[a-f0-9]{64}$/.test(raw.quoteToken))h.fail(400,'INVALID_INPUT','天下令の案と確認内容を更新してください。');
+ const body={...raw,planId:h.idField(raw.planId,'天下令'),requestId:h.idField(raw.requestId,'操作番号'),deviceId:h.idField(raw.deviceId,'端末識別子'),successionId:h.idField(raw.successionId,'退位の記録')};
+ const plan=BY_ID.get(body.planId);if(!plan)h.fail(400,'INVALID_INPUT','一覧にある天下令を選んでください。');
+ const digest=await h.hash(JSON.stringify(['insei-world-rule-request-v1',user.id,body.planId,body.quoteToken,body.expectedRulesRevision,body.successionId,true]));
+ const prior=await findReceipt(db,user.id,body.requestId,digest,h);if(prior)return result(ctx,prior,body.deviceId,true);
+ const now=Date.now(),holder=await S(db,HOLDER,now,now).first();
+ if(!holder||holder.user_id!==user.id||user.expulsion_pending)h.fail(403,'INSEI_HOLDER_REQUIRED',ACCESS);
+ if(holder.succession_id!==body.successionId)h.fail(409,'INSEI_RULES_CHANGED',CHANGED);
+ await h.budget(db,'insei-world-rules:'+user.id,90,60000,now);
+ await h.settleWriterCycle(db,user,body.deviceId,body.expectedRevision,now);
+ const clock=await h.getWorldClock(db,Date.now()),state=await stateRow(db);
+ if(Number(state.revision)!==body.expectedRulesRevision)h.fail(409,'INSEI_RULES_CHANGED',CHANGED);
+ if(body.quoteToken!==await quoteToken(h,user,holder,Number(state.revision),plan))h.fail(409,'INSEI_RULES_QUOTE_CHANGED','天下令の効果が更新されました。新しい案を確認してください。');
+ if(state.plan_id===plan.id)h.fail(409,'INSEI_RULES_SELECTED','すでに同じ天下令が施行されています。');
+ if(state.revision>=Number.MAX_SAFE_INTEGER-1)h.fail(409,'INSEI_RULES_CHANGED',CHANGED);
+ // Initialization is harmless; authority is tested in the receipt transaction.
+ await S(db,'INSERT INTO insei_world_rule_state(id) VALUES(1) ON CONFLICT(id) DO NOTHING').run();
+ const nonce=crypto.randomUUID(),role=h.roleCommitGuard(user),revision=Number(state.revision)+1,at=Date.now();
+ const receipt={id:body.requestId,kind:'world-rule',actorId:user.id,successionId:holder.succession_id,planId:plan.id,name:plan.name,revision,effectiveElapsedMs:0,at,actorName:holder.name,actorTitle:holderDto(holder).title,effectLabels:copy(plan.effectLabels)};
+ const gate='EXISTS(SELECT 1 FROM insei_world_rule_requests WHERE actor_id=? AND request_id=? AND commit_token=?)',args=[user.id,body.requestId,nonce];
+ const holderGuard=`COALESCE((SELECT json_array(user_id,succession_id,kind) FROM (${HOLDER})), '')=?`;
+ await db.batch([
+  S(db,`INSERT INTO insei_world_rule_requests(actor_id,request_id,request_hash,result_json,commit_token,created_at)
+   SELECT ?,?,?,json_set(?,'$.effectiveElapsedMs',MAX(sealed_elapsed_ms,effective_elapsed_ms,?)+1),?,?
+   FROM insei_world_rule_state WHERE id=1 AND revision=?
+   AND EXISTS(SELECT 1 FROM player_saves WHERE user_id=? AND revision=? AND writer_device_id=? AND lease_expires_at>?)
+   AND EXISTS(SELECT 1 FROM world_clock WHERE id=? AND revision=?) AND ${holderGuard} AND ${role.sql}
+   ON CONFLICT DO NOTHING`,user.id,body.requestId,digest,JSON.stringify(receipt),clock.elapsedMs,nonce,at,body.expectedRulesRevision,user.id,body.expectedRevision,body.deviceId,at,h.worldClockId,clock.revision,at,at,JSON.stringify([holder.user_id,holder.succession_id,holder.kind]),...role.args),
+  S(db,`UPDATE insei_world_rule_state SET revision=?,plan_id=?,effective_elapsed_ms=(SELECT json_extract(result_json,'$.effectiveElapsedMs') FROM insei_world_rule_requests WHERE actor_id=? AND request_id=?),actor_id=?,actor_name=?,actor_title=?,updated_at=? WHERE id=1 AND ${gate}`,revision,plan.id,user.id,body.requestId,user.id,holder.name,holderDto(holder).title,at,...args),
+  S(db,`INSERT INTO insei_world_rule_events(revision,plan_id,effective_elapsed_ms,result_json,created_at)
+   SELECT ?,?,json_extract(result_json,'$.effectiveElapsedMs'),result_json,created_at FROM insei_world_rule_requests WHERE actor_id=? AND request_id=? AND commit_token=?`,revision,plan.id,...args)
+ ]);
+ const accepted=await findReceipt(db,user.id,body.requestId,digest,h);
+ if(!accepted){await h.requireAccountAccess(db,user);h.fieldWriter(await h.getSyncRow(db,user.id),body.deviceId,body.expectedRevision,Date.now());h.fail(409,'INSEI_RULES_CHANGED',CHANGED);}
+ return result(ctx,accepted,body.deviceId,accepted.commit_token!==nonce);
+}
+export async function handleInseiWorldRules(ctx) {
+ await ctx.helpers.requireAccountAccess(ctx.db,ctx.user);
+ if(ctx.method==='GET'&&ctx.path==='/insei/rules') {
+  const keys=[...ctx.url.searchParams.keys()],goal=ctx.url.searchParams.get('goal')||'balanced';
+  if(keys.length>1||keys.some(key=>key!=='goal')||!WORLD_RULE_GOALS.some(item=>item.id===goal))ctx.helpers.fail(400,'INVALID_INPUT','院政AIの目標を選んでください。');
+  return {ok:true,worldRules:await display(ctx,goal)};
+ }
+ if(ctx.method==='POST'&&ctx.path==='/insei/rules/adopt'&&![...ctx.url.searchParams].length)return adopt(ctx);
+ ctx.helpers.fail(404,'NOT_FOUND','天下令の操作が見つかりません。');
+}
