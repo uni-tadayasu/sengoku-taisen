@@ -51,6 +51,7 @@ import {handleShogunate,campaignShogunateStatements,settleShogunateApprovals,rea
 import {applyPalaceControl} from './shogunate-independence.js';
 import {resolvePublicCourtOffices} from './public-court.js';
 import {courtProtectionSql,retainCourtHoldings} from './court-protection.js';
+import {nobleTerritoryCaptureEligible,nobleTerritoryCaptureAuthority} from './field-capture-authority.js';
 import {resolvePublicCityHonors} from './city-honors.js';
 import {messageRegister} from './message-addressing.js';
 import {handleAlliance,assertGuildJoinAllowed,treasuryGuard,treasuryContributionStatements,prepareRallyAttack,getAllianceDefense,rallyMarchStatements,rallyMarchCancellation,settleAllianceUnits} from './alliance.js';
@@ -63,8 +64,8 @@ import {readMusicBroadcast,handleAdminMusic} from './admin-music.js';
 import {readCloisteredMusic} from './cloistered-music.js';
 import {lordSupportSql,guardLordSupport,ensureResidency,residencySnapshot,residencyDirectory,residencyStart,initialResidencyStatements,residencyTargetGuard,prepareResidencySuccession,prepareResidencyCpuLosses} from './residency.js';
 const API = '/api/v1';
-const API_VERSION = '5.40.0';
-const API_FEATURES = Object.freeze({trades:true,moderation:true,playerExpulsion:true,moderatedNameReuse:true,deputyOperator:true,deputyOperations:true,privateOperationsLabels:true,deputyOfficer:true,kagoshimaProtected:true,premium:true,timedEvents:true,troopTrades:true,roamingBattles:true,roamingDeployment:true,covertDispatch:true,privatePlayerRoles:true,guildIcons:true,court:true,kyotoGosho:true,branches:true,branchBattles:true,branchFacilities:true,audioCalls:true,progression:true,armyPresets:true,allianceStrategy:true,sharedConquest:true,newcomerProtection:true,webPush:true,messagePush:true,pushDeviceTest:true,battleAdviser:true,battleCatalog:true,eventBattleRewards:true,shogunate:true,shogunateGovernance:true,attackTravel:true,castleResidency:true,retainerCastleStats:true,residencyRelocation:true,maintenanceUpkeep:true,strongholdDurability:true,chatReplies:true,chatMentions:true,covertReturnTravel:true,allianceUnitTravel:true,legacySaveRecovery:true,displayNameVariants:true,courtOffices:true,serverSummons:true,loginRewards:true,paidRerolls:true,supporterChoices:true,premiumGrowthMetrics:true,adminMusicBroadcast:true,rankRiceProduction:true,shogunateApproval:true,imperialSuccession:true,retiredEmperor:true,regency:true,courtEventRoom:true,imperialSuccessionApproval:true,courtEstate:true,fieldTerritories:true,fieldOwnerProjection:true,courtEstateField:true,courtMembership:true,fieldTerritoryAttacks:true,unifiedTerritoryOwners:true,regionalInheritance:true,regionalProtection:true,communityNotifications:true,manualChatRead:true,courtLineage:true,imperialHouse:true,fieldRelease:true,courtNegotiations:true,inseiNegotiations:true,courtNobles:true,imperialSuccessionEligibility:true,cloisteredEmperor:true,imperialRetirementSlots:true,retiredShogunateIndependence:true,sentoGosho:true,sentoFacilityUpgrades:true,sentoUnlimitedFacilities:true,imperialPalaceEnhancements:true,cloisteredReward:true,imperialSelfAccession:true,cloisteredEmperorCrest:true,insei:true,inseiTax:true,inseiOnmyoji:true,courtInterimAbdication:true,provisionalEmperorAI:true,regentMembershipRetention:true,cloisteredEmperorMusic:false,inseiDevelopment:true,inseiWorldRules:true,inseiFreeTextRules:true,inseiPlayerRules:true,sentoKugeDispatch:true,retainedKagoshimaDomestic:true,cloisteredEmperorAppointments:true,riceStockUpkeep:true,retiredReaccessionConsent:true,independentSentoBase:true});
+const API_VERSION = '5.41.0';
+const API_FEATURES = Object.freeze({trades:true,moderation:true,playerExpulsion:true,moderatedNameReuse:true,deputyOperator:true,deputyOperations:true,privateOperationsLabels:true,deputyOfficer:true,kagoshimaProtected:true,premium:true,timedEvents:true,troopTrades:true,roamingBattles:true,roamingDeployment:true,covertDispatch:true,privatePlayerRoles:true,guildIcons:true,court:true,kyotoGosho:true,branches:true,branchBattles:true,branchFacilities:true,audioCalls:true,progression:true,armyPresets:true,allianceStrategy:true,sharedConquest:true,newcomerProtection:true,webPush:true,messagePush:true,pushDeviceTest:true,battleAdviser:true,battleCatalog:true,eventBattleRewards:true,shogunate:true,shogunateGovernance:true,attackTravel:true,castleResidency:true,retainerCastleStats:true,residencyRelocation:true,maintenanceUpkeep:true,strongholdDurability:true,chatReplies:true,chatMentions:true,covertReturnTravel:true,allianceUnitTravel:true,legacySaveRecovery:true,displayNameVariants:true,courtOffices:true,serverSummons:true,loginRewards:true,paidRerolls:true,supporterChoices:true,premiumGrowthMetrics:true,adminMusicBroadcast:true,rankRiceProduction:true,shogunateApproval:true,imperialSuccession:true,retiredEmperor:true,regency:true,courtEventRoom:true,imperialSuccessionApproval:true,courtEstate:true,fieldTerritories:true,fieldOwnerProjection:true,courtEstateField:true,courtMembership:true,fieldTerritoryAttacks:true,unifiedTerritoryOwners:true,regionalInheritance:true,regionalProtection:true,communityNotifications:true,manualChatRead:true,courtLineage:true,imperialHouse:true,fieldRelease:true,courtNegotiations:true,inseiNegotiations:true,courtNobles:true,imperialSuccessionEligibility:true,cloisteredEmperor:true,imperialRetirementSlots:true,retiredShogunateIndependence:true,sentoGosho:true,sentoFacilityUpgrades:true,sentoUnlimitedFacilities:true,imperialPalaceEnhancements:true,cloisteredReward:true,imperialSelfAccession:true,cloisteredEmperorCrest:true,insei:true,inseiTax:true,inseiOnmyoji:true,courtInterimAbdication:true,provisionalEmperorAI:true,regentMembershipRetention:true,cloisteredEmperorMusic:false,inseiDevelopment:true,inseiWorldRules:true,inseiFreeTextRules:true,inseiPlayerRules:true,sentoKugeDispatch:true,retainedKagoshimaDomestic:true,cloisteredEmperorAppointments:true,riceStockUpkeep:true,retiredReaccessionConsent:true,independentSentoBase:true,nobleTerritoryCapture:true});
 const MAX_BODY = 16 * 1024;
 const MAX_SAVE_BODY = 2 * 1024 * 1024;
 const MAX_AVATAR_BYTES = 48 * 1024;
@@ -1756,6 +1757,16 @@ async function staffPersonalProgressStatement(db,user,save,now,gate,gateArgs,pro
   if(releasedCastleId)releasePersonalCastle(personal.state,releasedCastleId);
   return stmt(db,`UPDATE staff_campaign_backups SET save_json=?,updated_at=? WHERE user_id=? AND active=1 AND term_id=? AND ${gate}`,JSON.stringify(personal),now,user.id,backup.term_id,...gateArgs);
 }
+// A captured former home must not reappear when the deputy's appointment ends.
+// Keep its return destination and backup in the same atomic battle receipt.
+async function deputyCaptureStatement(db,user,save,capture,now,gate,gateArgs){
+  if(!capture||!user.is_deputy)return null;
+  const backup=await stmt(db,'SELECT * FROM deputy_campaign_backups WHERE user_id=? AND active=1',user.id).first();
+  if(!backup||backup.original_home!==capture.castleId)return null;
+  const personal=JSON.parse(backup.save_json),returnHome=fieldFallbackHome(save.state,null,capture.castleId);
+  fieldLoseCastle(personal.state,capture.castleId,returnHome);
+  return stmt(db,`UPDATE deputy_campaign_backups SET original_home=?,save_json=?,updated_at=? WHERE user_id=? AND active=1 AND term_id=? AND ${gate}`,returnHome,JSON.stringify(personal),now,user.id,backup.term_id,...gateArgs);
+}
 async function advanceDepartingStaff(db,row,user,backup,now,clock) {
   const until=Math.min(clock.elapsedMs,Number(backup.left_elapsed_ms??(user.staff_term!==backup.term_id?user.staff_since_ms:null)??clock.elapsedMs));
   const historical={...user,is_admin:false,is_staff:1,is_sento:false,staff_term:backup.term_id},save=normalizeGameSave(JSON.parse(row.save_json),historical,now,{reading:true,clock});
@@ -2165,7 +2176,7 @@ async function syncSnapshot(db,row,user,deviceId,now,{settle=false}={}) {
     entitlements:{sentoGosho:!!user.is_sento,courtProtected:!!user.is_court_protected,courtEstate:!user.expulsion_pending&&(!!user.is_court_protected||!!user.is_staff),edo:!!user.is_admin,ieyasuU:!!user.is_admin,kagoshima:!!user.is_deputy,shimazuU:!!user.is_deputy&&!user.is_admin&&(!user.is_staff||!!user.is_sento)}};
 }
 
-const FIELD_RULES=Object.freeze({minTroops:300,maxTroops:100000,commandCost:1,foodBase:150,foodPerTroop:.3,attackCooldownMs:60000,defenderProtectionMs:60000,proposalLifetimeMs:600000,allianceDurationMs:360000,maxLootPerResource:50000000,maxLootFraction:FIELD_LOOT_POLICY.fraction,lootFraction:FIELD_LOOT_POLICY.fraction,lootPolicy:FIELD_LOOT_POLICY.id,maxDefenderLossFraction:.1,operatorProtected:false,staffProtected:false,targetCastles:true,specialBaseBattles:true,occupiedTerritoryBattles:true,branchBattles:true,captureCastles:FIELD_CAPTURE_CASTLES,uncapturableCastles:['edo','kyoto_gosho','kagoshima','sento_gosho'],victoryRewards:{gold:0,rice:0,wood:0,stone:0},
+const FIELD_RULES=Object.freeze({minTroops:300,maxTroops:100000,commandCost:1,foodBase:150,foodPerTroop:.3,attackCooldownMs:60000,defenderProtectionMs:60000,proposalLifetimeMs:600000,allianceDurationMs:360000,maxLootPerResource:50000000,maxLootFraction:FIELD_LOOT_POLICY.fraction,lootFraction:FIELD_LOOT_POLICY.fraction,lootPolicy:FIELD_LOOT_POLICY.id,maxDefenderLossFraction:.1,operatorProtected:false,staffProtected:false,targetCastles:true,specialBaseBattles:true,occupiedTerritoryBattles:true,nobleTerritoryCapture:true,branchBattles:true,captureCastles:FIELD_CAPTURE_CASTLES,uncapturableCastles:['edo','kyoto_gosho','kagoshima','sento_gosho'],victoryRewards:{gold:0,rice:0,wood:0,stone:0},
   tactics:[{id:'balanced',name:'正攻法',food:1,modifier:1,loss:1},{id:'assault',name:'総攻撃',food:1.25,modifier:1.18,loss:1.35},{id:'siege',name:'包囲戦',food:1.65,modifier:.97,loss:.8},{id:'ambush',name:'伏兵',food:1.1,modifier:1.06,loss:.95}]});
 // A new fixed home takes effect when the role changes, even while the stored save retains its former castle.
 const FIELD_FIXED_HOME_SQL="(EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=u.id) OR u.id=(SELECT value FROM settings WHERE key='adminUserId') OR EXISTS(SELECT 1 FROM staff_members sm WHERE sm.user_id=u.id) OR EXISTS(SELECT 1 FROM deputy_operator_state ds WHERE ds.user_id=u.id))";
@@ -2238,7 +2249,11 @@ function fieldBranches(row,castleId,castle,clock,cyclePending,home,baseReason,re
     return{...branch,durability:branchDurability(branch,clock.elapsedMs),name:site.name,maxLevel:site.maxLevel,building:!!job,repairing:!!job?.repair,defenseTroops:defense?.force||0,defensePower:defense?.power||0,attackable:!reason,attackReason:reason};
   });
 }
-function fieldBattleMode(user,castleId,{legacy=false,regionProtected=false}={}) {return regionProtected||castleId==='edo'&&user.is_admin||castleId==='kyoto_gosho'&&user.is_staff&&!user.is_admin||castleId==='kagoshima'||castleId==='sento_gosho'&&user.is_sento?'reward':!legacy&&!user.is_court_protected&&FIELD_CAPTURE_CASTLES.includes(castleId)?'capture':'raid';}
+function fieldBattleMode(user,castleId,{legacy=false,regionProtected=false,isHome=true,nobleCapture=false}={}) {
+  if(regionProtected||castleId==='edo'&&user.is_admin||castleId==='kyoto_gosho'&&user.is_staff&&!user.is_admin||castleId==='kagoshima'||castleId==='sento_gosho'&&user.is_sento)return'reward';
+  if(!legacy&&!isHome&&nobleCapture&&!['edo','kyoto_gosho','kagoshima','sento_gosho'].includes(castleId))return'capture';
+  return !legacy&&!user.is_court_protected&&FIELD_CAPTURE_CASTLES.includes(castleId)?'capture':'raid';
+}
 function fieldRelationStatus(row,userId,elapsed) {
   if(!row||Number(row.expires_elapsed_ms)<=elapsed||Number(row.updated_elapsed_ms)<Math.floor(elapsed/WORLD_CYCLE_MS)*WORLD_CYCLE_MS)return 'neutral';
   if(row.status==='allied')return 'allied';
@@ -2290,7 +2305,7 @@ function fieldPlayerProjection(row,clock){
 }
 function mapFieldPlayer(row,viewer,relationship,clock,now,targetCastleId=null,inspectDefense=null,projection=null) {
   const {castles,cyclePending,storedHome,clan,alternatives,home,combat,armyProfile,retained,protectedCastles}=projection||fieldPlayerProjection(row,clock);
-  const castleId=targetCastleId||home,isHome=castleId===home,regionProtected=protectedCastles.has(castleId),battleMode=fieldBattleMode(row,castleId,{regionProtected});
+  const castleId=targetCastleId||home,isHome=castleId===home,regionProtected=protectedCastles.has(castleId),battleMode=fieldBattleMode(row,castleId,{regionProtected,isHome,nobleCapture:nobleTerritoryCaptureEligible(viewer)});
   const castle={...(!isHome?castles[castleId]:!row.is_admin&&storedHome==='edo'&&!alternatives.length&&castles.edo.owner===row.game_clan?castles.edo:castles[home])};
   if(isHome&&row.is_admin&&storedHome!=='edo')for(const key of ['troops','wall','level'])castle[key]=Math.max(castle[key],castles[storedHome][key]);
   if(isHome&&!row.is_admin&&!row.is_staff&&storedHome==='kyoto_gosho'){
@@ -2314,7 +2329,7 @@ function mapFieldPlayer(row,viewer,relationship,clock,now,targetCastleId=null,in
   const lastDefended=Math.max(row.last_defended_ms??-Infinity,battleMode==='reward'&&castleId==='kyoto_gosho'?(row.last_kyoto_gosho_defended_ms??-Infinity):-Infinity),protectedUntil=Number.isFinite(lastDefended)?lastDefended+FIELD_RULES.defenderProtectionMs:0;
   const baseReason=!viewer?'領主として接続してください。':self?'自分の城です。':viewer.householdCastleId&&viewer.householdCastleId===row.household_id?'同じ城の領主・家臣には攻撃できません。':castleId==='edo'&&viewer.courtEdoDenied?COURT_EDO_REASON:cyclePending&&Number(row.lease_expires_at)>now?'この領主は領地を精算中です。':relation==='allied'?'同盟の期間中です。':protectedUntil>clock.elapsedMs?'襲撃後の保護期間です。':!clock.running?'世界の共通時間が停止中です。':'';
   const branches=fieldBranches(row,castleId,castle,clock,cyclePending,home,baseReason,retained),reason=baseReason||(branches.some(branch=>branch.level>0&&!branch.fallen)?'大都市拠点へ攻めるには、残っている支拠点をすべて先に陥落させてください。':'');
-  return {playerId:row.id,name:row.name,clan,householdCastleId:row.household_id||null,householdRole:row.household_id?(row.household_lord===row.id?'lord':'retainer'):null,lordEpoch:Number(row.household_epoch||0),retainerCount:state.retainerSupport?.count||0,evaluation:evaluationRef(row.id),avatarVersion:row.avatar_version||null,homeCastleId:home,homeCastleName:CASTLE_BY_ID[home].name,targetCastleId:castleId,targetCastleName:CASTLE_BY_ID[castleId].name,isHome,battleMode,capturable:battleMode==='capture',regionProtected,protectedRegion:regionProtected?CASTLE_BY_ID[castleId].region:null,majorCity:MAJOR_CITIES.includes(castleId),level:castle.level,keepLevel,durability:defense.durability,defenseTroops:defense.force,defensePower:defense.power,armySummary:defense.army,branches,isSento:!!row.is_sento,isAdmin:!!row.is_admin,isDeputy:!!row.is_deputy,isStaff:!!row.is_staff&&!row.is_admin&&!row.is_sento,self,online:row.presence_seen!==null&&Number(row.presence_seen)>now-ONLINE_WINDOW,relationship:relation,protectedUntilElapsedMs:protectedUntil,attackable:!reason,attackReason:reason};
+  return {playerId:row.id,name:row.name,clan,householdCastleId:row.household_id||null,householdRole:row.household_id?(row.household_lord===row.id?'lord':'retainer'):null,lordEpoch:Number(row.household_epoch||0),retainerCount:state.retainerSupport?.count||0,evaluation:evaluationRef(row.id),avatarVersion:row.avatar_version||null,homeCastleId:home,homeCastleName:CASTLE_BY_ID[home].name,targetCastleId:castleId,targetCastleName:CASTLE_BY_ID[castleId].name,isHome,homeOwnershipProtected:isHome&&(!!row.is_court_protected||regionProtected||battleMode==='reward'),battleMode,capturable:battleMode==='capture',regionProtected,protectedRegion:regionProtected?CASTLE_BY_ID[castleId].region:null,majorCity:MAJOR_CITIES.includes(castleId),level:castle.level,keepLevel,durability:defense.durability,defenseTroops:defense.force,defensePower:defense.power,armySummary:defense.army,branches,isSento:!!row.is_sento,isAdmin:!!row.is_admin,isDeputy:!!row.is_deputy,isStaff:!!row.is_staff&&!row.is_admin&&!row.is_sento,self,online:row.presence_seen!==null&&Number(row.presence_seen)>now-ONLINE_WINDOW,relationship:relation,protectedUntilElapsedMs:protectedUntil,attackable:!reason,attackReason:reason};
 }
 function fieldHoldingTarget(row,home,castleId,castle,{courtEstate=false}={}){
   const level=Math.max(1,Math.min(castleLevelLimit(castleId),Number(castle?.level)||1));
@@ -2635,7 +2650,7 @@ async function fieldMe(db,user,url,now,request) {
   let reason=!s?'先に本拠をクラウドへ保存してください。':s.march?'本隊が進軍中です。到着後に次の出陣を選べます。':s.gameOver?'本拠を復元してください。':Number(row.cycle_index)<Math.floor(clock.elapsedMs/WORLD_CYCLE_MS)?'領地の精算を同期しています。':!s.worldClock?'共通時計へ同期してください。':!clock.running?'世界の共通時間が停止中です。':row.lease_expires_at<=now||deviceId&&row.writer_device_id!==deviceId?'この端末を操作端末にしてください。':cooldownUntil>clock.elapsedMs?'次の出陣までお待ちください。':s.command<1?'指示の回復をお待ちください。':s.troops<FIELD_RULES.minTroops?'出陣できる兵が足りません。':s.resources.rice<240?'兵糧が足りません。':'';
   if(!reason&&clock.elapsedMs-s.worldClock.elapsedMs>15000)reason='共通時計と本拠を同期してください。';
   const relations=await fieldOwnRelations(db,user.id,clock.elapsedMs),battles=rows(await stmt(db,'SELECT result_json FROM field_battles WHERE attacker_id=? OR defender_id=? ORDER BY occurred_elapsed_ms DESC,id DESC LIMIT 20',user.id,user.id).all()).map(b=>publicBattle(JSON.parse(b.result_json)));
-  return {ok:true,...await residencySnapshot(db,user.id,now,evaluationRef),protection:await protectionStatus(db,user.id,now),self:base?mapFieldPlayer(base,user,null,clock,now):null,revision:row?Number(row.revision):null,clock,rules:FIELD_RULES,attack:{ready:!reason,reason,canAttackEdoFromKyoto:emperor.canActForEmperor,availableTroops:s?.troops||0,minTroops:FIELD_RULES.minTroops,maxTroops:Math.min(s?.troops||0,FIELD_RULES.maxTroops),command:s?.command||0,rice:s?.resources.rice||0,cooldownUntilElapsedMs:cooldownUntil,remainingCooldownMs:Math.max(0,cooldownUntil-clock.elapsedMs)},relationships:relations.map(r=>mapFieldRelationship(r,user.id,clock.elapsedMs,r.target_name)),battles};
+  return {ok:true,...await residencySnapshot(db,user.id,now,evaluationRef),protection:await protectionStatus(db,user.id,now),self:base?mapFieldPlayer(base,user,null,clock,now):null,revision:row?Number(row.revision):null,clock,rules:FIELD_RULES,attack:{ready:!reason,reason,canCaptureOccupiedTerritories:nobleTerritoryCaptureEligible(user),canAttackEdoFromKyoto:emperor.canActForEmperor,availableTroops:s?.troops||0,minTroops:FIELD_RULES.minTroops,maxTroops:Math.min(s?.troops||0,FIELD_RULES.maxTroops),command:s?.command||0,rice:s?.resources.rice||0,cooldownUntilElapsedMs:cooldownUntil,remainingCooldownMs:Math.max(0,cooldownUntil-clock.elapsedMs)},relationships:relations.map(r=>mapFieldRelationship(r,user.id,clock.elapsedMs,r.target_name)),battles};
 }
 async function fieldReplayAttack(db,user,body,prior,now) {return {...await syncSnapshot(db,await getSyncRow(db,user.id),user,body.deviceId,now),battle:publicBattle(JSON.parse(prior.result_json)),idempotent:true};}
 async function fieldCommitFailure(db,user,body,kind,digest,clock,now) {
@@ -2644,16 +2659,16 @@ async function fieldCommitFailure(db,user,body,kind,digest,clock,now) {
   if((await getWorldClock(db,now)).revision!==clock.revision)fail(409,'WORLD_CLOCK_CHANGED','共通時計が更新されました。同期してからお試しください。');
   fail(409,'FIELD_CHANGED','相手の本拠または外交関係が更新されました。共有地図を更新してからお試しください。');
 }
-function fieldFallbackHome(s,preferred=null) {
-  const released=new Set(releasedCastleIds(s)),ordinary=id=>!!CASTLE_BY_ID[id]&&!MAJOR_CITIES.includes(id)&&!released.has(id),owned=id=>ordinary(id)&&s.castles[id].owner===s.clan;
-  return [preferred,s.cycle?.home,CLAN_HOMES[s.clan]].find(owned)||CASTLES.find(c=>owned(c.id))?.id||[preferred,s.cycle?.home,CLAN_HOMES[s.clan],'kiyosu'].find(ordinary)||CASTLES.find(c=>ordinary(c.id))?.id;
+function fieldFallbackHome(s,preferred=null,excludedCastleId=null) {
+  const released=new Set(releasedCastleIds(s)),ordinary=id=>!!CASTLE_BY_ID[id]&&id!==excludedCastleId&&!MAJOR_CITIES.includes(id)&&!released.has(id),owned=id=>ordinary(id)&&s.castles[id].owner===s.clan;
+  return [preferred,s.home,s.cycle?.home,CLAN_HOMES[s.clan]].find(owned)||CASTLES.find(c=>owned(c.id))?.id||[preferred,s.cycle?.home,CLAN_HOMES[s.clan],'kiyosu'].find(ordinary)||CASTLES.find(c=>ordinary(c.id))?.id;
 }
 function fieldLoseCastle(s,castleId,preferred=null) {
   if(isRegionProtectedCastle(s,castleId))fail(409,'FIELD_TARGET_CHANGED','制覇済み地域の占領は保護されています。共有地図を更新してください。');
   const castle=s.castles[castleId],lostHome=s.home===castleId,lostCycleHome=s.cycle?.home===castleId;
   let fallback=null;
   if(lostHome||lostCycleHome){
-    fallback=fieldFallbackHome(s,preferred);const next=s.castles[fallback],existing=next.owner===s.clan;
+    fallback=fieldFallbackHome(s,preferred,castleId);const next=s.castles[fallback],existing=next.owner===s.clan;
     next.owner=s.clan;next.level=Math.min(castleLevelLimit(fallback),Math.max(next.level,castle.level));
     next.wall=Math.max(next.wall,castle.wall,s.buildings.wall);
     next.troops=Math.min(100000000,(existing?next.troops:0)+castle.troops);castle.troops=0;
@@ -2670,6 +2685,7 @@ function fieldLoseCastle(s,castleId,preferred=null) {
   const lostBranches=new Set((s.branches||[]).filter(branch=>branch.parentCastleId===castleId).map(branch=>branch.id));
   s.branches=(s.branches||[]).filter(branch=>branch.parentCastleId!==castleId);s.jobs=s.jobs.filter(job=>job.kind!=='branch'||!lostBranches.has(job.id));
   castle.owner='在地衆';s.gameOver=false;
+  if(s.imperialResidence?.returnHome===castleId)s.imperialResidence.returnHome=fieldFallbackHome(s,null,castleId);
   return fallback;
 }
 function fieldCaptureCastle(a,d,castleId,sent,attackerLost) {
@@ -2695,13 +2711,13 @@ async function fieldStaffDefense(db,state,clock) {
 function marchContext(db,user,now,env=null){
   return {db,user,now,env,helpers:{courtEstateContext,courtEstateSnapshotStatements,getWorldClock,fail,readBody,budget,idField,textField,uid,hash,getUser,getSyncRow,requireAdmin,requireAccountAccess,roleCommitGuard,accountCommitGuard,evaluationRef,fieldWriter,settleWriterCycle,getWorldClock,normalizeGameSave,syncSnapshot,staffBaseDto,reconcileCovertProgress,reconcileBranchProgress,branchStateGuard,branchProgressStatements,covertIncidentStatements,staffPersonalProgressStatement,saveAchievements,achievementStatement,getFieldList,fieldStaffDefense,fieldDefense,fieldRelation,fieldRelationStatus,courtEmperorAuthority,courtImperialAuthority,courtAttackAuthority,registerCourtGuard:()=>{},syncLease:SYNC_LEASE,worldClockId:WORLD_CLOCK_ID}};
 }
-async function departFieldMarch({db,user,target,body,now,clock,attacker,attackerRow,defenderRow,defender,castleId,digest,foodCost,courtGuard,sharedGuard,attackerBranches,defenderBranches,protection,support,rally,residencyGuard,attackerEstate,defenderEstate}){
+async function departFieldMarch({db,user,target,body,now,clock,attacker,attackerRow,defenderRow,defender,castleId,digest,foodCost,courtGuard,sharedGuard,attackerBranches,defenderBranches,protection,support,rally,residencyGuard,attackerEstate,defenderEstate,nobleCaptureApproved=false}){
   const a=attacker.state,site=body.targetBranchId?branchSite(body.targetBranchId):null;
   const travel=globalThis.SengokuTravel.plan({sourceCastleId:rally?.stagingCastleId||a.home,targetCastleId:castleId,...(site?{branchDirection:site.direction}:{} )});
   if(!travel)fail(409,'MARCH_ROUTE_UNAVAILABLE','この拠点への進軍経路を確認できません。');
   const attackGame=GameEngine.fromSave(attacker,GAME_OFFICERS,{isSento:!!user.is_sento,isAdmin:!!user.is_admin,isStaff:!!user.is_staff,isDeputy:!!user.is_deputy,courtEstateProjection:attackerEstate.projection});
   const palaceCombatEffects=attackGame.courtEstateCombatEffects(clock.elapsedMs);
-  const record=marchRecord({user,requestId:body.requestId,kind:rally?'rally':'field',save:attacker,travel,targetPlayerId:target.id,targetCampaignId:defender.state.walking.campaignId,targetName:target.name+'・'+(site?.name||CASTLE_BY_ID[castleId].name),troops:body.troops,tactic:body.tactic,foodCost,clock,now,digest,payload:{body:{...body},residencyTerm:residencyGuard.term,attackProfile:copy({morale:a.morale,tech:a.tech,army:a.army,officerVariants:a.officerVariants,officerHealth:GameEngine.projectOfficerHealth(a,clock.elapsedMs),...(palaceCombatEffects?{palaceCombatEffects}:{})}),roll:crypto.getRandomValues(new Uint32Array(1))[0]/4294967296,rally:rally?.snapshot||null}});
+  const record=marchRecord({user,requestId:body.requestId,kind:rally?'rally':'field',save:attacker,travel,targetPlayerId:target.id,targetCampaignId:defender.state.walking.campaignId,targetName:target.name+'・'+(site?.name||CASTLE_BY_ID[castleId].name),troops:body.troops,tactic:body.tactic,foodCost,clock,now,digest,payload:{body:{...body},nobleTerritoryCapture:nobleCaptureApproved,residencyTerm:residencyGuard.term,attackProfile:copy({morale:a.morale,tech:a.tech,army:a.army,officerVariants:a.officerVariants,officerHealth:GameEngine.projectOfficerHealth(a,clock.elapsedMs),...(palaceCombatEffects?{palaceCombatEffects}:{})}),roll:crypto.getRandomValues(new Uint32Array(1))[0]/4294967296,rally:rally?.snapshot||null}});
   if(rally){const payload=JSON.parse(record.payload_json);payload.rally.marchId=record.id;record.payload_json=JSON.stringify(payload);}
   // Rally troops already live in contributor escrow; undo the temporary force
   // added by validation. Ordinary attacks escrow the full outgoing army.
@@ -2862,8 +2878,9 @@ async function fieldAttack(db,user,raw,now,internal={}) {
   if(flight)a.march=null;
   const attackerBranches=journey?.branches||await branchStateGuard(db,user.id,a.walking.campaignId),defenderBranches=defenderJourney?.branches||await branchStateGuard(db,target.id,d.walking.campaignId);
   if(!journey)await reconcileBranchProgress(db,user.id,attacker,clock);if(!defenderJourney)await reconcileBranchProgress(db,target.id,defender,clock,{projectToClock:true});
-  const defenderHomeBefore=d.home,castleId=flight?.target_castle_id||body.targetCastleId||d.home,regionProtected=isRegionProtectedCastle(d,castleId),battleMode=body.targetBranchId?'branch':fieldBattleMode(target,castleId,{legacy:body.targetCastleId===undefined,regionProtected});
-  const courtGuard=await courtAttackAuthority(db,user,flight?.source_castle_id||rally?.stagingCastleId||a.home,castleId);
+  const nobleAccess=nobleTerritoryCaptureAuthority(user),nobleCapture=nobleAccess.eligible&&(!flight||flightPayload.nobleTerritoryCapture===true);
+  const defenderHomeBefore=d.home,castleId=flight?.target_castle_id||body.targetCastleId||d.home,regionProtected=isRegionProtectedCastle(d,castleId),battleMode=body.targetBranchId?'branch':fieldBattleMode(target,castleId,{legacy:body.targetCastleId===undefined,regionProtected,isHome:castleId===d.home,nobleCapture});
+  const imperialGuard=await courtAttackAuthority(db,user,flight?.source_castle_id||rally?.stagingCastleId||a.home,castleId),courtGuard={sql:`(${imperialGuard.sql}) AND (${nobleAccess.guard.sql})`,args:[...imperialGuard.args,...nobleAccess.guard.args]};
   const residencyGuard=await residencyTargetGuard(db,{attackerId:user.id,targetId:target.id,castleId,isHome:castleId===d.home&&!body.targetBranchId,term:flightPayload?.residencyTerm||null,now,fail});
   const protection=await prepareProtection(db,user,target,now,{reward:battleMode==='reward',fail});
   const support=await getAllianceDefense(db,target,castleId,now);
@@ -2890,7 +2907,7 @@ async function fieldAttack(db,user,raw,now,internal={}) {
   const defenseState=copy(d),sharedGuard=sharedShield?await fieldStaffDefense(db,defenseState,clock):{sql:'1=1',args:[]};
   const defenseGame=GameEngine.fromSave(defender,GAME_OFFICERS,{isSento:!!target.is_sento,isAdmin:!!target.is_admin,isStaff:!!target.is_staff,isDeputy:!!target.is_deputy,courtEstateProjection:defenderEstate.projection});
   defenseState.palaceCombatEffects=defenseGame.courtEstateCombatEffects(clock.elapsedMs);
-  if(!flight)return departFieldMarch({db,user,target,body,now,clock,attacker,attackerRow,defenderRow,defender,castleId,digest,foodCost,courtGuard,sharedGuard,attackerBranches,defenderBranches,protection,support,rally,residencyGuard,attackerEstate,defenderEstate});
+  if(!flight)return departFieldMarch({db,user,target,body,now,clock,attacker,attackerRow,defenderRow,defender,castleId,digest,foodCost,courtGuard,sharedGuard,attackerBranches,defenderBranches,protection,support,rally,residencyGuard,attackerEstate,defenderEstate,nobleCaptureApproved:nobleAccess.eligible&&castleId!==d.home&&battleMode==='capture'});
   d.officerHealth=GameEngine.projectOfficerHealth(d,clock.elapsedMs);
   const defenderDurability=branch?branchDurability(branch,clock.elapsedMs):castleDurability(d,castleId,clock.elapsedMs);
   if(branch&&branch.durability)branch.durability=durabilityRecord(defenderDurability);
@@ -2913,7 +2930,7 @@ async function fieldAttack(db,user,raw,now,internal={}) {
   const rewards=Object.fromEntries(RESOURCES.map(key=>[key,0]));
   const captured=won&&battleMode==='capture',captureChange=captured?fieldCaptureCastle(a,d,castleId,body.troops,attackerLost):null;
   if(captureChange?.newlyOwned&&structuralDamage)a.castles[castleId].durability=structuralDamage.record;
-  const capture={captured,castleId,castleName:CASTLE_BY_ID[castleId].name,attackerPlayerId:user.id,defenderPlayerId:target.id,defenderHomeCastleId:d.home,defenderHomeCastleName:CASTLE_BY_ID[d.home].name,newlyOwned:!!captureChange?.newlyOwned,garrison:captureChange?.garrison||0};
+  const capture={captured,...(captured&&castleId!==defenderHomeBefore&&!FIELD_CAPTURE_CASTLES.includes(castleId)?{kind:'territory'}:{}),castleId,castleName:CASTLE_BY_ID[castleId].name,attackerPlayerId:user.id,defenderPlayerId:target.id,defenderHomeCastleId:d.home,defenderHomeCastleName:CASTLE_BY_ID[d.home].name,newlyOwned:!!captureChange?.newlyOwned,garrison:captureChange?.garrison||0};
   if(battleMode!=='branch'){a.stats.battles=Math.min(10000000,a.stats.battles+1);if(won)a.stats.wins=Math.min(a.stats.battles,a.stats.wins+1);}
   a.morale=Math.max(0,Math.min(100,a.morale+(won?3:-5)));
   const battle={id:uid('fb_'),requestId:body.requestId,attackerPlayerId:user.id,attackerName:user.name,defenderPlayerId:target.id,defenderName:target.name,castleId,castleName:CASTLE_BY_ID[castleId].name,battleMode,won,tactic:body.tactic,troops:body.troops,attackerLost,defenderLost,foodCost,loot,rewards,lootPolicy:FIELD_LOOT_POLICY.id,lootFraction:FIELD_LOOT_POLICY.fraction,lootCapacityLimited:capacityLimited,capture,attackPower,defensePower:defense.power,winChance:Math.round(chance*100),occurredElapsedMs:clock.elapsedMs,createdAt:iso(now),attackerRevision:Number(attackerRow.revision)+1,defenderRevision:Number(defenderRow.revision)+1,nextAttackElapsedMs:clock.elapsedMs+FIELD_RULES.attackCooldownMs,defenderProtectedUntilElapsedMs:clock.elapsedMs+FIELD_RULES.defenderProtectionMs};
@@ -2961,6 +2978,7 @@ async function fieldAttack(db,user,raw,now,internal={}) {
   statements.push(...covertIncidentStatements(db,user.id,attackerNext,now,gate,gateArgs));
   const attackerPersonal=await staffPersonalProgressStatement(db,user,attackerNext,now,gate,gateArgs,journey?.game.getStaffPersonalProgress?.());if(attackerPersonal)statements.push(attackerPersonal);
   if(defenderNext){const personal=await staffPersonalProgressStatement(db,target,defenderNext,now,gate,gateArgs,defenderJourney?.game.getStaffPersonalProgress?.(),captureChange,{exactHomeTroops:true,committedCastleId:castleId});if(personal)statements.push(personal);
+    const deputy=await deputyCaptureStatement(db,target,defenderNext,captureChange,now,gate,gateArgs);if(deputy)statements.push(deputy);
     if(defenderJourney){statements.push(...covertIncidentStatements(db,target.id,defenderNext,now,gate,gateArgs));for(const event of saveAchievements(defenderJourney.before,defenderNext))statements.push(achievementStatement(db,target.id,event,now,gate,gateArgs));}
   }
   for(const event of saveAchievements(attackerBefore,attackerNext))statements.push(achievementStatement(db,user.id,event,now,gate,gateArgs));

@@ -169,10 +169,22 @@ test('the three cities are capturable under ordinary, operator and staff defende
     assert.equal(F.attackValidation(context).ok,false,'A modern capture-city home cannot silently fall back to a raid when its contract is incomplete');
   }
 });
+test('ordinary occupied castles use only the server-authorized capture contract without inferring court status',()=>{
+  const rules={...modernRules,occupiedTerritoryBattles:true},p=target('official','odawara','inuyama',{holdingKind:'territory',battleMode:'capture',capturable:true,regionProtected:false}),context={...ready(),rules,player:p};
+  const normalized=F.normalizePlayers([p])[0],policy=F.battlePolicy(normalized,rules),valid=F.attackValidation({...context,player:normalized});
+  assert.equal(policy.mode,'capture');assert.match(policy.description,/双方の本拠は変わりません/);assert.doesNotMatch(policy.description,/相手は通常の城へ移ります/);
+  assert.equal(valid.ok,true);assert.equal(valid.battleMode,'capture');assert.equal(valid.payload.targetPlayerId,'official');assert.equal(valid.payload.targetCastleId,'inuyama');
+  for(const change of [{rules:modernRules},{player:{...p,displayOnly:true}},{player:{...p,holdingKind:undefined}},{player:{...p,capturable:false}},{player:{...p,capturable:undefined}},{player:{...p,battleMode:undefined}},{player:{...p,homeCastleId:'inuyama'}},{player:{...p,regionProtected:true}},{player:{...p,targetCastleId:'kagoshima'}},{player:{...p,targetCastleId:'sento_gosho'}}])assert.equal(F.attackValidation({...context,...change}).ok,false,JSON.stringify(change));
+  const raid={...p,battleMode:'raid',capturable:false};
+  for(const title of ['公家','皇族','天皇','上皇','法皇']){
+    const result=F.attackValidation({...context,player:raid,state:{...context.state,title},me:{...context.me,title}});
+    assert.equal(result.ok,true);assert.equal(result.battleMode,'raid','A public or local title cannot grant the new capture mode');
+  }
+});
 test('regional protection permits only an explicit authoritative reward battle and explains that occupation cannot change',()=>{
   for(const castle of ['kiyosu','odawara','nijo','osaka','nagoya']){
     const p=target('other','kiyosu',castle,{regionProtected:true,protectedRegion:'東海',battleMode:'reward',capturable:false}),context={...ready(),rules:modernRules,player:p},policy=F.battlePolicy(p,modernRules);
-    assert.equal(policy.mode,'reward');assert.match(policy.tag,/地域保護/);assert.match(policy.description,/占領は移りません/);assert.equal(F.attackValidation(context).ok,true);assert.equal(F.attackValidation(context).battleMode,'reward');assert.equal(F.attackValidation(context).payload.targetCastleId,castle);assert.match(F.publicRow(p,{rules:modernRules}),/東海の地域保護/);
+    assert.equal(policy.mode,'reward');assert.match(policy.tag,/地域保護.*攻撃可・占領不可/);assert.match(policy.description,/出陣条件を満たせば攻撃できます/);assert.match(policy.description,/占領は移りません/);assert.equal(F.attackValidation(context).ok,true);assert.equal(F.attackValidation(context).battleMode,'reward');assert.equal(F.attackValidation(context).payload.targetCastleId,castle);assert.match(F.publicRow(p,{rules:modernRules}),/東海の地域保護/);
     for(const change of [{rules:{}},{rules:{targetCastles:true}},{player:{...p,regionProtected:undefined}},{player:{...p,regionProtected:'true'}},{player:{...p,regionProtected:false}},{player:{...p,battleMode:undefined}},{player:{...p,battleMode:'capture',capturable:true}},{player:{...p,battleMode:'raid'}},{player:{...p,capturable:undefined}},{player:{...p,capturable:true}}])assert.equal(F.attackValidation({...context,...change}).ok,false,castle+' '+JSON.stringify(change));
     for(const change of [{player:{...p,attackable:false}},{player:{...p,playerId:'me'}},{access:{writable:false}},{access:{writable:true,fieldPending:true}},{me:{...context.me,relationships:[{targetPlayerId:'other',status:'allied'}]}}])assert.equal(F.attackValidation({...context,...change}).ok,false);
   }
@@ -194,6 +206,15 @@ test('report outcome follows the committed victory and capture fields instead of
   assert.equal(F.battleSummary({...base,won:undefined},'me').positive,false);assert.equal(F.battleSummary({...base,won:undefined},'me').title,'合戦結果を確認中');
   const html=F.battleReportHtml(base,'me');assert(html.includes('城を占領'));assert(html.includes('二条城'));assert(html.includes('守備側の本拠：清洲城'));assert(html.includes('data-field-reward-kind="loot"'));assert(!html.includes('data-field-reward-kind="reward"'));assert.equal(JSON.stringify(base),original);
   assert(html.includes('帰還兵から138人を、この城の守備兵として配置しました'));assert(!F.battleReportHtml({...base,capture:{...base.capture,newlyOwned:false,garrison:0}},'me').includes('守備兵として配置しました'));
+});
+test('ordinary territory capture reports require the committed territory receipt and preserve the defender home',()=>{
+  const battle={id:'territory-capture',attackerPlayerId:'noble',defenderPlayerId:'official',attackerName:'公家',defenderName:'領主',castleId:'inuyama',castleName:'犬山城',won:true,battleMode:'capture',troops:1000,attackerLost:100,defenderLost:{troops:20,garrison:200},loot:{gold:100,rice:200,wood:300,stone:400},capture:{captured:true,kind:'territory',castleId:'inuyama',newlyOwned:true,garrison:135,defenderHomeCastleId:'odawara',defenderHomeCastleName:'小田原城'}};
+  const before=JSON.stringify(battle),summary=F.battleSummary(battle,'noble');
+  assert.equal(summary.captured,true);assert.equal(summary.title,'城を占領');assert.equal(F.battleSummary(battle,'official').title,'城を奪われました');
+  const html=F.battleReportHtml(battle,'noble');assert.match(html,/犬山城/);assert.match(html,/守備側の本拠：小田原城/);assert.doesNotMatch(html,/占領の確定情報を確認できません/);assert.equal(JSON.stringify(battle),before);
+  for(const capture of [{...battle.capture,kind:undefined},{...battle.capture,captured:false},{...battle.capture,castleId:'sunpu'},{...battle.capture,defenderHomeCastleId:'inuyama'},{...battle.capture,defenderHomeCastleId:''}])assert.equal(F.battleSummary({...battle,capture},'noble').captured,false);
+  for(const castleId of ['edo','kyoto_gosho','kagoshima','sento_gosho'])assert.equal(F.battleSummary({...battle,castleId,capture:{...battle.capture,castleId}},'noble').captured,false);
+  assert.equal(F.battleSummary({...battle,battleMode:'reward'},'noble').captured,false);assert.equal(F.battleSummary({...battle,won:false},'noble').captured,false);
 });
 test('reward battle receipts show actual additional rewards without implying loot, occupation or defender resource loss',()=>{
   const battle={id:'reward',attackerPlayerId:'me',defenderPlayerId:'staff',attackerName:'<script>bad</script>',defenderName:'スタッフ',castleId:'kyoto_gosho',castleName:'京都御所',won:true,battleMode:'reward',troops:1000,attackerLost:80,defenderLost:{troops:0,garrison:0},loot:{gold:0,rice:0,wood:0,stone:0},rewards:{gold:499,rice:500,wood:0,stone:37},capture:{captured:false}};

@@ -186,6 +186,48 @@ test('an attackable occupied territory opens the battle controls and sends its e
   } finally { f.controller.destroy(); }
 });
 
+test('an authorized ordinary territory capture confirms the exact holding and keeps both homes', async () => {
+  const target = territory('official', 'inuyama', {displayOnly:false, defenseTroops:900, defensePower:3500, battleMode:'capture', capturable:true, regionProtected:false});
+  const f = fixture([home('me'), target]);
+  try {
+    await f.controller.refresh(); await f.select('official:inuyama');
+    assert.equal(f.detail().querySelector('[data-field-battle-mode]').dataset.fieldBattleMode, 'capture');
+    assert.match(f.detail().textContent, /双方の本拠は変わりません/);
+    assert.doesNotMatch(f.detail().textContent, /相手は通常の城へ移ります/);
+    await f.send('attack', {}, {force:true}); assert.equal(f.posts.length, 0);
+    await f.send('confirm-attack');
+    assert.match(f.detail().querySelector('.field-confirm').textContent, /占領領地への占領戦/);
+    // A role or ownership change comes from the server as a different outcome.
+    f.replace([home('me'), {...target, battleMode:'raid', capturable:false}]);
+    await f.controller.refresh({background:true}); await f.send('attack', {}, {force:true});
+    assert.equal(f.posts.length, 0, 'Losing capture eligibility invalidates the previous capture confirmation');
+    assert.equal(f.detail().querySelector('.field-confirm'), null);
+    f.replace([home('me'), target]); await f.controller.refresh({background:true});
+    await f.send('confirm-attack'); await f.send('attack');
+    assert.equal(f.posts.length, 1);
+    assert.equal(f.posts[0].route, '/field/attack');
+    assert.equal(f.posts[0].data.targetPlayerId, 'official'); assert.equal(f.posts[0].data.targetCastleId, 'inuyama');
+  } finally { f.controller.destroy(); }
+});
+
+test('protected homes do not advertise a lord succession on defeat', async () => {
+  const targets = [
+    home('region', 'sunpu', {regionProtected:true, protectedRegion:'東海', battleMode:'reward', capturable:false}),
+    home('court', 'odawara', {homeOwnershipProtected:true}),
+    home('ordinary', 'kiyosu', {homeOwnershipProtected:'true'})
+  ];
+  const f = fixture([home('me'), ...targets]);
+  try {
+    await f.controller.refresh();
+    for (const target of targets) {
+      await f.select(target.playerId + ':' + target.targetCastleId);
+      const text = f.detail().querySelector('.residency-field-entry').textContent;
+      if (target.playerId === 'ordinary') assert.match(text, /先に仕えた家臣から領主を継承/);
+      else { assert.match(text, /合戦に敗れても現在の領主を維持/); assert.doesNotMatch(text, /先に仕えた家臣から領主を継承/); }
+    }
+  } finally { f.controller.destroy(); }
+});
+
 test('regional protection labels the exact holding and allows an explicit noncapturing battle after confirmation', async () => {
   for (const target of [
     home('other', 'sunpu', {regionProtected:true, protectedRegion:'東海', battleMode:'reward', capturable:false}),
@@ -195,6 +237,7 @@ test('regional protection labels the exact holding and allows an explicit noncap
     try {
       await f.controller.refresh(); await f.select(target.playerId + ':' + target.targetCastleId);
       assert.match(f.detail().querySelector('[data-field-region-protected]').textContent, /地域保護.*占領は移りません/);
+      assert.match(f.detail().querySelector('[data-field-region-protected]').textContent, /出陣条件を満たせば攻撃できます/);
       assert.equal(f.detail().querySelector('[data-field-battle-mode]').dataset.fieldBattleMode, 'reward');
       assert(f.rows().find(row => row.dataset.targetId === 'other:' + target.targetCastleId).textContent.includes(target.protectedRegion + 'の地域保護'));
       assert(f.detail().querySelector('[data-field-action="confirm-attack"]'));

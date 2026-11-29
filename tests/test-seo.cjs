@@ -303,10 +303,15 @@ test('current battle limits and automatic mail are explained in public HTML with
   const table=article[2].match(/<table\b[^>]*><caption>共通フィールドの城・成長上限・勝利時の扱い<\/caption>([\s\S]*?)<\/table>/)?.[1];assert(table);
   const rows=[...table.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].slice(1).map(match=>normalized(match[1]));
   assert.equal(rows.length,4);assert.match(rows[0],/^江戸城・京都御所・仙洞御所・鹿児島城江戸城Lv\.64／京都御所・仙洞御所Lv\.128／鹿児島城Lv\.32勝利すると/);assert(rows[0].includes('各50%'));assert(rows[0].includes('決着時'));assert(rows[0].includes('戦報で確認'));assert.doesNotMatch(rows[0],/報酬戦|占領不可|占領できず|占領されません/);
-  assert.match(rows[1],/^二条城・大坂城・名古屋城Lv\.48占領戦/);assert(rows[1].includes('自分の所領'));assert(rows[1].includes('各50%'));
+  assert.match(rows[1],/^二条城・大坂城・名古屋城Lv\.48占領可能と表示される相手/);assert(rows[1].includes('自分の所領'));assert(rows[1].includes('各50%'));assert(rows[1].includes('役職で保護される本拠と統一地域は占領できません'));
   assert.match(rows[2],/^通常の本拠Lv\.32守備側の兵損/);assert(rows[2].includes('10%以内'));assert(rows[2].includes('各50%'));assert.doesNotMatch(rows[2],/攻撃側への占領移転はなく|領有を移さない/);assert(rows[2].includes('家臣が待っている場合'));assert(rows[2].includes('入城順で次の領主へ交代'));
-  assert.match(rows[3],/^通常の占領領地Lv\.32選択した領主の所領を襲撃します。/);assert(rows[3].includes('守備側の兵損は各兵数の10%以内'));assert(rows[3].includes('相手の4資源の各50%'));assert(rows[3].includes('この襲撃では城の領有者は変わりません。'));
+  assert.match(rows[3],/^通常の占領領地Lv\.32公家・皇族・天皇・上皇・法皇は、他の領主の本拠以外の所領を占領戦で奪えます。/);
+  assert(rows[3].includes('双方の本拠は移転しません'));
+  assert(rows[3].includes('統一した地域は攻撃可能・占領不可'));
+  assert(rows[3].includes('一般の武家による従来の襲撃では領有者は変わらず'));
+  assert(rows[3].includes('相手の4資源の各50%'));
   const battleText=normalized(article[2]);
+  for(const phrase of ['任命官職だけでは、この身分限定の機能は利用できません','出陣時と到着時に現在の身分・相手の本拠・地域保護を確認','江戸城・京都御所・鹿児島城・仙洞御所の専用拠点は占領対象になりません'])assert(battleText.includes(phrase),phrase);
   for(const phrase of ['支拠点','対プレイヤー反撃','全プレイヤーに共通','端数は切り捨て','所持上限1億','上限に入らない分は相手に残り','勾玉・武将・兵数は奪取対象ではありません','敗北時は資源を奪いません'])assert(battleText.includes(phrase),phrase);
   assert.doesNotMatch(table,/各500|5%以内かつ500以内/);
   const mail=article[2].match(/<section\b([^>]*\bid="system-mail"[^>]*)>([\s\S]*?)<\/section>/);assert(mail);assert(!/\bhidden\b|aria-hidden=["']true/.test(mail[1]));
