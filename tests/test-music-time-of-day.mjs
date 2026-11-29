@@ -28,7 +28,7 @@ function appFixture(hour,minute=0,second=0,options={}){
     settings:{sound:false,volume:31,musicMode:'auto',track:''},currentView:'town',musicPage:1,activeModal:'',startPending:false,SENGOKU_AT_TITLE:false,
     state:()=>({turn:1}),safeSettings:()=>calls.push('save-preferences'),renderHeader:()=>calls.push('render-header'),
     toast:(...args)=>calls.push(['toast',...args]),modal:()=>calls.push('music-modal'),pageControls:()=>'',esc:String,
-    mutationActions:new Set(),requireWritable:()=>true,$:()=>null,updateCatalogSearch:()=>false,updateBranchTroopDraft:()=>false
+    syncDomesticResidence(){},mutationActions:new Set(),requireWritable:()=>true,$:()=>null,updateCatalogSearch:()=>false,updateBranchTroopDraft:()=>false
   });
   const stateLine=appSource.split('\n').filter(line=>line.startsWith('  let music=null,voiceAudioActive=false')||line.startsWith('  let musicBroadcastState=')).join('\n');
   const start=appSource.indexOf('  function setVoiceActive(value)'),clickStart=appSource.indexOf("  document.addEventListener('click',async event=>");

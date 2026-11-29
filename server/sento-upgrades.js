@@ -1,6 +1,7 @@
 // Sento construction has its own ledger. The personal estate and its already
 // paid queues remain available for a later return from the imperial residence.
 import './game-runtime.js';
+import {retainsKagoshima} from './operator-access.js';
 
 export function assertSentoUpgradeTransition(before,after,user,fail){
  const rules=globalThis.SENGOKU_DATA.sentoRules,ids=new Set(rules.facilityIds);
@@ -38,6 +39,15 @@ export function assertSentoUpgradeTransition(before,after,user,fail){
  for(const job of old.jobs||[])if(job.kind==='castle'&&job.id===castleId&&castleLevel<job.targetLevel&&!(next.jobs||[]).some(pending=>pending.kind==='castle'&&pending.id===castleId&&pending.targetLevel===job.targetLevel))castleChanged();
  const paid=new Map();
  if(sameCampaign)for(const job of old.jobs||[])if(job.kind==='building')paid.set(job.id+':'+job.targetLevel,job);
+ // Both towns retain their own completed stages and paid work. A cached
+ // client must not erase new Kagoshima work even when it has a current lease.
+ const personalChanged=()=>fail(409,'PERSONAL_DEVELOPMENT_CHANGED','保持している城下町の普請が更新されています。最新版を開き、最新の保存を読み込んでください。');
+ for(const [id,level] of Object.entries(old.buildings||{}))if((next.buildings?.[id]??0)<level)personalChanged();
+ for(const [key,job] of paid)if((next.buildings?.[job.id]??0)<job.targetLevel&&!(next.jobs||[]).some(pending=>pending.kind==='building'&&pending.id+':'+pending.targetLevel===key))personalChanged();
+ // This exception follows the authenticated current appointment and both
+ // saved holdings, never a client role flag or its selected town screen.
+ const deputyBase=globalThis.SENGOKU_DATA.deputyBaseId;
+ if(retainsKagoshima(user)&&old.castles?.[deputyBase]?.owner===old.clan&&next.castles?.[deputyBase]?.owner===next.clan)return;
  const ceiling=new Map(Object.entries(old.buildings||{}));
  for(const job of paid.values())ceiling.set(job.id,Math.max(ceiling.get(job.id)||0,job.targetLevel));
  for(const [id,level] of Object.entries(next.buildings||{}))if(level>(ceiling.get(id)||0))reject();

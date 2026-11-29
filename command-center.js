@@ -197,7 +197,7 @@
       hasSecond: operations.items.length>1,
       tone: deficit.length ? 'attention' : 'steady',
       note: militaryDeficit
-        ? `${deficit.map(key => resources[key]).join('・')}が赤字見込みです。金銭・兵糧の赤字は月替わりの自動減兵対象です。`
+        ? `${deficit.map(key => resources[key]).join('・')}が赤字見込みです。兵糧は所持分が0のときだけ、金銭は赤字時に、月替わりの自動減兵対象となります。`
         : deficit.length
           ? `${deficit.map(key => resources[key]).join('・')}が赤字見込みです。生産と修復費の内訳を確認できます。`
           : '現在の生産で、維持費・給与・修復費の見込みを賄えています。'

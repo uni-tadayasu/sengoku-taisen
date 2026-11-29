@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {harness,settleFieldMarch,syncFieldWriter} from './test-support.mjs';
 import {fixture,post,row,save,makeImperial,nominateSuccessor,certifySuccessor,updateSave} from './test-court-support.mjs';
+import {GameEngine,GAME_OFFICERS} from './game-runtime.js';
 
 let checks=0,calls=0,maxBindings=0;
 async function scope(name,run){
@@ -10,6 +11,10 @@ async function scope(name,run){
 }
 const get=async(h,p,path)=>(await h.api(path,{token:p?.token})).data;
 const lease=async(h,p)=>(await h.api('/sync/lease',post(p,{deviceId:p.deviceId}))).data;
+const load=snapshot=>GameEngine.fromSave(snapshot.save,GAME_OFFICERS,{isSento:snapshot.user.isSento,isAdmin:snapshot.user.isAdmin,isStaff:snapshot.user.isStaff,isDeputy:snapshot.user.isDeputy,isCourtProtected:snapshot.entitlements.courtProtected,staffBase:snapshot.staffBase,maintenanceAuthority:snapshot.maintenanceAuthority,courtEstateProjection:snapshot.courtEstateProjection});
+const write=(h,p,snapshot,value,expected=200)=>h.api('/sync',{method:'PUT',token:p.token,expected,body:{deviceId:p.deviceId,revision:snapshot.revision,save:value,maintenanceRevision:snapshot.maintenanceAuthority.revision,courtEstateProof:snapshot.courtEstateProjection?.proof,worldRulesVersion:2}});
+const branchBody=(h,p,extra={})=>({requestId:crypto.randomUUID(),deviceId:p.deviceId,expectedRevision:row(h,p).revision,campaignId:save(h,p).state.walking.campaignId,sequence:h.sql.prepare('SELECT sequence FROM branch_states WHERE actor_id=? AND campaign_id=?').get(p.user.id,save(h,p).state.walking.campaignId)?.sequence||0,branchId:'all',...extra});
+const placementState=(h,p)=>structuredClone({save:row(h,p),branches:h.sql.prepare('SELECT * FROM branch_states WHERE actor_id=?').all(p.user.id),receipts:h.sql.prepare('SELECT * FROM branch_deployment_requests WHERE actor_id=?').all(p.user.id)});
 async function deputyRole(h,admin,p,action='appoint'){
  const state=await get(h,admin,'/admin/deputy');
  return(await h.api('/admin/deputy',post(admin,{targetPlayerId:p.user.id,action,requestId:crypto.randomUUID(),expectedRevision:state.revision}))).data;
@@ -58,6 +63,50 @@ try{
   const write=(await h.api('/sync',{method:'PUT',token:deputy.token,body:{deviceId:deputy.deviceId,revision:snapshot.revision,save:snapshot.save}})).data;
   assert.equal(write.save.state.castles.kagoshima.owner,s.clan);assert.equal(write.save.state.home,'sento_gosho');
   const reloaded=await lease(h,deputy);assert.equal(reloaded.save.state.castles.kagoshima.level,13);assert.equal(reloaded.save.state.castles.kagoshima.troops,777);assert.equal(reloaded.user.isDeputy,true);
+ });
+ await scope('a current cloistered deputy develops both towns, saves independent queues and finishes each wall at its own castle',async h=>{
+  const{deputy}=await setup(h);
+  updateSave(h,deputy,s=>{s.buildings.wall=20;s.command=5;});
+  const snapshot=await lease(h,deputy),game=load(snapshot),original=structuredClone(game.state),charge=(id)=>{const before={...game.state.resources},cost=game.costs(id),result=game.upgrade(id);assert(result.ok,result.message);for(const key of Object.keys(before))assert.equal(game.state.resources[key],before[key]-(cost[key]||0));};
+  assert(game.setDomesticBase('kagoshima').ok);assert.equal(game.buildingCatalog().length,64);assert.equal(game.buildingMax('dojo'),32);charge('dojo');charge('wall');
+  assert(game.setDomesticBase('sento_gosho').ok);assert.equal(game.buildingCatalog().length,12);charge('farm');charge('wall');
+  assert.equal(game.state.jobs.filter(job=>job.kind==='building').length,2);assert.equal(game.state.sentoDevelopment.jobs.length,2);assert.equal(game.state.home,'sento_gosho');
+  const started=(await write(h,deputy,snapshot,game.exportSnapshot())).data;
+  assert.deepEqual(started.save.state.jobs,game.state.jobs);assert.deepEqual(started.save.state.sentoDevelopment,game.state.sentoDevelopment);assert.deepEqual(started.save.state.buildings,original.buildings);
+  const reloaded=await lease(h,deputy);assert.equal(load(reloaded).domesticBaseId(),'sento_gosho');assert.deepEqual(reloaded.save.state.jobs,started.save.state.jobs);
+  const lost=structuredClone(reloaded.save);lost.state.jobs=lost.state.jobs.filter(job=>job.id!=='dojo');const stable=row(h,deputy);
+  assert.equal((await write(h,deputy,reloaded,lost,409)).data.error.code,'PERSONAL_DEVELOPMENT_CHANGED');assert.deepEqual(row(h,deputy),stable);
+  h.now+=180000;const current=await lease(h,deputy),completed=load(current),advanced=completed.applyWorldClock(current.clock);assert(advanced.ok&&!advanced.pending);
+  const finished=(await write(h,deputy,current,completed.exportSnapshot())).data,s=finished.save.state;
+  assert.equal(s.buildings.dojo,original.buildings.dojo+1);assert.equal(s.buildings.wall,21);assert.equal(s.sentoDevelopment.buildings.farm,2);assert.equal(s.sentoDevelopment.buildings.wall,2);
+  assert.equal(s.castles.kagoshima.wall,21);assert.equal(s.castles.sento_gosho.wall,2);assert.equal(s.home,'sento_gosho');assert.deepEqual(s.jobs,[]);assert.deepEqual(s.sentoDevelopment.jobs,[]);
+  const rewind=structuredClone(finished.save);rewind.state.buildings.dojo=original.buildings.dojo;const done=row(h,deputy);
+  assert.equal((await write(h,deputy,finished,rewind,409)).data.error.code,'PERSONAL_DEVELOPMENT_CHANGED');assert.deepEqual(row(h,deputy),done);
+ });
+ await scope('a high Sento keep authorizes shared construction slots without losing paid personal work on deputy dismissal',async h=>{
+  const{admin,deputy}=await setup(h);updateSave(h,deputy,s=>{s.buildings.keep=1;s.sentoDevelopment.buildings.keep=32;s.command=7;});
+  const snapshot=await lease(h,deputy),game=load(snapshot);assert(game.setDomesticBase('kagoshima').ok);assert.equal(game.commandMax(),7);assert.equal(game.constructionSlots(),6);
+  for(const id of ['farm','market','lumber']){const r=game.upgrade(id);assert(r.ok,r.message);}
+  const started=(await write(h,deputy,snapshot,game.exportSnapshot())).data;assert.equal(started.save.state.jobs.length,3);
+  await deputyRole(h,admin,deputy,'dismiss');const revoked=await lease(h,deputy),after=load(revoked);assert(!revoked.user.isDeputy);assert(!after.setDomesticBase('kagoshima').ok);assert.deepEqual(revoked.save.state.jobs,started.save.state.jobs);
+  const forged=structuredClone(revoked.save);forged.state.jobs.push({kind:'building',id:'quarry',targetLevel:forged.state.buildings.quarry+1,total:3,remaining:3,totalSeconds:180,remainingSeconds:180});
+  assert.equal((await write(h,deputy,revoked,forged,409)).data.error.code,'SENTO_UPGRADE_LIMIT');
+  h.now+=180000;const current=await lease(h,deputy),finishing=load(current);assert(finishing.applyWorldClock(current.clock).ok);const finished=(await write(h,deputy,current,finishing.exportSnapshot())).data;
+  for(const id of ['farm','market','lumber'])assert.equal(finished.save.state.buildings[id],snapshot.save.state.buildings[id]+1);
+  assert.deepEqual(finished.save.state.jobs,[]);assert.equal(finished.save.state.home,'sento_gosho');
+ });
+ await scope('automatic governor placement respects the requested domestic base and binds it to idempotent receipts',async h=>{
+  const{deputy}=await setup(h),before=save(h,deputy),request=branchBody(h,deputy,{domesticBaseId:'kagoshima'}),placed=(await h.api('/branches/auto-assign-officers',post(deputy,request))).data;
+  assert.equal(placed.result.facilityCount,64);assert.equal(placed.result.assignments.length,64);assert(placed.result.assignments.some(item=>item.buildingId==='dojo'));assert.equal(placed.save.state.home,'sento_gosho');assert.deepEqual(placed.save.state.sentoDevelopment,before.state.sentoDevelopment);
+  const stable=placementState(h,deputy),retry=(await h.api('/branches/auto-assign-officers',post(deputy,{...request,expectedRevision:0,deviceId:'reader'}))).data;assert(retry.idempotent);assert.deepEqual(retry.result,placed.result);assert.deepEqual(placementState(h,deputy),stable);
+  assert.equal((await h.api('/branches/auto-assign-officers',post(deputy,{...request,domesticBaseId:'sento_gosho'},409))).data.error.code,'REQUEST_ID_REUSED');assert.deepEqual(placementState(h,deputy),stable);
+  const sento=(await h.api('/branches/auto-assign-officers',post(deputy,branchBody(h,deputy,{domesticBaseId:'sento_gosho'})))).data;assert.equal(sento.result.facilityCount,12);assert(!sento.result.assignments.some(item=>item.buildingId==='dojo'));
+ });
+ await scope('unavailable domestic targets and a revoked deputy cannot change officer placement or create receipts',async h=>{
+  const{admin,deputy}=await setup(h),before=placementState(h,deputy);
+  for(const domesticBaseId of ['edo','kiyosu','not_a_castle']){const denied=(await h.api('/branches/auto-assign-officers',post(deputy,branchBody(h,deputy,{domesticBaseId}),403))).data;assert.equal(denied.error.code,'DOMESTIC_BASE_UNAVAILABLE');assert.deepEqual(placementState(h,deputy),before);}
+  await deputyRole(h,admin,deputy,'dismiss');await lease(h,deputy);const revoked=placementState(h,deputy);
+  assert.equal((await h.api('/branches/auto-assign-officers',post(deputy,branchBody(h,deputy,{domesticBaseId:'kagoshima'}),403))).data.error.code,'DOMESTIC_BASE_UNAVAILABLE');assert.deepEqual(placementState(h,deputy),revoked);
  });
  await scope('both public maps show the same lord at both residences without exposing operational privileges',async h=>{
   const{deputy}=await setup(h);

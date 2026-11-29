@@ -134,4 +134,34 @@ test('large vassal rosters keep a public total and a bounded linked preview',()=
  assert.equal(court.relations(player).vassals.length,50);assert.equal(court.relations(player).vassalCount,70);const html=court.relationsMarkup(player);assert.match(html,/支配下の武家：70人/);assert.match(html,/最大50人/);assert.equal((html.match(/data-public-profile=/g)||[]).length,50);
  assert.equal(court.relationsMarkup({id:'u_empty'}),'');
 });
+test('cloistered appointments display beside primary roles and formal offices without replacing either identity',()=>{
+ const appointed={title:'参議',kind:'official',jurisdiction:'external',appointedBy:'cloistered-emperor'};
+ for(const primary of [{title:'太政大臣',kind:'chancellor'},{title:'天皇',kind:'emperor'},{title:'摂政',kind:'regent'},{title:'上皇',kind:'retired-emperor'},{title:'法皇',kind:'cloistered-emperor'},{title:'参議',kind:'official',jurisdiction:'kyoto'}]){
+  const value={...primary,appointedOffice:{...appointed,appointmentToken:'private-token',appointedByPlayerId:'u_private',appointedOffice:{title:'天皇',kind:'emperor'}}},normalized=court.normalize(value),html=court.badge({courtOffice:value});
+  assert.deepEqual(normalized,{...primary,appointedOffice:appointed});assert.equal(normalized.title,primary.title);
+  assert.equal((html.match(/data-court-seal=/g)||[]).length,2);assert(html.includes('法皇による任命官職：参議'));assert(html.includes('data-court-appointer="cloistered-emperor"'));assert(!html.includes('private-token'));assert(!html.includes('u_private'));
+  assert.equal(court.text({courtOffice:value}),(primary.jurisdiction==='kyoto'?'参議（京都御所の正式官職）':primary.title)+' · 参議（法皇による任命官職）');
+ }
+ const html=court.badge({courtOffice:appointed});assert.equal((html.match(/data-court-seal=/g)||[]).length,1);assert(!html.includes('太政大臣による'));assert.equal(court.text({courtOffice:appointed}),'参議（法皇による任命官職）');
+});
+test('unverified, malformed or royal secondary appointments do not create public badges',()=>{
+ const primary={title:'天皇',kind:'emperor'};
+ for(const appointedOffice of [{title:'天皇',kind:'emperor',jurisdiction:'external',appointedBy:'cloistered-emperor'},{title:'参議',kind:'official',jurisdiction:'kyoto',appointedBy:'cloistered-emperor'},{title:'参議',kind:'official',jurisdiction:'external'},{title:'<img src=x>',kind:'official',jurisdiction:'external',appointedBy:'cloistered-emperor'}])assert.deepEqual(court.normalize({...primary,appointedOffice}),primary);
+ assert.equal(court.badge({id:'u_flags',isCloisteredEmperor:true,appointedOffice:{title:'参議',kind:'official'}}),'');
+ assert.equal(court.normalize({title:'<img>',kind:'emperor',appointedOffice:{title:'参議',kind:'official',jurisdiction:'external',appointedBy:'cloistered-emperor'}}),null);
+});
+test('secondary appointment updates preserve primary artwork and remove only the dismissed grant',()=>{
+ const {doc,host}=require('./helpers/dom-model.cjs').setup(),stable=require('../stable-dom.js'),id='u_two_offices',primary={title:'参議',kind:'official',jurisdiction:'kyoto'},appointed={title:'参議',kind:'official',jurisdiction:'external',appointedBy:'cloistered-emperor'},both={...primary,appointedOffice:appointed};
+ Object.assign(global,{document:doc,SengokuStableDOM:stable,SengokuSocial:{getPublicCourtIdentity:()=>id}});
+ const render=()=>stable.patch(host,`<div data-stable-key="public">${court.slot(id)}</div><div data-stable-key="self">${court.selfSlot(id)}</div>`);
+ try{
+  render();court.update({id,name:'同名の二官職',courtOffice:both});render();assert.equal(host.querySelectorAll('[data-court-seal]').length,4);
+  const badges=host.querySelectorAll('[data-court-seal]'),images=badges.map(node=>node.querySelector('.public-court-relief'));images.forEach(image=>{image.hidden=true;});
+  court.update({id,name:'同名の二官職',courtOffice:both});assert.deepEqual(host.querySelectorAll('[data-court-seal]'),badges);assert(images.every(image=>image.hidden));
+  const old=court.beginRequest(),current=court.beginRequest();court.update({id,name:'正式官職を継続',courtOffice:primary},{requestSequence:current});
+  assert.equal(host.querySelectorAll('[data-court-seal]').length,2);assert(host.querySelectorAll('[data-court-seal]').every(node=>node.dataset.courtJurisdiction==='kyoto'));assert(!host.textContent.includes('任命官職'));
+  court.update({id,name:'古い任命',courtOffice:both},{requestSequence:old});assert.equal(host.querySelectorAll('[data-court-seal]').length,2);render();assert.equal(host.querySelectorAll('[data-court-seal]').length,2);
+  assert.equal(court.selfText(id),'参議（京都御所の正式官職）');
+ }finally{delete global.document;delete global.SengokuStableDOM;delete global.SengokuSocial;}
+});
 console.log(`${count} public court badge and relationship rendering scenarios passed.`);

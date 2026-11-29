@@ -14,7 +14,7 @@ function effectiveReference(g,p,ms){
  const shared=p&&ms<=p.asOfElapsedMs&&ms>=p.base.createdElapsedMs&&p.accessWindows.some(w=>w.fromElapsedMs<=ms&&(w.toElapsedMs===null||ms<w.toElapsedMs))&&p.enhancementWindows.some(w=>w.fromElapsedMs<=ms&&(w.toElapsedMs===null||ms<w.toElapsedMs));
  const levels=shared?{...p.base.initial.buildings}:{};
  if(shared)for(const e of [...p.base.history,...p.base.jobs.map(j=>({kind:j.kind,id:j.id,level:j.targetLevel,effectiveElapsedMs:j.completesElapsedMs}))].sort((a,b)=>a.effectiveElapsedMs-b.effectiveElapsedMs)){if(e.kind==='building'&&e.effectiveElapsedMs<=ms)levels[e.id]=e.level;}
- return Object.fromEntries(D.buildings.map(b=>[b.id,Math.max(g.isSento?g.buildingLevel(b.id):g.state.buildings[b.id],levels[b.id]||0)]));
+ return Object.fromEntries(D.buildings.map(b=>[b.id,Math.max(g.isSento?g.buildingLevel(b.id):g.state.buildings[b.id],g.canManageRetainedDomestic()?g.state.buildings[b.id]:0,levels[b.id]||0)]));
 }
 
 test('income, upkeep and research each read one fresh complete facility snapshot for every residence',()=>{
@@ -72,7 +72,7 @@ test('grants, completed shared work, expiry and world rules retain their exact m
  at(g,18000);const shared=g.courtEstateEffects();shared.enhancements.buildings.farm=32;assert.equal(g.effectiveBuildings().farm,2);
  const replacement=copy(p);replacement.revision++;replacement.base.revision++;replacement.proof='verified-new-facility-boundary';replacement.base.history.push({kind:'building',id:'farm',level:3,effectiveElapsedMs:16000});apply(g,replacement);assert.equal(g.effectiveBuildings().farm,3,'same-time projection replacement invalidates shared enhancement reads');
  const restored=E.fromSave(g.exportSave(),officers,{...roles,courtEstateProjection:replacement});assert.deepEqual(restored.income(),g.income());assert.deepEqual(restored.state.sentoDevelopment,g.state.sentoDevelopment);
- g.state.walking.campaignId='replacement-campaign';assert.equal(g.getCourtEstateProjection(),null);assert.deepEqual(g.getWorldRuleEffects(),neutral);assert.equal(g.effectiveBuildings().farm,1);
+ g.state.walking.campaignId='replacement-campaign';assert.equal(g.getCourtEstateProjection(),null);assert.deepEqual(g.getWorldRuleEffects(),neutral);assert.equal(g.effectiveBuildings().farm,2);
 });
 
 console.log(`${checks} residence performance and temporal correctness groups passed. No persistent personal-state cache.`);

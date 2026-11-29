@@ -46,4 +46,32 @@ await scope('external appointees start at formal Sangi and earn subsequent title
  h.sql.prepare('DELETE FROM staff_members WHERE user_id=?').run(external.user.id);
  assert.equal((await publicList(h,[external.user])).players[0].courtOffice,null,'ending formal service does not revive the old external appointment');
 });
+await scope('cloistered grants remain secondary to royal and formal identities, including the same formal title',async h=>{
+ const admin=await fixture(h,'兼任表示の太政大臣',{admin:true}),formal=await fixture(h,'兼任表示の正式参議',{staff:true}),emperor=await fixture(h,'兼任表示の天皇',{staff:true}),regent=await fixture(h,'兼任表示の摂政');
+ const term=h.sql.prepare('SELECT term_id FROM staff_members WHERE user_id=?').get(emperor.user.id).term_id;
+ h.sql.prepare('INSERT INTO court_leader(id,user_id,term_id,appointment_token,appointed_by,updated_at) VALUES(1,?,?,?,?,?)').run(emperor.user.id,term,crypto.randomUUID(),admin.user.id,h.now);
+ h.sql.prepare('INSERT INTO court_regent(id,user_id,appointment_token,appointed_by,appointed_at) VALUES(1,?,?,?,?)').run(regent.user.id,crypto.randomUUID(),admin.user.id,h.now);
+ const people=[admin,formal,emperor,regent],ids=['chunagon','sangi','dainagon','naidaijin'],primary=[{title:'太政大臣',kind:'chancellor'},{title:'参議',kind:'official',jurisdiction:'kyoto'},{title:'天皇',kind:'emperor'},{title:'摂政',kind:'regent'}];
+ for(let i=0;i<people.length;i++)h.sql.prepare('INSERT INTO court_office_appointments(office_id,user_id,appointment_token,appointed_by,appointed_at,grant_authority) VALUES(?,?,?,?,?,?)').run(ids[i],people[i].user.id,crypto.randomUUID(),admin.user.id,h.now,'cloistered-emperor');
+ const beforeRoles={leader:h.sql.prepare('SELECT * FROM court_leader').get(),regent:h.sql.prepare('SELECT * FROM court_regent').get(),staff:h.sql.prepare('SELECT * FROM staff_members ORDER BY user_id').all()};
+ const projected=(await publicList(h,people.map(person=>person.user))).players;
+ for(let i=0;i<people.length;i++){
+  const title={chunagon:'中納言',sangi:'参議',dainagon:'大納言',naidaijin:'内大臣'}[ids[i]],expected={...primary[i],appointedOffice:{title,kind:'official',jurisdiction:'external',appointedBy:'cloistered-emperor'}};
+  assert.deepEqual(projected[i].courtOffice,expected);assert(!JSON.stringify(projected[i]).includes('appointmentToken'));
+ }
+ const related={battle:{ownerId:emperor.user.id,ownerName:emperor.user.name},staffBase:{jobs:[{startedBy:{id:formal.user.id,name:formal.user.name}}]}};
+ await resolvePublicCourtOffices(h.db,related,h.now);assert.deepEqual(related.battle.ownerCourtOffice,projected[2].courtOffice);assert.deepEqual(related.staffBase.jobs[0].startedBy.courtOffice,projected[1].courtOffice);
+ assert.deepEqual({leader:h.sql.prepare('SELECT * FROM court_leader').get(),regent:h.sql.prepare('SELECT * FROM court_regent').get(),staff:h.sql.prepare('SELECT * FROM staff_members ORDER BY user_id').all()},beforeRoles);
+});
+await scope('cloistered grant projection survives merit and formal-service changes without reviving a dismissed appointment',async h=>{
+ const admin=await fixture(h,'任命継続の任命者',{admin:true}),formal=await fixture(h,'任命継続の正式参議',{staff:true});
+ const grant={title:'参議',kind:'official',jurisdiction:'external',appointedBy:'cloistered-emperor'};
+ h.sql.prepare('INSERT INTO court_office_appointments(office_id,user_id,appointment_token,appointed_by,appointed_at,grant_authority) VALUES(?,?,?,?,?,?)').run('sangi',formal.user.id,crypto.randomUUID(),admin.user.id,h.now+60000,'cloistered-emperor');
+ assert.deepEqual((await publicList(h,[formal.user])).players[0].courtOffice,{title:'参議',kind:'official',jurisdiction:'kyoto'});
+ h.now+=60000;assert.deepEqual((await publicList(h,[formal.user])).players[0].courtOffice,{title:'参議',kind:'official',jurisdiction:'kyoto',appointedOffice:grant});
+ contributions(h,formal.user.id,50);assert.deepEqual((await publicList(h,[formal.user])).players[0].courtOffice,{title:'中納言',kind:'official',jurisdiction:'kyoto',appointedOffice:grant});
+ h.sql.prepare('DELETE FROM staff_members WHERE user_id=?').run(formal.user.id);assert.deepEqual((await publicList(h,[formal.user])).players[0].courtOffice,grant);
+ h.sql.prepare('DELETE FROM court_office_appointments WHERE user_id=?').run(formal.user.id);assert.equal((await publicList(h,[formal.user])).players[0].courtOffice,null);
+ contributions(h,formal.user.id,200);assert.equal((await publicList(h,[formal.user])).players[0].courtOffice,null,'later merit cannot restore a dismissed grant');
+});
 console.log(`${count} public court office projection scenarios passed.`);

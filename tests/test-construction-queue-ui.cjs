@@ -13,6 +13,7 @@ function harness(game=new SengokuEngine({clan:'織田家',seed:7})){
  icon:()=>'',esc:value=>String(value??'').replace(/[&<>"']/g,v=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[v])),num:value=>String(value),resNames:{gold:'金銭',rice:'兵糧',wood:'木材',stone:'石材'},resIcons:{},governorHelp:{},buildingOutput:id=>game.buildingSummary(id),
  modal(...args){calls.modal.push(args);},save(){if(flags.failSave)return false;calls.saved.push(game.exportSave());return true;},render(){calls.render++;},renderHeader(){},refreshTouchHeaderStatus(){},refreshBranchDeploymentPanels(){},preserveInteraction(_container,draw){draw();},refreshActiveModal(){calls.refresh++;c.buildingModal('farm');},playNote(){},
  };
+ Object.assign(c,{syncDomesticResidence:()=>c.game.domesticBaseId?.()||c.game.state.home});
  vm.createContext(c);vm.runInContext(['constructionJobs','currentJob','constructionCount','buildingChain','buildingTailLevel','jobKey','jobDuration','jobClockText','refreshJobTimers','staffConstructionReady','castleLevelLimit','hasResources','costHtml','sharedJobAttribution','buildingQueueHtml','facilityMaintenanceHtml','buildingAvailability','buildingModal','refreshLiveControls','upgradeDurableBuilding'].map(fn).join('\n'),c);
  return{c,game,controls,clocks,progress,calls,flags,html:()=>calls.modal.at(-1)?.[2]||'',footer:()=>calls.modal.at(-1)?.[3]||''};
 }

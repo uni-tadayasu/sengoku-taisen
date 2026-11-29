@@ -32,8 +32,8 @@ function fixture(storage=memory()){
   mutationActions:new Set(),requireWritable:()=>true,preserveInteraction:(_host,draw)=>draw(),
   render:()=>c.patchHTML(host,facilityMarkup()),go(){},activeModal:''
  };
- vm.createContext(c);
- vm.runInContext(['patchHTML','costHtml','pageControls','catalogMatches','catalogChips','constructionJobs','buildingChain','buildingTailLevel','saveFacilityPreferences','facilityPlannerTools','facilitiesResults','resetCatalogFilters','updateCatalogSearch','officerDuty','officerCard','officerComparisonSelected','officerCompareCard','officerComparisonTray','refreshOfficerComparisonSelection','toggleOfficerComparison','officerComparisonModal'].map(fn).join('\n'),c);
+ Object.assign(c,{syncDomesticResidence:()=>c.game.domesticBaseId?.()||c.game.state.home,retainedResidenceMarkup:()=>''});vm.createContext(c);
+ vm.runInContext(['patchHTML','costHtml','pageControls','catalogMatches','catalogChips','constructionJobs','constructionCount','buildingChain','buildingTailLevel','saveFacilityPreferences','facilityPlannerTools','facilitiesResults','resetCatalogFilters','updateCatalogSearch','officerDuty','officerCard','officerComparisonSelected','officerCompareCard','officerComparisonTray','refreshOfficerComparisonSelection','toggleOfficerComparison','officerComparisonModal'].map(fn).join('\n'),c);
  const clickStart=source.indexOf("  document.addEventListener('click',async event=>"),clickEnd=source.indexOf("  document.addEventListener('submit'",clickStart);
  assert(clickStart>=0&&clickEnd>clickStart);vm.runInContext(source.slice(clickStart,clickEnd),c);
  const inputStart=source.indexOf("  document.addEventListener('input'"),inputEnd=source.indexOf("  document.addEventListener('keydown'",inputStart);

@@ -22,7 +22,7 @@ const PENDING=`NOT EXISTS(SELECT 1 FROM battle_marches WHERE actor_id=? AND stat
  AND NOT EXISTS(SELECT 1 FROM conquest_marches WHERE user_id=? AND status='marching')
  AND NOT EXISTS(SELECT 1 FROM alliance_units WHERE owner_id=? AND state<>'claimed' AND campaign_retired=0)`;
 const pendingArgs=id=>[id,id,id,id];
-const externalOffice=(db,userId)=>S(db,'SELECT office_id,appointment_token FROM court_external_offices WHERE user_id=?',userId).first();
+const externalOffice=(db,userId)=>S(db,'SELECT office_id,appointment_token,grant_authority FROM court_external_offices WHERE user_id=?',userId).first();
 const regencyDto=regent=>({isRegent:regent.isCourtRegent,appointmentToken:regent.token,title:regent.isCourtRegent?'摂政':null,retainedOnJoin:regent.isCourtRegent});
 const appointmentToken=value=>value===null||typeof value==='string'&&!!value&&value.length<=150&&!/[\u0000-\u001f\u007f]/u.test(value);
 function membershipResponseGuard(ctx,user,regent){
@@ -45,7 +45,7 @@ export async function courtMembershipDetails(ctx){
  const owned=save?CASTLES.filter(c=>save.state.castles[c.id].owner===save.state.clan).map(c=>({id:c.id,name:c.name})):[],keep=c=>RETAINED_CASTLES.has(c.id)||c.id===destination,retained=owned.filter(keep),released=owned.filter(c=>!keep(c));
  if(!save&&!status.isMember){status.canJoin=false;status.reason='先に本拠をクラウドへ保存してください。';}
  membershipResponseGuard(ctx,user,access.regent);
- return{ok:true,membership:{...status,houses:NOBLE_HOUSES,houseId:publicCourtLineage(user)?.houseId||null,homeCastleId:save?.state.home||null,homeCastleName:CASTLE_BY_ID[save?.state.home]?.name||null,ownedCastleCount:owned.length,ownedCastles:owned,retainedCastleCount:retained.length,retainedCastles:retained,releasedCastleCount:released.length,releasedCastles:released,joinMode,officeAppointmentToken:office?.appointment_token||null,inheritedOffice:office?{id:office.office_id,title:COURT_OFFICES.find(item=>item.id===office.office_id)?.title||null}:null,startingOffice:STARTING_OFFICE,regency:regencyDto(access.regent),destinationHomeCastleId:destination||'kyoto_gosho',destinationHomeCastleName:CASTLE_BY_ID[destination||'kyoto_gosho'].name,expectedRevision:row?.save_json?Number(row.revision):null}};
+ return{ok:true,membership:{...status,houses:NOBLE_HOUSES,houseId:publicCourtLineage(user)?.houseId||null,homeCastleId:save?.state.home||null,homeCastleName:CASTLE_BY_ID[save?.state.home]?.name||null,ownedCastleCount:owned.length,ownedCastles:owned,retainedCastleCount:retained.length,retainedCastles:retained,releasedCastleCount:released.length,releasedCastles:released,joinMode,officeAppointmentToken:office?.appointment_token||null,appointmentScope:office?office.grant_authority==='cloistered-emperor'?'all-players':'external':null,appointmentRetainedOnJoin:office?.grant_authority==='cloistered-emperor',inheritedOffice:office?{id:office.office_id,title:COURT_OFFICES.find(item=>item.id===office.office_id)?.title||null}:null,startingOffice:STARTING_OFFICE,regency:regencyDto(access.regent),destinationHomeCastleId:destination||'kyoto_gosho',destinationHomeCastleName:CASTLE_BY_ID[destination||'kyoto_gosho'].name,expectedRevision:row?.save_json?Number(row.revision):null}};
 }
 
 function clearTerritories(save,{retainedHome=null}={}){
@@ -79,9 +79,9 @@ export async function joinCourtMembership(ctx,body){
  const respond=async(receipt,idempotent)=>{
   const current=await h.getUser(db,user.id),currentTerm=current.court_retained_term||current.staff_term,
    formal=currentTerm===receipt.term_id?await S(db,'SELECT office_id FROM court_kyoto_offices WHERE user_id=?',user.id).first():null,
-   office=COURT_OFFICES.find(item=>item.id===formal?.office_id),regent=await courtRegentAuthority(db,current,h.roleCommitGuard),snapshot=await h.syncSnapshot(db,await h.getSyncRow(db,user.id),current,deviceId,now);
+   office=COURT_OFFICES.find(item=>item.id===formal?.office_id),regent=await courtRegentAuthority(db,current,h.roleCommitGuard),snapshot=await h.syncSnapshot(db,await h.getSyncRow(db,user.id),current,deviceId,now),appointment=await externalOffice(db,user.id);
   membershipResponseGuard(ctx,current,regent);
-  return{...snapshot,membership:{...courtMembershipStatus(current,null),regency:regencyDto(regent)},admission:{requestId,castleId:receipt.destination_home,joinMode:receipt.join_mode,destinationHomeCastleId:receipt.destination_home,previousHomeCastleId:receipt.source_home,retainedCastleCount:Number(receipt.retained_castle_count),releasedCastleCount:Number(receipt.released_castle_count),termId:receipt.term_id,houseId:receipt.house_id||null,inheritedOffice:null,startingOffice:STARTING_OFFICE,regency:regencyDto(regent),formalOffice:currentTerm===receipt.term_id&&regent.isCourtRegent?{id:'regent',title:'摂政',jurisdiction:'kyoto'}:office?{id:office.id,title:office.title,jurisdiction:'kyoto'}:null,idempotent}};
+  return{...snapshot,membership:{...courtMembershipStatus(current,null),regency:regencyDto(regent)},admission:{requestId,castleId:receipt.destination_home,joinMode:receipt.join_mode,destinationHomeCastleId:receipt.destination_home,previousHomeCastleId:receipt.source_home,retainedCastleCount:Number(receipt.retained_castle_count),releasedCastleCount:Number(receipt.released_castle_count),termId:receipt.term_id,houseId:receipt.house_id||null,inheritedOffice:null,appointmentScope:appointment?appointment.grant_authority==='cloistered-emperor'?'all-players':'external':null,appointmentRetainedOnJoin:appointment?.grant_authority==='cloistered-emperor',startingOffice:STARTING_OFFICE,regency:regencyDto(regent),formalOffice:currentTerm===receipt.term_id&&regent.isCourtRegent?{id:'regent',title:'摂政',jurisdiction:'kyoto'}:office?{id:office.id,title:office.title,jurisdiction:'kyoto'}:null,idempotent}};
  };
  const previous=await prior();if(previous)return respond(previous,true);
  if(query.has('receipt'))h.fail(404,'COURT_MEMBERSHIP_RECEIPT_PENDING','この正式加入の受付はまだ確認できません。');
@@ -128,9 +128,9 @@ export async function joinCourtMembership(ctx,body){
   S(db,`INSERT INTO staff_members(user_id,appointed_by,appointed_at,term_id,appointed_elapsed_ms) SELECT ?,?,?,?,? WHERE ${GATE}`,user.id,institution.value,now,termId,clock.elapsedMs,...args),
   S(db,`INSERT INTO staff_campaign_backups(user_id,term_id,save_json,joined_elapsed_ms,left_elapsed_ms,active,transition_token,updated_at)
    SELECT ?,?,?,?,NULL,1,?,? WHERE ${GATE} ON CONFLICT(user_id) DO UPDATE SET term_id=excluded.term_id,save_json=excluded.save_json,joined_elapsed_ms=excluded.joined_elapsed_ms,left_elapsed_ms=NULL,active=1,transition_token=excluded.transition_token,updated_at=excluded.updated_at`,user.id,termId,JSON.stringify(personal),clock.elapsedMs,nonce,now,...args));
- // The admission receipt authorizes ending the former appointment. Its
- // presence retains the home above, but never carries a higher formal rank.
- if(office)statements.push(S(db,`DELETE FROM court_office_appointments WHERE user_id=? AND appointment_token=? AND ${GATE}`,user.id,office.appointment_token,...args));
+ // Legacy chancellor grants end on formal admission. A cloistered emperor's
+ // independent appointment persists; neither grants a higher formal rank.
+ if(office)statements.push(S(db,`DELETE FROM court_office_appointments WHERE grant_authority='chancellor' AND user_id=? AND appointment_token=? AND ${GATE}`,user.id,office.appointment_token,...args));
  statements.push(...progress.statements(GATE,args,nonce),seedProgressCampaignStatement(db,user.id,next,GATE,args),
   ...branchProgressStatements(db,user.id,next,now,GATE,args,{resolvedElapsedMs:clock.elapsedMs}),
   ...closeReservations(db,user.id,before.state.walking.campaignId,now,nonce,GATE,args,null,null,[],clock.elapsedMs,'京都御所への正式加入により、旧領地の所属を終了しました。'),

@@ -50,6 +50,7 @@ export async function resolvePublicCourtOffices(db,payload,now=Date.now()){
     AND l.term_id=COALESCE(sm.term_id,'legacy:'||sm.appointed_at) AND l.updated_at<=?) AS emperor,
    COALESCE((SELECT merit FROM court_rank_progress p WHERE p.user_id=u.id),0) AS merit,
    (SELECT a.office_id FROM court_external_offices a WHERE a.user_id=u.id AND a.appointed_at<=?) AS external_office,
+   (SELECT a.grant_authority FROM court_external_offices a WHERE a.user_id=u.id) AS external_grant_authority,
    EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=u.id AND r.retired_at<=?) AS retired_emperor,
    EXISTS(SELECT 1 FROM court_retirement_holders c WHERE c.user_id=u.id AND c.ordained_at<=?) AS cloistered_emperor,
    EXISTS(SELECT 1 FROM court_regent g WHERE g.id=1 AND g.user_id=u.id AND g.appointed_at<=?
@@ -67,8 +68,15 @@ export async function resolvePublicCourtOffices(db,payload,now=Date.now()){
   else if(row.retired_emperor&&row.cloistered_emperor)offices.set(row.id,{title:'法皇',kind:'cloistered-emperor'});
   else if(row.retired_emperor)offices.set(row.id,{title:'上皇',kind:'retired-emperor'});
   else if(row.official||row.retained_member){const title=[...PUBLIC_COURT_TITLES].reverse().find(item=>Number(row.merit)>=item.minMerit).title;offices.set(row.id,{title,kind:'official',jurisdiction:'kyoto'});}
-  else if(row.external_office){const office=COURT_OFFICES.find(definition=>definition.id===row.external_office);if(office)offices.set(row.id,{title:office.title,kind:'official',jurisdiction:'external'});}
+  if(row.external_office){
+   const office=COURT_OFFICES.find(definition=>definition.id===row.external_office);
+   if(office){
+    const cloistered=row.external_grant_authority==='cloistered-emperor',appointed={title:office.title,kind:'official',jurisdiction:'external',...(cloistered?{appointedBy:'cloistered-emperor'}:{})},primary=offices.get(row.id);
+    if(!primary)offices.set(row.id,appointed);
+    else if(cloistered)offices.set(row.id,{...primary,appointedOffice:appointed});
+   }
+  }
  }
- for(const ref of refs)ref.value[ref.key]=offices.has(ref.id)?{...offices.get(ref.id)}:null;
+ for(const ref of refs){const office=offices.get(ref.id);ref.value[ref.key]=office?{...office,...(office.appointedOffice?{appointedOffice:{...office.appointedOffice}}:{})}:null;}
  return payload;
 }

@@ -24,16 +24,16 @@ function fixture(options={}){
  let owner='u_retained_residence',phase='day',writable=true;
  const c={game:new E({officers:roster,seed:771,isDeputy:true,isSento:true,...options}),SengokuEngine:E,SENGOKU_DATA:data,data,roster,document:doc,
   settings:{tips:false},syncAccess:{linked:false,ready:true,writable:true,rolePending:false,banned:false},startPending:false,saveEnabled:true,saveWarning:'',branchBookingPending:false,staffBaseReady:false,staffBaseId:'kyoto_gosho',currentView:'town',townSection:'town-overview',roleEpoch:1,interactionEpoch:0,activeModal:'',activeModalContext:null,worldCatchingUp:false,worldSettlementPending:false,fieldActionPending:false,walkingActionPending:false,strategyActionPending:false,evaluationOwnerId:'',courtNobles:null,
-  selectedCastle:'',mapRegion:'all',history:{state:null,replaceState(_state,_title,hash){c.hash=hash;}},console,Date,JSON,Math,Number,String,Set,Map,performance,
+  selectedCastle:'',mapRegion:'all',facilityQuery:'',facilityCategory:'all',facilityState:'all',facilitySort:'default',facilityLayout:'cards',facilityPage:1,history:{state:null,replaceState(_state,_title,hash){c.hash=hash;}},console,Date,JSON,Math,Number,String,Set,Map,performance,
   SengokuSocial:{getUser:()=>({id:owner,name:'試験領主'})},SengokuMusic:{daypart:()=>phase},SengokuPremiumRuntime:{getAppearance:()=>({town:'sakura-town',ownedProducts:['sakura-town']})},scrollTo(){},SengokuStableDOM:require('../stable-dom.js')};
  c.window=c;c.state=()=>c.game.state;vm.createContext(c);vm.runInContext(code,c);
- for(const file of ['premium-catalog.js','artwork.js','branches.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),c);
+ for(const file of ['premium-catalog.js','artwork.js','branches.js','management-model.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),c);
  const writes=[],notes=[];
  Object.assign(c,{syncMusic(){},closeModal(){modal.open=false;c.activeModal='';c.activeModalContext=null;},refreshLiveControls(){},refreshActiveModal(){},renderHeader(){},preserveInteraction:(_node,draw)=>draw(),playNote(){},toast:message=>notes.push(message),canMutate:()=>writable,requireWritable:()=>writable,syncMessage:()=>writable?'':'この端末は閲覧中です。',save(){writes.push(c.game.exportSave());return true;},
-  modal(title,_subtitle,html,_footer,kind,context){c.modalTitle=title;modal.open=true;c.activeModal=kind;c.activeModalContext=context;doc.querySelector('#modal-content').innerHTML=html;},
+  modal(title,_subtitle,html,_footer,kind,context){c.modalTitle=title;c.modalSubtitle=_subtitle;modal.open=true;c.activeModal=kind;c.activeModalContext=context;doc.querySelector('#modal-content').innerHTML=html+_footer;},
   heading(title,_label,subtitle,id){const upgrade=id?c.homeCastleUpgrade(id):null;return '<header class="page-heading"><h1>'+title+'</h1><p>'+subtitle+'</p>'+(upgrade?upgrade.action+upgrade.detail:'')+'</header>';},
   governorAssignmentEntry:()=>'',premiumLord:()=>'',walkingEntry:()=>'',staffBaseNotice:()=>'',officerCrest:()=>'',clanCrest:()=>'',logItems:()=>'',castleReleaseAction:()=>'',
-  render(){host.innerHTML=c.renderTown();}});
+  render(){host.innerHTML=c.currentView==='facilities'?c.renderFacilities():c.renderTown();}});
  const start=source.indexOf("  document.addEventListener('click',async event=>"),end=source.indexOf("  document.addEventListener('input'",start);vm.runInContext(source.slice(start,end),c);
  for(const key of Object.keys(c.game.state.resources))c.game.state.resources[key]=1000000;c.game._cpuTurn=()=>[];
  const click=async(action,id,root=host)=>{const node=root.querySelectorAll('[data-action]').find(n=>n.dataset.action===action&&(id===undefined||n.dataset.id===id));assert(node,'Missing '+action+' '+id);await handlers.get('click')({target:node});};
@@ -66,10 +66,39 @@ test('the real troop form starts at Kagoshima and transfers only the reviewed en
  form.querySelector('[data-branch-troop-field="from"]').value='castle:kagoshima';form.querySelector('[data-branch-troop-field="to"]').value='castle:sento_gosho';form.querySelector('[data-branch-troop-field="troops"]').value='100';await f.c.submitBranchTroops(form);g=f.game();
  assert.equal(f.writes.length,1);assert.equal(g.castle('kagoshima').troops,beforeKago-100);assert.equal(g.castle('sento_gosho').troops,beforeSento+100);assert.equal(g.state.home,'sento_gosho');assert(g.isSento&&g.isDeputy);assert.equal(JSON.stringify(g.state.sentoDevelopment),development);assert.equal(f.host.querySelector('.town-scene').dataset.townCastle,'kagoshima');
 });
-test('the retained town never presents Sento facility mutations or mixes the separate facility levels',()=>{
- const f=fixture(),g=f.game();g.state.buildings.keep=9;g.state.sentoDevelopment.buildings.keep=2;f.c.visitRetainedResidence('kagoshima');const text=f.host.querySelector('.retained-town-facilities').textContent;assert(text.includes('Lv.9'));assert(text.includes('仙洞御所の普請帳'));
- for(const action of ['building','upgrade','assign-governor','remove-governor','auto-assign-governors'])assert.equal(f.host.querySelector('[data-action="'+action+'"]'),null,action);
- assert.equal(f.host.querySelector('.town-scene').dataset.townCastle,'kagoshima');f.c.visitRetainedResidence('sento_gosho');assert(f.host.querySelector('[data-action="building"][data-id="keep"]'));
+test('Kagoshima presents its complete domestic interface and independent facility levels',async()=>{
+ const f=fixture(),g=f.game();g.state.buildings.keep=9;g.state.sentoDevelopment.buildings.keep=2;f.c.visitRetainedResidence('kagoshima');
+ assert(f.host.querySelector('.retained-domestic-panel'));assert.match(f.host.querySelector('.retained-domestic-panel').textContent,/64施設/);
+ const keep=f.host.querySelector('[data-action="building"][data-id="keep"]');assert.equal(keep.dataset.domesticBase,'kagoshima');
+ await f.clickNode(keep);assert.match(f.c.modalTitle,/Lv.9 \/ 32/);assert.match(f.c.modalSubtitle,/鹿児島城/);assert.equal(f.c.activeModalContext.domesticBaseId,'kagoshima');
+ const before=JSON.parse(g.exportSave()),cost=g.costs('keep');await f.click('upgrade','keep',f.modal);
+ assert.equal(g.state.jobs.find(j=>j.kind==='building'&&j.id==='keep').targetLevel,10);assert.deepEqual(g.state.sentoDevelopment,before.state.sentoDevelopment);assert.equal(g.state.command,before.state.command-1);assert.equal(f.writes.length,1);
+ for(const key of data.resources)assert.equal(g.state.resources[key],before.state.resources[key]-(cost[key]||0));
+ f.c.go('facilities');assert.equal(g.domesticBaseId(),'kagoshima');assert.match(f.host.textContent,/鹿児島城の普請帳/);assert.match(f.host.textContent,/64種類/);assert.doesNotMatch(f.host.textContent,/仙洞御所の普請帳/);
+ f.c.visitRetainedResidence('sento_gosho');assert.equal(g.domesticBaseId(),'sento_gosho');await f.click('building','keep');assert.match(f.c.modalTitle,/Lv.2 \/ 上限なし/);assert.match(f.c.modalSubtitle,/仙洞御所/);
+});
+test('same-named facility orders charge once and remain separate in both towns',async()=>{
+ const f=fixture(),g=f.game(),before=JSON.parse(g.exportSave());f.c.visitRetainedResidence('kagoshima');await f.click('building','farm');const cost=g.costs('farm');await f.click('upgrade','farm',f.modal);
+ f.c.visitRetainedResidence('sento_gosho');await f.click('building','farm');const sentoCost=g.costs('farm');await f.click('upgrade','farm',f.modal);
+ assert.equal(g.state.jobs.filter(j=>j.kind==='building'&&j.id==='farm').length,1);assert.equal(g.state.sentoDevelopment.jobs.filter(j=>j.id==='farm').length,1);assert.equal(f.writes.length,2);
+ for(const key of data.resources)assert.equal(g.state.resources[key],before.state.resources[key]-(cost[key]||0)-(sentoCost[key]||0));
+ assert.equal(g.state.home,'sento_gosho');assert.equal(g.state.command,before.state.command-2);
+});
+test('a stale facility button cannot mutate a different residence or a different player',async()=>{
+ for(const change of ['residence','owner','role']){
+  const f=fixture();f.c.visitRetainedResidence('kagoshima');await f.click('building','farm');const old=f.modal.querySelector('[data-action="upgrade"]'),before=stateJson(f.game());assert.equal(old.dataset.domesticBase,'kagoshima');
+  if(change==='residence')f.c.visitRetainedResidence('sento_gosho');else if(change==='owner')f.setOwner('u_changed');else f.c.roleEpoch++;
+  await f.clickNode(old);assert.equal(stateJson(f.game()),before);assert.equal(f.writes.length,0);assert.match(f.notes.at(-1),/拠点が変わりました/);
+ }
+});
+test('failed local persistence restores the Kagoshima order, resource payment and command',()=>{
+ const f=fixture();f.c.visitRetainedResidence('kagoshima');const before=stateJson(f.game());f.c.save=()=>false;
+ const result=f.c.upgradeDurableBuilding('farm','kagoshima');assert.equal(result.ok,false);assert.equal(stateJson(f.game()),before);assert.equal(f.game().domesticBaseId(),'kagoshima');
+});
+test('Kagoshima governor auto-placement sends the selected residence and applies only its catalog',async()=>{
+ const f=fixture(),g=f.game();g.state.buildings.keep=32;g.state.buildings.gold_mine=1;f.c.visitRetainedResidence('kagoshima');
+ let payload;const request=f.c.requestBranches;f.c.requestBranches=async(route,options)=>{payload=options.data;return request(route,options);};let result;f.c.governorAssignmentResult=value=>{result=value;};
+ await f.c.autoAssignGovernors();assert.equal(payload.domesticBaseId,'kagoshima');assert(result?.ok);assert(result.assignments.some(a=>a.buildingId==='gold_mine'));assert.equal(f.game().domesticBaseId(),'kagoshima');assert.equal(f.game().state.home,'sento_gosho');assert.equal(f.writes.length,1);
 });
 test('display context survives same-account synchronization and resets for an owner, campaign or privilege change',()=>{
  for(const change of ['none','owner','campaign','privilege']){

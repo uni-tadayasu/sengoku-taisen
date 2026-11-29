@@ -19,4 +19,11 @@ const battle={id:'battle',won:true,battleMode:'raid',castleId:'nagoya',castleNam
 for(const [name,report] of [['field battle succession',field.battleReportHtml(battle,'u_attacker')],['covert retaliation succession',require('../covert.js').resultMarkup({action:'retaliate',target:{kind:'player',castleId:'nagoya',playerId:'u_former',playerName:'前の領主',name:'名古屋城'},battle})]]){
  check(name,report);assert(report.includes('data-court-seal="feather"'));assert(report.includes('data-court-player="u_former"'));
 }
+person.courtOffice={title:'天皇',kind:'emperor',appointedOffice:{title:'左大臣',kind:'official',jurisdiction:'external',appointedBy:'cloistered-emperor'}};court.update({players:[person]});
+for(const [name,rendered]of [['social',actualHelper('social.js','playerName',[person.name,null,person.id])],['letters',actualHelper('letters.js','playerName',[person.name,null,null,person.id])],['field card',field.publicRow(person,{identity:{id:'u_reader'},rules:{}})],['field marker',field.castleAppearance(person,{marker:true})],['trade',actualHelper('trade.js','peerMarkup',[person])]]){
+ assert(rendered.includes('data-court-seal="sun"'),name+' keeps the Emperor identity');assert(rendered.includes('data-court-seal="pine"'),name+' keeps the appointed office');assert(rendered.includes('法皇による任命官職：左大臣'),name+' names the grant separately');
+}
+const compoundMarker=field.markerAppearance({name:'名古屋城',displayTargetId:field.targetKey(person),players:[person]});assert(compoundMarker.label.includes('天皇 · 左大臣（法皇による任命官職）'));
+court.update({participants:[{sessionId,name:person.name,courtOffice:person.courtOffice}]});const compoundVoice=voice.markup({phase:'idle',context:{authenticated:true,guildId:'g_one'},rooms:{guild:{room:{name:'同盟'},participants:[{sessionId,name:person.name,muted:true}]}},peerStates:{},supported:true,busy:false},{channel:'guild'});assert(compoundVoice.includes('天皇'));assert(compoundVoice.includes('法皇による任命官職：左大臣'));assert(!compoundVoice.includes(person.id));
+count++;console.log('PASS actual social, letter, field, trade and voice surfaces preserve a royal identity plus the separate appointment');
 court.clear();assert(!actualHelper('social.js','playerName',[person.name,null,person.id]).includes('左大臣'));console.log(`${count} actual public name surface scenarios passed.`);
