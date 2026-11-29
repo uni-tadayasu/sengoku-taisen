@@ -29,6 +29,64 @@ const TARGETS=[
 ];
 const TARGET_SOURCE=TARGETS.map(target=>'(?:'+target.pattern+')').join('|');
 const targetsIn=text=>[...text.matchAll(new RegExp(TARGET_SOURCE,'g'))].map(match=>({...match,fields:TARGETS.find(target=>new RegExp('^(?:'+target.pattern+')$').test(match[0])).fields}));
+const RULE_SUBJECT='(?:(?:現在|現状|今|通常|標準|初期)(?:の|比)?\\s*)?(?:'+TARGET_SOURCE+'|(?:資源の)?生産|天下令|個別指定|個別ルール|個別補正|全(?:て|部)?(?:の)?(?:ルール|補正|設定))';
+const SAME_NAME=(a,b)=>a.normalize('NFKC').toLocaleLowerCase('ja')===b.normalize('NFKC').toLocaleLowerCase('ja');
+const CLEAR_OVERRIDES=/^(?:個別指定|個別ルール|個別補正)を解除して(?:全体|全体の天下令|全体のルール|全領主共通の天下令)に従う(?:ように(?:する|してください|して下さい))?[。.!！\s]*$/u;
+const ALL_PLAYERS=/(?:全(?:て|員|部)?(?:の)?(?:領主|プレイヤー)|すべての(?:領主|プレイヤー)|全員|みんな|全国|天下全体|全体(?:の|に|へ|を)|一律)/;
+const SELECTED_TARGET=/^(?:(?:選択した|指定した|この|その)(?:プレイヤー|領主)|対象(?:の)?(?:プレイヤー|領主))(?:だけ|のみ)?(?:の|に対して[、,:：]?|に対する|は[、,:：]?|へ[、,:：]?|に[、,:：]?)\s*/;
+function targetPrefix(input){
+ const text=cleanText(input);
+ if(CLEAR_OVERRIDES.test(text))return null;
+ // Quoting makes even a name containing game terminology unambiguous. A name
+ // is only removed after the server has resolved it to an immutable player ID.
+ const quoted=text.match(/^(?:(?:プレイヤー|領主)\s*)?[「『]([^「」『』\n]{1,160})[」』](?:さん|様|殿)?\s*(?:だけ|のみ)?(?:の|に対して[、,:：]?|に対する|について[、,:：]?|は[、,:：]?|へ[、,:：]?|に[、,:：]?|[、,:：])\s*([\s\S]*)$/u);
+ if(quoted)return{targetName:quoted[1].trim(),text:quoted[2].trim()};
+ const mention=text.match(/^@([^\s、,。:：]{1,160})(?:\s+|[、,:：]\s*)([\s\S]*)$/u);
+ if(mention)return{targetName:mention[1],text:mention[2].replace(/^(?:だけ|のみ)?(?:の|に対して[、,:：]?|に対する|は[、,:：]?|へ[、,:：]?|に[、,:：]?)\s*/u,'').trim()};
+ const bare=text.match(new RegExp('^([^\\n。;；!?！？、,「」『』@]{1,180}?)(?:さん|様|殿)?\\s*(?:だけ|のみ)?(?:の|に対して[、,:：]?|に対する|は[、,:：]?|へ[、,:：]?|に[、,:：]?)\\s*(?='+RULE_SUBJECT+')([\\s\\S]*)$','u'));
+ if(!bare)return null;
+ const name=bare[1].trim().replace(/^(?:プレイヤー|領主)\s+/u,'');
+ // A normal phrase such as 現在の研究費 or 金銭と兵糧の生産 must never
+ // trigger an account lookup. Ambiguous terminology names need quotes/selection.
+ if(!name||name.length>160||SELECTED_TARGET.test(text)||!remainder(analysisText(name)))return null;
+ return{targetName:name,text:bare[2].trim()};
+}
+export function extractInseiRuleTarget(input){
+ const text=cleanText(input),prefix=targetPrefix(text);
+ if(!prefix)return{targetName:null,text,unresolved:[]};
+ const unresolved=[];
+ if(!prefix.targetName)unresolved.push('対象のプレイヤー名を記載してください。');
+ if(!prefix.text)unresolved.push('対象のプレイヤーに適用する生産率や費用を記載してください。');
+ return{...prefix,unresolved};
+}
+function scopedRuleText(input,target){
+ const errors=[],selected=target&&typeof target.id==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(target.id)&&typeof target.name==='string'&&target.name.length>0&&target.name.length<=160;
+ if(target&&!selected)errors.push('対象のプレイヤーを確認できません。対象を選び直してください。');
+ const strip=part=>{
+  const prefix=targetPrefix(part);
+  if(prefix){
+   if(!selected)errors.push('プレイヤーを指定した文章です。対象のプレイヤーを確認してから要約してください。');
+   else if(!SAME_NAME(prefix.targetName,target.name))errors.push('文章内の「'+snippet(prefix.targetName)+'」と選択中の「'+snippet(target.name)+'」が一致していません。一度に指定できるプレイヤーは一人です。');
+   else return prefix.text;
+  }
+  return selected?part.replace(SELECTED_TARGET,''):part;
+ };
+ // Strip the complete leading quoted prefix before splitting punctuation, so
+ // a valid player name may itself contain commas or economic keywords.
+ let text=strip(input);
+ // A quoted identity in a later clause is still an identity, including names
+ // such as 全員 which the ordinary economic grammar would otherwise discard.
+ text=text.replace(/(?:(?:プレイヤー|領主)\s*)?[「『]([^「」『』\n]{1,160})[」』](?:さん|様|殿)?\s*(?:だけ|のみ)?(?:の|に対して[、,:：]?|に対する|について[、,:：]?|は[、,:：]?|へ[、,:：]?|に[、,:：]?|[、,:：])\s*/gu,(prefix,name)=>{
+  if(selected&&SAME_NAME(name.trim(),target.name))return '';
+  errors.push(selected?'文章内の「'+snippet(name.trim())+'」と選択中の「'+snippet(target.name)+'」が一致していません。一度に指定できるプレイヤーは一人です。':'プレイヤーを指定した文章です。対象のプレイヤーを確認してから要約してください。');
+  return prefix;
+ });
+ text=text.split(/([。\n;；!?！？、,]+)/u).map((part,index)=>index%2?part:strip(part)).join('');
+ if(selected){
+  if(!CLEAR_OVERRIDES.test(text)&&ALL_PLAYERS.test(text.normalize('NFKC')))errors.push('個別の指定と全プレイヤーへの指定が混在しています。選択した一人に適用する内容だけを記載してください。');
+ }
+ return{text,errors,selected:Boolean(selected)};
+}
 const POSITIVE=/(?:増や|増加|増産|引き上げ|上げ|高め|アップ|増(?:す|し|せ|$)|プラス)/;
 const NEGATIVE=/(?:減ら|減少|減産|引き下げ|下げ|落とし|抑え|削減|割引|値引|(?:%|パーセント)\s*引|安く|低く|ダウン|減(?:じ|す|し|$)|マイナス)/;
 const HAS_ACTION=/(?:[%倍割]|半分|半額|無料|無償|通常|リセット|解除|元に|増や|増加|増産|減ら|減少|減産|上げ|下げ|据え置|維持)/;
@@ -66,13 +124,13 @@ function clauses(text){
  for(const part of result){let start=0;for(const target of targetsIn(part)){if(target.index>start&&HAS_ACTION.test(part.slice(start,target.index))){divided.push(part.slice(start,target.index));start=target.index;}}divided.push(part.slice(start));}
  return divided.map(value=>value.trim()).filter(Boolean);
 }
-function unsupported(text){
+function unsupported(text,targeted=false){
  const errors=[];
  const add=(pattern,message)=>{if(pattern.test(text))errors.push(message);};
  add(/(?:課金|決済|クレジット|現金|購入商品|有料商品|勾玉|課金通貨|支払い方法)/,'課金・決済・勾玉の設定は、この天下令では変更できません。');
  add(/(?:\bBAN\b|アカウント|追放|利用停止|ログイン|パスワード|権限|プレイヤー削除)/i,'アカウント・権限・BAN・追放の操作は、この天下令の適用対象ではありません。');
  add(/(?:徴税|課税|税率|税金|税収|徴収|納税)/,'税金を徴収する操作は、院政の「徴税」で行ってください。天下令から自動徴収は行いません。');
- add(/(?:特定(?:の)?(?:城|拠点|領主|プレイヤー)|一部(?:の)?(?:城|拠点|領主|プレイヤー)|自分|本人|同盟|味方|敵(?:の|だけ|のみ)|初心者|上級者|低レベル|高レベル|江戸城|京都御所|鹿児島城|仙洞御所|運営|公家|武家|皇族|関東|関西|九州|東北|四国|東海)/,'特定の領主・身分・地域・拠点だけへの適用はできません。天下令は全領主の全拠点に共通です。');
+ add(/(?:特定(?:の)?(?:城|拠点|領主|プレイヤー)|一部(?:の)?(?:城|拠点|領主|プレイヤー)|自分|本人|同盟|味方|敵(?:の|だけ|のみ)|初心者|上級者|低レベル|高レベル|江戸城|京都御所|鹿児島城|仙洞御所|運営|公家|武家|皇族|関東|関西|九州|東北|四国|東海)/,targeted?'身分・地域・拠点などの追加条件は指定できません。選択したプレイヤーの全拠点に適用する内容を記載してください。':'個別の指定には対象のプレイヤーを選んでください。身分・地域・拠点だけを対象にはできません。');
  add(/(?:明日|今日|昨日|今夜|今月|来月|今週|来週|期間|期限|毎日|毎月|毎週|毎時|[0-9一二三四五六七八九十]+\s*(?:日間?|時間|分間|秒間?|週間|か月|ヶ月|月間|ターン))/, '期間指定・予約・繰り返し実行は、この天下令では設定できません。');
  add(/(?:ただし|条件|場合|もし|ときだけ|時だけ|に応じ|連動|[0-9]+\s*(?:以下|以上|未満)|または|もしくは|いずれか|どちらか)/,'条件分岐・対象の例外・選択肢は自動適用できません。一つの共通ルールとして記載してください。');
  add(/(?:攻撃|防御|防衛|耐久|HP|体力|兵力|経験値|レベル|移動|行軍|速度|所持|保有|残高|配布|報酬|武将|占領|領土|外交|BGM|音楽|建設時間|研究時間|募集人数|兵数)/i,'戦闘・時間・所持資産・配布などの指定は未対応です。生産率と建設・研究・募兵の費用を指定してください。');
@@ -151,23 +209,25 @@ function baseline(currentEffects){
  for(const field of INSEI_RULE_TEXT_FIELDS){const raw=field.startsWith('production.')?currentEffects?.production?.[field.slice(11)]:field==='researchCostPercent'?currentEffects?.researchCostPercent??currentEffects?.constructionCostPercent:currentEffects?.[field];const number=raw??0;if(!Number.isSafeInteger(number)||number<MIN||number>MAX)valid=false;else put(value,field,number);}
  return{value,valid};
 }
-export function interpretInseiRuleText(input,currentEffects){
- const normalizedText=cleanText(input),base=baseline(currentEffects),effects=structuredClone(base.value),errors=[],assignments=new Map(),conflicts=new Set();
+export function interpretInseiRuleText(input,currentEffects,options={}){
+ const normalizedText=cleanText(input),base=baseline(currentEffects),effects=structuredClone(base.value),errors=[],assignments=new Map(),conflicts=new Set(),scoped=scopedRuleText(normalizedText,options?.target||null);
+ const clearOverrides=scoped.selected&&CLEAR_OVERRIDES.test(scoped.text);
  const error=value=>{if(!errors.includes(value))errors.push(value);};
- const add=(field,value,source,{reset=false}={})=>{
+ const add=(field,value,source,{reset=false,keep=false}={})=>{
   if(!Number.isFinite(value)){error(LABELS[field]+'の計算結果が大きすぎます。補正率は−100%〜+10,000%の範囲で指定してください。');return;}
   const rounded=Math.round(value);
   if(Math.abs(value-rounded)>1e-7){error(LABELS[field]+'の結果が小数%になります。整数%となる割合を指定してください。');return;}
   if(rounded<MIN||rounded>MAX){error(LABELS[field]+'の補正率は−100%〜+10,000%です。範囲を超える値は適用しません。');return;}
   const prior=assignments.get(field);
   if(prior&&prior.value!==rounded&&!prior.reset){conflicts.add(field);error(LABELS[field]+'に異なる値が指定されています（'+signed(prior.value)+' / '+signed(rounded)+'）。一つの値にしてください。');return;}
-  assignments.set(field,{value:rounded,source:cutText(prior?.value===rounded?prior.source+'。'+source:source,MAX_TEXT),reset});
+  assignments.set(field,{value:rounded,source:cutText(prior?.value===rounded?prior.source+'。'+source:source,MAX_TEXT),reset,keep:keep&&(prior?.keep??true)});
  };
+ for(const message of scoped.errors)error(message);
  if(typeof input!=='string'||!normalizedText)error('適用したい天下令を文章で入力してください。');
  if(textLength(normalizedText)>MAX_TEXT)error('天下令の文章は4,000文字以内で入力してください。');
  if(!base.valid)error('現在の天下令を確認できません。最新の状態を読み込んでください。');
- if(normalizedText&&textLength(normalizedText)<=MAX_TEXT&&base.valid){
-  const text=analysisText(normalizedText);for(const message of unsupported(text))error(message);
+ if(normalizedText&&textLength(normalizedText)<=MAX_TEXT&&base.valid&&!clearOverrides){
+  const text=analysisText(scoped.text);for(const message of unsupported(text,scoped.selected))error(message);
   const parts=clauses(text);if(parts.length>128)error('指示が多すぎます。変更する項目をまとめて128文節以内で記載してください。');
   for(const source of parts.slice(0,128)){
    NUMBER_UNIT.lastIndex=0;
@@ -182,13 +242,16 @@ export function interpretInseiRuleText(input,currentEffects){
    if(fields.some(field=>!field.startsWith('production.'))&&!/(?:費|コスト|負担|価格|料金|代金|必要資源|必要な資源|無料|無償|半額)/.test(source)){error('「'+snippet(source)+'」の費用を変更する場合は、「建設費を半分にする」のように費用と明記してください。');continue;}
    const operation=parseOperation(source,fields);if(operation.error){error(operation.error);continue;}
    const extra=remainder(source);if(extra){error('「'+snippet(source)+'」の「'+snippet(extra)+'」は適用できるルールとして解釈できません。');continue;}
-   for(const field of fields){const prior=get(base.value,field),value=operation.mode==='keep'?prior:operation.mode==='current'?(100+prior)*(100+operation.value)/100-100:operation.value;add(field,value,source);}
+   for(const field of fields){const prior=get(base.value,field),value=operation.mode==='keep'?prior:operation.mode==='current'?(100+prior)*(100+operation.value)/100-100:operation.value;add(field,value,source,{keep:operation.mode==='keep'});}
   }
  }
  for(const [field,assignment] of assignments)if(!conflicts.has(field))put(effects,field,assignment.value);
  const changes=INSEI_RULE_TEXT_FIELDS.filter(field=>get(effects,field)!==get(base.value,field)).map(field=>({field,from:get(base.value,field),to:get(effects,field),label:LABELS[field],source:assignments.get(field)?.source||''}));
- if(!changes.length&&!errors.length)error(assignments.size?'指定された内容は現在の天下令と同じです。':'変更する資源の生産率や、建設・研究・募兵の費用を具体的に記載してください。');
- const effectLabels=INSEI_RULE_TEXT_FIELDS.map(field=>label(field,get(effects,field))),summary=(changes.length?changes.map(change=>label(change.field,change.to)).join('。')+'。'+(changes.length<INSEI_RULE_TEXT_FIELDS.length?'指定されていない項目は現在の天下令を引き継ぎます。':''):'適用できる変更をまだ確定できません。').slice(0,1200);
+ const specifiedFields=INSEI_RULE_TEXT_FIELDS.filter(field=>assignments.has(field)&&!assignments.get(field).keep&&!conflicts.has(field));
+ const effectiveChange=changes.length>0||scoped.selected&&(clearOverrides||options?.allowUnchanged===true&&specifiedFields.length>0);
+ if(!effectiveChange&&!errors.length)error(assignments.size?'指定された内容は現在の天下令と同じです。':'変更する資源の生産率や、建設・研究・募兵の費用を具体的に記載してください。');
+ const summaryFields=scoped.selected?specifiedFields:changes.map(change=>change.field);
+ const effectLabels=INSEI_RULE_TEXT_FIELDS.map(field=>label(field,get(effects,field))),summary=(clearOverrides?'個別指定をすべて解除し、全領主共通の天下令に従います。':summaryFields.length?summaryFields.map(field=>label(field,get(effects,field))).join('。')+'。'+(summaryFields.length<INSEI_RULE_TEXT_FIELDS.length?(scoped.selected?'指定していない項目の適用範囲は変更しません。':'指定されていない項目は現在の天下令を引き継ぎます。'):''):'適用できる変更をまだ確定できません。').slice(0,1200);
  const unresolved=errors.slice(0,31).map(value=>value.slice(0,600));if(errors.length>31)unresolved.push('ほかに'+(errors.length-31)+'件の確認が必要です。文章を短く分けて修正してください。');
- return{normalizedText,text:normalizedText,summary,effects,changes,effectLabels,unresolved,canApply:changes.length>0&&unresolved.length===0};
+ return{normalizedText,text:normalizedText,summary,effects,changes,effectLabels,unresolved,specifiedFields,clearOverrides,canApply:effectiveChange&&unresolved.length===0};
 }

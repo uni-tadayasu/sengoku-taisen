@@ -512,6 +512,13 @@
       "when": 1799280000024,
       "tag": "0072_insei_free_text_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "6",
+      "when": 1799280000025,
+      "tag": "0073_insei_player_rules",
+      "breakpoints": true
     }
   ]
 }

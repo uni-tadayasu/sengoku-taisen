@@ -2681,3 +2681,86 @@ privilege is granted by this classification.
 `SENGOKU_DATA.sentoRules` defines 12 facility IDs and limit 20. `/sync` rejects new Sento construction beyond this catalogue/limit with `409 SENTO_UPGRADE_LIMIT`. Historical completed levels and previously paid targets from the same campaign remain valid; the active personal facility effects are capped by the shared engine. Kyoto estate inheritance remains separate. Ordinary and Kyoto players retain their existing limits.
 
 `GET /court/retirement` includes `retirement.reward: { officerId: "special_goshirakawa_hoo", name: "後白河法皇", rank: "U", earned, earnedAt }`. The reward comes from a confirmed ordination linked to the actor's actual succession, independent of current office. Sync reconstructs the one fixed U variant from that receipt, including historical ordinations. Forged ownership or a gacha entry fails with `409 CLOISTERED_REWARD_REQUIRED`. The existing ledgers are reused; no migration is required.
+
+
+## プレイヤー指定の院政AI・個別天下令（v5.35.0）
+
+v5.34.0の自由記述APIに、特定のプレイヤー一人を対象とする適用範囲を追加します。対象は既存の生産4項目と費用3項目、すなわち `production.gold`・`production.rice`・`production.wood`・`production.stone`・`constructionCostPercent`・`researchCostPercent`・`recruitCostPercent` です。整数の補正率−100〜10,000％と、通常比／明示した現在比の解釈を維持します。所持資産の直接変更や、任意のゲーム機能の実行を追加するものではありません。
+
+### 対象の検索と現在の適用範囲
+
+| Method and path | Input | Result |
+|---|---|---|
+| GET `/insei/rules?playerQuery=...` | 領主名の部分一致または領主ID。入力は98コードポイント以内。空文字可。ほかのクエリとの併用不可 | `{ok:true,targets:{version:1,query,players:[{id,name}],hasMore}}`。最大30人 |
+| GET `/insei/rules?targetPlayerId=...` | 対象のプレイヤーID。既存の `goal` の併用可 | 対象の個別指定を合成した `{ok:true,worldRules}` |
+| GET `/insei/rules` | 対象IDなし。既存の `goal` 可 | 全領主共通の現在の天下令 |
+
+検索は現在の上皇・法皇本人だけが利用でき、BAN中・追放手続中の相手を候補に含めません。検索結果はIDと公開名だけで、内部役割・保存内容・個別資産を返しません。対象ID付きのルール閲覧には認証を必要とし、検索権限とは別に読み取りを提供します。
+
+`worldRules.version:1` を維持し、`playerTargets:true` と次の適用範囲を返します。
+
+```js
+// 全体向け
+{ scope: 'all-bases', target: null, scopeLabel: '全領主の全拠点' }
+// 一人向け
+{ scope: 'player', target: { id, name }, scopeLabel: name + 'の全拠点' }
+```
+
+個別表示の `current.effects` は、現在の全体天下令に本人の個別指定を合成した7項目の効果です。`current.overrideFields` に個別指定のあるフィールド名を返します。個別指定のない相手にも全体の効果と空配列を返し、全体向けの定型案を個別案として選ばせないため `plans`・`proposals` は空配列とします。`history` は全体向けと選択した相手向けの施行を合わせて新しい順に最大20件、対象IDなしの履歴は全体向けだけです。
+
+### 文章の要約と対象の確定
+
+`POST /insei/rules/interpret` は既存の `contractVersion:1` を維持し、省略可能な `targetPlayerId` を追加します。
+
+```js
+{
+  contractVersion: 1,
+  text,
+  targetPlayerId, // 検索で選んだ相手。省略またはnullなら文頭の名前を確認
+  requestId, governanceRevision, successionId,
+  confirmed: true
+}
+```
+
+文頭の `プレイヤー「領主名」の兵糧生産を2倍にする。`・`「領主名」の研究費を無料にする。`・`@領主名 研究費を無料にする。` などを対象名として解決します。通常の文章と区別できる `領主名の兵糧生産…` にも対応します。`現在の研究費` などの通常の経済表現は対象名として扱いません。用語と同じ名前は引用符で指定します。原文の名前と選択IDを併記した場合は、両方が同じ相手を指していなければ拒否します。
+
+名前の照合は既存の `users.name_key` と同じNFKC・日本語ロケール小文字化を使います。名前から対象を一度解決したら、要約・支払記録・確認トークンは変更されない `users.id` と確認時の名前に結び付けます。名前の変更や再利用によって別のアカウントへ指示を移しません。存在しない相手や選択IDと原文の名前の不一致は、院威を消費する前に拒否します。別の人の名前、複数人への指示、全体向けと個別向けの混在、未対応の指示や矛盾が残る場合は適用できる要約にしません。
+
+対象付きの `interpretation` と `interpretationReceipt` は、既存の項目に `scope:'player'`・`target:{id,name}`・`scopeLabel`・`overrideFields`・`specifiedFields`・`clearOverrides` を追加します。`overrideFields` は施行後に残る個別指定の全項目、`specifiedFields` は今回明示した設定項目です。未指定の既存個別設定は保持します。`変更しない` だけの文は新たな個別指定を作りません。原文は対象名を含めて保持し、表示のために取り除いた名前で文字数を減らしません。
+
+明示的に現在と同じ値を指定して新しい個別設定を作る場合や、全体と同じ値になっている個別設定を解除する場合は、数値差の `changes` が空でも `canApply:true` となります。クライアントは `changes.length` だけで施行可否を判断せず、対象と個別指定の有無も確認します。効果も個別指定の項目も同じ場合は、変更なしの要約を返します。
+
+要約は従来どおり、LFへ統一して前後をtrimした原文のUnicodeコードポイント数×院威1、上限4,000文字です。正常な要約応答として返す未対応内容・矛盾・変更なしも利用分を消費し、適用には追加の院威を使いません。院威の減算・院政revision・要約記録を同じD1 batchで確定し、対象の名前・利用状態・世代もその時点で照合します。失敗した取引では減算しません。
+
+同じ `requestId` の再試行には元の要約要求を使います。文章の名前だけで解決した要求に、再試行時だけ `targetPlayerId` を追加すると別の確認内容になるため `REQUEST_ID_REUSED` です。元の要求のまま再送すれば、現在の名前から再解決せず、保存済みの対象付き要約と元の支払記録を返します。
+
+### 個別指定の施行と解除
+
+`POST /insei/rules/adopt` は自由記述用の `contractVersion:2` を維持し、個別施行時には要約が返した対象IDを必須とします。文章の名前だけで要約した場合も、適用要求には解決済みのIDを渡します。
+
+```js
+{
+  contractVersion: 2, text, interpretationRequestId,
+  targetPlayerId: interpretation.target.id,
+  quoteToken, expectedRulesRevision, successionId,
+  confirmed: true, requestId, deviceId, expectedRevision
+}
+```
+
+全体向けのv2要求は従来どおり対象IDなしで送ります。旧v1の定型案は全体向けの互換操作です。個別施行は本人の支払済み記録にある対象ID・確認時の名前・原文・効果・個別指定項目・解除指定を検証します。トークンと独立したカスタムプランIDにも対象と個別指定項目を含め、クライアントが対象を差し替えたり、全体向けへ広げたりすることを防ぎます。
+
+個別指定の項目は、その相手に対して全体天下令の同じ項目を上書きします。指定していない項目は全体の変更を引き続き反映し、別の個別指示を出したときにも以前の個別指定を保持します。例えば研究費だけを無料にした相手には、後日の全体の金銭生産変更が反映されます。
+
+`個別指定を解除して全体に従う` は `clearOverrides:true`・`overrideFields:[]` の個別プランとなり、その相手の7項目すべてを全体天下令の追従へ戻します。`研究費を通常に戻す` は研究費を0％補正で個別に固定し、全体の研究費が後で変更されても通常値を保ちます。全体向けの天下令を解除しても、個別指定そのものは解除しません。
+
+確定時に院政保持者・退位記録・身分・対象の名前と利用状態・操作端末・保存revision・世界時計・天下令revisionを再照合します。名前変更や利用不能は `409 INSEI_TARGET_CHANGED` または `409 INSEI_TARGET_UNAVAILABLE`、要約と異なる対象IDは `409 INSEI_TARGET_CHANGED` です。入力形式不正には既存の `INVALID_INPUT`、名前だけで指示がない等の対象記述不備には `INVALID_TARGET` を使います。未対応内容は `INSEI_RULES_UNRESOLVED`、全体または個別の天下令が先に更新された場合は `INSEI_RULES_CHANGED` とし、新しい内容を確認して要約し直します。
+
+成功応答は既存の同期snapshotに対象付きの `worldRules`・`receipt`・`idempotent` を加えます。受領記録にも適用範囲・対象・個別指定項目・解除指定を含めます。同じ適用要求の再送は元の受領記録を返し、二重に施行しません。確定後に対象が利用不能となった場合も、確定済み受領記録の回収は維持し、返す対象表示から新しい指示を許可しません。
+
+### 保存・同期・公開範囲
+
+追加移行 `0073_insei_player_rules` は `insei_player_rule_state` と `insei_player_rule_events` を追加します。前者は対象IDごとの現在の個別プラン、後者は既存の `insei_world_rule_events.revision` と対象IDの対応を保持します。既存の全体向けプラン・施行履歴・要約記録を変更せず、移行時にプレイヤーの資産や保存を書き換えません。health/configの `features.inseiPlayerRules:true` が対応を示します。
+
+全体・個別の施行は一つの `insei_world_rule_state.revision` と時計の封印境界を共有します。個別施行では全体の `plan_id` を変更せず、全体状態のrevision、本人の対象状態、施行履歴、受領記録と御触書を同じbatchで確定します。同期では全体履歴とそのユーザーの対象履歴だけを合成し、他の相手への個別効果は投影へ含めません。対象の生産と費用には既存のv2効果時系列を使用し、過去の収入・支払い済み費用は遡及変更しません。
+
+公開中のルールと履歴には対象名・検証済みの要約・効果・個別指定項目を返し、入力原文・原文を含む変更根拠・本人用の要約受付番号は返しません。御触書は個別天下令の施行／解除と対象名を掲載します。対象名は公開表示名であり、内部役割や個別資産を付加しません。

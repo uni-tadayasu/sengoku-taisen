@@ -57,6 +57,11 @@ export function inseiWorldRuleAchievement(receipt){
  // Adopted summaries/effect labels are server-generated public rule data. The
  // private draft, interpretation receipt, sources and costs are not selected.
  const detail=typeof receipt.summary==='string'?receipt.summary:Array.isArray(receipt.effectLabels)?receipt.effectLabels.join('。'):'全領主の全拠点に共通するルールを更新しました。';
+ if(receipt.scope==='player'){
+  if(!receipt.target||typeof receipt.target.id!=='string'||typeof receipt.target.name!=='string'||!Array.isArray(receipt.overrideFields))throw Error('Invalid committed player rule');
+  const title=receipt.clearOverrides?`${BASE_NAME}から${receipt.target.name}の個別天下令を解除`:`${BASE_NAME}から${receipt.target.name}への個別天下令を施行`;
+  return event('insei-world-rule:'+receipt.id,'insei-world-rule',BASE,BASE_NAME,receipt.revision,title,`${receipt.target.name}の全拠点：${detail}`.slice(0,300));
+ }
  const effects=receipt.effects,neutral=receipt.planId==='neutral'||effects&&['gold','rice','wood','stone'].every(key=>effects.production?.[key]===0)&&['constructionCostPercent','researchCostPercent','recruitCostPercent'].every(key=>effects[key]===0);
  return event('insei-world-rule:'+receipt.id,'insei-world-rule',BASE,BASE_NAME,receipt.revision,neutral?`${BASE_NAME}から天下令を解除`:`${BASE_NAME}から天下令を施行`,detail.slice(0,300));
 }
