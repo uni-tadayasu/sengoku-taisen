@@ -476,7 +476,7 @@
   }
   function townCourtShortcut(){
     if(game.isSento&&(game.domesticBaseId?.()||state().home)==='kagoshima')return retainedResidenceMarkup('kagoshima');
-    if(game.isSento)return retainedResidenceMarkup('sento_gosho')+'<section class="town-court-entry" aria-label="院政庁への案内"><span class="town-court-seal" aria-hidden="true">'+icon('crown')+'</span><div><small>仙洞御所</small><strong>院政庁</strong><p>政務・施策・院政AI・陰陽師の資源奪取を命じる</p></div><button type="button" class="button gold" data-action="insei">院政庁を開く</button></section><section class="town-court-entry" data-stable-key="sento-covert-entry" aria-label="公家派遣への案内"><span class="town-court-seal" aria-hidden="true">'+icon('eye')+'</span><div><small>仙洞御所</small><strong>公家派遣</strong><p>公家を雇用し、各地の調査・常駐・反撃へ</p></div><button type="button" class="button gold" data-view="covert">公家を派遣する</button></section>';
+    if(game.isSento)return retainedResidenceMarkup('sento_gosho')+'<section class="town-court-entry" aria-label="院政庁への案内"><span class="town-court-seal" aria-hidden="true">'+icon('crown')+'</span><div><small>仙洞御所</small><strong>院政庁</strong><p>政務・施策・院政AI・陰陽師の資源奪取を命じる</p></div><button type="button" class="button gold" data-action="insei">院政庁を開く</button></section><section class="town-court-entry" data-stable-key="sento-negotiation-entry" aria-label="主従交渉への案内"><span class="town-court-seal" aria-hidden="true">'+icon('scroll')+'</span><div><small>仙洞御所 · 法皇・上皇</small><strong>主従交渉</strong><p>他拠点の領主へ対価を示し、支配下入りを交渉する</p></div><button type="button" class="button gold" data-action="court-negotiations">支配下入りを交渉</button></section><section class="town-court-entry" data-stable-key="sento-covert-entry" aria-label="公家派遣への案内"><span class="town-court-seal" aria-hidden="true">'+icon('eye')+'</span><div><small>仙洞御所</small><strong>公家派遣</strong><p>公家を雇用し、各地の調査・常駐・反撃へ</p></div><button type="button" class="button gold" data-view="covert">公家を派遣する</button></section>';
     if(!formalCourtMember())return '';
     const lineage=window.SengokuPublicCourt?.lineage?.(window.SengokuSocial?.getUser?.()),house=lineage?.imperialHouseName||lineage?.houseName||'京都御所の正式所属';
     return `<section class="town-court-entry" aria-label="京都御所への移動"><span class="town-court-seal" aria-hidden="true">${icon('crown')}</span><div><small>${esc(house)}</small><strong>京都御所</strong><p>御所の案内・公家の勾玉交換へ</p></div><button type="button" class="button gold" data-action="town-court">京都御所へ移動</button></section>`;
@@ -2266,6 +2266,7 @@
     case 'shogunate':closeModal();window.SengokuShogunate?.open();break;
     case 'shogunate-governance':closeModal();window.SengokuGovernment?.open('shogunate');break;
     case 'insei':closeModal();window.SengokuGovernment?.open('insei');break;
+    case 'court-negotiations':closeModal();openCourtNegotiations();break;
     case 'insei-rules':closeModal();window.SengokuGovernment?.open('insei',{tab:'rules'});break;
     case 'interim-abdication':closeModal();window.SengokuGovernment?.open('interim');break;
     case 'town-court':if(formalCourtMember())openCourt();else toast('京都御所への正式所属を確認してください。',true);break;

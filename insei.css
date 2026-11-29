@@ -254,3 +254,8 @@ dialog.insei-dialog[data-touch-compact] .insei-footer{padding:6px 12px;gap:8px}
 @media(max-width:760px){.insei-onmyoji-amounts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.insei-onmyoji-search{flex-direction:column;align-items:stretch}.insei-onmyoji .button{width:100%}.insei-onmyoji-selected{padding:12px}.insei-onmyoji-selected>.button{margin-left:0}.insei-onmyoji-amounts{gap:12px}.insei-onmyoji-history{padding:12px}}
 @media(forced-colors:active){.insei-onmyoji :is(input,select),.insei-onmyoji-selected,.insei-onmyoji-history,.insei-onmyoji-reviewed-target{border-color:CanvasText}.insei-onmyoji select{appearance:auto}}
+
+/* Negotiations share the existing offer and consent workflow. */
+.insei-negotiation-entry{display:flex;align-items:center;flex-wrap:wrap;gap:14px 20px;padding:16px 18px;margin:16px 0;border:1px solid #c5a25870;border-radius:12px;background:linear-gradient(120deg,#7b5b2926,#35213d70)}
+.insei-negotiation-entry>div{flex:1 1 300px;min-width:0}.insei-negotiation-entry h3{margin:0 0 6px;font-size:1.0625rem;color:#f1dca7}.insei-negotiation-entry p{margin:0;font-size:1rem;line-height:1.7;color:#d6d6ca}.insei-negotiation-entry>.button{flex:0 1 auto}
+@media(max-width:620px){.insei-negotiation-entry{padding:14px;margin:12px 0}.insei-negotiation-entry>.button{width:100%;flex-basis:100%}}

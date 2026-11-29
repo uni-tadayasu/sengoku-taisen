@@ -79,21 +79,21 @@ try{
   const relations=(await h.api('/me',{token:lord.token})).data.user.courtRelations;assert.deepEqual(relations.vassals,[]);assert.equal(relations.vassalCount,0);
   assert.deepEqual(h.sql.prepare('SELECT * FROM court_negotiations WHERE id=?').get(id),history);assert.deepEqual(h.sql.prepare('SELECT user_id,save_json FROM player_saves ORDER BY user_id').all(),saves);
  });
- await scope('a pending offer loses acceptance eligibility when its noble opens a shogunate',async h=>{
+ await scope('an existing offer cannot make its newly retired recipient subject to a shogunate',async h=>{
   const retired=await fixture(h,'交渉中の上皇',{startCastle:'kiyosu'}),successor=await fixture(h,'交渉中の後継',{startCastle:'ishikawa'}),lord=await fixture(h,'開府を控える公家',{startCastle:'odawara'});
-  noble(h,lord);retirement(h,retired,successor);
+  noble(h,lord);
   const submitted=(await h.api('/court/negotiations',post(lord,{requestId:crypto.randomUUID(),targetPlayerId:retired.user.id,offer:{gold:100},confirmed:true}))).data.negotiation;
-  control(h,lord);const listed=(await h.api('/court/negotiations',{token:retired.token})).data.negotiations.find(n=>n.id===submitted.id);assert.equal(listed.canAccept,false);assert.equal(listed.canCounter,false);
+  retirement(h,retired,successor);control(h,lord);const listed=(await h.api('/court/negotiations',{token:retired.token})).data.negotiations.find(n=>n.id===submitted.id);assert.equal(listed.canAccept,false);assert.equal(listed.canCounter,false);
   const saved=h.sql.prepare('SELECT revision FROM player_saves WHERE user_id=?').get(retired.user.id);
   const rejected=await h.api('/court/negotiations/'+submitted.id+'/accept',post(retired,{requestId:crypto.randomUUID(),proposalRevision:submitted.revision,confirmed:true,deviceId:retired.deviceId,expectedRevision:saved.revision},409));
   assert.equal(rejected.data.error.code,'COURT_NEGOTIATION_INELIGIBLE');assert.equal(h.sql.prepare('SELECT COUNT(*) n FROM court_vassals').get().n,0);
  });
- await scope('negotiation admission rechecks a government opened after the initial eligibility read',async h=>{
+ await scope('negotiation admission rechecks retirement and government changes after the initial eligibility read',async h=>{
   const retired=await fixture(h,'競合時の上皇',{startCastle:'kiyosu'}),successor=await fixture(h,'競合時の後継',{startCastle:'ishikawa'}),lord=await fixture(h,'競合開府の公家',{startCastle:'odawara'});
-  noble(h,lord);retirement(h,retired,successor);
-  h.beforeBatch=statements=>{if(!statements.some(s=>s.sql.includes('INSERT INTO court_negotiation_requests')))return;h.beforeBatch=null;control(h,lord);};
+  noble(h,lord);let changed=false;
+  h.beforeBatch=statements=>{if(!statements.some(s=>s.sql.includes('INSERT INTO court_negotiation_requests')))return;h.beforeBatch=null;changed=true;retirement(h,retired,successor);control(h,lord);};
   const blocked=await h.api('/court/negotiations',post(lord,{requestId:crypto.randomUUID(),targetPlayerId:retired.user.id,offer:{gold:100},confirmed:true},409));
-  assert.equal(blocked.data.error.code,'COURT_NEGOTIATION_INELIGIBLE');assert.equal(h.sql.prepare('SELECT COUNT(*) n FROM court_negotiations').get().n,0);assert.equal(h.sql.prepare('SELECT COUNT(*) n FROM court_negotiation_requests').get().n,0);
+  assert(changed,'The role change must occur at the final admission boundary');assert.equal(blocked.data.error.code,'COURT_NEGOTIATION_INELIGIBLE');assert.equal(h.sql.prepare('SELECT COUNT(*) n FROM court_negotiations').get().n,0);assert.equal(h.sql.prepare('SELECT COUNT(*) n FROM court_negotiation_requests').get().n,0);
  });
  await scope('court and public field enforce independent status for shared and ordinary homes',async h=>{
   const admin=await fixture(h,'独立確認の太政大臣',{admin:true}),retired=await fixture(h,'御所にいる上皇',{staff:true}),official=await fixture(h,'支配対象の御所担当',{staff:true}),shogun=await fixture(h,'支配状態の将軍');

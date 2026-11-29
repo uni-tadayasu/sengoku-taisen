@@ -9,6 +9,21 @@
     <ttl>60</ttl>
     <atom:link href="https://www.kasai-solutions-inc.com/news/feed.xml" rel="self" type="application/rss+xml"/>
     <item>
+      <title>Ver.5.40.0｜法皇・上皇の主従交渉</title>
+      <link>https://www.kasai-solutions-inc.com/news/#v5-40-0</link>
+      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-40-0</guid>
+      <dc:date>2026-11-29</dc:date>
+      <description>法皇と上皇が、他の拠点の独立した領主へ対価を提示し、双方の合意で支配下に迎えられるようにしました。
+
+仙洞御所から交渉を始める：現在の法皇・上皇は、仙洞御所の城下町または院政庁の「主従交渉」から相手の領主を選べます。家柄を登録していない場合も、現在の身分を確認して利用できます。
+
+対価を相談して承諾する：金銭・兵糧・木材・石材をそれぞれ0〜1,000,000の範囲で提示し、少なくとも1種類に対価を指定します。受け取った相手は承諾・条件の再提案・辞退を選び、最新の条件を提示した本人は取り消せます。
+
+合意と対価を同時に反映：最新の条件をもう一方の当事者が承諾すると、主君から相手へ対価を支払い、主従関係を保存します。相手の本拠・領地を維持し、プロフィールから主君と支配下の領主を確認できます。
+
+通信の再試行と身分変更に対応：承諾時に双方の現在の資格・所属・資源を確認します。条件が変わった場合は確認し直し、通信が途切れた場合は同じ受付番号で結果を確認して、支払いの重複を防ぎます。</description>
+    </item>
+    <item>
       <title>Ver.5.39.0｜仙洞御所の陰陽師による資源奪取</title>
       <link>https://www.kasai-solutions-inc.com/news/#v5-39-0</link>
       <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-39-0</guid>
@@ -482,17 +497,6 @@ iPhone・iPadの設定手順：iOS・iPadOS 16.4以降では、ホーム画面�
 正式官職を明示：京都御所の参議・中納言・大納言・内大臣・右大臣・左大臣に「正式官職」を添え、一般拠点への任命には「任命官職」を表示します。役職の紋章は引き続き名前の近くに表示します。
 
 在任状況の反映を統一：役職の変更や拠点の移動に合わせて、地図・チャット・プロフィールなどの表示を更新します。同じ官職名のまま京都御所へ移った場合も、正式官職の表示へ切り替わります。</description>
-    </item>
-    <item>
-      <title>Ver.5.14.0｜公開表示と操作の整合性を改善</title>
-      <link>https://www.kasai-solutions-inc.com/news/#v5-14-0</link>
-      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-14-0</guid>
-      <dc:date>2026-11-28</dc:date>
-      <description>領主の紋章・役職・特別イラストの表示を保ちながら、公開画面の案内文と接続状態に応じた操作を整えました。
-
-公開画面の案内を整理：名前欄やBGM、合戦の案内文を整理しました。江戸城・鹿児島城の紋章、太政大臣を含む役職、特別イラストは引き続き表示します。
-
-接続状態の変化を反映：接続や利用資格が変わったときに、利用できる操作を最新の状態へ切り替えます。変更前の通信結果によって古い操作画面が復活しないようにしました。</description>
     </item>
   </channel>
 </rss>

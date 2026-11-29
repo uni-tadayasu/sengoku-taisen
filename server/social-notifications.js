@@ -20,7 +20,7 @@ const kinds={
  'trade-rejected':{destination:'trade',title:'交易の申し込みの返事が届きました',body:'交易が辞退されました。預けた資産を確認できます。'},
  'trade-cancelled':{destination:'trade',title:'交易の申し込みが取り消されました',body:'交易の履歴で確認できます。'},
  'court-reaccession-request':{destination:'courtReaccession',title:'天皇への再即位の依頼が届きました',body:'京都御所で依頼内容を確認し、承諾・辞退を選べます。同意するまで現在の身分は変わりません。'},
- 'court-negotiation-proposed':{destination:'courtNegotiations',title:'主従関係の交渉が届きました',body:'京都御所の交渉一覧で相手と対価を確認できます。'},
+ 'court-negotiation-proposed':{destination:'courtNegotiations',title:'主従関係の交渉が届きました',body:'主従交渉の一覧で相手と対価を確認できます。'},
  'court-negotiation-countered':{destination:'courtNegotiations',title:'交渉の新しい条件が届きました',body:'交渉一覧で最新の対価を確認して返答できます。'},
  'court-negotiation-accepted':{destination:'courtNegotiations',title:'主従関係の交渉が成立しました',body:'合意した対価が支払われ、主従関係が結ばれました。'},
  'court-negotiation-rejected':{destination:'courtNegotiations',title:'交渉の条件が辞退されました',body:'交渉の履歴で結果を確認できます。対価は移動していません。'},

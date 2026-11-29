@@ -1,5 +1,21 @@
 # 戦国VS（SENGOKU VS）通信API
 
+## 法皇・上皇の主従交渉（v5.40.0）
+
+既存の主従交渉を、現在の法皇・上皇からの提案にも使用します。家柄登録済みの公家・皇族に対する既存の提案資格を維持し、家柄が未登録の現任退位者も認証済みの身分で利用できます。クライアントが送った称号・本拠・家柄だけでは資格を付与しません。
+
+- `GET /court/negotiations?box=active|history&limit=20` は当事者の交渉一覧、`canPropose`、対価の規則と次ページカーソルを返します。
+- `GET /court/negotiations/recipient?playerId=...` は提案する本人と相手の現在の資格を照合します。対象は既存条件を満たす独立した他拠点の領主です。利用停止・追放手続中、ほかの主君に仕えるプレイヤー、居城の家臣、御所等の専用拠点・所属は従来の条件に従います。
+- `POST /court/negotiations` は `{requestId,confirmed:true,targetPlayerId,offer:{gold,rice,wood,stone}}`。各資源は整数0〜1,000,000、少なくとも一種類を正数とします。提案中の資源は移動しません。
+- `POST /court/negotiations/:id/counter` は `{requestId,confirmed:true,proposalRevision,offer}`。`accept`・`reject`・`cancel` は `{requestId,confirmed:true,proposalRevision}` を使い、`accept` では `deviceId` と保存番号の `expectedRevision` も必須です。最新の条件を受け取った当事者だけが承諾・再提案・辞退でき、最新条件の提示者だけが取り消せます。
+- 各POSTの `?receipt=1` は同じ操作番号による成立済み結果の照会です。記録がなければ操作せず `COURT_NEGOTIATION_RECEIPT_PENDING` を返します。
+
+承諾は主君から相手への対価の全額移動、双方の保存番号、主従関係と通知を同じトランザクションで確定します。資格・所属・最新の交渉条件・双方の保存と資源・操作端末・共通時計を確定時に再検証し、不足・上限超過・競合時は成立させません。同一受付の再送は既存の結果を返し、二重支払いしません。
+
+成立後は双方の本拠・育成を維持し、公開プロフィールや既存の所有者表示で主君と支配下の領主を投影します。家柄未登録の法皇・上皇も主君名を表示し、交渉金額・非公開の権限・保存内容を公開しません。院政の資格を追加の管理権限として相手へ与えることはありません。
+
+`0078_insei_negotiations` は主従関係の最終成立条件を更新します。既存の交渉履歴・資産・関係は移行時に変更しません。Workerとjournalを同時配備し、`/health` の `version:"5.40.0"`・`features.inseiNegotiations:true` を確認します。
+
 ## 自由記述の院政AI・天下令（v5.34.0）
 
 院政AIの新しい画面は自由記述です。現在の上皇・法皇が1〜4,000文字の文章を入力し、1文字につき院威1を使って要約します。サーバーが解釈した要約と変更前後の効果を確認してから全領主の全拠点へ施行します。旧v1の定型案APIは互換用途で維持しますが、新画面で目標・3案・分野の選択は求めません。

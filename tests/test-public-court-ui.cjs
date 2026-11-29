@@ -131,7 +131,7 @@ test('public suzerainty displays verified identities without private negotiation
 });
 test('large vassal rosters keep a public total and a bounded linked preview',()=>{
  const player={id:'u_lord',courtRelations:{suzerain:null,vassals:Array.from({length:70},(_,i)=>({id:'u_v'+i,name:'領主'+i,clan:'武家'})),vassalCount:70}};
- assert.equal(court.relations(player).vassals.length,50);assert.equal(court.relations(player).vassalCount,70);const html=court.relationsMarkup(player);assert.match(html,/支配下の武家：70人/);assert.match(html,/最大50人/);assert.equal((html.match(/data-public-profile=/g)||[]).length,50);
+ assert.equal(court.relations(player).vassals.length,50);assert.equal(court.relations(player).vassalCount,70);const html=court.relationsMarkup(player);assert.match(html,/支配下の領主：70人/);assert.match(html,/最大50人/);assert.equal((html.match(/data-public-profile=/g)||[]).length,50);
  assert.equal(court.relationsMarkup({id:'u_empty'}),'');
 });
 test('cloistered appointments display beside primary roles and formal offices without replacing either identity',()=>{
