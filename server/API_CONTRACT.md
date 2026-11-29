@@ -1178,7 +1178,7 @@ All clients receive these capabilities and rules:
 
 ```js
 rules = {
-  minTroops:300, maxTroops:100000, commandCost:1,
+  minTroops:300, maxTroops:100000000, fullArmyAttacks:true, commandCost:1,
   foodBase:150, foodPerTroop:0.3,
   attackCooldownMs:60000, defenderProtectionMs:60000,
   proposalLifetimeMs:600000, allianceDurationMs:360000,
@@ -1198,7 +1198,11 @@ rules = {
 };
 ```
 
-An attack costs one command and `ceil(troops × 0.3 × tactic.food) + 150` rice. It needs 300–100,000 troops, within the actor's saved force, and a confirmed world-clock checkpoint at most 15 simulated seconds old. Self, active allies, unavailable targets, protected defenders and a paused world are blocked. Attack cooldown and defender protection each last 60 simulated seconds, including a repelled attack. Deadlines use monotonic world `elapsedMs`, so device clocks and calendar wrap cannot shorten them. Kyoto Gosho's protection is shared across its staff defenders. Offline opponents are eligible using their most recent persisted save.
+An attack costs one command and `ceil(troops × 0.3 × tactic.food) + 150` rice. It needs a safe integer of at least 300 troops, up to the actor's entire available main army (the existing per-asset limit is 100,000,000), and a confirmed world-clock checkpoint at most 15 simulated seconds old. Self, active allies, unavailable targets, protected defenders and a paused world are blocked. Attack cooldown and defender protection each last 60 simulated seconds, including a repelled attack. Deadlines use monotonic world `elapsedMs`, so device clocks and calendar wrap cannot shorten them. Kyoto Gosho's protection is shared across its staff defenders. Offline opponents are eligible using their most recent persisted save.
+
+Since v5.43.0, `attack.availableTroops` is the saved `state.troops`, and `attack.maxTroops` is that same amount bounded only by `GameEngine.ASSET_CAP`. Separate garrisons, dispatched units and already reserved marches are excluded. The client can select this exact count with **全兵投入**; insufficient rice rejects the request without silently reducing troops. The single-active-march lock, departure reservation, arrival loss/occupation allocation and idempotent cancellation/refund apply to the full amount. Migration `0079_field_full_army` preserves all existing reservations and receipts while allowing field/rally records through the asset limit; native campaign/roaming records retain their existing 1,000,000 schema bound. Health reports `features.fullArmyFieldAttacks:true` only after verifying the new schema.
+
+The field military advisor compares the current selection, the policy recommendation and the best legal full-force tactic. It displays predicted chance/loss, rice and remaining reserves, includes verified inherited military effects, and revalidates an adopted plan before the separate departure confirmation. Enemy reinforcements, changes during travel and tactic-specific reductions to the published defense remain outside that approximate forecast.
 
 The server derives combat strength from saved troops, morale, research, castle/wall development, tactics and equipped officers' strongest owned ranks. Rank multipliers for D/C/B/A/S/SS/SSS/U are 0.90/0.95/1/1.08/1.16/1.25/1.35/1.50, averaged over the army; an empty army uses 0.75. Home defense includes its garrison, 45% of mobile troops and a fixed 200-point base. A metropolitan holding uses its garrison, 18% of mobile troops and its own wall. Kyoto Gosho uses authoritative shared castle/wall levels. Siege reduces wall effectiveness. Win chance is bounded to 5–95% and resolved using server cryptographic randomness. Client-supplied results, strengths, rewards, losses and role flags are rejected.
 

@@ -40,7 +40,13 @@ try{
   const old=h.sql.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='court_vassal_insert_guard'").get().sql;
   await h.api('/health',{expected:503});
   h.sql.exec(readFileSync(new URL('./drizzle/0078_insei_negotiations.sql',import.meta.url),'utf8'));
-  assert.equal((await h.api('/health')).data.features.inseiNegotiations,true);
+  await h.api('/health',{expected:503});
+  // The current Worker also requires later migrations. Keep this historical
+  // trigger boundary, then finish the journal before testing overall readiness.
+  h.sql.exec('BEGIN IMMEDIATE');
+  for(const entry of JSON.parse(readFileSync(new URL('./drizzle/meta/_journal.json',import.meta.url),'utf8')).entries.filter(entry=>entry.idx>78))for(const statement of readFileSync(new URL('./drizzle/'+entry.tag+'.sql',import.meta.url),'utf8').split('--> statement-breakpoint').map(sql=>sql.trim()).filter(Boolean))h.sql.exec(statement);
+  h.sql.exec('COMMIT');
+  const ready=(await h.api('/health')).data;assert.equal(ready.features.inseiNegotiations,true);assert.equal(ready.features.fullArmyFieldAttacks,true);
   h.sql.exec('DROP TRIGGER court_vassal_insert_guard');h.sql.exec(old);await h.api('/health',{expected:503});
  },{throughMigration:77});
  for(const cloistered of [false,true])await scope((cloistered?'法皇':'上皇')+' without lineage can propose and accept a counteroffer once, preserving both independent bases',async h=>{

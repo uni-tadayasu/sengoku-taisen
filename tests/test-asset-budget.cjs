@@ -198,7 +198,11 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // (about 0.075% / 0.081%). No media, fonts or runtime dependencies are added.
 // Keep 688 raw bytes of headroom and the unchanged gzip ceiling (115 bytes
 // of headroom). This measured feature allowance is not a loading-time claim.
-const rawBudget=4164000,gzipBudget=1143000;
+// v5.43 adds exact full-army controls, current/recommended/full-force comparisons
+// and explicit input adoption. Measured: 4,169,803 raw / 1,144,847 gzip bytes,
+// +6,979 / +1,863 over v5.42 (about 0.17% / 0.16%). No media or dependencies
+// are added. Keep under 1.2 KB of headroom in each measured budget.
+const rawBudget=4171000,gzipBudget=1146000;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
