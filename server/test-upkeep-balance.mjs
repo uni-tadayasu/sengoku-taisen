@@ -49,10 +49,32 @@ async function scope(name,run){
 
 const originalFetch=globalThis.fetch;globalThis.fetch=async()=>{throw Error('Economy tests must not contact a real service');};
 try{
+ for(const legacy of [false,true])await scope((legacy?'legacy':'modern')+' offline saves keep troops while food reserves cover a negative monthly balance',async h=>{
+  const p=await fixture(h,'備蓄で維持する兵 '+(legacy?'旧版':'現行'),{holdings:['nijo']});
+  updateSave(h,p,state=>{state.resources.rice=50000;state.buildings.market=32;state.buildings.farm=1;state.buildings.wall=1;state.troops=8000;for(const castle of Object.values(state.castles))if(castle.owner===state.clan)castle.troops=1500;});seedBranches(h,p,[branch(5000)]);
+  const before=await snapshot(h,p),income=engine(before).income(),stocks=troops(before.save);assert(income.gold>0);assert(income.rice<0);assert(before.save.state.resources.rice>0);
+  const pending=await advance(h,p,{months:2,rebalanceTroops:!legacy});assert(pending.save.state.resources.rice>0);assert(pending.save.state.resources.rice<before.save.state.resources.rice);assert.deepEqual(troops(pending.save),stocks);
+  const written=await put(h,p,pending.save,{legacy});assert.deepEqual(troops(written.save),stocks);assert.equal(written.save.state.upkeep.settledTurn,2);assert.deepEqual(written.save.state.upkeep.branchReductions,{});assert(!written.upkeepAdjustment);assert(engine(written).income().rice<0);
+  const recorded=copy(model(h,p).branches),replayed=await put(h,p,written.save,{legacy});assert.deepEqual(troops(replayed.save),stocks);assert.deepEqual(model(h,p).branches,recorded);assert(!replayed.upkeepAdjustment);
+  const reloaded=await snapshot(h,p);assert.deepEqual(troops(reloaded.save),stocks);assert.equal(reloaded.save.state.resources.rice,written.save.state.resources.rice);assert(!reloaded.upkeepAdjustment);
+ });
+
+ await scope('a prior starvation receipt remains valid after replenishment and never repeats while food is held',async h=>{
+  const p=await fixture(h,'飢餓後に兵糧を補充',{holdings:['nijo']});
+  updateSave(h,p,state=>{state.resources.rice=0;state.troops=300;state.buildings.market=32;state.buildings.barracks=32;state.castles[state.home].troops=400;state.castles.nijo.troops=500;});seedBranches(h,p,[branch(25000)]);
+  const pending=await advance(h,p),game=pending.game,receipt=copy(game.state.upkeep);assert(receipt.branchReductions.nijo_north>0);
+  // Food acquired after a real monthly depletion cannot erase that month's
+  // already-recorded branch loss, nor authorize a second cut on this save.
+  game.state.resources.rice=50000;assert(game.recruitTroops(1000).ok);assert(game.income().gold>0);assert(game.income().rice<0);
+  const submitted=JSON.parse(game.exportSave()),first=await put(h,p,submitted);assert.deepEqual(troops(first.save),troops(submitted));assert.deepEqual(first.save.state.upkeep,receipt);assert(first.upkeepAdjustment?.allocations.every(item=>item.kind==='branch'));
+  const storedBranches=copy(model(h,p).branches),replay=await put(h,p,first.save);assert.deepEqual(replay.save.state.upkeep,receipt);assert.deepEqual(model(h,p).branches,storedBranches);assert(!replay.upkeepAdjustment);
+  const later=await advance(h,p,{months:2}),last=await put(h,p,later.save);assert(last.save.state.resources.rice>0);assert.equal(last.save.state.troops,1000);assert.equal(last.save.state.branches[0].stationedTroops,first.save.state.branches[0].stationedTroops);assert.deepEqual(last.save.state.upkeep.branchReductions,receipt.branchReductions);assert.equal(last.save.state.upkeep.settledTurn,3);assert(!last.upkeepAdjustment);
+ });
+
  await scope('legacy imports and midmonth saves retain troops; the next month settles once',async h=>{
   const p=await h.session('旧版の更新前保存');p.deviceId='legacy-'+p.user.id;
   const lease=(await h.api('/sync/lease',post(p,{deviceId:p.deviceId}))).data;
-  const game=new GameEngine({officers:GAME_OFFICERS,seed:17});game.applyWorldClock(lease.clock);game.state.troops=20000;
+  const game=new GameEngine({officers:GAME_OFFICERS,seed:17});game.applyWorldClock(lease.clock);game.state.troops=20000;game.state.resources.rice=0;
   const original=JSON.parse(game.exportSave()),facility=copy(game.maintenance().facilityUpkeep);
   const imported=await put(h,p,original,{legacy:true});assert.deepEqual(troops(imported.save),troops(original));assert(!imported.upkeepAdjustment);assert(engine(imported).income().rice<0);
   for(let attempt=0;attempt<3;attempt++){
@@ -65,15 +87,16 @@ try{
  });
 
  await scope('an upkeep receipt is omitted when the response observes a newer committed snapshot',async h=>{
-  const p=await fixture(h,'応答直前に保存更新');updateSave(h,p,state=>{state.troops=20000;});const pending=await advance(h,p,{rebalanceTroops:false}),incoming=pending.save,revision=row(h,p).revision;
+  const p=await fixture(h,'応答直前に保存更新');updateSave(h,p,state=>{state.troops=20000;state.resources.rice=0;});const pending=await advance(h,p,{rebalanceTroops:false}),incoming=pending.save,revision=row(h,p).revision;
   let raced=false;h.afterBatch=async statements=>{if(!statements[0]?.sql.includes('UPDATE player_saves SET save_json=')||!statements[0]?.sql.includes('RETURNING *'))return;h.afterBatch=null;raced=true;updateSave(h,p,state=>{state.resources.gold++;});};
   const result=await put(h,p,incoming,{legacy:true});assert(raced);assert.equal(result.revision,revision+2);assert.equal(result.save.state.resources.gold,incoming.state.resources.gold+1);assert(result.save.state.troops<incoming.state.troops);assert(!Object.hasOwn(result,'upkeepAdjustment'),'the earlier reduction cannot be attached to a different revision');
  });
 
  await scope('new recruits after the monthly boundary survive the first save and every remaining midmonth sync',async h=>{
   const p=await fixture(h,'月初に追加募兵',{holdings:['nijo']});
-  updateSave(h,p,state=>{state.troops=300;state.buildings.barracks=32;state.castles[state.home].troops=400;state.castles.nijo.troops=500;});seedBranches(h,p,[branch(25000)]);
+  updateSave(h,p,state=>{state.resources.rice=0;state.troops=300;state.buildings.barracks=32;state.castles[state.home].troops=400;state.castles.nijo.troops=500;});seedBranches(h,p,[branch(25000)]);
   const boundary=await advance(h,p),game=boundary.game;assert.equal(game.state.upkeep.settledTurn,1);assert(game.state.upkeep.branchReductions.nijo_north>0);assert.equal(game.state.troops,0);
+  game.state.resources.rice=game.recruitTroopCost(1000).rice+1;
   const fixed=copy(game.maintenance().facilityUpkeep),recruited=game.recruitTroops(1000);assert(recruited.ok,recruited.message);assert(game.income().rice<0);
   const submitted=JSON.parse(game.exportSave()),first=await put(h,p,submitted);assert.equal(first.save.state.troops,1000);assert.deepEqual(troops(first.save),troops(submitted));assert.deepEqual(first.save.state.upkeep,submitted.state.upkeep);assert.deepEqual(model(h,p).branches,first.save.state.branches);
   assert(first.upkeepAdjustment?.allocations.every(item=>item.kind==='branch'),'the server only applies the recorded branch debit, never another army cut');
@@ -90,13 +113,13 @@ try{
  });
 
  await scope('multiple offline months carry cumulative branch receipts without reapplying them after reload',async h=>{
-  const p=await fixture(h,'三か月の減兵記録',{holdings:['nijo']});updateSave(h,p,state=>{state.troops=0;state.castles[state.home].troops=0;state.castles.nijo.troops=0;});seedBranches(h,p,[branch(25000)]);
+  const p=await fixture(h,'三か月の減兵記録',{holdings:['nijo']});updateSave(h,p,state=>{state.resources.rice=0;state.troops=0;state.castles[state.home].troops=0;state.castles.nijo.troops=0;});seedBranches(h,p,[branch(25000)]);
   const pending=await advance(h,p,{months:3}),result=await put(h,p,pending.save);assert.deepEqual(troops(result.save),troops(pending.save));assert.deepEqual(result.save.state.upkeep,pending.save.state.upkeep);assert.equal(result.save.state.upkeep.settledTurn,3);assert(result.save.state.upkeep.branchReductions.nijo_north>0);
   const reloaded=engine(await snapshot(h,p));assert.deepEqual(reloaded.state.upkeep,result.save.state.upkeep);const noop=reloaded.applyWorldClock(result.clock);assert(noop.ok);assert.deepEqual(troops(JSON.parse(reloaded.exportSave())),troops(result.save));const repeated=await put(h,p,JSON.parse(reloaded.exportSave()));assert(!repeated.upkeepAdjustment);assert.deepEqual(model(h,p).branches,repeated.save.state.branches);
  });
 
  await scope('malformed, excessive and repeated same-month branch receipts cannot debit canonical troops',async h=>{
-  const p=await fixture(h,'減兵記録の検証',{holdings:['nijo']});seedBranches(h,p,[branch(25000)]);const pending=await advance(h,p),stored=copy({save:row(h,p),branch:ledger(h,p)});
+  const p=await fixture(h,'減兵記録の検証',{holdings:['nijo']});updateSave(h,p,state=>{state.resources.rice=0;});seedBranches(h,p,[branch(25000)]);const pending=await advance(h,p),stored=copy({save:row(h,p),branch:ledger(h,p)});
   for(const mutate of [state=>{state.upkeep.settledTurn=state.turn+1;},state=>{state.upkeep.branchReductions.unknown_branch=1;},state=>{state.upkeep.branchReductions.nijo_north=-1;}]){const bad=copy(pending.save);mutate(bad.state);const result=await put(h,p,bad,{expected:400});assert.equal(result.error.code,'INVALID_SAVE');assert.deepEqual(copy({save:row(h,p),branch:ledger(h,p)}),stored);}
   const tooMany=copy(pending.save);tooMany.state.upkeep.branchReductions.nijo_north=25001;const blocked=await put(h,p,tooMany,{expected:409});assert.equal(blocked.error.code,'BRANCH_STATE_CHANGED');assert.deepEqual(copy({save:row(h,p),branch:ledger(h,p)}),stored);
   const first=await put(h,p,pending.save),second=copy(first.save);second.state.upkeep.branchReductions.nijo_north++;const repeated=await put(h,p,second,{expected:409});assert.equal(repeated.error.code,'BRANCH_STATE_CHANGED');assert.deepEqual(troops(save(h,p)),troops(first.save));
@@ -104,7 +127,7 @@ try{
 
  await scope('full save rebalance debits army, owned garrisons and canonical branches in order without resurrection',async h=>{
   const p=await fixture(h,'枝兵も維持費調整',{holdings:['nijo']});
-  updateSave(h,p,state=>{state.troops=300;state.castles[state.home].troops=400;state.castles.nijo.troops=500;});seedBranches(h,p,[branch(25000)]);
+  updateSave(h,p,state=>{state.resources.rice=0;state.troops=300;state.castles[state.home].troops=400;state.castles.nijo.troops=500;});seedBranches(h,p,[branch(25000)]);
   const before=await advance(h,p,{rebalanceTroops:false}),expected=before.game,fixed=copy(expected.maintenance().facilityUpkeep),balance=expected.settleMonthlyUpkeep();
   assert.equal(balance.reductions.field,300);assert.equal(balance.reductions.home,before.save.state.castles[before.save.state.home].troops);assert.equal(balance.reductions.castles,before.save.state.castles.nijo.troops);assert(balance.reductions.branches>0);
   const result=await put(h,p,before.save,{legacy:true});assert.deepEqual(troops(result.save),troops(JSON.parse(expected.exportSave())));assert.deepEqual(model(h,p).branches,result.save.state.branches);assert.equal(ledger(h,p).sequence,2);minimum(engine(result));assert.deepEqual(engine(result).maintenance().facilityUpkeep,fixed);
@@ -118,14 +141,14 @@ try{
  });
 
  await scope('adjustment allocations preserve the final debit when an emptied retreating branch disappears',async h=>{
-  const p=await fixture(h,'退避兵の減兵明細',{holdings:['nijo']});seedBranches(h,p,[{...branch(1000),fallen:true,retreating:true}]);
+  const p=await fixture(h,'退避兵の減兵明細',{holdings:['nijo']});updateSave(h,p,state=>{state.resources.rice=0;});seedBranches(h,p,[{...branch(1000),fallen:true,retreating:true}]);
   h.sql.prepare('INSERT INTO vacant_garrisons VALUES(?,?,?,?,?,?)').run(p.user.id,save(h,p).state.walking.campaignId,'inuyama',30000,1,h.now);
   const current=await advance(h,p,{rebalanceTroops:false}),expected=current.game,balance=expected.settleMonthlyUpkeep(),result=await put(h,p,current.save,{legacy:true});assertAdjustment(result,current.save,balance);
   assert.equal(result.upkeepAdjustment.before.branches.nijo_north,1000);assert.deepEqual(result.upkeepAdjustment.after.branches,{});assert(result.upkeepAdjustment.allocations.some(item=>item.kind==='branch'&&item.id==='nijo_north'&&item.removed===1000));assert.deepEqual(model(h,p).branches,[]);
  });
 
  await scope('a modern monthly receipt debits a retreating branch exactly once after the client prunes it',async h=>{
-  const p=await fixture(h,'退避兵の月次記録',{holdings:['nijo']});seedBranches(h,p,[{...branch(1000),fallen:true,retreating:true}]);
+  const p=await fixture(h,'退避兵の月次記録',{holdings:['nijo']});updateSave(h,p,state=>{state.resources.rice=0;});seedBranches(h,p,[{...branch(1000),fallen:true,retreating:true}]);
   h.sql.prepare('INSERT INTO vacant_garrisons VALUES(?,?,?,?,?,?)').run(p.user.id,save(h,p).state.walking.campaignId,'inuyama',30000,1,h.now);
   const pending=await advance(h,p);assert.deepEqual(pending.save.state.branches,[]);assert.equal(pending.save.state.upkeep.branchReductions.nijo_north,1000);
   const result=await put(h,p,pending.save);assert.deepEqual(result.save.state.branches,[]);assert.deepEqual(model(h,p).branches,[]);assert.deepEqual(result.upkeepAdjustment.allocations,[{kind:'branch',id:'nijo_north',removed:1000}]);assert.equal(result.upkeepAdjustment.before.branches.nijo_north,1000);assert.deepEqual(result.upkeepAdjustment.after.branches,{});
@@ -142,7 +165,7 @@ try{
  });
 
  await scope('player save and branch debits roll back together when ledger persistence fails',async h=>{
-  const p=await fixture(h,'減兵保存の原子性',{holdings:['nijo']});updateSave(h,p,state=>{state.troops=0;for(const castle of Object.values(state.castles))if(castle.owner===state.clan)castle.troops=0;});seedBranches(h,p,[branch(25000)]);
+  const p=await fixture(h,'減兵保存の原子性',{holdings:['nijo']});updateSave(h,p,state=>{state.resources.rice=0;state.troops=0;for(const castle of Object.values(state.castles))if(castle.owner===state.clan)castle.troops=0;});seedBranches(h,p,[branch(25000)]);
   const current=await advance(h,p),before=copy({save:row(h,p),branch:ledger(h,p)});
   h.sql.exec("CREATE TRIGGER fail_upkeep_branch BEFORE UPDATE ON branch_states BEGIN SELECT RAISE(ABORT,'fixture branch rollback'); END");
   await put(h,p,current.save,{expected:500});assert.deepEqual(copy({save:row(h,p),branch:ledger(h,p)}),before);
@@ -150,7 +173,7 @@ try{
  });
 
  await scope('external troop ownership is charged but never removed by sync normalization',async h=>{
-  const p=await fixture(h,'預託兵は維持する',{holdings:['nijo']});seedBranches(h,p,[branch(1000)]);
+  const p=await fixture(h,'預託兵は維持する',{holdings:['nijo']});updateSave(h,p,state=>{state.resources.rice=0;});seedBranches(h,p,[branch(1000)]);
   h.sql.prepare('INSERT INTO vacant_garrisons VALUES(?,?,?,?,?,?)').run(p.user.id,save(h,p).state.walking.campaignId,'inuyama',30000,1,h.now);
   const current=await advance(h,p),outside=copy(h.sql.prepare('SELECT * FROM vacant_garrisons WHERE actor_id=?').all(p.user.id));
   const result=await put(h,p,current.save),game=engine(result);assert.equal(game.maintenance().troops.external,30000);assert.equal(game.state.troops,0);assert(game.ownedCastles().every(castle=>castle.troops===0));assert.equal(result.save.state.branches[0].stationedTroops,0);assert(game.income().rice<0,'protected external forces may leave a residual deficit');
@@ -158,7 +181,7 @@ try{
  });
 
  await scope('switching campaigns does not impose a midmonth cut; the next month uses destination depots',async h=>{
-  const p=await fixture(h,'戦役別の維持費'),original=save(h,p);original.state.troops=20000;
+  const p=await fixture(h,'戦役別の維持費'),original=save(h,p);original.state.troops=20000;original.state.resources.rice=0;
   h.sql.prepare('INSERT INTO vacant_garrisons VALUES(?,?,?,?,?,?)').run(p.user.id,original.state.walking.campaignId,'inuyama',30000,1,h.now);
   await snapshot(h,p);const fresh=copy(original);fresh.state.walking.campaignId='fresh-upkeep-campaign';delete fresh.state.roaming;
   const switched=await put(h,p,fresh,{legacy:true});assert.equal(switched.save.state.troops,20000);assert.equal(engine(switched).maintenance().troops.external,0);
@@ -168,7 +191,7 @@ try{
 
  await scope('staff personal-home upkeep reductions survive refresh, old flushes and dismissal without touching shared Kyoto',async h=>{
   await fixture(h,'減兵検証の運営',{admin:true});const p=await fixture(h,'個人本拠の維持兵',{startCastle:'himeji'});
-  updateSave(h,p,state=>{state.troops=100;state.castles.himeji.troops=100000;});
+  updateSave(h,p,state=>{state.resources.rice=0;state.troops=100;state.castles.himeji.troops=100000;});
   await h.api('/admin/staff',post(h.operator,{targetPlayerId:p.user.id,action:'appoint',requestId:crypto.randomUUID()}));
   const before=await advance(h,p),home=personal(h,p).home;assert(before.save.state.castles[home].troops<100000);
   const kyoto=before.save.state.castles.kyoto_gosho.troops,shared=copy(h.sql.prepare("SELECT * FROM staff_base WHERE id='kyoto_gosho'").get()),result=await put(h,p,before.save),remaining=result.save.state.castles[home].troops;
@@ -195,7 +218,7 @@ try{
   const departure=(await h.api('/roaming/battle',post(p,request))).data;assert(departure.marching);
   const home=personal(h,p).home,stored=personal(h,p);stored.castles[home].troops=100000;
   h.sql.prepare('UPDATE staff_campaign_backups SET save_json=? WHERE user_id=?').run(JSON.stringify({...JSON.parse(backup(h,p).save_json),state:stored}),p.user.id);
-  updateSave(h,p,state=>{state.troops=0;state.castles[home].troops=100000;});seedBranches(h,p,[branch(25000)]);
+  updateSave(h,p,state=>{state.resources.rice=0;state.troops=0;state.castles[home].troops=100000;});seedBranches(h,p,[branch(25000)]);
   h.sql.prepare('INSERT INTO vacant_garrisons VALUES(?,?,?,?,?,?)').run(p.user.id,save(h,p).state.walking.campaignId,'inuyama',30000,1,h.now);
   await snapshot(h,p); // Establish the depot change before the next monthly boundary.
   h.now+=departure.march.remainingMs;const arrival=(await h.api('/marches?deviceId='+p.deviceId,{token:p.token})).data,receipt=arrival.history.find(item=>item.id===departure.march.id);
@@ -218,7 +241,7 @@ try{
   await command('hire',{sourceCastleId:'nijo',count:50});const departure=(await command('dispatch',{sourceCastleId:'nijo',target:{kind:'castle',castleId:'osaka'},count:40,mode:'station'})).data;
   const home=personal(h,p).home,stored=personal(h,p);stored.castles[home].troops=100000;
   h.sql.prepare('UPDATE staff_campaign_backups SET save_json=? WHERE user_id=?').run(JSON.stringify({...JSON.parse(backup(h,p).save_json),state:stored}),p.user.id);
-  updateSave(h,p,state=>{state.troops=0;state.castles[home].troops=100000;});seedBranches(h,p,[branch(25000)]);
+  updateSave(h,p,state=>{state.resources.rice=0;state.troops=0;state.castles[home].troops=100000;});seedBranches(h,p,[branch(25000)]);
   h.sql.prepare('INSERT INTO vacant_garrisons VALUES(?,?,?,?,?,?)').run(p.user.id,save(h,p).state.walking.campaignId,'inuyama',30000,1,h.now);
   await snapshot(h,p);
   h.now+=departure.march.remainingMs;const arrived=(await h.api('/covert',{token:p.token})).data;assert.equal(arrived.covert.stations[0]?.count,40);

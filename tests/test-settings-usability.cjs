@@ -62,7 +62,7 @@ function fixture({ preferences = {}, rawPreferences, role = 'player', linked = f
       setVolume(value) { calls.push(['volume', value]); }
     }
   };
-  vm.createContext(c);
+  c.syncDomesticResidence=()=>c.game.domesticBaseId?.()||c.game.state.home;vm.createContext(c);
   vm.runInContext(fs.readFileSync(require.resolve('../domain-recovery.js'),'utf8'),c);
   const musicState=source.split('\n').find(line=>line.startsWith('  let music=null,voiceAudioActive=false')).replace('let music=','var music=');
   vm.runInContext(init + '\nthis.settings = settings;\n' + musicState + '\n' + source.split('\n').find(line=>line.startsWith('  let musicBroadcastState=')) + '\n' + source.split('\n').find(line => line.startsWith('  const mutationActions=')) + '\n' +

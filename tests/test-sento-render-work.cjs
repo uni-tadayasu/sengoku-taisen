@@ -46,7 +46,7 @@ test('ordinary and Sento town draws read construction queues a bounded number of
   const f=fixture(roles),queueReads=spy(f.game,'constructionJobs');
   // A count must not build every owned castle's durability/defence model.
   f.game.ownedCastles=()=>assert.fail('Town ownership totals need only IDs');
-  const html=f.c.renderTown();assert.equal(queueReads(),3);
+  const html=f.c.renderTown();assert.equal(queueReads(),roles.isSento&&roles.isDeputy?2:3);
   const buildings=f.game.buildingCatalog(),visible=buildings;
   for(const building of visible)assert(html.includes(f.c.buildingCard(building)),building.id+' keeps the standalone card output');
   assert.equal((html.match(/class="building-card /g)||[]).length,visible.length);
@@ -68,7 +68,7 @@ test('each new town draw sees completed queues, current Sento levels and changed
 
 test('facility modal reuses its reviewed queue and refreshes its next-stage quote after completion',()=>{
  const f=fixture();assert(f.game.upgrade('farm').ok);assert(f.game.upgrade('farm').ok);
- const reads=spy(f.game,'constructionJobs');f.c.buildingModal('farm');assert.equal(reads(),2);
+ const reads=spy(f.game,'constructionJobs');f.c.buildingModal('farm');assert.equal(reads(),1);
  assert.match(f.c.lastModal.html,/次の増築を予約 · Lv\.4へ/);assert.match(f.c.lastModal.html,/data-job-clock="building:farm:personal:2"/);assert.match(f.c.lastModal.html,/data-job-clock="building:farm:personal:3"/);
  assert(f.c.lastModal.html.includes(f.c.costHtml(f.game.costs('farm'))));
  f.game._advanceRealtime(300);f.c.buildingModal('farm');assert.match(f.c.lastModal.title,/Lv\.3 \/ 上限なし/);assert.match(f.c.lastModal.html,/Lv\.4へ増築/);assert(!f.c.lastModal.html.includes('data-job-clock="building:farm:personal:2"'));

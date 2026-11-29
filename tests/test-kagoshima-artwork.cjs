@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {SENGOKU_DATA}=require('../engine.js');
 const root=path.resolve(__dirname,'..'),read=file=>fs.readFileSync(path.join(root,file),'utf8');
 let home='kagoshima',phase='morning',skin='snow-town',downloads=0;
-const context={SENGOKU_DATA,document:{readyState:'loading',addEventListener(){}},Image:class{constructor(){downloads++;}},state:()=>({home}),SengokuMusic:{daypart:()=>phase},SengokuPremiumRuntime:{getAppearance:()=>({town:skin})}};
+const context={game:{isStaff:false,isSento:false,canManageRetainedDomestic:()=>false},SENGOKU_DATA,document:{readyState:'loading',addEventListener(){}},Image:class{constructor(){downloads++;}},state:()=>({home}),SengokuMusic:{daypart:()=>phase},SengokuPremiumRuntime:{getAppearance:()=>({town:skin})}};
 context.window=context;vm.createContext(context);
 vm.runInContext(read('premium-catalog.js'),context);
 vm.runInContext(read('artwork.js'),context);

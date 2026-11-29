@@ -14,7 +14,7 @@ function fixture(){
   currentJob:(kind,id)=>game.state.jobs.find(job=>job.kind===kind&&job.id===id),costHtml:()=>'<div class="cost">費用</div>',jobKey:()=>'',jobClockText:()=>'',sharedJobAttribution:()=>'',pageControls:(_action,page,pages)=>`<p class="pagination">${page} / ${pages}</p>`,
   refreshTouchHeaderStatus(){},refreshBranchDeploymentPanels(){},mutationActions:new Set(['research','claim-quest']),hasResources:cost=>D.resources.every(key=>game.state.resources[key]>=(cost?.[key]||0))
  };
- vm.createContext(c);vm.runInContext(['researchAvailability','renderResearch','refreshLiveControls','catalogChips','questResults'].map(fn).join('\n'),c);return{c,game,host,doc};
+ c.syncDomesticResidence=()=>c.game.domesticBaseId?.()||c.game.state.home;vm.createContext(c);vm.runInContext(['researchAvailability','renderResearch','refreshLiveControls','catalogChips','questResults'].map(fn).join('\n'),c);return{c,game,host,doc};
 }
 test('research readiness agrees with real engine acceptance across prerequisites and insufficient resources',()=>{
  const scenarios=[

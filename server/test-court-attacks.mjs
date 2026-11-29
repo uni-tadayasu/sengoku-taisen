@@ -55,8 +55,8 @@ try{
  await scope('revocation at the arrival transaction returns the army without an Edo battle',async h=>{
   const admin=await fixture(h,'到着先の江戸',{admin:true}),staff=await fixture(h,'到着前の御所担当',{staff:true});await appoint(h,staff);
   const before=save(h,staff),sent=(await attack(h,staff,attackBody(h,staff,admin))).data;
-  assert(sent.marching);h.now+=sent.march.remainingMs;
-  // Normal monthly upkeep still runs during a cancelled journey. Project that
+  assert(sent.marching);updateSave(h,staff,s=>{s.resources.rice=0;});h.now+=sent.march.remainingMs;
+  // Exhausted food still settles monthly during a cancelled journey. Project that
   // elapsed time separately, leaving the server march reserved and unresolved.
   const pending=(await h.api('/sync?deviceId='+staff.deviceId,{token:staff.token})).data;
   assert.equal(pending.save.state.troops,before.state.troops-sent.march.troops);
@@ -64,7 +64,7 @@ try{
   const track=transit.beginUpkeepTracking(),advanced=transit.applyWorldClock(pending.clock,{maxSeconds:86400,deferCycleSettlement:true}),upkeep=track();
   assert(advanced.ok&&!advanced.pending&&!advanced.maintenancePending);assert(!upkeep.overflow);
   const upkeepLoss=upkeep.records.reduce((total,record)=>total+record.before.army-record.after.army,0);
-  assert(upkeepLoss>0,'This journey must cross an actual monthly deficit settlement');
+  assert(upkeepLoss>0,'This journey must cross an actual monthly food-exhaustion settlement');
   assert.equal(transit.state.troops,pending.save.state.troops-upkeepLoss,'The elapsed-time projection loses troops only to upkeep');
   const expectedTroops=transit.state.troops+sent.march.troops,escrow=effects(h);
   h.beforeBatch=statements=>{if(!statements.some(s=>s.sql.includes('INSERT INTO field_requests')))return;h.beforeBatch=null;h.sql.exec('DELETE FROM court_leader');};

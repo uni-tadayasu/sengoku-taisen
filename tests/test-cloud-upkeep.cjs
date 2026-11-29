@@ -10,9 +10,15 @@ context.window=context;vm.createContext(context);vm.runInContext(fs.readFileSync
 const app=fs.readFileSync(require.resolve('../app.js'),'utf8'),start=app.indexOf('  function beginUpkeepSync('),end=app.indexOf('\n  function ',start+1),bridgeTracking=app.slice(start,end);
 const settle=async()=>{for(let i=0;i<40;i++)await Promise.resolve();};
 function fixture(options={}){
- const g=new E({officers,seed:77,...options});g.state.resources={gold:100000,rice:100000,wood:100000,stone:100000};g.state.buildings.barracks=10;
+ const g=new E({officers,seed:77,...options});g.state.resources={gold:100000,rice:0,wood:100000,stone:100000};g.state.buildings.barracks=10;
  const farmer=officers.filter(o=>o.skill==='farmer'&&g.canOwnOfficerVariant(o.id,'SSS')).sort((a,b)=>b.politics-a.politics)[0];assert(farmer);g._grantOfficerVariant(farmer.id,'SSS');
  g.state.army=g.state.army.filter(id=>id!==farmer.id);g.state.governors={};return{g,farmer:farmer.id};
+}
+// Correction/journal fixtures intentionally exhaust their food. Seed exactly
+// the recruitment price so the real action still pays it, ending at zero.
+function recruitUsingLastRice(game,amount){
+ game.state.resources.rice=game.previewRecruitment(amount).cost.rice;
+ const result=game.recruitTroops(amount);assert(result.ok,result.message);assert.equal(game.state.resources.rice,0);return result;
 }
 function staffFixture(){
  const f=fixture({clan:'豊臣家'}),p=f.g,buildings=copy(p.state.buildings),home=p.state.home;
@@ -47,26 +53,36 @@ async function setup(initial,{base=null,prepare=null,normalizeUpkeep=game=>game.
 }
 let checks=0;async function test(name,run){await run();checks++;console.log('PASS '+name);}
 (async()=>{
+ await test('one remaining rice preserves a deficit-backed army through monthly sync, in-flight edits and reload',async()=>{
+  const f=fixture();f.g.state.resources.rice=100000;assert(f.g.recruitTroops(6000).ok);f.g._cpuTurn=()=>[];
+  const rate=f.g.income();assert(rate.gold>=0);assert(rate.rice<0);f.g.state.resources.rice=-rate.operatingNet.rice+1;
+  f.g._advanceRealtime(60,{rebalanceTroops:false});assert.equal(f.g.state.resources.rice,1);assert(f.g.income().rice<0);const troops=copy(f.g.upkeepTroopSnapshot());
+  const c=await setup(f.g,{normalizeUpkeep:g=>g.settleMonthlyUpkeep()});c.mutate(g=>{g.state.resources.gold++;});const gate=c.hold(),flight=c.sync.flush();await settle();
+  assert.equal(gate.balance.changed,false);assert.equal(gate.result.upkeepAdjustment,undefined);assert.equal(gate.result.save.state.upkeep.settledTurn,1);
+  c.mutate(g=>g.assignGovernor('farm',f.farmer));const resources=copy(c.game.state.resources);gate.release();assert((await flight).ok);
+  assert.deepEqual(c.game.upkeepTroopSnapshot(),troops);assert.deepEqual(c.game.state.resources,resources);assert.equal(c.game.state.governors.farm,f.farmer);assert.equal(c.game.state.upkeep.settledTurn,1);assert.equal(c.tracks.at(-1).records.length,0);assert(!c.applied.some(row=>row.meta.reason==='upkeep-conflict'));
+  assert((await c.sync.flush()).ok);const restored=E.fromSave(c.state.save,officers);assert.deepEqual(restored.upkeepTroopSnapshot(),troops);assert.equal(restored.state.resources.rice,1);assert.equal(restored.settleMonthlyUpkeep().removed,0);c.stop();
+ });
  await test('governor assignment cannot revive server-committed reductions, including ordinary Tokugawa Edo',async()=>{
-  for(const clan of [undefined,'徳川家']){const f=fixture({clan}),c=await setup(f.g);c.mutate(g=>g.recruitTroops(6000));const gate=c.hold(),flight=c.sync.flush();await settle();assert(gate.balance.removed>0);const canonical=gate.result.save.state.troops;
+  for(const clan of [undefined,'徳川家']){const f=fixture({clan}),c=await setup(f.g);c.mutate(g=>recruitUsingLastRice(g,6000));const gate=c.hold(),flight=c.sync.flush();await settle();assert(gate.balance.removed>0);const canonical=gate.result.save.state.troops;
    c.mutate(g=>g.assignGovernor('farm',f.farmer));const army=copy(c.game.state.army),edo=c.game.state.castles.edo.troops;gate.release();assert((await flight).ok);
    assert.equal(c.game.state.troops,canonical);assert.equal(c.game.state.governors.farm,f.farmer);assert.deepEqual(c.game.state.army,army);assert.equal(c.game.state.castles.edo.troops,edo);assert(!c.applied.some(row=>row.meta.reason==='upkeep-conflict'));
    assert((await c.sync.flush()).ok);assert.equal(c.state.save.state.troops,canonical);c.stop();
   }
  });
  await test('the same local correction recorded during PUT is applied once',async()=>{
-  const f=fixture(),c=await setup(f.g);c.mutate(g=>g.recruitTroops(6000));const gate=c.hold(),flight=c.sync.flush();await settle();
+  const f=fixture(),c=await setup(f.g);c.mutate(g=>recruitUsingLastRice(g,6000));const gate=c.hold(),flight=c.sync.flush();await settle();
   c.mutate(g=>g.rebalanceTroopsForUpkeep());c.mutate(g=>g.assignGovernor('farm',f.farmer));const expected=c.game.state.troops,resources=copy(c.game.state.resources);assert.equal(expected,gate.result.save.state.troops);gate.release();assert((await flight).ok);
   assert.equal(c.game.state.troops,expected);assert.deepEqual(c.game.state.resources,resources);assert.equal(c.tracks.at(-1).records.length,1);assert.equal(c.tracks.at(-1).current,true);assert(!c.applied.some(row=>row.meta.reason==='upkeep-conflict'));c.stop();
  });
  await test('ordinary recruitment, spending, army and governor changes survive a server reduction',async()=>{
-  const f=fixture(),c=await setup(f.g);c.mutate(g=>g.recruitTroops(6000));const gate=c.hold(),flight=c.sync.flush();await settle();
-  c.mutate(g=>g.assignGovernor('farm',f.farmer));c.mutate(g=>g.recruitTroops(1000));c.mutate(g=>{g.state.army.reverse();});const resources=copy(c.game.state.resources),army=copy(c.game.state.army);gate.release();assert((await flight).ok);
+  const f=fixture(),c=await setup(f.g);c.mutate(g=>recruitUsingLastRice(g,6000));const gate=c.hold(),flight=c.sync.flush();await settle();
+  c.mutate(g=>g.assignGovernor('farm',f.farmer));c.mutate(g=>recruitUsingLastRice(g,1000));c.mutate(g=>{g.state.army.reverse();});const resources=copy(c.game.state.resources),army=copy(c.game.state.army);gate.release();assert((await flight).ok);
   assert.equal(c.game.state.troops,gate.result.save.state.troops+1000);assert.deepEqual(c.game.state.resources,resources);assert.deepEqual(c.game.state.army,army);assert.equal(c.game.state.governors.farm,f.farmer);assert((await c.sync.flush()).ok);assert.equal(c.state.save.state.troops,gate.result.save.state.troops+1000);c.stop();
  });
  await test('multiple local reductions replay as limits around legitimate recruitment',async()=>{
-  const f=fixture(),c=await setup(f.g);c.mutate(g=>g.recruitTroops(6000));const gate=c.hold(),flight=c.sync.flush();await settle();
-  c.mutate(g=>g.rebalanceTroopsForUpkeep());c.mutate(g=>g.recruitTroops(1000));c.mutate(g=>g.rebalanceTroopsForUpkeep());c.mutate(g=>g.assignGovernor('farm',f.farmer));c.mutate(g=>g.recruitTroops(100));const expected=c.game.state.troops;gate.release();assert((await flight).ok);assert.equal(c.game.state.troops,expected);assert.equal(c.tracks.at(-1).records.length,2);c.stop();
+  const f=fixture(),c=await setup(f.g);c.mutate(g=>recruitUsingLastRice(g,6000));const gate=c.hold(),flight=c.sync.flush();await settle();
+  c.mutate(g=>g.rebalanceTroopsForUpkeep());c.mutate(g=>recruitUsingLastRice(g,1000));c.mutate(g=>g.rebalanceTroopsForUpkeep());c.mutate(g=>g.assignGovernor('farm',f.farmer));c.mutate(g=>recruitUsingLastRice(g,100));const expected=c.game.state.troops;gate.release();assert((await flight).ok);assert.equal(c.game.state.troops,expected);assert.equal(c.tracks.at(-1).records.length,2);c.stop();
  });
  await test('branch canonical correction and a concurrent local reduction do not reduce branches twice',async()=>{
   const f=fixture();f.g.state.troops=0;f.g.state.castles[f.g.state.home].troops=0;f.g.state.castles.nijo.owner=f.g.state.clan;f.g.state.castles.nijo.troops=0;f.g.state.branches=[{id:'nijo_north',parentCastleId:'nijo',direction:'north',level:1,fallen:false,stationedTroops:20000}];
@@ -74,7 +90,7 @@ let checks=0;async function test(name,run){await run();checks++;console.log('PAS
   c.mutate(g=>g.rebalanceTroopsForUpkeep());c.mutate(g=>g.assignGovernor('farm',f.farmer));const expected=c.game.state.branches[0].stationedTroops;gate.release();assert((await flight).ok);assert.equal(c.game.state.branches[0].stationedTroops,expected);assert.equal(expected,gate.result.save.state.branches[0].stationedTroops);assert(!c.applied.some(row=>row.meta.reason==='upkeep-conflict'));c.stop();
  });
  await test('authoritative pre-reduction pool corrections are distinct from the actual reduction',async()=>{
-  const f=fixture(),c=await setup(f.g,{prepare:g=>{if(g.state.troops>9000)g.state.castles[g.state.home].troops+=300;}});c.mutate(g=>g.recruitTroops(6000));const gate=c.hold(),flight=c.sync.flush();await settle();
+  const f=fixture(),c=await setup(f.g,{prepare:g=>{if(g.state.troops>9000)g.state.castles[g.state.home].troops+=300;}});c.mutate(g=>recruitUsingLastRice(g,6000));const gate=c.hold(),flight=c.sync.flush();await settle();
   c.mutate(g=>g.rebalanceTroopsForUpkeep());c.mutate(g=>g.assignGovernor('farm',f.farmer));gate.release();assert((await flight).ok);assert.equal(c.game.state.troops,gate.result.save.state.troops);assert.equal(c.game.state.castles[c.game.state.home].troops,gate.result.save.state.castles[c.game.state.home].troops);c.stop();
  });
  await test('staff personal-home correction survives reload and demotion while shared Kyoto stays protected',async()=>{
@@ -83,7 +99,7 @@ let checks=0;async function test(name,run){await run();checks++;console.log('PAS
   const restored=E.fromSave(c.game.exportSave(),officers,{isStaff:true,staffBase:c.game.getStaffBase()});assert.equal(restored.state.castles[f.home].troops,expected);restored.setRoleAccess({isAdmin:false,isStaff:false});assert.equal(restored.state.castles[f.home].troops,expected);c.stop();
  });
  await test('a role change in the response invalidates the in-flight journal',async()=>{
-  const f=fixture(),c=await setup(f.g);c.mutate(g=>g.recruitTroops(6000));c.state.user.isAdmin=true;const gate=c.hold(),flight=c.sync.flush();await settle();c.mutate(g=>g.assignGovernor('farm',f.farmer));gate.release();assert((await flight).ok);assert.equal(c.tracks.at(-1).current,false);assert.equal(c.game.isAdmin,true);assert(c.applied.some(row=>row.meta.reason==='upkeep-conflict'&&row.meta.backupRuntime));assert.equal(c.game.state.troops,gate.result.save.state.troops);c.stop();
+  const f=fixture(),c=await setup(f.g);c.mutate(g=>recruitUsingLastRice(g,6000));c.state.user.isAdmin=true;const gate=c.hold(),flight=c.sync.flush();await settle();c.mutate(g=>g.assignGovernor('farm',f.farmer));gate.release();assert((await flight).ok);assert.equal(c.tracks.at(-1).current,false);assert.equal(c.game.isAdmin,true);assert(c.applied.some(row=>row.meta.reason==='upkeep-conflict'&&row.meta.backupRuntime));assert.equal(c.game.state.troops,gate.result.save.state.troops);c.stop();
  });
  await test('a response without server reduction cannot revive a local staff-home reduction in its backup',async()=>{
   const f=staffFixture();f.g.state.troops=0;f.g.state.castles[f.home].troops=0;
@@ -94,20 +110,20 @@ let checks=0;async function test(name,run){await run();checks++;console.log('PAS
   const restored=E.fromSave(c.game.exportSave(),officers,{isStaff:true,staffBase:c.game.getStaffBase()});restored.setRoleAccess({isAdmin:false,isStaff:false});assert.equal(restored.state.castles[f.home].troops,expected);c.stop();
  });
  await test('an impossible transfer source never creates destination soldiers through clamping',async()=>{
-  const f=fixture(),c=await setup(f.g);c.mutate(g=>g.recruitTroops(6000));const gate=c.hold(),flight=c.sync.flush();await settle();c.mutate(g=>g.transferTroops('army','castle:'+g.state.home,8000));gate.release();assert((await flight).ok);assert(c.applied.some(row=>row.meta.reason==='upkeep-conflict'&&row.meta.backupRuntime));assert.deepEqual(c.game.upkeepTroopSnapshot(),gate.committed.upkeepTroopSnapshot());c.stop();
+  const f=fixture(),c=await setup(f.g);c.mutate(g=>recruitUsingLastRice(g,6000));const gate=c.hold(),flight=c.sync.flush();await settle();c.mutate(g=>g.transferTroops('army','castle:'+g.state.home,8000));gate.release();assert((await flight).ok);assert(c.applied.some(row=>row.meta.reason==='upkeep-conflict'&&row.meta.backupRuntime));assert.deepEqual(c.game.upkeepTroopSnapshot(),gate.committed.upkeepTroopSnapshot());c.stop();
  });
  await test('request failure releases tracking and completed windows cannot accumulate more records',async()=>{
-  const f=fixture(),c=await setup(f.g);c.mutate(g=>g.recruitTroops(6000));const gate=c.hold(true),flight=c.sync.flush();await settle();c.mutate(g=>g.rebalanceTroopsForUpkeep());const closed=c.closed;gate.release();assert.equal((await flight).ok,false);assert.equal(c.closed,closed+1);const track=c.tracks.at(-1),count=track.records.length;c.game.state.troops+=1000;c.game.rebalanceTroopsForUpkeep();assert.equal(track.records.length,count);c.stop();
+  const f=fixture(),c=await setup(f.g);c.mutate(g=>recruitUsingLastRice(g,6000));const gate=c.hold(true),flight=c.sync.flush();await settle();c.mutate(g=>g.rebalanceTroopsForUpkeep());const closed=c.closed;gate.release();assert.equal((await flight).ok,false);assert.equal(c.closed,closed+1);const track=c.tracks.at(-1),count=track.records.length;c.game.state.troops+=1000;c.game.rebalanceTroopsForUpkeep();assert.equal(track.records.length,count);c.stop();
  });
  await test('long requests have a bounded nonpersistent journal and recover with a backup',async()=>{
-  const f=fixture(),c=await setup(f.g);c.mutate(g=>g.recruitTroops(6000));const gate=c.hold(),flight=c.sync.flush();await settle();for(let i=0;i<130;i++){c.game.state.troops+=1000;c.game.rebalanceTroopsForUpkeep();}c.sync.notifySave();assert(!c.game.exportSave().includes('overflow'));gate.release();assert((await flight).ok);assert.equal(c.tracks.at(-1).overflow,true);assert.equal(c.tracks.at(-1).records.length,0);assert(c.applied.some(row=>row.meta.reason==='upkeep-conflict'&&row.meta.backupRuntime));c.stop();
+  const f=fixture(),c=await setup(f.g);c.mutate(g=>recruitUsingLastRice(g,6000));const gate=c.hold(),flight=c.sync.flush();await settle();for(let i=0;i<130;i++){c.game.state.troops+=1000;c.game.rebalanceTroopsForUpkeep();}c.sync.notifySave();assert(!c.game.exportSave().includes('overflow'));gate.release();assert((await flight).ok);assert.equal(c.tracks.at(-1).overflow,true);assert.equal(c.tracks.at(-1).records.length,0);assert(c.applied.some(row=>row.meta.reason==='upkeep-conflict'&&row.meta.backupRuntime));c.stop();
  });
  await test('midmonth save stays unchanged; a rollover during PUT settles once and preserves later recruits',async()=>{
   const f=fixture();f.g.state.realtime.elapsed=59.75;const c=await setup(f.g,{normalizeUpkeep:g=>g.settleMonthlyUpkeep()});
-  c.mutate(g=>g.recruitTroops(6000));const before=c.game.state.troops,gate=c.hold(),flight=c.sync.flush();await settle();
+  c.mutate(g=>recruitUsingLastRice(g,6000));const before=c.game.state.troops,gate=c.hold(),flight=c.sync.flush();await settle();
   assert.equal(gate.result.upkeepAdjustment,undefined);assert.equal(gate.result.save.state.troops,before);assert.equal(gate.result.save.state.upkeep.settledTurn,0);
   c.mutate(g=>g._advanceRealtime(.25));assert.equal(c.game.state.turn,1);assert.equal(c.game.state.upkeep.settledTurn,1);assert(c.game.state.troops<before);
-  const settled=c.game.state.troops;c.mutate(g=>g.recruitTroops(1000));const resources=copy(c.game.state.resources);gate.release();assert((await flight).ok);
+  const settled=c.game.state.troops;c.mutate(g=>recruitUsingLastRice(g,1000));const resources=copy(c.game.state.resources);gate.release();assert((await flight).ok);
   assert.equal(c.game.state.troops,settled+1000);assert.deepEqual(c.game.state.resources,resources);assert.equal(c.tracks.at(-1).records.length,1);assert.equal(c.tracks.at(-1).records[0].monthlyTurn,1);
   assert((await c.sync.flush()).ok);assert.equal(c.state.save.state.troops,settled+1000);assert.equal(c.state.save.state.upkeep.settledTurn,1);
   const restored=E.fromSave(c.state.save,officers);restored._advanceRealtime(.25);assert.equal(restored.state.troops,settled+1000);assert.equal(restored.settleMonthlyUpkeep().removed,0);c.stop();
@@ -115,7 +131,7 @@ let checks=0;async function test(name,run){await run();checks++;console.log('PAS
  await test('a month with no deficit still settles before a later recruitment and first PUT',async()=>{
   const f=fixture(),c=await setup(f.g,{normalizeUpkeep:g=>g.settleMonthlyUpkeep()});c.mutate(g=>g._advanceRealtime(60));
   assert.equal(c.game.state.upkeep.settledTurn,1);assert.equal(c.game.state.log.filter(row=>row.kind==='upkeep').length,0);
-  c.mutate(g=>g.recruitTroops(6000));const troops=c.game.state.troops;assert(c.game.income().rice<0);assert((await c.sync.flush()).ok);
+  c.mutate(g=>recruitUsingLastRice(g,6000));const troops=c.game.state.troops;assert(c.game.income().rice<0);assert((await c.sync.flush()).ok);
   assert.equal(c.state.save.state.troops,troops);assert.equal(c.state.save.state.upkeep.settledTurn,1);c.stop();
  });
  await test('a no-reduction receipt advances the monthly marker without discarding an in-flight governor change',async()=>{
@@ -123,7 +139,7 @@ let checks=0;async function test(name,run){await run();checks++;console.log('PAS
   const c=await setup(f.g,{normalizeUpkeep:g=>g.settleMonthlyUpkeep()});c.mutate(g=>{g.state.resources.gold++;});const gate=c.hold(),flight=c.sync.flush();await settle();
   assert.equal(gate.result.upkeepAdjustment,undefined);assert.equal(gate.result.save.state.upkeep.settledTurn,1);c.mutate(g=>g.assignGovernor('farm',f.farmer));gate.release();assert((await flight).ok);
   assert.equal(c.game.state.governors.farm,f.farmer);assert.equal(c.game.state.upkeep.settledTurn,1);assert(c.applied.some(row=>row.meta.reason==='upkeep-month'));
-  c.mutate(g=>g.recruitTroops(12000));const troops=c.game.state.troops;assert(c.game.income().rice<0);assert((await c.sync.flush()).ok);assert.equal(c.state.save.state.troops,troops);c.stop();
+  c.mutate(g=>recruitUsingLastRice(g,12000));const troops=c.game.state.troops;assert(c.game.income().rice<0);assert((await c.sync.flush()).ok);assert.equal(c.state.save.state.troops,troops);c.stop();
  });
  await test('the same branch monthly reduction on both sides records one cumulative loss and survives the next PUT',async()=>{
   const f=fixture();f.g.state.troops=0;f.g.state.castles[f.g.state.home].troops=0;f.g.state.castles.nijo.owner=f.g.state.clan;f.g.state.castles.nijo.troops=0;f.g.state.branches=[{id:'nijo_north',parentCastleId:'nijo',direction:'north',level:1,fallen:false,stationedTroops:20000}];f.g._advanceRealtime(60,{rebalanceTroops:false});

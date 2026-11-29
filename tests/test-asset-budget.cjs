@@ -181,7 +181,13 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // 1,131,971 gzip, +5,584 / +1,393 from v5.33.3 (about 0.14% / 0.12%).
 // No new media or dependencies. Keep the raw ceiling and 629 gzip bytes
 // of headroom for this reviewed addition.
-const rawBudget=4130000,gzipBudget=1132600;
+// v5.37 adds independent retained-base domestic controls, scope-safe saves,
+// all-player cloistered appointments, secondary office identity and food-stock
+// upkeep. Against v5.36: 4,126,401 raw / 1,135,371 gzip, +11,073 / +3,106
+// (about 0.27% / 0.27%). Keep the existing raw ceiling and 629 gzip bytes
+// of headroom. No new media, fonts or runtime dependencies are added; this
+// is the measured feature allowance, not a claim about loading speed.
+const rawBudget=4130000,gzipBudget=1136000;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');

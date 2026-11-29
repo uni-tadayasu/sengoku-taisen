@@ -51,19 +51,28 @@
   return `<section class="lord-public-relations" aria-label="公家と武家の主従関係"><h3>主従関係</h3>${lord?`<p>主君：${linked(lord)}${house?' · '+escape(house):''}</p>`:''}${value.vassalCount?`<p>支配下の武家：${value.vassalCount.toLocaleString('ja-JP')}人</p><ul>${value.vassals.map(member=>`<li>${linked(member)}${member.clan?' · '+escape(member.clan):''}</li>`).join('')}</ul>${value.vassalCount>value.vassals.length?'<p>このプロフィールには最大50人を表示しています。</p>':''}`:''}</section>`;
  }
  const jurisdiction=value=>value?.kind==='official'&&['kyoto','external'].includes(value.jurisdiction)?value.jurisdiction:'';
- const normalize=value=>value&&typeof value==='object'&&typeof value.title==='string'&&Object.hasOwn(OFFICES,value.title)&&OFFICES[value.title].kind===value.kind?{title:value.title,kind:value.kind,...(jurisdiction(value)?{jurisdiction:jurisdiction(value)}:{})}:null;
+ const appointer=value=>jurisdiction(value)==='external'&&value.appointedBy==='cloistered-emperor'?'cloistered-emperor':'';
+ const normalizeOffice=value=>value&&typeof value==='object'&&typeof value.title==='string'&&Object.hasOwn(OFFICES,value.title)&&OFFICES[value.title].kind===value.kind?{title:value.title,kind:value.kind,...(jurisdiction(value)?{jurisdiction:jurisdiction(value)}:{}),...(appointer(value)?{appointedBy:appointer(value)}:{})}:null;
+ function normalize(value){
+  const primary=normalizeOffice(value);if(!primary)return null;
+  const appointed=normalizeOffice(value.appointedOffice);
+  if(jurisdiction(primary)!=='external'&&jurisdiction(appointed)==='external'&&appointer(appointed))primary.appointedOffice=appointed;
+  return primary;
+ }
  const designation=value=>jurisdiction(value)==='kyoto'?'正式官職':jurisdiction(value)==='external'?'任命官職':'';
- const description=value=>jurisdiction(value)==='kyoto'?'京都御所の正式官職':jurisdiction(value)==='external'?'太政大臣による任命官職':'役職';
- const officeText=value=>value?value.title+(designation(value)?'（'+description(value)+'）':''):'';
+ const description=value=>jurisdiction(value)==='kyoto'?'京都御所の正式官職':jurisdiction(value)==='external'?(appointer(value)?'法皇による任命官職':'太政大臣による任命官職'):'役職';
+ const offices=value=>value?[value,...(value.appointedOffice?[value.appointedOffice]:[])]:[];
+ const officeText=value=>offices(value).map(office=>office.title+(designation(office)?'（'+description(office)+'）':'')).join(' · ');
  const FIELDS=[['playerId','playerCourtOffice'],['ownerId','ownerCourtOffice'],['authorId','authorCourtOffice'],['targetPlayerId','targetCourtOffice'],['attackerPlayerId','attackerCourtOffice'],['defenderPlayerId','defenderCourtOffice'],['actorPlayerId','actorCourtOffice'],['lordPlayerId','lordCourtOffice'],['previousLordPlayerId','previousLordCourtOffice']];
  const SKIP=new Set(['save','state','entitlements','staffBase','appearance','courtOffice']);
  function refresh(){
   for(const node of global.document?.querySelectorAll?.('[data-court-player]')||[]){
    const id=node.dataset.courtPlayer,current=node.dataset.courtSelf==='true'?selfOffice(id):office(id);
    // Keep the mounted artwork and its fallback state on unchanged polls.
-   if(current&&node.childNodes?.length===1&&node.firstElementChild?.dataset?.courtSeal===OFFICES[current.title].seal&&(node.firstElementChild?.dataset?.courtJurisdiction||'')===jurisdiction(current))continue;
+   const visible=offices(current);
+   if(current&&node.childNodes?.length===visible.length&&visible.every((value,index)=>{const child=node.childNodes[index];return child?.dataset?.courtSeal===OFFICES[value.title].seal&&(child.dataset.courtJurisdiction||'')===jurisdiction(value)&&(child.dataset.courtAppointer||'')===appointer(value);}))continue;
    if(!current&&node.childNodes?.length===0)continue;
-   const html=current?badgeTitle(current.title,current.jurisdiction):'';
+   const html=badgeMarkup(current);
    // This slot owns its entire contents. Record replacements so its parent
    // can reconcile the same badge after the asynchronously loaded office arrives.
    const stable=global.SengokuStableDOM;
@@ -94,21 +103,22 @@
   if(player&&Object.hasOwn(player,'courtOffice'))return normalize(player.courtOffice);
   return normalize(cache.get(playerId(player)));
  }
- function badgeTitle(title,source){
+ function badgeTitle(title,source,appointedBy){
   if(typeof title!=='string'||!Object.hasOwn(OFFICES,title))return '';
   const {kind,seal,art,lineOnly}=OFFICES[title];
-  const current={title,kind,jurisdiction:source},scope=jurisdiction(current),caption=designation(current),label=description(current)+'：'+title;
+  const current={title,kind,jurisdiction:source,appointedBy},scope=jurisdiction(current),caption=designation(current),label=description(current)+'：'+title;
   const relief=lineOnly?'':`<img class="public-court-relief" src="assets/court-badges/${seal}-relief.webp" width="24" height="24" alt="" decoding="async" loading="lazy" draggable="false">`;
   const linework=`<svg class="public-court-linework${lineOnly?' public-court-linework-only':''}" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${art}</svg>`;
   const icon=`<span class="public-court-icon" data-stable-key="court-seal-${seal}" aria-hidden="true">${relief}${linework}</span>`;
-  return `<span class="public-court-badge public-court-${kind}" data-court-seal="${seal}"${scope?` data-court-jurisdiction="${scope}"`:''} role="img" aria-label="${label}" title="${label}">${icon}<span class="public-court-labels">${caption?`<span class="public-court-designation">${caption}</span>`:''}<span class="public-court-title">${title}</span></span></span>`;
+  return `<span class="public-court-badge public-court-${kind}" data-court-seal="${seal}"${scope?` data-court-jurisdiction="${scope}"`:''}${appointer(current)?` data-court-appointer="${appointer(current)}"`:''} role="img" aria-label="${label}" title="${label}">${icon}<span class="public-court-labels">${caption?`<span class="public-court-designation">${caption}</span>`:''}<span class="public-court-title">${title}</span></span></span>`;
  }
  // Resource errors do not bubble. Capture them once for every newly mounted
  // office, so an uncached badge still has its own seal when playing offline.
  global.document?.addEventListener?.('error',event=>{
   if(event.target?.matches?.('img.public-court-relief'))event.target.hidden=true;
  },true);
- function badge(player){const current=office(player);return current?badgeTitle(current.title,current.jurisdiction):'';}
+ function badgeMarkup(current){return offices(current).map(value=>badgeTitle(value.title,value.jurisdiction,value.appointedBy)).join('');}
+ function badge(player){return badgeMarkup(office(player));}
  function slot(player){const id=playerId(player);return validId(id)?`<span class="public-court-slot" data-court-player="${escape(id)}">${badge(player)}</span>`:badge(player);}
  // Self badges follow the verified current connection, never an old campaign,
  // cached role flag, or a caller-supplied office on an arbitrary player object.

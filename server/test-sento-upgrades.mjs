@@ -24,6 +24,31 @@ test('Sento cannot mutate the preserved personal estate or start new personal qu
   next.state.buildings[building.id]--;next.state.jobs.push({kind:'building',id:building.id,targetLevel:next.state.buildings[building.id]+1});reject(base,next);
  }
 });
+test('only an authenticated holder of both residences can begin retained personal development',()=>{
+ const before=clone(base);before.state.castles.kagoshima.owner=before.state.clan;
+ const after=clone(before);after.state.jobs.push({kind:'building',id:'dojo',targetLevel:after.state.buildings.dojo+1});
+ assertSentoUpgradeTransition(before,after,{is_sento:true,is_deputy:true},fail);
+ assert.throws(()=>assertSentoUpgradeTransition(before,after,{is_sento:true},fail),{code:'SENTO_UPGRADE_LIMIT'});
+ const forged=clone(after);forged.state.isDeputy=true;
+ assert.throws(()=>assertSentoUpgradeTransition(before,forged,{is_sento:true},fail),{code:'SENTO_UPGRADE_LIMIT'});
+ for(const side of ['before','after']){
+  const old=clone(before),next=clone(after);(side==='before'?old:next).state.castles.kagoshima.owner='在地衆';
+  assert.throws(()=>assertSentoUpgradeTransition(old,next,{is_sento:true,is_deputy:true},fail),{code:'SENTO_UPGRADE_LIMIT'});
+ }
+ const invalid=clone(after);invalid.state.sentoDevelopment.buildings.dojo=1;
+ assert.throws(()=>assertSentoUpgradeTransition(before,invalid,{is_sento:true,is_deputy:true},fail),{code:'SENTO_UPGRADE_LIMIT'});
+});
+test('retained personal progress and paid queues survive stale saves and deputy revocation',()=>{
+ const before=clone(base);before.state.castles.kagoshima.owner=before.state.clan;before.state.buildings.dojo=8;before.state.jobs=[{kind:'building',id:'dojo',targetLevel:9}];
+ for(const actor of [{is_sento:true,is_deputy:true},{is_sento:true}]){
+  const lost=clone(before);lost.state.jobs=[];
+  assert.throws(()=>assertSentoUpgradeTransition(before,lost,actor,fail),{code:'PERSONAL_DEVELOPMENT_CHANGED'});
+  const rewind=clone(before);rewind.state.buildings.dojo=7;
+  assert.throws(()=>assertSentoUpgradeTransition(before,rewind,actor,fail),{code:'PERSONAL_DEVELOPMENT_CHANGED'});
+  const complete=clone(before);complete.state.jobs=[];complete.state.buildings.dojo=9;
+  assertSentoUpgradeTransition(before,complete,actor,fail);
+ }
+});
 test('legacy high completed levels remain loadable but cannot start another over-cap job',()=>{
  const old=clone(base);old.state.buildings.farm=30;old.state.buildings.dojo=12;
  assertSentoUpgradeTransition(old,clone(old),user,fail);

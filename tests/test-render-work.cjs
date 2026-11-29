@@ -54,7 +54,7 @@ function uiFixture(){
  for(const name of ['Town','Facilities','Map','Field','Roaming','Covert','Court','Officers','Army','Research','Council','Crests','StartSelection'])scope['render'+name]=()=>markup;
  const ui=createUI({document:doc,now:()=>now,viewport(){},bridge:()=>({getHints(){calls++;lastStatus=scope.canMutate()?'ready':'blocked';return{scope:'lord-one',status:lastStatus,title:lastStatus,summary:lastStatus,items:[]};}})});
  scope.window={SengokuHintsUI:ui,SengokuSocial:{getUser:()=>({id:'lord-one'})},SengokuBridge:{primeProgress(){}},SengokuDesktopFit:{refresh(){}},SengokuStrategy:{refreshAccess(){}}};
- vm.createContext(scope);vm.runInContext(['render','refreshLiveControls','setSyncAccess'].map(appFunction).join('\n'),scope);
+ scope.syncDomesticResidence=()=>scope.game.domesticBaseId?.()||scope.game.state.home;vm.createContext(scope);vm.runInContext(['render','refreshLiveControls','setSyncAccess'].map(appFunction).join('\n'),scope);
  return{scope,doc,host,markup,calls:()=>calls,status:()=>lastStatus,advance:()=>{now+=2100;}};
 }
 test('a screen render evaluates fresh hints once, including after the throttle interval',()=>{

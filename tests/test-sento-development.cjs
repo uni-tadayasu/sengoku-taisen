@@ -14,7 +14,7 @@ test('a developed former town starts twelve independent level-one facilities wit
   assert.deepEqual(g.state.castles.kagoshima,before.castles.kagoshima);assert.equal(g.state.troops,before.troops);
   assert.deepEqual(g.state.sentoDevelopment,{version:1,buildings:Object.fromEntries(ids.map(id=>[id,1])),jobs:[]});
   for(const id of ids){assert.equal(g.buildingLevel(id),1,id);assert.equal(g.buildingUnlock(id).ok,true,id);assert.equal(g.buildingUnlock(id).requiredLevel,1,id);assert(g.costs(id),id);}
-  assert.equal(g.commandMax(),3);assert.equal(g.constructionSlots(),2);
+  assert.equal(g.commandMax(),7);assert.equal(g.constructionSlots(),6);
 });
 
 test('Sento quotes and pays for the next private stage instead of the former town level',()=>{
@@ -28,8 +28,8 @@ test('Sento quotes and pays for the next private stage instead of the former tow
 
 test('old paid work and new Sento queues for the same facility finish independently on one shared clock',()=>{
   const old=developed();assert(old.upgrade('farm').ok);const g=read(old),oldQueue=clone(g.state.jobs);
-  assert.equal(g.constructionJobs().length,0);assert.equal(g.constructionChains(),0);
-  assert(g.upgrade('farm').ok);assert(g.upgrade('farm').ok);assert.equal(g.constructionJobs().length,2);assert.equal(g.constructionChains(),1);
+  assert.equal(g.constructionJobs().length,0);assert.equal(g.constructionChains(),1);
+  assert(g.upgrade('farm').ok);assert(g.upgrade('farm').ok);assert.equal(g.constructionJobs().length,2);assert.equal(g.constructionChains(),2);
   assert.deepEqual(g.state.jobs,oldQueue);g._advanceRealtime(90);
   assert.equal(g.state.buildings.farm,27);assert.equal(g.buildingLevel('farm'),2);assert.equal(g.state.jobs[0].remainingSeconds,90);assert.equal(g.state.sentoDevelopment.jobs[0].remainingSeconds,30);
   const restored=read(g);restored._advanceRealtime(90);
@@ -91,7 +91,7 @@ test('old Sento saves migrate once without treating their inherited level twenty
   const old=rich(roles),raw=JSON.parse(old.exportSave());delete raw.state.sentoDevelopment;
   for(const id of ids)raw.state.buildings[id]=20;
   raw.state.buildings.farm=27;raw.state.command=5;
-  const g=E.fromSave(raw,officers,roles);assert.equal(g.buildingLevel('farm'),1);assert.equal(g.state.buildings.farm,27);assert.equal(g.state.command,3);
+  const g=E.fromSave(raw,officers,roles);assert.equal(g.buildingLevel('farm'),1);assert.equal(g.state.buildings.farm,27);assert.equal(g.state.command,5);
   assert(g.upgrade('farm').ok);g._cpuTurn=()=>[];g._advanceRealtime(60);assert.equal(read(g).buildingLevel('farm'),2);assert.equal(read(g).state.buildings.farm,27);
 });
 
@@ -111,11 +111,11 @@ test('dedicated keep controls command capacity even with a legacy staffService m
 test('imperial castle work uses its earned slots while preserving former-town paid queues across reload and departure',()=>{
   const old=rich({isDeputy:true});assert(old.upgrade('farm').ok);assert(old.upgrade('market').ok);
   const g=read(old);g.state.sentoDevelopment.buildings.keep=20;g.state.command=5;
-  const castles=D.castles.filter(c=>g.canOwnCastle(c.id)&&c.id!=='sento_gosho').slice(0,4);
+  const castles=D.castles.filter(c=>g.canOwnCastle(c.id)&&c.id!=='sento_gosho').slice(0,2);
   for(const castle of castles){g.state.castles[castle.id].owner=g.state.clan;assert(g.upgradeCastle(castle.id).ok,castle.id);}
-  assert.equal(g.state.buildings.keep,2);assert.equal(g.constructionChains(),4);assert.equal(g.state.jobs.length,6);assert.equal(g.upgrade('farm').ok,false);
-  const loaded=read(g);assert.equal(loaded.constructionChains(),4);assert.equal(loaded.state.jobs.length,6);
-  const departed=read(loaded,{isDeputy:true});assert.equal(departed.constructionSlots(),2);assert.equal(departed.state.jobs.length,6);assert.equal(read(departed,{isDeputy:true}).state.jobs.length,6);
+  assert.equal(g.state.buildings.keep,2);assert.equal(g.constructionChains(),4);assert.equal(g.state.jobs.length,4);assert.equal(g.upgrade('farm').ok,false);
+  const loaded=read(g);assert.equal(loaded.constructionChains(),4);assert.equal(loaded.state.jobs.length,4);
+  const departed=read(loaded,{isDeputy:true});assert.equal(departed.constructionSlots(),2);assert.equal(departed.state.jobs.length,4);assert.equal(read(departed,{isDeputy:true}).state.jobs.length,4);
   departed._advanceRealtime(60);assert.equal(departed.state.buildings.farm,3);assert.equal(departed.state.buildings.market,3);assert.equal(departed.state.jobs.length,0);
 });
 

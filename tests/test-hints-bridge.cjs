@@ -11,6 +11,7 @@ function setup(){
     window:{SengokuHints:{build(_game,context){assert.equal(_game,game);captured.push(context);return model;}},SengokuHintsUI:{close:()=>calls.push(['close-hints']),open:()=>calls.push(['open-hints'])},SengokuSocial:{getUser:()=>({id:'test-lord'}),open:tab=>calls.push(['social',tab])}},
     closeModal:()=>calls.push(['close-modal']),go:(view,options)=>calls.push(options?['view',view,JSON.parse(JSON.stringify(options))]:['view',view]),buildingModal:id=>calls.push(['building',id]),castleUpgradeModal:id=>calls.push(['castle',id]),levelGuideModal:id=>calls.push(['guide',id]),newGameModal:()=>calls.push(['new']),settingsModal:()=>calls.push(['settings']),pickOfficer:(mode,slot)=>calls.push(['army-slot',mode,slot]),helpModal:()=>calls.push(['help'])
   };
+  Object.assign(c,{syncDomesticResidence:()=>c.game.domesticBaseId?.()||c.game.state.home});
   vm.createContext(c);vm.runInContext(['getHints','followHint','openHintHelp'].map(fn).join('\n'),c);
   return{c,game,calls,captured,flags,model,set(action,id='current'){model.items=[{id,title:'候補',action}];calls.length=0;}};
 }

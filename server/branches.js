@@ -107,7 +107,7 @@ async function response(ctx,record,deviceId,idempotent){
  return{...await status(ctx,snapshot),result:JSON.parse(record.result_json),idempotent};
 }
 function input(raw,action,h){
- const common=['requestId','deviceId','expectedRevision','campaignId','sequence'],facility=action==='build-facility'||action==='upgrade-facility',commander=action==='assign-commander'||action==='remove-commander',extra=action==='transfer-troops'?['from','to','troops']:commander?['branchId','officerId']:action==='build'?['parentCastleId','direction']:facility?['branchId','facilityId']:['branchId'];
+ const common=['requestId','deviceId','expectedRevision','campaignId','sequence'],facility=action==='build-facility'||action==='upgrade-facility',commander=action==='assign-commander'||action==='remove-commander',extra=action==='transfer-troops'?['from','to','troops']:commander?['branchId','officerId']:action==='build'?['parentCastleId','direction']:facility?['branchId','facilityId']:action==='auto-assign-officers'?['branchId','domesticBaseId']:['branchId'];
  if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(key=>!common.includes(key)&&!extra.includes(key)))h.fail(400,'INVALID_INPUT','支拠点操作の送信項目を確認してください。');
  const body={};for(const key of ['requestId','deviceId','campaignId']){body[key]=h.idField(raw[key],key);if(body[key].length>90)h.fail(400,'INVALID_INPUT','操作番号が長すぎます。');}
  for(const key of ['sequence','expectedRevision']){if(!Number.isSafeInteger(raw[key])||raw[key]<0||raw[key]>1000000000)h.fail(400,'INVALID_INPUT','更新番号が正しくありません。');body[key]=raw[key];}
@@ -118,6 +118,7 @@ function input(raw,action,h){
   if(!PARENTS.includes(raw.parentCastleId)||!DIRECTIONS.includes(raw.direction))h.fail(400,'INVALID_BRANCH_PARENT','江戸・二条・大坂・名古屋の拠点と東西南北の方角を選んでください。京都御所には支拠点を建設できません。');
   body.parentCastleId=raw.parentCastleId;body.direction=raw.direction;
  }else{body.branchId=h.idField(raw.branchId,'支拠点');if(action==='auto-assign-officers'&&body.branchId!=='all')h.fail(400,'INVALID_BRANCH_SCOPE','全支拠点と施設のおまかせ配置を指定してください。');if(commander)body.officerId=h.idField(raw.officerId,'武将');if(facility){body.facilityId=h.idField(raw.facilityId,'支拠点施設');if(!globalThis.SENGOKU_DATA.branchFacilities.some(def=>def.id===body.facilityId))h.fail(400,'INVALID_BRANCH_FACILITY','支拠点に建設できる施設を選んでください。');}}
+ if(action==='auto-assign-officers'&&Object.hasOwn(raw,'domesticBaseId'))body.domesticBaseId=h.idField(raw.domesticBaseId,'内政拠点');
  return body;
 }
 async function mutation(ctx,action){
@@ -137,6 +138,7 @@ async function mutation(ctx,action){
  if(maintenanceAuthority.hasMore||maintenanceAuthority.asOfElapsedMs>clock.elapsedMs)h.fail(409,'CLOCK_STALE','維持費の時間経過を同期しています。最新の保存へ同期してください。');
  const courtEstate=await h.courtEstateContext(db,user,save,clock,ctx.now);
  const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:courtEstate.projection,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase:shared,maintenanceAuthority,branchAuthority:{resolvedElapsedMs:found.resolvedElapsedMs}});
+ if(body.domesticBaseId!==undefined){const selected=game.setDomesticBase(body.domesticBaseId);if(!selected.ok)h.fail(403,'DOMESTIC_BASE_UNAVAILABLE',selected.message);}
  const advanced=game.applyWorldClock(clock,{maxSeconds:60});
  if(!advanced.ok||advanced.pending||advanced.courtEstatePending||advanced.settlementRequired)h.fail(409,'CLOCK_STALE','京都御所の領有期間と共通時刻を同期してから操作してください。');
  const result=action==='transfer-troops'?game.transferTroops(body.from,body.to,body.troops):action==='auto-assign-officers'?game.autoAssignGovernors():action==='auto-assign-commanders'?game.autoAssignBranchCommanders(body.branchId):action==='assign-commander'?game.assignBranchCommander(body.branchId,body.officerId):action==='remove-commander'?game.removeBranchCommander(body.branchId,body.officerId):action==='build'?game.buildBranch(body.parentCastleId,body.direction):action==='upgrade'?game.upgradeBranch(body.branchId):action==='repair'?game.repairBranch(body.branchId):action==='build-facility'?game.buildBranchFacility(body.branchId,body.facilityId):game.upgradeBranchFacility(body.branchId,body.facilityId);

@@ -18,7 +18,7 @@ const context={document:doc,data,settings:{tips:false},currentView:'town',townSe
   // template, owner resolver, artwork resolver and live art updater are real.
   currentJob:()=>null,premiumTownBanner:()=>'',premiumLord:()=>'',townCourtShortcut:()=>'',townTabMarkup:()=>'',townPanelAttributes:()=>'',heading:()=>'',castleLevelLimit:()=>32,
   durabilityMarkup:()=>'',governorAssignmentEntry:()=>'',buildingCard:()=>'',walkingEntry:()=>'',staffBaseNotice:()=>'',officerCrest:()=>'',constructionJobs:()=>[],logItems:()=>'',date:()=>({season:'冬'})};
-context.window=context;vm.createContext(context);
+Object.assign(context,{syncDomesticResidence:()=>context.game.domesticBaseId?.()||context.game.state.home,retainedDomesticPanel:()=>''});context.window=context;vm.createContext(context);
 vm.runInContext(fs.readFileSync(path.join(root,'premium-catalog.js'),'utf8'),context);
 vm.runInContext(fs.readFileSync(path.join(root,'artwork.js'),'utf8'),context);
 vm.runInContext(['homeCastleAppearance','townSceneArt','premiumTownBanner','renderTown','refreshTownArt'].map(fn).join('\n'),context);

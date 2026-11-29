@@ -197,3 +197,18 @@ test('a former Regent receipt recovers current revoked status without restoring 
 test('ordinary members bind a verified empty Regent token while starting at Sangi',async()=>{
  const h=withRegency(harness(),null);await h.controller.load();await h.controller.confirmMembership();assert(await h.controller.submit('membership'));assert.equal(writes(h)[0].data.expectedRegentToken,null);assert.equal(h.accepted[0].admission.formalOffice.id,'sangi');assert.match(h.controller.snapshot().message,/参議から始まります/);h.controller.dispose();
 });
+
+function withCloisteredAppointment(h){
+ Object.assign(h.membership,{officeAppointmentToken:'cloistered-right-minister-term',inheritedOffice:{id:'udaijin',title:'右大臣'},appointmentScope:'all-players',appointmentRetainedOnJoin:true,joinMode:'retained-base',destinationHomeCastleId:'kiyosu',destinationHomeCastleName:'清洲城',retainedCastles:[h.membership.ownedCastles[0]],retainedCastleCount:1,releasedCastles:[h.membership.ownedCastles[1]],releasedCastleCount:1});
+ const result=h.result;h.result=data=>{const r=result(data);Object.assign(r.membership,{inheritedOffice:copy(h.membership.inheritedOffice),appointmentScope:'all-players',appointmentRetainedOnJoin:true});return r;};return h;
+}
+test('a cloistered appointment continues through formal admission alongside the formal office or Regent role',async()=>{
+ for(const isRegent of [false,true]){const h=withCloisteredAppointment(isRegent?withRegency(harness()):harness());await h.controller.load();assert(await h.controller.confirmMembership());const {host}=require('./helpers/dom-model.cjs').setup();host.innerHTML=Court.markup(h.controller.snapshot());const review=host.querySelector('.court-membership-confirm');assert.match(review.textContent,/継続する任命官職任命官職 右大臣/);assert.match(review.textContent,/法皇の任命官職を継続/);assert.match(review.textContent,/正式加入後も継続し、京都御所の正式官職と併任/);assert.doesNotMatch(review.textContent,/任命官職の終了|正式加入時に終了/);if(isRegent)assert.match(review.textContent,/摂政の任命を継続/);else assert.match(review.textContent,/正式官職 参議/);
+  assert(await h.controller.submit('membership'));assert.equal(writes(h)[0].data.expectedOfficeToken,'cloistered-right-minister-term');assert.match(h.controller.snapshot().message,/法皇による任命官職も継続/);assert.match(Court.markup(h.controller.snapshot()),/継続する任命官職/);h.controller.dispose();}
+});
+test('a changed appointment continuation policy invalidates a previously reviewed formal admission',async()=>{
+ const h=withCloisteredAppointment(harness());await h.controller.load();assert(await h.controller.confirmMembership());Object.assign(h.membership,{appointmentScope:'external',appointmentRetainedOnJoin:false});assert.equal(await h.controller.submit('membership'),false);assert.equal(h.controller.snapshot().confirmation,null);assert.equal(writes(h).length,0);assert.match(h.controller.snapshot().error,/任命官職の継続条件が変わりました/);h.controller.dispose();
+});
+test('contradictory appointment continuation metadata cannot label or authorize a formal admission',async()=>{
+ for(const change of [m=>m.appointmentScope='other',m=>m.appointmentRetainedOnJoin='true',m=>m.appointmentScope='external',m=>m.appointmentRetainedOnJoin=false]){const h=withCloisteredAppointment(harness());change(h.membership);await h.controller.load();assert.equal(await h.controller.confirmMembership(),false);assert.equal(writes(h).length,0);h.controller.dispose();}
+});
