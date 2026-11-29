@@ -4,6 +4,8 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), vm = requ
 const { storageFixture } = require('./test-events-ui.cjs');
 const { setup: domSetup } = require('./helpers/dom-model.cjs');
 const stableDOM = require('../stable-dom.js');
+const { bindScrollGeometry } = require('./helpers/scroll-geometry.cjs');
+const { interactionFixture } = require('./helpers/interaction-fixture.cjs');
 const source = fs.readFileSync(require.resolve('../insei.js'), 'utf8');
 const copy = v => JSON.parse(JSON.stringify(v));
 const OWNER = 'u_' + '1'.repeat(32), OTHER = 'u_' + '2'.repeat(32), RIGHT = 'retirement_' + 'a'.repeat(32);
@@ -229,6 +231,32 @@ test('one hundred duties show the exact server total and commit as one confirmed
   const text = s.get('.insei-confirm').textContent; assert(text.includes('100回分の合計')); assert(text.includes('金銭 ' + quote.cost.gold.toLocaleString('ja-JP'))); assert(text.includes('相乗効果') || text.includes('院威 +10%')); assert(text.includes('維持費（1回）'));
   assert.equal(s.posts().length, 0); assert(await s.api.confirm()); assert.equal(s.posts().length, 1); assert.equal(s.posts()[0].opts.data.quantity, 100); assert.equal(s.posts()[0].opts.data.quoteToken, quote.token); assert.equal(s.server.commits, 1); assert.equal(s.api.getState().data.stats.duties, 100); assert.equal(s.api.getState().data.history[0].quantity, 100);
   assert(s.api.prepare('duty', 'audience')); s.api.close();
+});
+test('an updated status above an Insei catalogue keeps the same visible action and its focus', async () => {
+  const s = setup(); await s.api.open();
+  const body = s.get('.insei-content'), card = s.doc.querySelectorAll('[data-insei-card]')[2], action = card.querySelector('[data-insei="prepare"]');
+  bindScrollGeometry(s.doc, body, body, '[data-insei-card]', { before: () => s.get('.insei-status').textContent ? 80 : 0 });
+  body.scrollTop = 150; action.focus(); const top = action.getBoundingClientRect().top;
+  s.setHandler(async () => { throw Error('表示位置を保ったまま再接続を待ちます。'); });
+  assert.equal(await s.api.refresh(), false);
+  assert.equal(body.scrollTop, 230); assert.equal(action.getBoundingClientRect().top, top); assert.equal(s.doc.activeElement, action); assert(action.isConnected);
+  s.api.close();
+});
+test('Insei updates wait for a held action, coalesce to current data and cannot reopen a revoked dialog', async () => {
+  const s=setup(),gesture=interactionFixture(s.doc);s.scope.SengokuInteractionGuard=gesture.guard;
+  try {
+    await s.api.open();const body=s.get('.insei-content'),button=s.get('[data-insei="prepare"]'),before=body.innerHTML;
+    gesture.dispatch('pointerdown',{pointerId:1,target:button});gesture.advance(0);
+    s.server.snapshot.resources.gold-=100;assert(await s.api.refresh());gesture.advance(1000);
+    assert.equal(body.innerHTML,before);assert(button.isConnected);assert.equal(button.disabled,false);
+    gesture.dispatch('pointerup',{pointerId:1,target:button});gesture.advance(1000);assert.notEqual(body.innerHTML,before);assert(button.isConnected);
+    gesture.dispatch('pointerdown',{pointerId:2,target:button});gesture.advance(0);s.server.snapshot.resources.gold-=100;await s.api.refresh();
+    gesture.dispatch('pointerup',{pointerId:2,target:button});gesture.dispatch('click',{target:button},()=>button.dispatchEvent({type:'click'}));
+    const confirmation=s.get('.insei-confirm');assert(confirmation);gesture.advance(1000);assert.strictEqual(s.get('.insei-confirm'),confirmation);
+    gesture.dispatch('pointerdown',{pointerId:3,target:button});gesture.advance(0);s.server.snapshot.resources.gold-=100;await s.api.refresh();
+    s.setContext({...s.context(),pending:true});s.api.refreshAccess();assert.equal(s.get('.insei-dialog'),null);
+    gesture.dispatch('pointerup',{pointerId:3,target:button});gesture.advance(1000);assert.equal(s.get('.insei-dialog'),null);
+  } finally {s.api.close();gesture.dispose();}
 });
 test('quantity input rejects invalid values and discards an older quote response', async () => {
   const s = setup(); await s.api.open(); const before = s.calls.length;

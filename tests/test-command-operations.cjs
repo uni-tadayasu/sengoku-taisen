@@ -6,6 +6,8 @@ const {SengokuEngine:Engine,SENGOKU_DATA:catalog}=require('../engine.js');
 const command=require('../command-center.js');
 const Travel=require('../travel.js');
 const {setup}=require('./helpers/dom-model.cjs');
+const {bindScrollGeometry}=require('./helpers/scroll-geometry.cjs');
+const {bindInteractionGuard}=require('./helpers/interaction-guard-fixture.cjs');
 const source=fs.readFileSync(require.resolve('../command-center.js'),'utf8');
 const stableSource=fs.readFileSync(require.resolve('../stable-dom.js'),'utf8');
 const createGame=()=>new Engine({seed:34,clan:'織田家'});
@@ -90,6 +92,43 @@ test('a finished focused row moves focus to close, without erasing the search',(
   const h=mount();h.open();const dialog=h.dialog,button=dialog.querySelector('[data-command-key]'),rowId=button.dataset.commandKey;
   button.focus();h.game.state.jobs=h.game.state.jobs.filter(job=>!rowId.includes(':'+job.kind+':'+job.id+':'));
   h.emit();assert.equal(h.doc.activeElement,dialog.querySelector('[data-command-close]'));assert.equal(dialog.querySelector('[data-command-query]').value,'');h.ui.close();
+});
+test('a completed march above the visible row preserves its screen position and mounted action',()=>{
+  const marches=Array.from({length:5},(_,i)=>march({id:'march_'+i,arrivesAtMs:100000*(i+1)})),h=mount(createGame(),marches);h.open();const scroll=h.dialog.querySelector('[data-command-scroll]'),list=h.dialog.querySelector('[data-command-list]');
+  bindScrollGeometry(h.doc,scroll,list,'[data-command-operation]');
+  scroll.scrollTop=150;const rows=list.querySelectorAll('[data-command-operation]'),row=rows[2],button=row.querySelector('[data-command-key]');
+  button.focus();const top=button.getBoundingClientRect().top;
+  h.emit(marches.slice(1));assert.equal(list.querySelectorAll('[data-command-operation]').length,4);assert.equal(scroll.scrollTop,50);assert.equal(button.getBoundingClientRect().top,top);assert.equal(h.doc.activeElement,button);assert(button.isConnected);h.ui.close();
+});
+test('a queued upgrade retains its row and button when earlier work completes',()=>{
+  const h=mount();h.open();const row=h.dialog.querySelectorAll('[data-command-operation]').find(node=>node.querySelector('.command-operation-queued')),button=row.querySelector('[data-command-key]');
+  button.focus();h.game.state.jobs.shift();h.emit();
+  assert(row.isConnected);assert(button.isConnected);assert.equal(h.doc.activeElement,button);assert.equal(row.querySelector('.command-operation-queued'),null);assert.equal(h.dialog.querySelectorAll('[data-command-operation]').length,2);h.ui.close();
+});
+test('a clock tick cannot remove the pressed operation before its detail click arrives',()=>{
+  const h=mount(),gesture=bindInteractionGuard(h.win),opened=[];h.open({openOperation:target=>{opened.push(target.id);return true;}});
+  const button=h.dialog.querySelector('[data-command-go="facilities"]'),list=h.dialog.querySelector('[data-command-list]'),before=list.textContent;
+  button.focus();gesture.dispatch('pointerdown',{target:button});h.game.state.jobs.shift();h.emit();gesture.advance(3000);
+  assert(button.isConnected);assert.equal(list.textContent,before);assert.equal(h.doc.activeElement,button);
+  gesture.dispatch('pointerup',{target:button});gesture.advance(80);gesture.dispatch('click',{target:button});
+  assert.deepEqual(opened,['farm']);assert.equal(h.dialog.open,false);assert.equal(h.counts.listeners,0);
+  gesture.advance(220);assert.equal(list.textContent,before,'a closed ledger discards its queued paint');gesture.dispose();
+});
+test('deferred operations read the newest game, marches and clock after scrolling ends',()=>{
+  const h=mount(),gesture=bindInteractionGuard(h.win);h.open();const list=h.dialog.querySelector('[data-command-list]'),before=list.textContent;
+  gesture.dispatch('wheel');h.emit([march({id:'old'})],{...clock,speed:2});
+  const next=Engine.fromSave(h.game.exportSave());next.state.jobs=[];h.setGame(next);h.emit([march({id:'latest'})],{...clock,speed:4});
+  assert.equal(list.textContent,before);gesture.advance(220);
+  assert.equal(list.querySelectorAll('[data-command-operation]').length,1);assert.equal(list.querySelector('[data-command-key]').dataset.commandKey,'march:latest');
+  assert.match(h.dialog.querySelector('[data-command-clock]').textContent,/4倍速/);h.ui.close();gesture.dispose();
+});
+test('explicit filters render immediately and an access change closes even during a held gesture',()=>{
+  const h=mount(),gesture=bindInteractionGuard(h.win);let access={playerId:'one',epoch:1};h.win.SengokuSocial={getExpansionContext:()=>access};
+  gesture.dispatch('pointerdown',{target:h.launch});assert(h.open());assert.equal(h.dialog.querySelectorAll('[data-command-operation]').length,3);
+  h.emit();const filter=h.dialog.querySelector('[data-command-filter="research"]');gesture.dispatch('click',{target:filter});
+  assert.equal(h.dialog.querySelectorAll('[data-command-operation]').length,1);assert.equal(filter.getAttribute('aria-pressed'),'true');
+  h.emit();access={playerId:'two',epoch:2};h.emit();assert.equal(h.dialog.open,false);assert.equal(h.counts.listeners,0);
+  const before=h.dialog.textContent;gesture.dispatch('pointerup',{target:h.launch});gesture.advance(220);assert.equal(h.dialog.textContent,before);gesture.dispose();
 });
 test('completed jobs disappear and the filter can be cleared without recreating the dialog',()=>{
   const h=mount();h.open({filter:'research'});const dialog=h.dialog;

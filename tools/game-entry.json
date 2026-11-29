@@ -116,6 +116,7 @@
     "shogunate.js",
     "government-loader.js",
     "stable-dom.js",
+    "interaction-guard.js",
     "sync-notices.js",
     "officer-health.js",
     "durability.js",

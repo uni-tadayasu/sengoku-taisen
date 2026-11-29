@@ -119,7 +119,7 @@
     const jobCatalog={building:catalog.buildings||[],castle:catalog.castles||[],research:catalog.techs||[]};
     const branches=new Map((state.branches||[]).map(branch=>[branch.id,branch]));
     const branchName=job=>{const branch=branches.get(job.id),parent=(catalog.castles||[]).find(castle=>castle.id===branch?.parentCastleId)?.name;return branch?(parent||'拠点')+' '+({north:'北',east:'東',south:'南',west:'西'}[branch.direction]||'')+'支拠点'+(job.facilityId?'・'+(job.facilityName||(catalog.branchFacilities||[]).find(facility=>facility.id===job.facilityId)?.name||'施設'):''):'支拠点';};
-    for(const [index,job] of jobs.entries()) {
+    for(const job of jobs) {
       if(!job||!['building','castle','research','branch'].includes(job.kind))continue;
       const category=job.kind==='research'?'research':'construction',remaining=nonnegative(job.remainingSeconds??job.remaining*60),startsInMs=nonnegative(job.startsInSeconds)*1000;
       const total=nonnegative(job.totalSeconds??job.total*60),name=job.name||jobCatalog[job.kind]?.find(item=>item.id===job.id)?.name||(job.kind==='branch'?branchName(job):job.kind==='research'?'研究':job.kind==='castle'?'城郭':'施設');
@@ -127,7 +127,9 @@
       const target={kind:job.kind,id:job.id,shared:job.shared===true};
       if(job.kind==='castle')target.parentCastleId=job.id;
       if(job.kind==='branch')target.parentCastleId=branches.get(job.id)?.parentCastleId||'';
-      const row={id:'job:'+job.kind+':'+job.id+':'+(job.shared?'shared':'personal')+':'+(job.facilityId||'')+':'+(job.targetLevel??index)+':'+(job.queuePosition??index),category,target,
+      // Queue position changes when earlier work completes. The target and
+      // upgrade level identify the same mounted operation throughout its wait.
+      const row={id:'job:'+job.kind+':'+job.id+':'+(job.shared?'shared':'personal')+':'+(job.facilityId||'')+':'+(job.targetLevel??''),category,target,
         name:name+level,detail:[scope,job.repair?'復旧工事':job.kind==='branch'?'支拠点の普請':'',job.queued?'予約 '+number(job.queuePosition||1)+'番目':'進行中'].filter(Boolean).join(' · '),
         remainingMs:nonnegative(job.finishesInSeconds??(startsInMs/1000+remaining))*1000,startsInMs,queued:job.queued===true,timeBasis:'world',
         progress:job.queued||!total?0:Math.max(0,Math.min(100,(1-remaining/total)*100)),destination:job.kind==='research'?'research':job.kind==='branch'||job.kind==='castle'?'map':'facilities',
@@ -212,6 +214,10 @@
   function refresh(game, options = {}) {
     const host = global.document?.getElementById?.('domain-briefing');
     if (!host || host.closest?.('[hidden],[inert]')) return;
+    const scope=identity(game);
+    if(global.SengokuInteractionGuard?.defer(host,()=>refresh(game,options),{force:options.force===true,current:()=>
+      global.document?.getElementById?.('domain-briefing')===host&&!host.closest?.('[hidden],[inert]')&&global.SENGOKU_AT_TITLE!==true&&identity(game)===scope&&
+      (!global.SengokuBridge?.getState||global.SengokuBridge.getState()===game?.state)}))return;
     const model = build(game, {...options, marches: options.marches || global.SengokuTravelUI?.snapshot?.()?.active || []});
     for (const node of host.querySelectorAll('[data-briefing-value]')) {
       const key = node.dataset.briefingValue;
@@ -334,12 +340,14 @@
     document.body.appendChild(activityDialog);
     return activityDialog;
   }
-  function renderActivity(data,clock) {
+  function renderActivity(data,clock,{background=false}={}) {
     const session=activitySession;
     if(!session||!activityDialog?.open)return;
     const game=currentActivityGame();if(!game)return;
     if(data)session.data=data;
     if(clock)session.clock=clock;
+    if(global.SengokuInteractionGuard?.defer(activityDialog,()=>renderActivity(undefined,undefined,{background:true}),{force:!background,current:()=>
+      activitySession===session&&activityDialog?.open&&global.SENGOKU_AT_TITLE!==true&&identity(session.options.getGame?.()||session.options.game)===session.scope}))return;
     const model=buildOperations(game,{catalog:session.options.catalog,marches:session.data?.active||[],clock:session.clock});
     session.model=model;
     const rows=matchingOperations(model,session.filter,session.query,session.timeWindow),visible=rows.slice(0,session.limit),byId=new Map(visible.map(row=>[row.id,row]));
@@ -359,8 +367,7 @@
       const html=visible.map(operationRow).join('');
       if(global.SengokuStableDOM?.patch)global.SengokuStableDOM.patch(list,html);else list.innerHTML=html;
       list.dataset.shape=shape;
-      scroll.scrollTop=top;
-      activityDialog.scrollTop=dialogTop;
+      if(!global.SengokuStableDOM?.patch){scroll.scrollTop=top;activityDialog.scrollTop=dialogTop;}
       if(focusKey){const next=Array.from(list.querySelectorAll('[data-command-key]')).find(node=>node.dataset.commandKey===focusKey);if(next&&global.document.activeElement!==next)next.focus({preventScroll:true});else if(!next)activityDialog.querySelector('[data-command-close]')?.focus({preventScroll:true});}
     }
     for(const node of list.querySelectorAll('[data-command-time],[data-command-timing],[data-command-progress]')) {
@@ -389,7 +396,7 @@
     dialog.querySelector('[data-command-window]').value=session.timeWindow;
     dialog.showModal();
     if(typeof global.SengokuTravelUI?.subscribe==='function'){
-      session.unsubscribe=global.SengokuTravelUI.subscribe((data,clock)=>{if(activitySession===session)renderActivity(data,clock);});
+      session.unsubscribe=global.SengokuTravelUI.subscribe((data,clock)=>{if(activitySession===session)renderActivity(data,clock,{background:session.model!==null});});
       if(activitySession!==session){session.unsubscribe?.();return false;}
     }
     else renderActivity(global.SengokuTravelUI?.snapshot?.()||{active:[]});
@@ -600,11 +607,14 @@
     });
     document.body.appendChild(dialog);return dialog;
   }
-  function renderPlanner(clock) {
+  function renderPlanner(clock,{background=false}={}) {
     const session=plannerSession;if(!session||!plannerDialog?.open)return;
     const game=session.options.getGame?.()||session.options.game;
     if(!game||identity(game)!==session.scope||global.SENGOKU_AT_TITLE===true){closePlanner();return;}
     if(clock)session.clock=clock;
+    if(global.SengokuInteractionGuard?.defer(plannerDialog,()=>renderPlanner(undefined,{background:true}),{force:!background,current:()=>
+      plannerSession===session&&plannerDialog?.open&&global.SENGOKU_AT_TITLE!==true&&identity(session.options.getGame?.()||session.options.game)===session.scope}))return;
+    session.painted=true;
     const goalOptions={catalog:session.options.catalog,staffReady:session.options.staffReady?.()===true,jobs:game?.constructionJobs?.()??game?.state?.jobs??[]};
     const plan=combinedBudgetGoal(game,session.plan,goalOptions);
     const goal=session.selection.kind==='plan'?plan:budgetGoal(game,session.selection,goalOptions);
@@ -629,7 +639,7 @@
       const scroll=dialog.querySelector('.resource-plan-scroll'),top=scroll.scrollTop,focused=global.document.activeElement,focusKey=list.contains(focused)?focused?.dataset?.budgetRemove:null;
       const html=plan.items.map(item=>'<li data-stable-key="'+esc(item.key)+'" data-budget-plan-item="'+esc(item.key)+'"'+(item.unavailable?' class="is-unavailable"':'')+'><div><strong>'+esc(item.title)+'</strong><p class="resource-plan-item-cost">'+(item.unavailable?'現在は費用を確認できません':Object.entries(resources).filter(([key])=>Number(item.targets?.[key])>0).map(([key,label])=>label+' '+number(item.targets[key])).join(' · ')||'資源の費用なし')+'</p><details><summary>着手条件・注意点</summary><p>'+esc(item.note)+'</p></details></div><button type="button" class="button small" data-budget-remove="'+esc(item.key)+'" aria-label="'+esc(item.title)+'を計画から外す">外す</button></li>').join('');
       if(global.SengokuStableDOM?.patch)global.SengokuStableDOM.patch(list,html);else list.innerHTML=html;
-      list.dataset.shape=shape;scroll.scrollTop=top;
+      list.dataset.shape=shape;if(!global.SengokuStableDOM?.patch)scroll.scrollTop=top;
       if(focusKey){const next=Array.from(list.querySelectorAll('[data-budget-remove]')).find(node=>node.dataset.budgetRemove===focusKey);(next||dialog.querySelector('[data-budget-choice]')).focus({preventScroll:true});}
     }
     text('[data-budget-reserve-summary]',model.rows.some(row=>!row.reserveValid)?'入力を確認':model.hasReserve?'設定あり':'未設定');
@@ -703,7 +713,7 @@
     const restored=dialog.querySelector('[data-budget-restore-note]');restored.textContent=restoreReason;restored.hidden=!restoreReason;
     plannerSession=session;persistenceStatus(session);dialog.showModal();dialog.scrollTop=0;dialog.querySelector('.resource-plan-scroll').scrollTop=0;
     if(typeof global.SengokuTravelUI?.subscribe==='function'){
-      session.unsubscribe=global.SengokuTravelUI.subscribe((_data,clock)=>{if(plannerSession===session)renderPlanner(clock);});
+      session.unsubscribe=global.SengokuTravelUI.subscribe((_data,clock)=>{if(plannerSession===session)renderPlanner(clock,{background:session.painted===true});});
       if(plannerSession!==session){session.unsubscribe?.();return false;}
     }else renderPlanner();
     if(plannerSession!==session)return false;

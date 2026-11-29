@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const {SengokuEngine:Engine,SENGOKU_DATA:data} = require('../engine.js');
 const command = require('../command-center.js');
+const {bindInteractionGuard}=require('./helpers/interaction-guard-fixture.cjs');
 const rosterScope = {window:{}};
 vm.runInNewContext(fs.readFileSync(require.resolve('../officers-data.js'),'utf8'),rosterScope);
 const roster = rosterScope.window.SENGOKU_OFFICERS;
@@ -62,6 +63,32 @@ test('live briefing refresh preserves focused buttons and updates values without
   for(const troops of [0,7000,100000000]){game.state.troops=troops;win.SengokuCommandCenter.refresh(game,{quests:data.quests});assert.equal(value.textContent,troops.toLocaleString('ja-JP'));assert.equal(doc.activeElement,button);assert.equal(host.querySelector('[data-briefing-value="troops"]'),value);}
   const old=value.textContent;host.querySelector('#domain-briefing').setAttribute('hidden','');game.state.troops=9;
   win.SengokuCommandCenter.refresh(game,{quests:data.quests});assert.equal(value.textContent,old,'Hidden summaries remain idle');
+});
+test('the briefing waits through a held click and then applies the latest campaign projection',()=>{
+  const {doc,host}=require('./helpers/dom-model.cjs').setup();doc.getElementById=id=>doc.querySelector('#'+id);
+  let game=makeGame();game.state.resources={gold:1000000,rice:1000000,wood:1000000,stone:1000000};assert(game.upgrade('farm').ok);assert(game.upgrade('farm').ok);
+  const win={document:doc,SengokuBridge:{getState:()=>game.state}},gesture=bindInteractionGuard(win);
+  vm.runInNewContext(fs.readFileSync(require.resolve('../command-center.js'),'utf8'),{window:win});const ui=win.SengokuCommandCenter;
+  host.innerHTML=ui.markup(game);ui.refresh(game);
+  const button=host.querySelector('[data-action="resource-planner"]'),second=host.querySelector('[data-briefing-second]'),value=host.querySelector('[data-briefing-value="troops"]'),before=value.textContent;
+  let clicks=0;button.addEventListener('click',()=>{assert.equal(second.hidden,false);clicks++;});button.focus();gesture.dispatch('pointerdown',{target:button});
+  game._advanceRealtime(120);game.state.troops=11;ui.refresh(game);
+  game=Engine.fromSave(game.exportSave(),roster);game.state.troops=99;ui.refresh(game);
+  gesture.advance(5000);assert.equal(value.textContent,before);assert.equal(second.hidden,false);assert.equal(doc.activeElement,button);
+  gesture.dispatch('pointerup',{target:button});gesture.dispatch('click',{target:button});assert.equal(clicks,1);
+  gesture.advance(219);assert.equal(value.textContent,before);gesture.advance(1);
+  assert.equal(value.textContent,'99');assert.equal(second.hidden,true);assert.equal(host.querySelector('[data-action="resource-planner"]'),button);gesture.dispose();
+});
+test('a pending briefing cannot repaint a hidden view or a replaced game',()=>{
+  for(const change of ['hidden','game']){
+    const {doc,host}=require('./helpers/dom-model.cjs').setup();doc.getElementById=id=>doc.querySelector('#'+id);
+    let game=makeGame();const win={document:doc,SengokuBridge:{getState:()=>game.state}},gesture=bindInteractionGuard(win);
+    vm.runInNewContext(fs.readFileSync(require.resolve('../command-center.js'),'utf8'),{window:win});const ui=win.SengokuCommandCenter;
+    host.innerHTML=ui.markup(game);const value=host.querySelector('[data-briefing-value="troops"]'),before=value.textContent;
+    gesture.dispatch('wheel');game.state.troops=11;ui.refresh(game);
+    if(change==='hidden')host.querySelector('#domain-briefing').setAttribute('hidden','');else game=Engine.fromSave(game.exportSave(),roster);
+    gesture.advance(220);assert.equal(value.textContent,before,change);gesture.dispose();
+  }
 });
 test('resource tabs retain their panels and keyboard navigation ignores Japanese composition',()=>{
   const {doc,host}=require('./helpers/dom-model.cjs').setup();

@@ -83,6 +83,9 @@
   }
   function render() {
     if (!dialog) return;
+    const currentDialog=dialog, owner=identityKey, currentTab=tab, currentFilter=filter, currentConfirmation=confirmation, scope=JSON.stringify([owner,tab,filter,Boolean(confirmation)]);
+    if (global.SengokuInteractionGuard?.defer?.(dialog,render,{force:!dialog.open||!writable(context())||accessHint===false||data?.canDevelop===false||render.scope!==scope,current:()=>dialog===currentDialog&&dialog.open&&identityKey===owner&&tab===currentTab&&filter===currentFilter&&confirmation===currentConfirmation})) return;
+    render.scope=scope;
     const c = context(), body = dialog.querySelector('.estate-content'), scroll = body.scrollTop, active = global.document.activeElement, focusAction = body.contains(active) ? active?.getAttribute?.('data-estate') : null, focusTarget = focusAction ? active.getAttribute('data-target') : null, focusTab = focusAction ? active.getAttribute('data-tab') : null;
     let html = `<p class="estate-status ${error ? 'is-error' : ''}" role="${error ? 'alert' : 'status'}">${esc(error || message)}</p>`;
     if (pending) html += `<section class="estate-pending"><p>前の共同普請の結果を確認してください。同じ受付番号で再確認します。</p><button class="button gold" data-estate="retry"${busy || !writable(c) ? ' disabled' : ''}>前の普請の結果を確認</button></section>`;

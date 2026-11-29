@@ -35,7 +35,7 @@ function socialRig() {
     fetch:async(url,options)=>{requests.push({url,options});const state=context.__chatTest?.s,result=new URL(url).pathname.endsWith('/me')?{ok:true,user:state.user,friends:state.friends,requests:[]}:await handler(url,options);return {ok:!result.__status,status:result.__status||200,json:async()=>result};}
   };
   context.window=context;vm.createContext(context);vm.runInContext(chatSource,context);
-  vm.runInContext(source.replace('global.SengokuSocial={open','global.__chatTest={s,init,render,renderMessages,submit,loadConfig,clearPrivate,clearGuildData,clearAdminData,chatEnhancements,acceptUser,installIdentity};global.SengokuSocial={open'),context);
+  vm.runInContext(source.replace('global.SengokuSocial={open','global.__chatTest={s,init,render,renderMessages,deferSocialRefresh,renderSyncStatus,markAccountBanned,submit,loadConfig,clearPrivate,clearGuildData,clearAdminData,chatEnhancements,acceptUser,installIdentity};global.SengokuSocial={open'),context);
   const t=context.__chatTest;t.init();
   t.s.identity={id:'actor',token:'a'.repeat(64)};t.s.user={id:'actor',name:'本人',isAdmin:false,guildId:'g1',guildName:'一門'};t.s.open=true;t.s.tab='world';t.s.config.features={chatReplies:true,chatMentions:true};t.s.configLoaded=true;
   t.s.friends=[{id:other.userId,name:other.name},{id:third.userId,name:third.name}];t.s.members=[{id:'actor',name:'本人'},...t.s.friends];
@@ -46,7 +46,7 @@ function socialRig() {
   async function send() {const form=$('#social-chat-form');await t.submit({target:form,submitter:form.querySelector('[type="submit"]'),preventDefault(){}});}
   function key(key,extra={}) {const event={type:'keydown',key,...extra};$('#social-chat-input').dispatchEvent(event);return event;}
   function switchTo(tab,target) {t.s.tab=tab;if(target)t.s.friendId=target;t.render();}
-  return {t,context,doc,host,dialog,$,requests,feedback,sounds,timers,type,click,send,key,switchTo,setHandler:fn=>handler=fn,setCoarse:value=>coarse=value};
+  return {t,context,doc,host,dialog,$,requests,feedback,sounds,timers,type,click,send,key,switchTo,attachGuard:()=>require('./helpers/interaction-clock.cjs').attach(doc,context),setHandler:fn=>handler=fn,setCoarse:value=>coarse=value};
 }
 let count=0;async function test(name,run) {await run();count++;console.log('PASS '+name);}
 (async()=>{
@@ -197,6 +197,50 @@ await test('identity replacement clears private drafts and makes an old send res
   const b=socialRig(),pending=deferred();b.type('以前の領主の下書き');b.setHandler((url,options)=>options.method==='POST'?pending.promise:{ok:true,messages:[],nextAfter:0});const send=b.send();
   b.t.installIdentity({id:'next',token:'b'.repeat(64)},{id:'next',name:'別の領主'});b.t.render();b.type('新しい領主の文');pending.resolve({ok:true});await send;
   assert.deepEqual(b.sounds,[]);assert.equal(b.$('#social-chat-input').value,'新しい領主の文');assert.equal(b.t.chatEnhancements().prepare().replyToId,null);
+});
+await test('incoming chat updates preserve a pressed reply button and apply the latest rows after its click',()=>{
+ const b=socialRig(),u=b.attachGuard(),button=b.$('[data-chat-action="reply"]'),input=b.type('書きかけ');input.focus();input.setSelectionRange(1,3);
+ u.event('pointerdown',{pointerId:1,target:button});u.advance(0);
+ b.t.s.chats.get('world:').messages[0]={...message,text:'途中の更新'};b.t.renderMessages();
+ b.t.s.chats.get('world:').messages[0]={...message,text:'最後に届いた内容'};b.t.renderMessages();u.advance(1000);
+ assert.strictEqual(b.$('[data-chat-action="reply"]'),button);assert.match(b.$('#social-message-list').textContent,/合戦の支度/);assert.equal(input.value,'書きかけ');
+ u.event('pointerup',{pointerId:1,target:button});u.event('click',{target:button},()=>b.click('[data-chat-action="reply"]'));
+ assert.equal(b.t.chatEnhancements().prepare().replyToId,12);assert.equal(input.value,'書きかけ');u.advance(220);
+ assert.match(b.$('#social-message-list').textContent,/最後に届いた内容/);assert.strictEqual(b.$('[data-chat-action="reply"]'),button);assert.strictEqual(b.$('#social-chat-input'),input);assert.equal(b.requests.filter(row=>row.options.method==='POST').length,0);
+});
+await test('a direct tab change paints the new conversation immediately and drops the previous queued message callback',()=>{
+ const b=socialRig(),u=b.attachGuard();b.t.s.chats.set('friend:'+other.userId,{messages:[{...message,id:50,text:'友人だけの会話'}],after:50});
+ u.event('pointerdown',{pointerId:1});u.advance(0);b.t.s.chats.get('world:').messages[0]={...message,text:'以前の世界の内容'};b.t.renderMessages();
+ u.event('pointerup',{pointerId:1});u.event('click',{},()=>b.switchTo('friends',other.userId));
+ assert.match(b.$('#social-message-list').textContent,/友人だけの会話/);const list=b.$('#social-message-list');u.advance(220);
+ assert.strictEqual(b.$('#social-message-list'),list);assert.doesNotMatch(list.textContent,/以前の世界/);
+});
+await test('replacement accounts cannot inherit a queued private conversation or draft',()=>{
+ const b=socialRig();b.switchTo('friends',other.userId);b.t.s.chats.set('friend:'+other.userId,{messages:[{...message,text:'旧領主の非公開内容'}],after:12});b.t.renderMessages();b.type('旧領主の下書き');const u=b.attachGuard();
+ u.event('pointerdown',{pointerId:1});u.advance(0);b.t.renderMessages();
+ b.t.installIdentity({id:'next',token:'b'.repeat(64)},{id:'next',name:'新しい領主'});b.t.s.tab='world';b.t.render();
+ assert.doesNotMatch(b.dialog.textContent,/旧領主の非公開内容/);assert.equal(b.$('#social-chat-input').value,'');
+ u.event('pointerup',{pointerId:1});u.advance(220);assert.doesNotMatch(b.dialog.textContent,/旧領主の非公開内容/);assert.equal(b.$('#social-chat-input').value,'');
+});
+await test('an authoritative ban replaces the conversation immediately even while a pointer is held',()=>{
+ const b=socialRig(),u=b.attachGuard();u.event('pointerdown',{pointerId:1});u.advance(0);b.t.renderMessages();b.t.render();
+ b.t.markAccountBanned({id:'actor'},'現在の領主は利用停止中です。');assert(b.$('.social-account-banned'));assert.equal(b.$('#social-chat-input'),null);
+ u.event('pointerup',{pointerId:1});u.advance(220);assert(b.$('.social-account-banned'));assert.equal(b.$('#social-chat-input'),null);assert.equal(b.requests.filter(row=>row.options.method==='POST').length,0);
+});
+await test('read-only or expired writer authority immediately disables the real shared treasury button',()=>{
+ for(const revoked of [{linked:true,ready:true,writable:false,reason:'follower'},{linked:true,ready:true,writable:true,reason:'writer',leaseExpiresAt:new Date(Date.now()-1).toISOString()}]){
+  const b=socialRig();let status={linked:true,ready:true,writable:true,reason:'writer',leaseExpiresAt:new Date(Date.now()+60000).toISOString()};
+  b.context.SengokuCloudSync.getStatus=()=>status;b.context.SengokuBridge.guildTransfer=()=>{throw Error('No transfer was requested');};
+  Object.assign(b.t.s.guildTreasury,{loaded:true,guildId:'g1',balance:{gold:50},ledger:[],cursor:null,error:''});b.t.s.guildSection='treasury';b.switchTo('guild');
+  const button=b.$('#social-guild-transfer-confirm');assert(button);assert.equal(button.disabled,false);const u=b.attachGuard();u.event('pointerdown',{pointerId:1,target:button});u.advance(0);b.t.render();
+  status=revoked;b.t.renderSyncStatus(status);assert.equal(button.disabled,true,'authority loss must not wait for pointer release');
+  u.event('pointerup',{pointerId:1,target:button});u.advance(220);assert.equal(b.$('#social-guild-transfer-confirm').disabled,true);assert.equal(b.requests.filter(row=>row.options.method==='POST').length,0);
+ }
+});
+await test('closing the social dialog discards a queued message update',()=>{
+ const b=socialRig(),u=b.attachGuard(),list=b.$('#social-message-list'),original=list.textContent;u.event('pointerdown',{pointerId:1});u.advance(0);
+ b.t.s.chats.get('world:').messages[0]={...message,text:'閉じた後の更新'};b.t.renderMessages();b.context.SengokuSocial.close();
+ u.event('pointerup',{pointerId:1});u.advance(220);assert.equal(b.dialog.open,false);assert.equal(list.textContent,original);
 });
 console.log(`${count} chat UI checks passed. Requests used an isolated mock API.`);
 })().catch(error=>{console.error(error);process.exitCode=1;});

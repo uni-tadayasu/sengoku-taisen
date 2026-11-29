@@ -169,7 +169,7 @@
     return values.length ? `<span class="insei-assets ${cls}">${values.map(([k, name]) => `<span class="insei-asset insei-asset-${k}"><span>${name}</span><b>${format(v[k])}</b></span>`).join('')}</span>` : `<span class="insei-muted">${esc(empty)}</span>`;
   };
   let dialog = null, focus = null, data = null, busy = false, loading = false, error = '', message = '', confirmation = null, pending = null, identityKey = '', ownerId = '', generation = 0, readSequence = 0, tab = 'duties', timer = null, quoteTimer = null, lastWritable = null, quantityDraft = '1', decreeView = 'catalog';
-  let filters = {}, opened = new Map(), returnTo = null;
+  let filters = {}, opened = new Map(), returnTo = null, renderedView = '';
   let worldRules = null, rulesPending = null, rulesLoading = false, rulesError = '', rulesReadSequence = 0, rulesGoal = 'balanced', rulesPage = 1;
   let rulesDraft = { economy: 'balanced', works: 'standard', military: 'regular' };
   function readPending(owner) { try { return cleanPending(JSON.parse(global.localStorage?.getItem(pendingKey(owner)) || 'null')); } catch (_) { return null; } }
@@ -311,8 +311,7 @@
   function patchContent(body, html) {
     const old = global.document.activeElement, focused = old && body.contains(old), locator = focused ? old.id : null, selection = focused ? [old.selectionStart, old.selectionEnd, old.selectionDirection] : null, scroll = body.scrollTop;
     if (global.SengokuStableDOM?.patch) global.SengokuStableDOM.patch(body, html, { key: identityKey });
-    else body.innerHTML = html;
-    body.scrollTop = scroll;
+    else { body.innerHTML = html; body.scrollTop = scroll; }
     if (focused && locator) {
       const replacement = body.querySelector('#' + locator);
       if (replacement && global.document.activeElement !== replacement) { replacement.focus?.({ preventScroll: true }); if (typeof selection[0] === 'number') try { replacement.setSelectionRange?.(...selection); } catch (_) {} }
@@ -320,7 +319,13 @@
   }
   function render() {
     if (!dialog) return;
-    const c = context(), body = dialog.querySelector('.insei-content');
+    const c = context(), body = dialog.querySelector('.insei-content'), host = dialog, stamp = identityKey;
+    const viewKey = () => JSON.stringify([identityKey, tab, decreeView, data?.available ?? null, data?.holder?.successionId ?? null]);
+    const key = viewKey();
+    if (global.SengokuInteractionGuard?.defer?.(host, render, {
+      force: !host.open || renderedView !== key || lastWritable === true && !writable(c),
+      current: () => dialog === host && host.open && identityKey === stamp && stampOf(context()) === stamp && viewKey() === key
+    })) return;
     for (const node of body.querySelectorAll('details[data-insei-detail]')) opened.set(node.getAttribute('data-insei-detail'), node.open);
     let content = `<p class="insei-status ${error ? 'is-error' : ''}" role="${error ? 'alert' : 'status'}">${esc(error || message || '')}</p>`;
     if (pending) content += `<section class="insei-pending"><p>前の操作の結果が未確認です。同じ操作番号で結果を確認してから、次の政務へ進めます。</p><button class="button gold" data-insei="retry" ${busy || !writable(c) ? 'disabled' : ''}>前の操作の結果を確認</button></section>`;
@@ -347,7 +352,7 @@
     const goal = body.querySelector('#insei-rule-goal'); if (goal) goal.value = rulesGoal;
     for (const field of RULE_FIELDS) { const input = body.querySelector('#insei-rule-' + field); if (input) input.value = rulesDraft[field]; }
     dialog.querySelector('[data-insei="reload"]').disabled = busy || loading || rulesLoading;
-    lastWritable = writable(c);
+    lastWritable = writable(c); renderedView = key;
   }
   async function request(route, options = { method: 'GET' }) {
     if (global.SengokuBridge?.requestExpansion) return global.SengokuBridge.requestExpansion(route, options);
@@ -511,7 +516,7 @@
   function close() {
     if (timer != null) { global.clearInterval?.(timer); timer = null; } cancelQuoteTimer(); readSequence++; rulesReadSequence++; loading = false; rulesLoading = false;
     if (!dialog) return;
-    const old = dialog, target = focus; dialog = null; focus = null; confirmation = null;
+    const old = dialog, target = focus; global.SengokuInteractionGuard?.cancel?.(old); dialog = null; focus = null; confirmation = null; renderedView = '';
     old.close?.(); old.remove(); if (target?.isConnected) target.focus?.({ preventScroll: true });
   }
   function open(options = {}) {

@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const Room = require('../court-event-room.js'), Events = require('../events.js'), stable = require('../stable-dom.js');
 const { setup: dom } = require('./helpers/dom-model.cjs');
+const { interactionFixture } = require('./helpers/interaction-fixture.cjs');
 const { catalogEventFixture, storageFixture } = require('./test-events-ui.cjs');
 const copy = value => JSON.parse(JSON.stringify(value));
 const NOW = Date.parse('2026-11-27T03:00:00Z'), OWNER = 'u_' + '1'.repeat(32), OTHER = 'u_' + '2'.repeat(32);
@@ -141,6 +142,18 @@ test('mounted publication confirmation focuses and scrolls once; subsequent upda
 });
 test('mounted account revocation closes the dialog and removes all private markup', async () => {
   const h = fixture(), { doc } = dom(), ui = Room.createUI({ ...h.options, document: doc }); await ui.open(); assert(doc.querySelector('.court-events-dialog').open); h.who = { ...h.who, isCourtRegent: false }; ui.refreshAccess(); assert.equal(doc.querySelector('.court-events-dialog').open, false); assert.equal(doc.querySelector('.cer-main').textContent, ''); ui.dispose();
+});
+test('workshop reads retain a held template choice and revoke access without waiting for release', async () => {
+  const h=fixture(),{doc}=dom(),gesture=interactionFixture(doc),previousStable=global.SengokuStableDOM,previousGuard=global.SengokuInteractionGuard;
+  global.SengokuStableDOM=stable;global.SengokuInteractionGuard=gesture.guard;
+  const ui=Room.createUI({...h.options,document:doc});
+  try{
+    await ui.open();const main=doc.querySelector('.cer-main'),button=main.querySelector('[data-cer-action="template"]'),before=main.innerHTML;
+    gesture.dispatch('pointerdown',{pointerId:1,target:button});gesture.advance(0);h.server.templates[0].name='更新された合戦案';await ui.controller.refresh({quiet:true});gesture.advance(1000);
+    assert.equal(main.innerHTML,before);assert(button.isConnected);gesture.dispatch('pointerup',{pointerId:1,target:button});gesture.advance(1000);assert.match(main.textContent,/更新された合戦案/);assert(button.isConnected);
+    gesture.dispatch('pointerdown',{pointerId:2,target:button});gesture.advance(0);h.server.templates[0].name='保留中の合戦案';await ui.controller.refresh({quiet:true});h.who={...h.who,isCourtRegent:false};ui.refreshAccess();
+    assert.equal(doc.querySelector('.court-events-dialog').open,false);assert.equal(main.textContent,'');gesture.dispatch('pointerup',{pointerId:2,target:button});gesture.advance(1000);assert.equal(doc.querySelector('.court-events-dialog').open,false);assert.equal(main.textContent,'');
+  }finally{ui.dispose();gesture.dispose();global.SengokuStableDOM=previousStable;global.SengokuInteractionGuard=previousGuard;}
 });
 
 async function run() { let failed = 0; for (const [name, body] of tests) { try { await body(); console.log('PASS', name); } catch (error) { failed++; console.error('FAIL', name, error.stack || error); } } console.log(`${tests.length - failed}/${tests.length} court event room UI checks passed. No live requests.`); if (failed) process.exitCode = 1; }

@@ -123,19 +123,26 @@ function pageMarkup(state){
  <section class="troop-garrison-section"><div class="troop-garrison-section-heading"><h2>自分の駐留部隊</h2><span>${num(data.garrisons.length)}か所</span></div><p class="troop-garrison-note">帰還は拠点の空き容量に関係なく受け入れます。現在の受入枠はあと${num(data.army.recallCapacity)}人です。保有上限に収まらない兵は駐留を続けます。</p><div class="troop-garrison-list">${data.garrisons.map(row=>{const q=transferPreview(state,'recall',row.castleId),id='troop-garrison-recall-'+row.castleId;return `<article class="troop-garrison-card" data-stable-key="garrison-${esc(row.castleId)}"><header><div><span>${row.majorCity?'大都市の駐留部隊':'駐留部隊'}</span><h3>${esc(row.castleName)}</h3></div><strong>${num(row.troops)}<small>人</small></strong></header>${!row.canSend&&row.sendReason?`<p class="troop-garrison-note">${esc(row.sendReason)}</p>`:''}<form data-garrison-form="recall" data-castle="${esc(row.castleId)}" novalidate><label for="${esc(id)}">本隊へ戻す人数</label><div class="troop-garrison-amount"><input id="${esc(id)}" type="number" inputmode="numeric" min="1" max="${q.maxTroops}" step="1" value="${esc(state.recallAmounts[row.castleId]??'1')}" data-garrison-amount="recall" data-castle="${esc(row.castleId)}"${disabled(locked)}><span>人</span><button type="button" class="troop-garrison-button is-small" data-garrison="max-recall" data-castle="${esc(row.castleId)}"${disabled(locked||q.maxTroops<1)}>最大 ${num(q.maxTroops)}人</button></div>${quoteMarkup(q)}<button type="submit" class="troop-garrison-button"${disabled(!q.ok)}>本隊へ戻す</button></form></article>`;}).join('')||'<p class="troop-garrison-empty-note">空城に駐留している自分の兵はいません。</p>'}</div></section>`;
 }
 function createUI(options={}){
- const doc=options.document||global.document;let dialog,body,feedback,pending,controller,returnFocus,lastOpen=false,disposed=false,pollTimer=null;
+ const doc=options.document||global.document;let dialog,body,feedback,pending,controller,returnFocus,lastOpen=false,disposed=false,pollTimer=null,latestState=null,renderedState=null;
  const later=options.setTimeout||global.setTimeout?.bind(global),cancel=options.clearTimeout||global.clearTimeout?.bind(global);
  const patch=(node,html)=>{if(!node)return;if(global.SengokuStableDOM?.patch)global.SengokuStableDOM.patch(node,html,{key:'troop-garrisons',preserveInputs:false});else if(node.innerHTML!==html)node.innerHTML=html;};
  function render(state){
-  options.onChange?.(state);if(!dialog)return;
-  if(!state.open){if(dialog.open)dialog.close();if(lastOpen){lastOpen=false;if(returnFocus?.isConnected)returnFocus.focus?.({preventScroll:true});}return;}
+  if(disposed)return;latestState=state;
+  if(!dialog){options.onChange?.(state);return;}
+  if(!state.open){global.SengokuInteractionGuard?.cancel?.(dialog);renderedState=null;options.onChange?.(state);if(dialog.open)dialog.close();if(lastOpen){lastOpen=false;if(returnFocus?.isConnected)returnFocus.focus?.({preventScroll:true});}return;}
+  const host=dialog;
+  if(global.SengokuInteractionGuard?.defer?.(host,()=>render(controller.getState()),{
+   force:!host.open||!renderedState||state.change==='identity'||renderedState.ownerId!==state.ownerId||renderedState.data?.campaignId!==state.data?.campaignId||renderedState.access.readable&&!state.access.readable||renderedState.access.writable&&!state.access.writable||!renderedState.sending&&state.sending,
+   current:()=>{const fresh=controller.getState();return !disposed&&dialog===host&&host.open&&latestState===state&&fresh.open&&fresh.ownerId===state.ownerId&&fresh.data?.campaignId===state.data?.campaignId;}
+  }))return;
+  options.onChange?.(state);
   if(!dialog.open){dialog.showModal();global.SengokuSocialViewport?.refresh?.();}
-  const scrollTop=body.scrollTop;patch(body,pageMarkup(state));body.scrollTop=scrollTop;
+  const scrollTop=body.scrollTop;patch(body,pageMarkup(state));if(!global.SengokuStableDOM?.patch)body.scrollTop=scrollTop;
   const message=state.error||state.message;feedback.hidden=!message;feedback.dataset.error=String(Boolean(state.error));feedback.setAttribute('role',state.error?'alert':'status');feedback.textContent=message;
   pending.hidden=!state.pending;
   if(state.pending)patch(pending,`<strong>${state.sending?'兵の移動結果を確認しています':'結果を確認してから、次の操作へ進めます'}</strong><p>${state.pending.action==='send'?'派遣':'帰還'} ${num(state.pending.data.troops)}人。同じ処理の結果を確認し、兵や指令を重ねて消費しません。</p><button type="button" class="troop-garrison-button" data-garrison="retry"${disabled(state.sending||!state.access.writable)}>同じ操作の結果を確認</button>`);
   dialog.querySelector('[data-garrison="refresh"]').disabled=state.loading||state.sending;
-  if(!lastOpen){lastOpen=true;dialog.querySelector('#troop-garrison-title')?.focus?.({preventScroll:true});}
+  if(!lastOpen){lastOpen=true;dialog.querySelector('#troop-garrison-title')?.focus?.({preventScroll:true});}renderedState=state;
  }
  function ensure(){
   if(dialog||!doc?.body)return;
@@ -151,7 +158,7 @@ function createUI(options={}){
  controller=createController({...options,onChange:render});
  async function poll(){if(disposed)return;const state=controller.getState();if(state.open&&!doc?.hidden&&!state.sending)await controller.refresh({quiet:true});if(!disposed&&later)pollTimer=later(poll,15000);}
  async function open(){if(disposed)return false;ensure();if(!dialog)return false;returnFocus=doc.activeElement;global.SengokuTrade?.close?.();global.SengokuSocial?.close?.();const result=await controller.open();if(!pollTimer&&options.autoPoll!==false&&later)pollTimer=later(poll,15000);return result;}
- return{open,close:()=>controller.close(),getState:()=>controller.getState(),refreshIdentity:()=>controller.refreshIdentity(),controller,dispose:()=>{disposed=true;cancel?.(pollTimer);controller.dispose();dialog?.remove();}};
+ return{open,close:()=>controller.close(),getState:()=>controller.getState(),refreshIdentity:()=>controller.refreshIdentity(),controller,dispose:()=>{disposed=true;global.SengokuInteractionGuard?.cancel?.(dialog);cancel?.(pollTimer);controller.dispose();dialog?.remove();}};
 }
 let instance;const ensure=()=>instance||(instance=createUI());
 const api={createController,createUI,cleanSnapshot,cleanResult,transferPreview,pageMarkup,open:()=>ensure().open(),close:()=>instance?.close(),getState:()=>instance?.getState(),refreshIdentity:()=>instance?.refreshIdentity(),dispose:()=>{instance?.dispose();instance=null;}};
