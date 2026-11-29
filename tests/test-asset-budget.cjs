@@ -192,7 +192,13 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // raw / 1,141,591 gzip, +32,372 / +6,220 from v5.37 (0.78% / 0.55%).
 // Keep less than 4 KB raw / 2 KB gzip of headroom. No media, fonts or
 // runtime dependencies are added; this allowance is not a latency claim.
-const rawBudget=4162000,gzipBudget=1143000;
+// v5.40 adds Sento negotiation entry points, lord selection and role-neutral
+// consent/payment labels while reusing the existing court negotiation flow.
+// Measured entry: 4,163,312 raw / 1,142,885 gzip, +3,114 / +920 over v5.39
+// (about 0.075% / 0.081%). No media, fonts or runtime dependencies are added.
+// Keep 688 raw bytes of headroom and the unchanged gzip ceiling (115 bytes
+// of headroom). This measured feature allowance is not a loading-time claim.
+const rawBudget=4164000,gzipBudget=1143000;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
