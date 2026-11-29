@@ -2,7 +2,7 @@
 
 // Public introduction only: the game and its saved progress remain at the root.
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const { trailer, firstSteps, jadeTrailer, jadePlayer, renderScreenshots, videoSchema, invitationURL } = require('./promotion-content.cjs');
+const { trailer, firstSteps, jadeTrailer, jadePlayer, inviteTrailer, invitePlayer, renderScreenshots, videoSchema, invitationURL } = require('./promotion-content.cjs');
 const { releases, releaseId } = require('./news-content.cjs');
 
 function renderSharePage({ site, metadataHtml, jsonLd, iconHtml, header, footer, artwork }) {
@@ -25,7 +25,7 @@ function renderSharePage({ site, metadataHtml, jsonLd, iconHtml, header, footer,
   const lineURL = lineLink(invitePresets[0]);
   const p = { file: name => '../' + name, dir: name => name ? '../' + name + '/' : '../' };
   const schema = JSON.parse(jsonLd);
-  schema['@graph'].push(videoSchema(site));
+  schema['@graph'].push(videoSchema(site, inviteTrailer), videoSchema(site));
   const videoJsonLd = JSON.stringify(schema).replace(/</g, '\\u003c');
   return `<!doctype html>
 <html lang="${esc(site.language || 'ja')}">
@@ -64,7 +64,7 @@ function renderSharePage({ site, metadataHtml, jsonLd, iconHtml, header, footer,
         <h1 id="page-title">戦国VS</h1>
         <p class="share-tagline">${esc(site.tagline || '一城の志が、天下を動かす。')}</p>
         <p class="hero-lead">好きな城を選び、町を育て、武将を率いて次の一城へ。ひとりでCPU勢力との戦役を進めるほか、領主を登録して同盟や交易を楽しめる、日本語の戦国戦略シミュレーションです。</p>
-        <div class="hero-actions"><a class="action-link" href="../">基本プレイ無料で始める</a><a class="text-link" href="#jade-trailer">日本語・英語の紹介動画を見る</a></div>
+        <div class="hero-actions"><a class="action-link" href="../">基本プレイ無料で始める</a><a class="text-link" href="#invite-trailer">仲間と遊ぶ準備を動画で見る</a></div>
         <p class="discovery-availability"><span class="availability-item">基本プレイ無料</span><span class="availability-divider" aria-hidden="true">/</span><span class="availability-item">インストール不要</span></p>
         <p class="share-platform">PC・スマホ・タブレットのブラウザに対応。<br>任意の外観・月額支援・武将再抽選パスがあります。<a href="#before-you-play">始める前のQ&amp;A</a></p>
       </div>
@@ -74,14 +74,25 @@ function renderSharePage({ site, metadataHtml, jsonLd, iconHtml, header, footer,
 
     <nav class="folio-index" aria-label="収録内容から探す">
       <a href="../about/#collection"><strong>256</strong><span>人の武将</span></a>
-      <a href="../guide/#maps"><strong>129</strong><span>の城と拠点</span></a>
+      <a href="../guide/#maps"><strong>130</strong><span>の城と拠点</span></a>
       <a href="../guide/#construction"><strong>64</strong><span>種類の城下町施設</span></a>
     </nav>
     <section id="first-castle" class="promotion-first-castle" aria-labelledby="first-castle-title"><div class="promotion-section-heading"><div><p class="section-kicker">はじめての方へ</p><h2 id="first-castle-title">最初の一歩は、城を選ぶだけ。</h2></div><a href="../guide/#first-steps">詳しい遊び方を読む</a></div><ol class="promotion-first-steps"><li><span>本拠を選ぶ</span><p>「城を選んで始める」で好きな一城へ。ひとりで試すなら「端末だけで遊ぶ」を選べます。</p></li><li><span>町と軍団を整える</span><p>田畑や商家を育て、武将を編成。迷ったら「次の一手」で、今できる準備を確認します。</p></li><li><span>次の城へ出陣する</span><p>天下地図で隣の城を選び、軍師の助言を読んで出陣。まずはCPU勢力との戦役から。</p></li></ol></section>
     ${renderScreenshots(p)}
     <section id="play-together" class="discovery-opening" aria-labelledby="discovery-opening-title">
       <div><p class="section-kicker">仲間と遊ぶには</p><h2 id="discovery-opening-title">領主を登録して、世界の広場へ。</h2></div>
-      <p>ゲームの「交流」で「初めての方：新しく領主を登録する」を開き、領主名を入力して「新しい領主で接続」を選びます。登録後は「世界」で会話し、「同盟」の一覧から参加、または自分の同盟を創設できます。ひとりで試すときは、登録なしの「端末だけで遊ぶ」も選べます。<a href="../guide/#community">同盟・チャットの遊び方を読む</a></p>
+      <div><p>「城を選んで始める」から「領主として入城」か「家臣として参加」を選び、「領主登録へ」で名前を登録します。「新しい領主で接続」のあと、交流画面を閉じて入城先を確定してください。</p>
+      <p>「端末だけで遊ぶ」で始めた方は、ゲーム内の「交流」→「初めての方：新しく領主を登録する」から参加できます。登録後は「世界」で会話できます。</p>
+      <p>同盟は「同盟作戦」→「募集・加入」で探せます。自由参加はそのまま参加し、承認制は加入を申請、招待制は招待を受けて参加します。「交流」→「同盟」から創設もできます。<a href="../guide/#community">同盟・チャットの遊び方を読む</a></p></div>
+    </section>
+    <section class="promotion-trailer" id="invite-trailer" aria-labelledby="invite-trailer-title">
+      <div class="promotion-trailer-copy">
+        <p class="section-kicker">仲間と遊ぶための準備</p>
+        <h2 id="invite-trailer-title">${esc(inviteTrailer.title)}</h2><p>${esc(inviteTrailer.description)}</p>
+        <div class="promotion-actions"><a href="../">基本プレイ無料で始める</a><a class="promotion-secondary" href="../guide/#community">登録・同盟の手順を読む</a></div>
+        <p class="promotion-trailer-note">${esc(inviteTrailer.note)}</p>
+        <ul class="press-downloads"><li><a href="${esc(p.file(inviteTrailer.video))}" download>34秒の紹介動画を保存（MP4）</a></li><li><a href="${esc(p.file(inviteTrailer.captions))}" download>日本語字幕を保存（VTT）</a></li></ul>
+      </div>${invitePlayer(p.file)}
     </section>
     <section class="promotion-trailer" id="jade-trailer" aria-labelledby="jade-trailer-title">
       <div class="promotion-trailer-copy">

@@ -10,6 +10,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
 EDITION = '20261126'
+INVITE_EDITION = '20261129'
 OUTPUT = ROOT / f'assets/promo/sengoku-vs-press-kit-{EDITION}.zip'
 SITE = json.loads((ROOT / 'site-metadata.json').read_text(encoding='utf-8'))
 FILES = {
@@ -31,6 +32,9 @@ FILES['screenshots/capture-manifest.json'] = CAPTURE_MANIFEST
 for suffix in ('.mp4', '-poster.jpg', '.vtt', '.json'):
     FILES[f'video/sengoku-vs-first-steps-ja{suffix}'] = f'assets/promo/sengoku-vs-first-steps-ja-{EDITION}{suffix}'
 FILES['video/FIRST-STEPS-PRODUCTION.md'] = 'assets/promo/FIRST-STEPS-PRODUCTION.md'
+for suffix in ('.mp4', '-poster.jpg', '.vtt', '.json'):
+    FILES[f'video/sengoku-vs-invite-ja{suffix}'] = f'assets/promo/sengoku-vs-invite-ja-{INVITE_EDITION}{suffix}'
+FILES['video/INVITE-VIDEO-PRODUCTION.md'] = 'assets/promo/INVITE-VIDEO-PRODUCTION.md'
 
 README = f'''戦国VS / SENGOKU VS — 紹介・掲載用素材
 更新日: {SITE['dateModified']}
@@ -39,7 +43,9 @@ README = f'''戦国VS / SENGOKU VS — 紹介・掲載用素材
 ゲーム紹介: {SITE['origin']}/sengoku-vs/
 英語の紹介・始め方: {SITE['origin']}/en/
 素材と最新情報: {SITE['origin']}/press/
-最新の紹介動画: 月夜の城下から、天下地図へ（28秒・日本語／英語字幕）
+最新の紹介動画: 城下町から、仲間と天下へ。（34秒・日本語）
+{SITE['origin']}/assets/promo/sengoku-vs-invite-ja-{INVITE_EDITION}.mp4
+日英トレーラー: 月夜の城下から、天下地図へ（28秒・日本語／英語字幕）
 https://www.youtube.com/watch?v=KFzGnhcSRIA
 はじめての3手（36秒・日本語）: https://www.youtube.com/watch?v=j7TEhAidQjw
 絵巻で見る戦国VS（24秒・日本語）: https://www.youtube.com/watch?v=NWzewQEJyz0
@@ -48,8 +54,9 @@ https://www.youtube.com/watch?v=KFzGnhcSRIA
 
 国内向けの日本語紹介文と投稿文、動画用タイトル・説明文、英語の作品概要、
 1200×630pxの共有画像5種類、ブランド紋章のSVG・512px PNG、
-1440×900pxの実ゲーム画面4枚、36秒の「はじめての3手」紹介動画、
-動画のポスター・日本語字幕・仕様と素材情報・制作記録を収録しています。
+1440×900pxの実ゲーム画面4枚、36秒の「はじめての3手」と
+34秒の「城下町から、仲間と天下へ。」紹介動画2本、
+それぞれのポスター・日本語字幕・仕様と素材情報・制作記録を収録しています。
 ゲームUIと詳細ガイドは日本語です。英語の紹介・開始ガイドも利用できます。
 
 作品紹介の際は、作品名「戦国VS」、公式URL、著作権表記を添えてください。
@@ -58,12 +65,19 @@ images/ は公式イラストによる紹介画像、screenshots/ は撮影用�
 人物・地図・家紋などの第三者資料の出典は公式サイトの
 作品概要・制作資料を参照してください。
 
+video/ の34秒動画「城下町から、仲間と天下へ。」は、登録なしでCPU戦役を試す
+入口と、「交流」から領主を登録して世界チャット・同盟・交易へ進む手順を紹介します。
+最初の3場面はVer.5.9.11の撮影用デモの実ゲーム静止画です。
+登録・交流の場面は文字による手順説明で、ゲームの操作画面ではありません。
+動画内にも撮影バージョン・表示条件・任意の有料商品を明記しています。
+ポスターは完成映像の2秒位置から抽出しています。
+
 video/ の36秒動画は、撮影用デモの実ゲーム静止画に移動・拡大を加えた紹介です。
 プレイ録画ではありません。全編に撮影用デモであることを表示しています。
 動画の画面は過去バージョンのものです。収録するスクリーンショット4枚とは
 撮影時期が異なります。詳細はvideo/の制作記録と素材情報を参照してください。
 
-最新の28秒動画は、公式イラストと実ゲーム画面を使った日英字幕つきの紹介です。
+28秒の日英トレーラーは、公式イラストと実ゲーム画面を使った字幕つきの紹介です。
 容量を抑えるため、動画と字幕は次のURLから別途取得できます。
 MP4: {SITE['origin']}/assets/promo/sengoku-vs-jade-campaign-ja-en-20261127.mp4
 日本語字幕: {SITE['origin']}/assets/promo/sengoku-vs-jade-campaign-ja-en-20261127-ja.vtt
