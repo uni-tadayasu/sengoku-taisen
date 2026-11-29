@@ -1,0 +1,48 @@
+/* A separate, non-interactive layer keeps marching independent of map updates. */
+.sengoku-field .field-march-focus{flex:none;white-space:nowrap;min-height:38px}
+.sengoku-field .field-march-focus[hidden]{display:none!important}
+.sg-map-surface>.sg-march-layer{position:absolute;inset:0;z-index:12;overflow:hidden;pointer-events:none!important;contain:layout paint;color:#f5cf83;font-family:var(--sans,system-ui,sans-serif)}
+.sg-march-layer[hidden]{display:none!important}
+.sg-march-layer *{pointer-events:none!important}
+.sg-march-layer .sg-march-routes{position:absolute;inset:0;width:100%!important;height:100%!important;max-width:none!important;fill:none;stroke:none;overflow:hidden}
+.sg-march-routes .sg-march-route{fill:none;stroke:var(--march-color);stroke-width:1.5;stroke-dasharray:3 7;stroke-linecap:round;opacity:.58}
+.sg-march-routes .sg-march-trail{fill:none;stroke:var(--march-color);stroke-width:2.5;stroke-linecap:round;opacity:.94}
+.sg-march-routes .sg-march-source{fill:#132a32;stroke:var(--march-color);stroke-width:1.5}
+.sg-march-routes .sg-march-target{fill:none;stroke:var(--march-color);stroke-width:1.5;stroke-dasharray:3 3;opacity:.9}
+.sg-march-routes .sg-march-label-link{fill:none;stroke:var(--march-color);stroke-width:1;stroke-dasharray:2 3;opacity:.65}
+.sg-march-layer .sg-march-unit{position:absolute;left:0;top:0;width:0;height:0;color:var(--march-color);will-change:transform}
+.sg-march-layer .sg-march-unit[data-visible=false]{visibility:hidden}
+.sg-march-layer .sg-march-location{position:absolute;left:-4px;top:-4px;width:8px;height:8px;border:1px solid #fff2cc;border-radius:50%;background:var(--march-color);box-shadow:0 0 0 4px #09243145}
+.sg-march-layer .sg-march-figure{position:absolute;left:-40px;top:-69px;display:block;width:80px;height:80px;transform:translateX(var(--march-fan,0px)) scaleX(var(--march-facing,1));filter:drop-shadow(0 2px 1px #04151d99)}
+.sg-march-layer .sg-march-army{display:block;width:80px!important;height:80px!important;max-width:none!important;fill:none;stroke:none;overflow:visible}
+.sg-march-army path{stroke-linecap:round;stroke-linejoin:round}
+.sg-march-army .sg-march-shadow{fill:#071d3280;stroke:none}
+.sg-march-army .sg-march-pole{fill:none;stroke:#ddd4aa;stroke-width:1.8}
+.sg-march-army .sg-march-banner{fill:var(--march-color);stroke:#17272b;stroke-width:1.1;transform-origin:7px -5px;animation:sg-march-flag .88s ease-in-out infinite alternate;animation-delay:var(--march-step-delay)}
+.sg-march-army .sg-march-banner-mark{fill:none;stroke:#433328;stroke-width:1}
+.sg-march-army .sg-march-body{animation:sg-march-bob .62s ease-in-out infinite;animation-delay:var(--march-step-delay)}
+.sg-march-army .sg-march-leg{fill:none;stroke:#26343b;stroke-width:4.5;transform-origin:14px 31px;animation:sg-march-stride .62s ease-in-out infinite alternate;animation-delay:var(--march-step-delay)}
+.sg-march-army .sg-march-leg-back{stroke:#17252b;animation-direction:alternate-reverse}
+.sg-march-army .sg-march-foot{stroke:#e2d9b0;stroke-width:2.4}
+.sg-march-army .sg-march-sleeve{fill:none;stroke:#6b3330;stroke-width:4}
+.sg-march-army .sg-march-armor{fill:#733e36;stroke:#1b2429;stroke-width:1.5}
+.sg-march-army .sg-march-lacing{fill:none;stroke:var(--march-color);stroke-width:1;opacity:.9}
+.sg-march-army .sg-march-face{fill:#e1b183;stroke:#22292d;stroke-width:.85}
+.sg-march-army .sg-march-helmet{fill:#28343c;stroke:var(--march-color);stroke-width:1.2}
+.sg-march-army .sg-march-neckguard{fill:#33393b;stroke:var(--march-color);stroke-width:.8}
+.sg-march-army .sg-march-crest{fill:none;stroke:var(--march-color);stroke-width:1.8}
+.sg-march-army .sg-march-eye{fill:none;stroke:#21272b;stroke-width:1}
+.sg-march-army .sg-march-spear{fill:none;stroke:#d4c392;stroke-width:1.6;transform-origin:28px 27px;animation:sg-march-spear .62s ease-in-out infinite alternate;animation-delay:var(--march-step-delay)}
+.sg-march-army .sg-march-spearhead{fill:#d5e5df;stroke:#263d43;stroke-width:.8}
+.sg-march-army .sg-march-command-cord{fill:none;stroke:#eedcab;stroke-width:1.4}
+.sg-march-layer .sg-march-label{position:absolute;left:0;top:0;display:grid;grid-template-columns:21px minmax(56px,1fr) auto;align-items:center;gap:5px;width:156px;min-width:156px;max-width:156px;padding:4px 6px 4px 4px;border:1px solid var(--march-color);border-radius:4px;background:#091f2bef;box-shadow:0 2px 5px #07151d66;color:#fff0d2;font:500 14px/1.4 var(--sans,system-ui,sans-serif);letter-spacing:0;text-shadow:none;font-variant-numeric:tabular-nums}
+.sg-march-label .sg-march-number{display:grid;place-items:center;width:21px;height:24px;border:1px solid var(--march-color);border-radius:2px;background:#21383a;color:var(--march-color);font:700 14px/1 var(--serif,serif)}
+.sg-march-label .sg-march-destination{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit;color:inherit}
+.sg-march-label .sg-march-progress{font:600 12px/1.3 var(--sans,system-ui,sans-serif);color:var(--march-color);max-width:48px}
+.sg-march-layer[data-motion=paused] .sg-march-body,.sg-march-layer[data-motion=paused] .sg-march-leg,.sg-march-layer[data-motion=paused] .sg-march-banner,.sg-march-layer[data-motion=paused] .sg-march-spear,.sg-march-unit[data-moving=false] .sg-march-body,.sg-march-unit[data-moving=false] .sg-march-leg,.sg-march-unit[data-moving=false] .sg-march-banner,.sg-march-unit[data-moving=false] .sg-march-spear,.sg-march-unit[data-visible=false] .sg-march-body,.sg-march-unit[data-visible=false] .sg-march-leg,.sg-march-unit[data-visible=false] .sg-march-banner,.sg-march-unit[data-visible=false] .sg-march-spear{animation-play-state:paused}
+@keyframes sg-march-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
+@keyframes sg-march-stride{from{transform:rotate(-13deg)}to{transform:rotate(13deg)}}
+@keyframes sg-march-flag{from{transform:skewY(-5deg) scaleX(.9)}to{transform:skewY(4deg) scaleX(1)}}
+@keyframes sg-march-spear{from{transform:rotate(-2deg)}to{transform:rotate(2deg)}}
+@media(max-width:600px){.sg-march-layer .sg-march-figure{left:-30px;top:-51px;width:60px;height:60px}.sg-march-layer .sg-march-army{width:60px!important;height:60px!important}.sg-march-layer .sg-march-label{width:144px;min-width:144px;max-width:144px;padding:3px 5px 3px 3px;grid-template-columns:20px minmax(56px,1fr);column-gap:5px;row-gap:0;line-height:1.2}.sg-march-label .sg-march-number{grid-column:1;grid-row:1/3;width:20px;height:29px}.sg-march-label .sg-march-destination{grid-column:2;grid-row:1}.sg-march-label .sg-march-progress{grid-column:2;grid-row:2;max-width:none;font-size:12px;line-height:1.2}}
+@media(prefers-reduced-motion:reduce){.sg-march-layer .sg-march-body,.sg-march-layer .sg-march-leg,.sg-march-layer .sg-march-banner,.sg-march-layer .sg-march-spear{animation:none!important}.sg-march-layer .sg-march-unit{will-change:auto}}

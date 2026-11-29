@@ -208,7 +208,13 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // (about 0.22% / 0.25%). No media or runtime dependencies are added.
 // Keep under 1.3 KB of headroom; this is a measured feature allowance,
 // not a claim about loading speed.
-const rawBudget=4180000,gzipBudget=1149000;
+// v5.45 adds the read-only shared-field march layer, armored SVG formations,
+// shortest-route progress, and label avoidance for castles and map controls.
+// Measured entry: 4,203,409 raw / 1,155,566 gzip bytes, +24,322 / +7,795
+// from v5.44 (about 0.58% / 0.68%). No media, fonts or runtime dependencies
+// are added. Keep 591 raw / 1,434 gzip bytes of headroom for this measured
+// feature allowance; these bytes do not establish a loading-time claim.
+const rawBudget=4204000,gzipBudget=1157000;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
