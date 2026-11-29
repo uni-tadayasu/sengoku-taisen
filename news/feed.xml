@@ -9,6 +9,19 @@
     <ttl>60</ttl>
     <atom:link href="https://www.kasai-solutions-inc.com/news/feed.xml" rel="self" type="application/rss+xml"/>
     <item>
+      <title>Ver.5.43.0｜全兵投入と軍師AIの兵力比較</title>
+      <link>https://www.kasai-solutions-inc.com/news/#v5-43-0</link>
+      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-43-0</guid>
+      <dc:date>2026-11-30</dc:date>
+      <description>他の領主の本拠・占領拠点へ、出陣可能な本隊の全兵を投入できます。軍師AIで現在の編成・推奨案・全兵力を比較できます。
+
+全兵投入で大軍を出陣：共通フィールドの出陣兵数に「全兵投入」を追加しました。対人戦の10万人制限を解除し、手元で出陣できる本隊をすべて選べます。1人単位の調整と出陣後の本隊残留数の確認にも対応します。駐屯・派遣中の兵は含みません。
+
+軍師AIで兵力と消費を比較：現在の編成・推奨案・全兵力の出陣兵数、予想勝率、予想損失、消費兵糧、予備兵を比較します。朝廷から継承した軍事効果も攻撃戦力へ反映し、全兵力案の戦法を選んで出陣確認へ進めます。
+
+大軍の進軍・帰還に対応：進軍記録も大軍に対応しました。兵糧不足では兵数を勝手に減らさず、必要量を案内します。出発時の兵・指令・兵糧、到着後の損失・帰還・占領先の守備兵を一度だけ確定します。</description>
+    </item>
+    <item>
       <title>Ver.5.42.0｜公家・皇族は統一地域の所領も占領可能に</title>
       <link>https://www.kasai-solutions-inc.com/news/#v5-42-0</link>
       <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-42-0</guid>
@@ -486,19 +499,6 @@ PC・スマートフォン・タブレットで仙洞御所を操作：城下町
 見えている部分を優先して描画：画面外や別タブへ移ったときは常時演出を止めます。スマホ・タブレットでは同時に動かす装飾を減らし、背景の文様も簡略化します。
 
 控えめ表示と端末の設定に対応：「保存・設定」の「表示演出」または「サイバー装飾」を「控えめ」にすると常時演出を停止できます。端末の動きを減らす設定やコントラスト設定も優先します。</description>
-    </item>
-    <item>
-      <title>Ver.5.17.0｜メッセージの端末通知に対応</title>
-      <link>https://www.kasai-solutions-inc.com/news/#v5-17-0</link>
-      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-17-0</guid>
-      <dc:date>2026-11-28</dc:date>
-      <description>書状・郵便・チャット・御触書を、通知を許可したPC・スマホ・タブレットへ届けます。ゲームを閉じている間も受信でき、通知から該当画面へ移動できます。
-
-通知するメッセージを選択：フレンド・同盟のチャット、御所の談話・拝謁の返信、書状、システム便、御触書に対応します。世界チャットは別の設定で選べます。会話や書状の本文は端末通知に表示しません。
-
-端末ごとの登録と受信確認：通知設定で現在の端末の状態を確認し、テスト通知を送れます。この端末だけの停止と、すべての端末の停止を選べます。最大5端末まで登録できます。
-
-iPhone・iPadの設定手順：iOS・iPadOS 16.4以降では、ホーム画面に追加したゲームから通知を許可します。通知設定に端末に合わせた手順を表示します。通知を初めて設定する場合は届き次第・休止時間なしとし、以前に保存した設定は維持します。</description>
     </item>
   </channel>
 </rss>

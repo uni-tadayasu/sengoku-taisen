@@ -64,7 +64,7 @@ try {
   assert.equal((await attack(a,{...attackBody(a,b,1),deviceId:'other-device'},409)).error.code,'LEASE_REQUIRED');
   assert.equal((await attack(a,attackBody(a,b,0),409)).error.code,'REVISION_CONFLICT');
   await attack(a,{...attackBody(a,b,1),won:true},400);await attack(a,attackBody(a,b,1,crypto.randomUUID(),299),400);
-  await attack(a,attackBody(a,b,1,crypto.randomUUID(),100001),400);await attack(a,{...attackBody(a,b,1),tactic:'forged'},400);
+  await attack(a,attackBody(a,b,1,crypto.randomUUID(),100000001),400);await attack(a,{...attackBody(a,b,1),tactic:'forged'},400);
   assert.equal((await attack(a,attackBody(a,b,1,crypto.randomUUID(),10000),409)).error.code,'INSUFFICIENT_FORCE');
   const beforeA=dbSave(a),beforeB=dbSave(b),request=attackBody(a,b,1),departure=await attack(a,request);
   assert.equal(departure.idempotent,false);assert.equal(departure.revision,2);assert.equal(battles(),0);

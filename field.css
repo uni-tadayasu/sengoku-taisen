@@ -63,3 +63,6 @@
 .sengoku-field .field-ownership-banner strong{display:block;color:#fff7e7;font-size:1rem;line-height:1.5;overflow-wrap:anywhere}
 .sengoku-field .field-ownership-banner>div>span{display:block;margin-top:.2rem;color:#d5dfdf;font-size:.875rem;line-height:1.55;overflow-wrap:anywhere}
 @media(max-width:600px){.sengoku-field .field-ownership-banner{align-items:flex-start}.sengoku-field .field-player-copy .field-owner-name{flex-wrap:wrap;gap:.15rem .4rem}.sengoku-field .field-owner-name>.player-evaluation-person{flex-basis:7em}}
+
+/* Exact troop selection keeps the reserve readable at large army sizes. */
+.field-troop-tools{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}.field-troop-tools>.field-button{min-height:40px;font-size:.875rem}.field-troop-tools>span{min-width:0;color:#d8dfcf;font-size:.875rem;line-height:1.6;overflow-wrap:anywhere}.field-troop-tools b{color:#f1d493;font-variant-numeric:tabular-nums}.field-troop-note{font-size:.875rem;line-height:1.65}
