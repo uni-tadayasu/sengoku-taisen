@@ -102,6 +102,8 @@ test('AI can use a free march slot after re-forming, respects pending sortie lim
   assert.equal(g.planStrategy(policy).code,'STRATEGY_OFFICERS');assert(g.assignArmy([g.state.officers[1]]).ok);
   const second=g.planStrategy(policy);assert.equal(second.action,'attack');assert.notEqual(second.castleId,first.castleId);assert.equal(second.progress.pending,1);assert.equal(second.progress.remaining,2);
   const onePolicy={...policy,maxBattles:1};assert.equal(g.planStrategy(onePolicy).code,'STRATEGY_MARCHING');
+  const launch2=g.executeStrategy(policy,second);assert(launch2.accepted,launch2.message);assert.equal(g.getMarchStatuses().length,2);
+  assert.equal(g.getMarchStatus(launch1.march.id).id,launch1.march.id);assert.notEqual(launch2.march.id,launch1.march.id);assert.deepEqual(launch2.march.profile.army,[g.state.officers[1]]);
 });
 
 console.log(`Concurrent march engine: ${passed} scenarios passed.`);

@@ -202,7 +202,13 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // and explicit input adoption. Measured: 4,169,803 raw / 1,144,847 gzip bytes,
 // +6,979 / +1,863 over v5.42 (about 0.17% / 0.16%). No media or dependencies
 // are added. Keep under 1.2 KB of headroom in each measured budget.
-const rawBudget=4171000,gzipBudget=1146000;
+// v5.44 adds three independent march slots, arrival-order settlement and
+// per-army progress while preserving legacy single-march saves. Measured:
+// 4,179,087 raw / 1,147,771 gzip bytes, +9,284 / +2,924 over v5.43
+// (about 0.22% / 0.25%). No media or runtime dependencies are added.
+// Keep under 1.3 KB of headroom; this is a measured feature allowance,
+// not a claim about loading speed.
+const rawBudget=4180000,gzipBudget=1149000;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');

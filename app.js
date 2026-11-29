@@ -2807,6 +2807,9 @@
       }
       const active=game.getMarchStatuses?.()||[state().march,...(state().marchQueue||[])].filter(Boolean),limit=game.constructor?.maxConcurrentMarches||3;
       if(active.length>=limit||run.pendingMarchIds.length>=limit)return{ok:true,executed:false,waiting:true,marching:true,marchId:run.pendingMarchIds[0],message:`進軍中 ${active.length} / ${limit}部隊。到着と戦果の確定を待っています。`};
+      // Waiting needs no repeated save; a departure still gets the fresh authoritative check below.
+      const waiting=game.planStrategy(run.policy);
+      if(waiting.action==='wait')return{ok:true,executed:false,waiting:true,marching:true,marchId:run.pendingMarchIds[0],decision:strategyDecisionView(waiting),message:waiting.reason};
     }
     if(!save()){run.active=false;return{ok:false,stop:true,message:'出陣前の進行を保存できませんでした。'};}
     strategyActionPending=true;refreshLiveControls();
