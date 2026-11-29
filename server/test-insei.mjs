@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {harness} from './test-support.mjs';
 import {inseiCalendar} from './insei.js';
-import {fixture,post,row,save,count,appoint,nominateSuccessor,certifySuccessor,updateSave} from './test-court-support.mjs';
+import {fixture,post,row,save,count,appoint,nominateSuccessor,certifySuccessor,acceptReaccession,updateSave} from './test-court-support.mjs';
 
 const ROOT='/insei',ACTION='/insei/action',DAY=86400000,TABLES=['insei_accounts','insei_requests'];
 const GROUPS={policy:'policies',duty:'duties',decree:'decrees',project:'projects'};
@@ -108,7 +108,7 @@ try{
    else h.sql.prepare('UPDATE world_clock SET revision=revision+1').run();};const r=await invoke(h,p,b,null);assert([403,409].includes(r.response.status));assert.deepEqual(ledger(h),before);assert.equal(row(h,p).save_json,saved);
  });
  await scope('re-coronation revokes access while a new retirement keeps development and permits a new paid action',async h=>{
-  const admin=await fixture(h,'復位を認証する大臣',{admin:true}),p=await retired(h),r=await action(h,p,'duty','audience'),oldTerm=r.data.insei.holder.successionId;await h.api('/admin/staff',post(admin,{action:'appoint',targetPlayerId:p.user.id,requestId:crypto.randomUUID()}));await appoint(h,p);assert.equal((await read(h,p)).available,false);const replay=await invoke(h,p,r.body);assert(replay.data.idempotent);assert.equal(replay.data.insei.available,false);assert.equal(count(h,'insei_requests'),1);
+  const admin=await fixture(h,'復位を認証する大臣',{admin:true}),p=await retired(h),r=await action(h,p,'duty','audience'),oldTerm=r.data.insei.holder.successionId;await h.api('/admin/staff',post(admin,{action:'appoint',targetPlayerId:p.user.id,requestId:crypto.randomUUID()}));await acceptReaccession(h,p,await appoint(h,p));assert.equal((await read(h,p)).available,false);const replay=await invoke(h,p,r.body);assert(replay.data.idempotent);assert.equal(replay.data.insei.available,false);assert.equal(count(h,'insei_requests'),1);
   await h.api('/admin/court/leader',post(admin,{targetPlayerId:null,requestId:crypto.randomUUID()}));h.sql.prepare('DELETE FROM staff_members WHERE user_id=?').run(p.user.id);const newTerm=certifyFixture(h,p,p.other);assert.notEqual(newTerm,oldTerm);await lease(h,p);const current=await read(h,p);assert.equal(current.available,true);assert.equal(current.authority.points,r.data.insei.authority.points);assert(current.duties.find(d=>d.id==='audience').canComplete);
   const forged=await body(h,p,'duty','relief',{successionId:oldTerm});assert.equal((await invoke(h,p,forged,409)).data.error.code,'INSEI_CHANGED');const next=await action(h,p,'duty','audience');assert.equal(next.data.insei.authority.points,r.data.insei.authority.points+next.data.receipt.authorityGained);
  });

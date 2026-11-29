@@ -39,7 +39,8 @@ try{
   assert(g.troopCapacity()>baseline.troopCapacity());assert(g.defensePower(g.state.home)>baseline.defensePower(baseline.state.home));assert(g.income().rankRiceBonus.baseRice>baseline.income().rankRiceBonus.baseRice);assert(g.researchCost('commerce').gold<baseline.researchCost('commerce').gold);assert(g.diplomacyCost().gold<baseline.diplomacyCost().gold);
   assert.equal(g.commandMax(),baseline.commandMax());assert.equal(g.constructionSlots(),baseline.constructionSlots());assert.deepEqual(g.state.buildings,original.buildings);assert.deepEqual(g.state.castles,original.castles);
   const exported=JSON.parse(g.exportSave());assert(!JSON.stringify(exported).includes(s.courtEstateProjection.proof));assert(!Object.hasOwn(exported.state,'palaceCombatEffects'));assert(!Object.hasOwn(exported.state,'isSento'));
-  const dto=(await h.api('/court/estate',{token:retired.token})).data.courtEstate;assert.equal(dto.home.id,'sento_gosho');assert.deepEqual(dto.effects.enhancements,shared);
+  assert.equal((await h.api('/court/estate',{token:retired.token,expected:403})).data.error.code,'COURT_ESTATE_REQUIRED');
+  const info=(await h.api('/court',{token:retired.token})).data;assert.equal(info.self.canDevelopEstate,false);assert.equal(info.features.estate,false);assert.deepEqual(engine(await snapshot(h,retired)).courtEstateEffects().enhancements,shared,'inherited benefits do not require shared ownership');
   const health=(await h.api('/health')).data;assert.equal(health.features.sentoGosho,true);assert.equal(health.features.imperialPalaceEnhancements,true);
   metrics.stats={home:'sento_gosho',troopCapacityBefore:baseline.troopCapacity(),troopCapacityAfter:g.troopCapacity(),defenseBefore:baseline.defensePower(baseline.state.home),defenseAfter:g.defensePower(g.state.home),baseRiceBefore:baseline.income().rankRiceBonus.baseRice,baseRiceAfter:g.income().rankRiceBonus.baseRice};
  });
@@ -52,9 +53,10 @@ try{
   assert.deepEqual(g.state.buildings,before);assert.deepEqual(save(h,retired).state.buildings,before);
  });
  await scope('completed palace upgrades reach the retired holder at their exact completion boundary',async h=>{
-  const{retired}=await setup(h),initial=await snapshot(h,retired),oldProjection=structuredClone(initial.courtEstateProjection),oldFarm=engine(initial).effectiveBuildings().farm;
-  const view=(await h.api('/court/estate',{token:retired.token})).data.courtEstate;
-  const result=(await h.api('/court/estate/upgrade',post(retired,{requestId:crypto.randomUUID(),kind:'building',id:'farm',baseRevision:view.base.revision,accessStamp:view.accessStamp,deviceId:retired.deviceId,expectedRevision:row(h,retired).revision}))).data;
+  const{admin,retired}=await setup(h),initial=await snapshot(h,retired),oldProjection=structuredClone(initial.courtEstateProjection),oldFarm=engine(initial).effectiveBuildings().farm;
+  const view=(await h.api('/court/estate',{token:admin.token})).data.courtEstate,privateBefore=row(h,retired);
+  const result=(await h.api('/court/estate/upgrade',post(admin,{requestId:crypto.randomUUID(),kind:'building',id:'farm',baseRevision:view.base.revision,accessStamp:view.accessStamp,deviceId:admin.deviceId,expectedRevision:row(h,admin).revision}))).data;
+  assert.deepEqual(row(h,retired),privateBefore,'shared construction does not debit or rewrite the independent Sento residence');
   const deadline=result.receipt.completesElapsedMs;h.now+=deadline-result.receipt.startedElapsedMs;
   const s=await snapshot(h,retired),g=engine(s);g.state.worldClock.elapsedMs=deadline-1;g.state.turn=Math.floor((deadline-1)/60000);g.state.realtime.elapsed=(deadline-1)%60000/1000;assert.equal(g.effectiveBuildings().farm,oldFarm);
   const before=g.income().rankRiceBonus.baseRice;g.state.worldClock.elapsedMs=deadline;g.state.turn=Math.floor(deadline/60000);g.state.realtime.elapsed=deadline%60000/1000;assert.equal(g.effectiveBuildings().farm,oldFarm+1);assert.equal(g.income().rankRiceBonus.baseRice,before+450);
@@ -64,7 +66,7 @@ try{
  });
  await scope('ordination retains the same inherited stats while royal fallback receives neither residence nor enhancements',async h=>{
   const{admin,retired,successor}=await setup(h),before=engine(await snapshot(h,retired)).courtEstateCombatEffects();await ordain(h,retired);const cloistered=await snapshot(h,retired);assert.equal(cloistered.user.isSento,true);assert.deepEqual(engine(cloistered).courtEstateCombatEffects(),before);
-  assert.equal((await h.api('/court/estate',{token:retired.token})).data.courtEstate.role.id,'cloistered-emperor');
+  assert.equal((await h.api('/court/estate',{token:retired.token,expected:403})).data.error.code,'COURT_ESTATE_REQUIRED');
   const third=await fixture(h,'仙洞検証の次代',{staff:true,startCastle:'odawara'}),nomination=await nominateSuccessor(h,successor,third);await certifySuccessor(h,admin,nomination.nomination);
   const returned=await snapshot(h,successor);assert.equal(returned.entitlements.sentoGosho,false);assert.notEqual(returned.save.state.home,'sento_gosho');assert.equal(engine(returned).courtEstateCombatEffects(),null);assert(!returned.courtEstateProjection?.enhancementWindows?.length);
  });

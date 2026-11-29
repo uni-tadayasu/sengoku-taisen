@@ -1,3 +1,11 @@
+## Ver.5.38.0 — 上皇・法皇の再即位の本人同意
+
+太政大臣の直接任命と皇位継承の認証は、対象が現在の上皇・法皇の場合、本人への永続的な同意依頼を作成します。依頼だけでは在位中の天皇、対象の退位・出家資格、本拠、資産を変更しません。本人の承諾時に現在の資格と依頼内容を再検証し、必要な御所への復帰と即位を同じトランザクションで確定します。本人による辞退、太政大臣による取り消し、状態変化による失効に対応します。
+
+承諾は対象本人の認証と確認内容を必要とし、他人の操作や旧クライアント、同じ要求の再送では同意を迂回できません。通常候補の任命と本人の自発即位は既存の資格判定を継続します。詳細な入出力は `API_CONTRACT.md` を参照してください。
+
+Current Sento holders are excluded from shared Kyoto ownership and development before any dormant staff, Regent, formal-membership or external-office entitlement is considered. Both `/court/estate` and legacy `/staff/base` development routes deny that access. Field projections omit the extra shared Kyoto holding. Personal Sento facilities, garrison, saves and paid queues remain separate; the established Kyoto enhancement/economy projection remains an inherited benefit. `/health` reports `independentSentoBase` and verifies both reaccession migrations before reporting ready.
+
 ## Ver.5.36.0 — 仙洞御所の公家派遣
 
 既存の `/covert` APIに仙洞御所を派遣元として追加します。現職の上皇・法皇の認可と拠点所有を確認し、`unitType: "kuge"`・`unitName: "公家"` を返します。雇用費、人数上限、指令・兵糧、調査・常駐・往復・帰還・反撃は既存の足軽派遣と同じ規則です。

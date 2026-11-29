@@ -216,7 +216,9 @@ Submit the existing `POST /field/attack` envelope with both `targetPlayerId` and
 
 ## 京都御所の共同領地 — court estate (v5.20.0)
 
-`GET /court/estate` and `POST /court/estate/upgrade` grant role-bound shared development to the current 太政大臣, Kyoto members (including the Emperor), Regent, six valid externally appointed court officers, and Retired Emperors with a valid succession record. Ordinary-home participants retain their existing home, clan, personal buildings and owned castles. Kyoto remains the same single canonical `staff_base` shared with Kyoto members. The estate entitlement by itself adds no staff membership, audience-response authority, event-room authority, appointment power, exclusive capture or independent army; a formal retained-base member already has the normal palace functions through their separate membership.
+`GET /court/estate` and `POST /court/estate/upgrade` grant role-bound shared development to the current 太政大臣, Kyoto members (including the Emperor), Regent, and six valid externally appointed court officers, excluding every current Sento holder. Ordinary-home participants retain their existing home, clan, personal buildings and owned castles. Kyoto remains the same single canonical `staff_base` shared with Kyoto members. The estate entitlement by itself adds no staff membership, audience-response authority, event-room authority, appointment power, exclusive capture or independent army; a formal retained-base member already has the normal palace functions through their separate membership.
+
+As of v5.38.0, the current 上皇・法皇 owns Sento as a personal independent base and has no shared Kyoto ownership or development entitlement, including when dormant staff, regency, formal or external office rows remain. `/court/estate` and legacy `/staff/base` routes reject shared development; `/court` reports `canDevelopEstate:false` and `/field` omits the extra shared Kyoto holding. The private Sento facility ledger, paid jobs and garrison are preserved. Previously granted Kyoto enhancement and economy projections remain inherited benefits and do not grant construction access.
 
 The authenticated GET returns `{ok:true,courtEstate,courtEstateProjection,clock}`. `courtEstate` contains:
 
@@ -2480,6 +2482,35 @@ A 法皇 grant persists across formal joining, earned-rank promotions, staff/Reg
 Each confirmation is bound to the complete directory revision, exact current actor authority and target eligibility in the same atomic D1 batch as its immutable receipt and appointment. Same-intent retries return the current directory without replaying a mutation; changing the payload for an existing request ID returns `409 REQUEST_ID_REUSED`. A concurrent authority/target/revision change prevents all receipt and appointment writes. The same authority and directory snapshot is checked after public-label decoration, and appointment revisions participate in honorific-message guards.
 
 Migration `0074_cloistered_court_appointments` adds `court_office_appointments.grant_authority` (`chancellor` by default, or `cloistered-emperor`) and scopes the existing effective view and automatic-revocation triggers. It is schema-only: existing appointments keep legacy authority without creating or renewing any appointment. Existing six-seat/user uniqueness constraints and receipts remain. Deploy it in journal order before the matching Worker. `/health` requires the provenance column, scoped view and all revised triggers, and advertises `features.cloisteredEmperorAppointments:true`. Focused coverage is `server/test-cloistered-court-offices.mjs`, alongside the existing office, formal-rank and public-identity suites.
+
+## 上皇・法皇の再即位への本人同意（v5.38.0）
+
+現上皇・法皇を第三者が再び天皇へ任命する場合は、太政大臣の任命・認証だけでは即位しません。本人宛ての永続的な同意依頼を作り、本人が承諾した時にのみ皇位を移します。依頼を作るための事前のスタッフ任命や正式加入は不要です。現在の退位台帳が本人の候補資格を証明します。承諾するまで、現在の天皇、上皇・法皇の身分、仙洞御所、鹿児島城の保持資格、正式加入状態、個人・京都共有の保存データと資産を変更しません。通常の皇族への任命と、本人が行う既存の空位への自発即位 `/court/accession` は従来の資格・挙動を維持します。
+
+`GET /staff/court` の候補は、未加入でも現上皇・法皇を含みます。各行に `requiresAccessionConsent:boolean` と `retirementKind:null|"retired-emperor"|"cloistered-emperor"` を返します。`GET /court/succession` の候補にも同じ項目を返し、未加入の退位者は `memberKind:"retired"`、`termId:"retirement:<現在の退位記録>"` を使います。これは候補照合用の不透明な証明であり、依頼前のスタッフ任期ではありません。通常候補は正式加入・皇族資格を引き続き必要とします。
+
+### 作成・一覧
+
+- `POST /admin/court/leader`: 既存 `{requestId,targetPlayerId}` を維持します。対象が現上皇・法皇なら `requiresConsent:true`、`reaccessionRequest`、作成 `receipt` を加えた応答になり、`needsSync:false` です。対象本人の同意を省略する項目はありません。通常対象の任命は従来どおりです。
+- `POST /admin/court/succession/:nominationId/approve`: 後継者が現上皇・法皇なら同じ本人同意依頼を作ります。元の指名は `pending` のままです。`nomination.successor` にも `requiresAccessionConsent` と `retirementKind` が付きます。本人が承諾した同一batchで認証・現天皇の退位・後継者の即位まで確定します。
+- 上記の新しい画面は、確認した身分を `expectedRetirementKind:"retired-emperor"|"cloistered-emperor"` として任意で送れます。現在の身分が異なる場合は `409 COURT_REACCESSION_CHANGED` とし、通常の即時任命へ変更しません。未指定の旧クライアントでも、現在の退位者を同意なしで即位させることはできません。
+- `GET /court` は `reaccession:{incoming:[],outgoing:[]}` を加えます。`incoming` は本人宛て、`outgoing` は現在の太政大臣自身が作成した依頼です。各配列は未解決依頼を先頭に、解決済みは新しい順で合計最大20件の記録です。本人宛ての受信と回答は、一般の朝廷入場位階に満たなくても利用できます。同じ一覧を `GET /court/reaccession` でも返します。`GET /admin/court/reaccession` は太政大臣専用です。
+
+依頼DTOは `{id,revision,status,source,requester:{id,name},target:{id,name,title,kind},emperor:{id,name}|null,nominationId,createdAt,resolvedAt,reason}` です。IDは `crc_` に32桁の16進数を続けた値、日時はepochミリ秒、sourceは `appointment|succession`、statusは `pending|accepted|declined|cancelled|invalidated` です。作成receiptは `{requestId,action:"create",consentId,status:"pending",revision:0}`。依頼には固定の期限や自動承諾はありません。同時に有効な依頼は1件で、別の受付番号で連打しても既存依頼を置き換えず `409 COURT_REACCESSION_PENDING` を返します。
+
+### 本人の回答・取消・復旧
+
+本人だけが `POST /court/reaccession/:id/accept` または `/decline` を実行できます。依頼した現在の太政大臣だけが `POST /admin/court/reaccession/:id/cancel` を実行できます。いずれもbodyは `{requestId,expectedRevision,confirmed:true}` です。第三者が本人の承諾を代行することはできません。
+
+成功応答は `{ok:true,receipt,reaccessionRequest,idempotent,needsSync,serverNow}`。回答receiptは `{requestId,action:"accept"|"decline"|"cancel",consentId,status,revision}` です。承諾では `needsSync:true` とし、最新の本人プロフィール・権限・保存を再取得します。辞退・取消では役職を変更しません。**継承指名に対する同意の辞退・取消でも、元の後継者指名はpendingのままです。** 現天皇による指名取消、太政大臣による却下、または新しい同意依頼によってその後の処理を選びます。
+
+作成と回答の全POSTは `?receipt=1` による受付照会が可能です。未受付は `404 COURT_REACCESSION_RECEIPT_PENDING` で、照会だけで作成・承諾しません。端末は送信前に受付番号と確認内容を保持し、通信断後は同じ内容で照会します。同じ内容の再送は同じreceiptを返し、二度目の即位や課金・資産移動を起こしません。内容を変えた受付番号の再利用は `409 REQUEST_ID_REUSED` です。通常任命・通常継承認証の既存受付もそれぞれのreceipt-only URLから確認できます。
+
+確定時には本人・依頼者のアカウント状態、太政大臣の任命世代、現在の皇位と任期、本人の退位記録・上皇/法皇の別・出家日時、スタッフ/正式加入/サブ運営任期、元の継承指名とrevision、共有時計を照合します。上皇が依頼後に出家した場合も古い承諾を使えません。身分・任期・BAN等の一時変更後に元の状態へ戻しても古い依頼が復活しないよう、失効を台帳へ記録します。古い依頼や競合は `409 COURT_REACCESSION_CHANGED` となり、新しい依頼で再確認します。receiptの確定、依頼の解決、必要な正式加入、退位資格の終了、皇位移転、既存の経済台帳更新は単一D1 batchで行います。
+
+本人宛ての未解決依頼は既存のコミュニティ通知にも現れ、`destination:"courtReaccession"` から確認画面を開けます。通知を読むだけでは承諾しません。失効・回答済みの依頼は配信直前にも資格を再確認し、古い通知から同意を実行できません。
+
+`0075_retired_reaccession_consent` は同意・回答台帳と恒久失効triggerを追加します。`0076_court_reaccession_notifications` は既存通知データ・sequenceと依存triggerを保持して宛先を追加します。既存の皇位、退位、出家、正式加入や保存データを移行時に変更しません。journal順に両migrationを適用してからWorkerを更新してください。`/health` はschemaを検査し、`features.retiredReaccessionConsent:true` を返します。主な検証は `server/test-court-reaccession.mjs` と `server/test-reaccession-notifications.mjs` です。
 
 ## Imperial approval, succession and Regency (v5.11.0)
 

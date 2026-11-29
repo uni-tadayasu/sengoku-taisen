@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {harness} from './test-support.mjs';
-import {fixture,post,appoint,makeImperial,nominateSuccessor,certifySuccessor,row,save} from './test-court-support.mjs';
+import {fixture,post,appoint,makeImperial,nominateSuccessor,certifySuccessor,acceptReaccession,row,save} from './test-court-support.mjs';
 import {GameEngine,GAME_OFFICERS} from './game-runtime.js';
 import {readCloisteredReward} from './cloistered-reward.js';
 
@@ -59,7 +59,7 @@ try{
  });
  await scenario('the character survives later coronation, the end of the role and a new server-created campaign',async h=>{
   const{admin,a}=await family(h),body=await input(h,a);await ordain(h,a,body);
-  await h.api('/admin/staff',post(admin,{action:'appoint',targetPlayerId:a.user.id,requestId:crypto.randomUUID()}));await appoint(h,a);
+  await h.api('/admin/staff',post(admin,{action:'appoint',targetPlayerId:a.user.id,requestId:crypto.randomUUID()}));await acceptReaccession(h,a,await appoint(h,a));
   assert.equal((await status(h,a)).kind,'none');assert.equal((await status(h,a)).reward.earned,true);hasReward(await snapshot(h,a));
   await appoint(h,null);await h.api('/admin/staff',post(admin,{action:'dismiss',targetPlayerId:a.user.id,requestId:crypto.randomUUID()}));
   const lease=(await h.api('/sync/lease',post(a,{deviceId:a.deviceId}))).data;hasReward(lease);
@@ -68,7 +68,7 @@ try{
  });
  await scenario('reward-managed fresh imports preserve the earned character and cannot manufacture another rank',async h=>{
   const{admin,a}=await family(h);await ordain(h,a,await input(h,a));
-  await h.api('/admin/staff',post(admin,{action:'appoint',targetPlayerId:a.user.id,requestId:crypto.randomUUID()}));await appoint(h,a);await appoint(h,null);await h.api('/admin/staff',post(admin,{action:'dismiss',targetPlayerId:a.user.id,requestId:crypto.randomUUID()}));
+  await h.api('/admin/staff',post(admin,{action:'appoint',targetPlayerId:a.user.id,requestId:crypto.randomUUID()}));await acceptReaccession(h,a,await appoint(h,a));await appoint(h,null);await h.api('/admin/staff',post(admin,{action:'dismiss',targetPlayerId:a.user.id,requestId:crypto.randomUUID()}));
   const current=(await h.api('/sync/lease',post(a,{deviceId:a.deviceId}))).data;h.sql.prepare('INSERT OR IGNORE INTO reward_accounts(user_id,started_at) VALUES(?,?)').run(a.user.id,h.now);
   const fresh=new GameEngine({officers:GAME_OFFICERS,clan:current.save.state.clan,startCastle:current.save.state.home,seed:17});fresh.applyWorldClock(current.clock);
   const created=(await upload(h,a,current,JSON.parse(fresh.exportSave()))).data;hasReward(created);assert.notEqual(created.save.state.walking.campaignId,current.save.state.walking.campaignId);

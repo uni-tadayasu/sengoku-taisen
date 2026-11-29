@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {assertSentoUpgradeTransition} from './sento-upgrades.js';
 import {GameEngine,GAME_OFFICERS} from './game-runtime.js';
 import {harness} from './test-support.mjs';
-import {fixture,post,row,save,updateSave,appoint,nominateSuccessor,certifySuccessor} from './test-court-support.mjs';
+import {fixture,post,row,save,updateSave,appoint,nominateSuccessor,certifySuccessor,acceptReaccession} from './test-court-support.mjs';
 
 const clone=structuredClone,user={is_sento:true},fail=(status,code,message)=>{throw Object.assign(Error(message),{status,code});};
 const reject=(before,after)=>assert.throws(()=>assertSentoUpgradeTransition(before,after,user,fail),{code:'SENTO_UPGRADE_LIMIT'});
@@ -195,10 +195,10 @@ try{
  });
  await scope('reaccession retains Sento development and blocks an old client from dropping it while away',async h=>{
   const{admin,retired,successor}=await setup(h);updateSave(h,retired,s=>{s.sentoDevelopment.buildings.wall=34;s.castles.sento_gosho.wall=34;});const snapshot=await lease(h,retired),g=load(snapshot);assert(g.upgrade('rice_paddy').ok);const started=(await write(h,retired,snapshot,JSON.parse(g.exportSave()))).data,development=clone(started.save.state.sentoDevelopment);
-  await ordain(h,retired);await h.api('/admin/staff',post(admin,{targetPlayerId:retired.user.id,action:'appoint',requestId:crypto.randomUUID()}));let nomination=await nominateSuccessor(h,successor,retired);await certifySuccessor(h,admin,nomination.nomination);
+  await ordain(h,retired);await h.api('/admin/staff',post(admin,{targetPlayerId:retired.user.id,action:'appoint',requestId:crypto.randomUUID()}));let nomination=await nominateSuccessor(h,successor,retired);await acceptReaccession(h,retired,await certifySuccessor(h,admin,nomination.nomination));
   const reigning=await lease(h,retired);assert.equal(reigning.user.isSento,false);assert.equal(reigning.save.state.home,'kyoto_gosho');assert.deepEqual(reigning.save.state.sentoDevelopment,development);
   const legacy=clone(reigning.save);delete legacy.state.sentoDevelopment;const before=row(h,retired);assert.equal((await write(h,retired,reigning,legacy,409)).data.error.code,'SENTO_DEVELOPMENT_REFRESH_REQUIRED');assert.deepEqual(row(h,retired),before);
-  await h.api('/admin/staff',post(admin,{targetPlayerId:successor.user.id,action:'appoint',requestId:crypto.randomUUID()}));nomination=await nominateSuccessor(h,retired,successor);await certifySuccessor(h,admin,nomination.nomination);
+  await h.api('/admin/staff',post(admin,{targetPlayerId:successor.user.id,action:'appoint',requestId:crypto.randomUUID()}));nomination=await nominateSuccessor(h,retired,successor);await acceptReaccession(h,successor,await certifySuccessor(h,admin,nomination.nomination));
   const returned=await lease(h,retired);assert.equal(returned.user.isSento,true);assert.deepEqual(returned.save.state.sentoDevelopment,development);assert.equal(returned.save.state.home,'sento_gosho');
  });
 }finally{globalThis.fetch=realFetch;}

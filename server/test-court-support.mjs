@@ -37,4 +37,11 @@ export async function nominateSuccessor(h,emperor,target){
 export async function certifySuccessor(h,admin,nomination){
  return(await h.api('/admin/court/succession/'+nomination.id+'/approve',post(admin,{requestId:crypto.randomUUID(),expectedRevision:nomination.revision}))).data;
 }
+// Explicit in tests that intentionally return a retired sovereign to the
+// throne. Appointment and certification helpers never consent automatically.
+export async function acceptReaccession(h,player,invitation){
+ const result=invitation.data||invitation,consent=result.reaccessionRequest;
+ assert.equal(result.requiresConsent,true);assert.equal(consent.status,'pending');assert.equal(consent.target.id,player.user.id);
+ return(await h.api('/court/reaccession/'+consent.id+'/accept',post(player,{requestId:crypto.randomUUID(),expectedRevision:consent.revision,confirmed:true}))).data;
+}
 export function updateSave(h,player,change){const value=save(h,player);change(value.state);h.sql.prepare('UPDATE player_saves SET save_json=?,revision=revision+1 WHERE user_id=?').run(JSON.stringify(value),player.user.id);}

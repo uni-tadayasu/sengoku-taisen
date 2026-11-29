@@ -1,6 +1,7 @@
 // Community events belong to their recipients even when Web Push is disabled.
 // Store them in the same transaction as the successful action, then recheck
 // source state and membership for both the inbox and lock-screen delivery.
+import {consentValidSql} from './reaccession.js';
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args),rows=result=>result?.results||[];
 const DAY=86400000;
 const kinds={
@@ -18,6 +19,7 @@ const kinds={
  'trade-accepted':{destination:'trade',title:'交易が成立しました',body:'交易で結果と受け取りを確認できます。'},
  'trade-rejected':{destination:'trade',title:'交易の申し込みの返事が届きました',body:'交易が辞退されました。預けた資産を確認できます。'},
  'trade-cancelled':{destination:'trade',title:'交易の申し込みが取り消されました',body:'交易の履歴で確認できます。'},
+ 'court-reaccession-request':{destination:'courtReaccession',title:'天皇への再即位の依頼が届きました',body:'京都御所で依頼内容を確認し、承諾・辞退を選べます。同意するまで現在の身分は変わりません。'},
  'court-negotiation-proposed':{destination:'courtNegotiations',title:'主従関係の交渉が届きました',body:'京都御所の交渉一覧で相手と対価を確認できます。'},
  'court-negotiation-countered':{destination:'courtNegotiations',title:'交渉の新しい条件が届きました',body:'交渉一覧で最新の対価を確認して返答できます。'},
  'court-negotiation-accepted':{destination:'courtNegotiations',title:'主従関係の交渉が成立しました',body:'合意した対価が支払われ、主従関係が結ばれました。'},
@@ -60,6 +62,7 @@ export function socialNotificationAccess(alias='n'){
   AND EXISTS(SELECT 1 FROM guild_members gm WHERE gm.user_id=w.actor_id AND gm.guild_id=w.guild_id AND COALESCE((SELECT epoch FROM voice_membership_epochs WHERE user_id=gm.user_id),0)=w.actor_epoch))
  WHEN ${alias}.kind IN ('trade-offer','trade-accepted','trade-rejected','trade-cancelled') THEN EXISTS(SELECT 1 FROM trades t WHERE t.id=${alias}.source_id AND (t.sender_id=${alias}.user_id OR t.recipient_id=${alias}.user_id)
   AND t.status=CASE ${alias}.kind WHEN 'trade-offer' THEN 'pending' WHEN 'trade-accepted' THEN 'accepted' WHEN 'trade-rejected' THEN 'rejected' ELSE 'cancelled' END)
+ WHEN ${alias}.kind='court-reaccession-request' THEN EXISTS(SELECT 1 FROM court_reaccession_consents c WHERE c.id=${alias}.source_id AND c.target_id=${alias}.user_id AND c.requester_id=${alias}.actor_id AND c.revision=${alias}.source_revision AND c.status='pending' AND ${consentValidSql('c')})
  WHEN ${alias}.kind IN ('court-negotiation-proposed','court-negotiation-countered','court-negotiation-accepted','court-negotiation-rejected','court-negotiation-cancelled') THEN EXISTS(SELECT 1 FROM court_negotiations c WHERE c.id=${alias}.source_id AND c.revision=${alias}.source_revision AND ((c.lord_id=${alias}.user_id AND c.warrior_id=${alias}.actor_id) OR (c.warrior_id=${alias}.user_id AND c.lord_id=${alias}.actor_id))
   AND c.status=CASE ${alias}.kind WHEN 'court-negotiation-accepted' THEN 'accepted' WHEN 'court-negotiation-rejected' THEN 'rejected' WHEN 'court-negotiation-cancelled' THEN 'cancelled' ELSE 'pending' END)
  WHEN ${alias}.kind='court-vassal-ended' THEN EXISTS(SELECT 1 FROM court_vassal_endings e WHERE e.negotiation_id=${alias}.source_id AND ((e.lord_id=${alias}.user_id AND e.vassal_id=${alias}.actor_id) OR (e.vassal_id=${alias}.user_id AND e.lord_id=${alias}.actor_id)))
@@ -67,7 +70,7 @@ export function socialNotificationAccess(alias='n'){
 }
 
 export function socialNotificationSummaryStatement(db,userId,now){
- return stmt(db,`SELECT n.*,SUM(destination='friends') OVER() AS friends_count,SUM(destination='guild') OVER() AS guild_count,SUM(destination='trade') OVER() AS trade_count,SUM(destination='courtNegotiations') OVER() AS court_count,MAX(seq) OVER() AS latest_id
+ return stmt(db,`SELECT n.*,SUM(destination='friends') OVER() AS friends_count,SUM(destination='guild') OVER() AS guild_count,SUM(destination='trade') OVER() AS trade_count,SUM(destination IN ('courtNegotiations','courtReaccession')) OVER() AS court_count,MAX(seq) OVER() AS latest_id
  FROM notification_social_events n WHERE n.user_id=? AND n.read_at IS NULL AND n.expires_at>? AND ${socialNotificationAccess()}
  ORDER BY n.seq LIMIT 30`,userId,now);
 }

@@ -8,7 +8,6 @@ const RESOURCES=['gold','rice','wood','stone'];
 const copy=value=>JSON.parse(JSON.stringify(value));
 const ACCESS_MESSAGE='京都御所の共同領有資格が変わりました。最新の役職を確認してください。';
 const RETIRED=`SELECT succession_id FROM court_retirement_holders WHERE user_id=?`;
-const CLOISTERED=`SELECT ordained_at FROM court_retirement_holders WHERE user_id=?`;
 
 
 export async function courtEstateAuthority(db,user,h){
@@ -19,13 +18,15 @@ export async function courtEstateAuthority(db,user,h){
   (SELECT a.office_id FROM court_external_offices a WHERE a.user_id=?) AS office_id,
   (SELECT a.appointment_token FROM court_external_offices a WHERE a.user_id=?) AS office_token,
   (${RETIRED}) AS retired_token,
-  (${CLOISTERED}) AS ordained_at,
-  (SELECT k.office_id FROM court_kyoto_offices k WHERE k.user_id=?) AS formal_office`,user.id,user.id,user.id,user.id,user.id,user.id,user.id).first();
+  (SELECT k.office_id FROM court_kyoto_offices k WHERE k.user_id=?) AS formal_office`,user.id,user.id,user.id,user.id,user.id,user.id).first();
  let role=null,proof='';
- if(user.is_admin){role={id:'chancellor',title:'太政大臣'};proof=String(found.admin_since??'');guard.sql+=' AND EXISTS(SELECT 1 FROM settings WHERE key=\'adminUserId\' AND value=? AND updated_at=?)';guard.args.push(user.id,found.admin_since??-1);}
+ // Sento is its holder's independent residence. Old palace service or a
+ // secondary appointment cannot turn that residence into shared Kyoto land.
+ // Its inherited enhancement/economic projection is maintained separately.
+ if(user.is_sento||found.retired_token){proof=found.retired_token||'';}
+ else if(user.is_admin){role={id:'chancellor',title:'太政大臣'};proof=String(found.admin_since??'');guard.sql+=' AND EXISTS(SELECT 1 FROM settings WHERE key=\'adminUserId\' AND value=? AND updated_at=?)';guard.args.push(user.id,found.admin_since??-1);}
  else if(found.regent_token){role={id:'regent',title:'摂政'};proof=found.regent_token;guard.sql+=' AND EXISTS(SELECT 1 FROM court_regent WHERE id=1 AND user_id=? AND appointment_token=?)';guard.args.push(user.id,proof);}
  else if(user.is_staff&&!user.is_sento){role={id:'kyoto',title:'京都御所所属'};proof=user.staff_term||'';}
- else if(found.retired_token){role=found.ordained_at!==null?{id:'cloistered-emperor',title:'法皇'}:{id:'retired-emperor',title:'上皇'};proof=found.retired_token;guard.sql+=` AND (${RETIRED})=? AND COALESCE((${CLOISTERED}),-1)=?`;guard.args.push(user.id,proof,user.id,found.ordained_at??-1);}
  else if(user.court_retained_term&&COURT_OFFICES.some(office=>office.id===found.formal_office)){role={id:found.formal_office,title:COURT_OFFICES.find(office=>office.id===found.formal_office).title,jurisdiction:'kyoto'};proof=user.court_retained_term;}
  else if(found.office_token&&COURT_OFFICES.some(office=>office.id===found.office_id)){role={id:found.office_id,title:COURT_OFFICES.find(office=>office.id===found.office_id).title,jurisdiction:'external'};proof=found.office_token;guard.sql+=' AND EXISTS(SELECT 1 FROM court_external_offices WHERE user_id=? AND office_id=? AND appointment_token=?)';guard.args.push(user.id,role.id,proof);}
  if(user.court_retained_term){guard.sql+=' AND EXISTS(SELECT 1 FROM court_retained_memberships WHERE user_id=? AND term_id=?)';guard.args.push(user.id,user.court_retained_term);}
@@ -36,7 +37,7 @@ export async function courtEstateAuthority(db,user,h){
 
 export async function assertCourtEstateAccess(db,user,access,h){
  await h.requireAccountAccess(db,user);
- if(!access?.eligible)h.fail(403,'COURT_ESTATE_REQUIRED','京都御所の共同領地は、摂政・任命太政官・上皇・法皇・京都御所所属者・太政大臣が利用できます。');
+ if(!access?.eligible)h.fail(403,'COURT_ESTATE_REQUIRED',user.is_sento?'仙洞御所は本人が育てる独立拠点です。京都御所の共同普請は利用できません。':'京都御所の共同領地は、摂政・任命太政官・京都御所所属者・太政大臣が利用できます。');
  if(!await S(db,'SELECT 1 AS allowed WHERE '+access.guard.sql,...access.guard.args).first())h.fail(409,'COURT_ESTATE_ACCESS_CHANGED',ACCESS_MESSAGE);
 }
 
