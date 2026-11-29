@@ -97,5 +97,20 @@ test('inherited Kyoto facilities and Sento private stages coexist with world rul
  const changed=copy(p);changed.worldRules={version:1,revision:1,points:[point(0,0),point(1,1000,effects({gold:10,rice:30,wood:45,stone:45},-20))]};apply(g,changed);for(const key of D.resources)assert.equal(g.income().gross[key],Math.floor(before.gross[key]*(100+changed.worldRules.points[1].effects.production[key])/100));assert.deepEqual(g.effectiveBuildings(),sharedLevels);assert.deepEqual(g.state.sentoDevelopment,privateStages);assert.equal(g.buildingLevel('farm'),1);assert.equal(g.state.home,'sento_gosho');assert.equal(g.state.castles.kagoshima.owner,g.state.clan);
 });
 
-test('browser and server engines advertise the rule contract and remain byte identical',()=>{assert.equal(E.worldRulesVersion,1);assert.equal(fs.readFileSync(require.resolve('../engine.js'),'utf8'),fs.readFileSync(require.resolve('../server/game-engine.js'),'utf8'));});
+test('v2 custom rules separate research from construction and implement free recruitment plus extended production',()=>{
+ const g=fresh(),baseIncome=g.income(),baseBuilding=g.costs('farm'),baseResearch=g.researchCost('commerce'),p=current(g,effects({gold:10000,rice:-100,wood:200,stone:125},-50,-100));p.worldRules.version=2;
+ for(const point of p.worldRules.points)point.effects.researchCostPercent=point.revision?-100:0;apply(g,p);
+ assert.equal(g.income().gross.gold,baseIncome.gross.gold*101);assert.equal(g.income().gross.rice,0);assert.equal(g.income().gross.wood,baseIncome.gross.wood*3);assertPrice(baseBuilding,g.costs('farm'),-50);assertPrice(baseResearch,g.researchCost('commerce'),-100);assert.deepEqual(g.recruitTroopCost(20000),{gold:0,rice:0,wood:0,stone:0});assert.equal(g.recruitmentBudget().affordableMax,Math.min(20000,g.availableTroopCapacity()-g.state.troops));
+ const before=copy(g.state.resources);assert(g.recruitTroops(100).ok);assert.deepEqual(g.state.resources,before);assert(g.research('commerce').ok);assert.deepEqual(g.state.resources,before);
+ const prior=g.getCourtEstateProjection();for(const change of [v=>{v.worldRules.points[1].effects.researchCostPercent=-101;},v=>{v.worldRules.points[1].effects.production.gold=10001;},v=>{v.worldRules.points[1].effects.researchCostPercent='-100';},v=>{v.worldRules.points[1].effects.extra=1;},v=>{delete v.worldRules.points[1].effects.researchCostPercent;}]){const invalid=copy(p);change(invalid);assert.equal(g.setCourtEstateProjection(invalid).code,'COURT_ESTATE_PROJECTION_INVALID');assert.deepEqual(g.getCourtEstateProjection(),prior);}
+});
+
+test('upgrading a future timeline from v1 to v2 preserves local progress when past effects remain equivalent',()=>{
+ const g=fresh({},0);g._advanceRealtime(20);const prior=projection(g,[point(0,0),point(1,5000,effects({rice:30},-20))],{asOfElapsedMs:60000});apply(g,prior);
+ const next=copy(prior);next.worldRules.version=2;next.worldRules.revision=2;for(const entry of next.worldRules.points)entry.effects.researchCostPercent=entry.effects.constructionCostPercent;
+ next.worldRules.points.push({...point(2,30000,effects({gold:200},-50),'custom_'+'b'.repeat(64)),effects:{...effects({gold:200},-50),researchCostPercent:-100}});assert.equal(g.courtEstateProjectionRequiresReplay(next,{fromElapsedMs:0}),false);
+ const changed=copy(next);changed.worldRules.points[1].effects.researchCostPercent=-100;assert.equal(g.courtEstateProjectionRequiresReplay(changed,{fromElapsedMs:0}),true);
+});
+
+test('browser and server engines advertise the rule contract and remain byte identical',()=>{assert.equal(E.worldRulesVersion,2);assert.equal(fs.readFileSync(require.resolve('../engine.js'),'utf8'),fs.readFileSync(require.resolve('../server/game-engine.js'),'utf8'));});
 console.log(JSON.stringify({ok:true,checks}));

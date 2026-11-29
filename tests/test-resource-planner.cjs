@@ -43,7 +43,7 @@ test('Sento budgets follow its own first stage and queued cost while former faci
   game.state.tech.cultivation=2;
   assert.match(planner.budgetGoal(game,{kind:'research',id:'cultivation'},{catalog}).note,/先に学問所の増築/);
   game.state.sentoDevelopment.jobs=[];game.state.sentoDevelopment.buildings.farm=20;
-  assert(planner.budgetGoal(game,{kind:'building',id:'farm'},{catalog}).unavailable);
+  const beyond=planner.budgetGoal(game,{kind:'building',id:'farm'},{catalog});assert(!beyond.unavailable);assert.match(beyond.title,/田畑 Lv.21/);assert.deepEqual(beyond.targets,game.costs('farm',20));
 });
 test('completed levels, unknown targets and already-running research do not quote stale costs',()=>{
   const game=makeGame();game.state.buildings.farm=32;

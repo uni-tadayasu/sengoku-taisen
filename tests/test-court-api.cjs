@@ -334,8 +334,8 @@ test('interim receipts and Insei reads cannot cross account or privilege changes
  const guest=harness({guest:true});await assert.rejects(guest.api.courtRequest('/court/interim-abdication',{method:'POST',data:interimCommand}),e=>e.status===403);assert.equal(guest.calls.length,0);
 });
 test('Insei facade admits the read and command routes with existing authenticated identity fences',async()=>{
- const h=harness();await h.api.expansionRequest('/insei');await h.api.expansionRequest('/insei/action',{method:'POST',data:{kind:'duty',targetId:'audience'}});assert(h.calls.every(c=>c.headers.Authorization==='Bearer '+TOKEN));assert.equal(h.calls.length,2);
- for(const [route,method]of [['/insei/action','GET'],['/insei','POST'],['/insei/other','GET'],['/insei/action?player=other','POST'],['/insei/../admin/staff','POST']])await assert.rejects(h.api.expansionRequest(route,{method}));assert.equal(h.calls.length,2);
+ const h=harness();await h.api.expansionRequest('/insei');await h.api.expansionRequest('/insei/action',{method:'POST',data:{kind:'duty',targetId:'audience'}});await h.api.expansionRequest('/insei/tax?ratePercent=10&resource=all');await h.api.expansionRequest('/insei/tax',{method:'POST',data:{ratePercent:10,resource:'all'}});await h.api.expansionRequest('/insei/rules/interpret',{method:'POST',data:{text:'研究費を無料にする。'}});assert(h.calls.every(c=>c.headers.Authorization==='Bearer '+TOKEN));assert.equal(h.calls.length,5);
+ for(const [route,method]of [['/insei/action','GET'],['/insei','POST'],['/insei/other','GET'],['/insei/rules/interpret','GET'],['/insei/rules/interpret?x=1','POST'],['/insei/tax/other','GET'],['/insei/tax?ratePercent=100','POST'],['/insei/action?player=other','POST'],['/insei/../admin/staff','POST']])await assert.rejects(h.api.expansionRequest(route,{method}));assert.equal(h.calls.length,5);
 });
 
 (async()=>{for(const[name,run]of tests){await run();console.log('PASS '+name);}console.log(tests.length+' real social court transport checks passed. No live requests.');})().catch(error=>{console.error(error);process.exitCode=1;});

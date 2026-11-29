@@ -32,7 +32,7 @@ test('future rules preserve local progress and never multiply saved assets on ar
 test('sync writes advertise engine rules support and recover a rejected old proof',async()=>{
  const h=harness({writer:true,courtProjection:projection});try{
   await h.start();h.c.game.state.resources.gold+=10;h.sync.notifySave();let rejected=false;
-  h.server.beforeRequest=call=>{if(call.method==='PUT'&&!rejected){rejected=true;assert.equal(call.data.worldRulesVersion,1);assert.equal(call.data.courtEstateProof,'world-rules-1');h.server.courtProjection=projection(h.c.game.state.walking.campaignId,{revision:2,rice:50});throw Object.assign(Error('refresh world rules'),{status:409,code:'INSEI_RULES_REFRESH_REQUIRED'});}};
+  h.server.beforeRequest=call=>{if(call.method==='PUT'&&!rejected){rejected=true;assert.equal(call.data.worldRulesVersion,2);assert.equal(call.data.courtEstateProof,'world-rules-1');h.server.courtProjection=projection(h.c.game.state.walking.campaignId,{revision:2,rice:50});throw Object.assign(Error('refresh world rules'),{status:409,code:'INSEI_RULES_REFRESH_REQUIRED'});}};
   const result=await h.sync.flush();assert(result.conflict);assert.equal(h.c.game.getCourtEstateStatus().worldRulesRevision,2);assert.equal(h.requests.filter(row=>row.method==='PUT').length,1);
  }finally{h.sync.stop();}
 });
@@ -40,5 +40,9 @@ test('identity invalidation clears transient world rules and exported saves cann
  const h=harness({writer:true,courtProjection:projection});try{
   await h.start();const saved=h.bridge.getSave();assert.equal(saved.state.worldRules,undefined);assert.equal(saved.state.courtEstateProjection,undefined);h.sync.invalidateAccountAccess({playerId:'court-player-a'});assert.equal(h.c.game.getCourtEstateProjection(),null);assert.deepEqual(h.c.game.getWorldRuleEffects(),zero());
  }finally{h.sync.stop();}
+});
+test('custom v2 rules reach ordinary players with independent research costs and preserve their saved assets on delivery',async()=>{
+ const v2=campaignId=>{const value=projection(campaignId,{rice:125});value.worldRules.version=2;for(const point of value.worldRules.points)point.effects.researchCostPercent=point.revision?-100:0;value.worldRules.points[1].planId='custom_'+'a'.repeat(64);return value;};
+ const h=harness({writer:true,courtProjection:v2});try{await h.start();assert.equal(h.c.game.getCourtEstateProjection().worldRules.version,2);at(h,0);at(h,60000);assert.equal(h.c.game.getWorldRuleEffects().researchCostPercent,-100);assert.equal(h.c.game.getWorldRuleEffects().constructionCostPercent,-20);assert.equal(h.c.game.researchCost('commerce').gold,0);assert(h.c.game.costs('farm').gold>0);assert.equal(h.c.game.courtEstateEffects().active,false);}finally{h.sync.stop();}
 });
 (async()=>{for(const[name,fn]of tests){await fn();console.log('PASS '+name);}console.log(tests.length+' real world-rule cloud/app synchronization scenarios passed.');})().catch(error=>{console.error(error);process.exitCode=1;});

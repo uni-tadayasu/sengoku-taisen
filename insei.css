@@ -172,3 +172,42 @@ dialog.insei-dialog[data-touch-compact] .insei-header small{display:none}
 dialog.insei-dialog[data-touch-compact] .insei-header h2{font-size:1.25rem;line-height:1.4}
 dialog.insei-dialog[data-touch-compact] .insei-content{padding:12px}
 dialog.insei-dialog[data-touch-compact] .insei-footer{padding:6px 12px;gap:8px}
+
+/* A private tax preview stays on demand; field edits never submit a levy. */
+.insei-dialog .insei-tabs{grid-template-columns:repeat(auto-fit,minmax(90px,1fr))}
+.insei-tax>h3{margin:0 0 12px;color:#efd7a4;font-size:1.125rem}
+.insei-tax-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px;margin:18px 0 10px}
+.insei-tax-fields>label{display:flex;flex-direction:column;gap:7px;min-width:0;font-size:.875rem;color:#c9d7c9}
+.insei-tax-fields :is(input,select){box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:10px;border:1px solid #8daca655;border-radius:8px;background:#160e20;color:#f2e8d3;font-size:max(1rem,16px)}
+.insei-tax-fields [aria-invalid="true"]{border-color:#e0a495}
+.insei-tax-quote{padding:16px;margin-top:16px;border:1px solid #c3a35f85;border-radius:12px;background:linear-gradient(120deg,#72562c22,#294d4326)}
+.insei-tax-quote>h4,.insei-tax-confirm>h4{margin:0 0 10px;color:#efdcaf;font-size:1rem}
+.insei-tax-quote>p{font-size:.875rem;line-height:1.8}
+.insei-tax-quote .button{margin-top:10px}
+.insei-tax-history{margin-top:18px;padding:14px 16px;border:1px solid #8faaa04a;border-radius:10px;background:#1a122145}
+.insei-tax-history>summary{cursor:pointer;color:#e5d3a7;min-height:32px;font-size:.9375rem;line-height:1.7}
+.insei-tax-history time{display:block;font-size:.75rem;color:#b8cabd;margin-top:5px}
+.insei-tax :is(p,strong,b,small),.insei-tax-confirm :is(p,strong,b){overflow-wrap:anywhere}
+@media(max-width:620px){.insei-dialog .insei-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.insei-tax-fields{grid-template-columns:minmax(0,1fr)}.insei-tax-quote,.insei-tax-history{padding:12px}.insei-tax .button{width:100%}}
+@media(forced-colors:active){.insei-tax-fields :is(input,select),.insei-tax-quote,.insei-tax-history{border-color:CanvasText}}
+
+/* Free writing and interpretation retain a stable input node between reads. */
+.insei-rule-writing,.insei-rule-interpretation{margin-top:20px;padding:16px;border:1px solid #8faaa04a;border-radius:12px;background:#1a122145}
+.insei-rule-writing>h3,.insei-rule-interpretation>h3{margin:0 0 14px;color:#efd7a4;font-size:1.125rem}
+.insei-rule-writing>label{display:flex;flex-direction:column;gap:8px;min-width:0;color:#c9d7c9;font-size:.9375rem}
+.insei-rule-writing textarea{box-sizing:border-box;display:block;width:100%;min-width:0;min-height:170px;max-height:42vh;resize:vertical;padding:13px 14px;border:1px solid #ac986770;border-radius:10px;background:#140f1e;color:#f2e8d3;font:inherit;font-size:max(1rem,16px);line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.insei-rule-writing textarea:focus-visible{outline:2px solid #d9be79;outline-offset:3px}
+.insei-rule-writing textarea[aria-invalid="true"]{border-color:#e0a495}
+.insei-rule-text-count{text-align:right;margin:6px 0;color:#b8cabd;font-size:.75rem;font-variant-numeric:tabular-nums}
+.insei-rule-writing .insei-muted{font-size:.8125rem;line-height:1.8}
+.insei-rule-cost{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0;padding:12px;border:1px solid #bd9e5d70;border-radius:10px;background:#7d66311a}
+.insei-rule-cost>div{min-width:0}.insei-rule-cost dt{font-size:.75rem;line-height:1.6;color:#c9d7c9;overflow-wrap:anywhere}.insei-rule-cost dd{margin:5px 0 0;font-size:1.125rem;font-weight:700;color:#efd7a4;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.insei-rule-cost-help,.insei-rule-paid{font-size:.8125rem;line-height:1.85;color:#e3ddc4;overflow-wrap:anywhere}.insei-rule-cost-help strong{display:block;margin-bottom:4px;color:#efd7a4}
+.insei-rule-writing-help{margin:12px 0 16px}.insei-rule-writing-help>summary{min-height:32px;cursor:pointer;color:#c9d7c9;font-size:.8125rem;line-height:1.8}
+.insei-rule-summary{padding:11px 13px;border-left:3px solid #c6a565;background:#7d66311a;color:#e3ddc4;font-size:.9375rem;line-height:1.85;white-space:pre-wrap;overflow-wrap:anywhere}
+.insei-rule-unresolved{margin:14px 0;padding:12px 14px;border:1px solid #a8705d80;border-radius:9px;background:#9b503113;color:#edc6b4;font-size:.875rem;line-height:1.8}
+.insei-rule-unresolved h4{margin:0 0 6px;font-size:.9375rem}.insei-rule-unresolved ul{padding-left:22px;margin:8px 0}.insei-rule-unresolved li{overflow-wrap:anywhere}.insei-rule-unresolved p{margin:8px 0 0}
+.insei-rule-original{max-height:250px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.875rem;line-height:1.9}
+.insei-rule-confirm>h4{font-size:.9375rem;margin:18px 0 8px;color:#e4d3b0}
+@media(max-width:620px){.insei-rule-writing,.insei-rule-interpretation{padding:12px}.insei-rule-writing textarea{min-height:160px;padding:10px}.insei-rule-writing>.button,.insei-rule-interpretation>.button{width:100%}.insei-rule-original{max-height:210px}}
+@media(forced-colors:active){.insei-rule-writing,.insei-rule-interpretation,.insei-rule-writing textarea,.insei-rule-unresolved,.insei-rule-cost{border-color:CanvasText}.insei-rule-summary{border-color:CanvasText}}

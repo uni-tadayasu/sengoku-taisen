@@ -79,7 +79,7 @@ function castleGrowthInfo(id,{castleLevel=1,keepLevel,home=false}={}){
  const limit=['kyoto_gosho','sento_gosho'].includes(id)?128:id==='edo'?64:(data.majorCityIds||['nijo','osaka','nagoya']).includes(id)?48:32;
  const numeric=value=>(typeof value==='number'||typeof value==='string'&&value.trim())&&Number.isFinite(Number(value))?Number(value):NaN;
  const castle=Math.max(1,Math.min(limit,Math.round(numeric(castleLevel)||1))),rawKeep=numeric(keepLevel);
- const keep=home&&Number.isInteger(rawKeep)&&rawKeep>=1?Math.min(32,rawKeep):null,level=Math.max(castle,keep||1),source=keep>castle?'天守':'城郭';
+ const keep=home&&Number.isSafeInteger(rawKeep)&&rawKeep>=1?(id==='sento_gosho'?rawKeep:Math.min(32,rawKeep)):null,level=Math.max(castle,keep||1),source=keep>castle?'天守':'城郭';
  // Presentation only: neither completed level is promoted to the other.
  return{castleLevel:castle,keepLevel:keep,level,source,label:source+' Lv.'+level,summary:(home?(keep===null?'天守 未取得':'天守 Lv.'+keep)+' · ':'')+'城郭 Lv.'+castle};
 }

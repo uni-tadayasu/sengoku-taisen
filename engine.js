@@ -45,7 +45,7 @@
     return Math.min(ASSET_CAP,INITIAL_CASTLE.garrison*RETAINER_SHARE*homeRetainerCount(state,castleId));
   }
   function durabilityMax({castleId,level=1,wall=1,branch=false,retainerCount=0}={}){
-    const lv=Math.max(0,Math.min(branch?32:128,Math.floor(Number(level)||0))),w=Math.max(1,Math.min(32,Math.floor(Number(wall)||1)));
+    const lv=Math.max(0,Math.min(branch?32:128,Math.floor(Number(level)||0))),w=Math.max(1,Math.min(castleId===RETIRED_BASE_ID?Number.MAX_SAFE_INTEGER:32,Math.floor(Number(wall)||1)));
     if(branch)return lv?5000+(lv-1)*1500:0;
     const base=castleId===STAFF_BASE_ID?40000:castleId==='edo'?30000:MAJOR_CITY_IDS.includes(castleId)?20000:10000;
     const count=Number.isSafeInteger(retainerCount)&&retainerCount>0?retainerCount:0;
@@ -119,17 +119,17 @@
   const SENTO_BUILDING_IDS=Object.freeze([...CORE_BUILDING_IDS,'rice_paddy','guardhouse','library','tea_house']);
   const SENTO_BUILDING_SET=new Set(SENTO_BUILDING_IDS);
   const SENTO_BUILDINGS=Object.freeze(SENTO_BUILDING_IDS.map(id=>BUILDING_BY_ID[id]));
-  const SENTO_BUILDING_LIMIT=20;
+  const SENTO_BUILDING_LIMIT=null;
   function newSentoDevelopment(){return{version:1,buildings:Object.fromEntries(SENTO_BUILDING_IDS.map(id=>[id,1])),jobs:[]};}
   function normalizeSentoDevelopment(raw){
     if(raw===undefined)return undefined;
-    const invalid=()=>{throw new Error('仙洞御所の育成記録が正しくありません。');},object=value=>value&&typeof value==='object'&&!Array.isArray(value),integer=(value,min,max)=>Number.isInteger(value)&&value>=min&&value<=max;
-    if(!object(raw)||raw.version!==1||Object.keys(raw).some(key=>!['version','buildings','jobs'].includes(key))||!object(raw.buildings)||Object.keys(raw.buildings).length!==SENTO_BUILDING_IDS.length||!SENTO_BUILDING_IDS.every(id=>integer(raw.buildings[id],1,SENTO_BUILDING_LIMIT))||!Array.isArray(raw.jobs)||raw.jobs.length>SENTO_BUILDING_IDS.length*(SENTO_BUILDING_LIMIT-1))invalid();
+    const invalid=()=>{throw new Error('仙洞御所の育成記録が正しくありません。');},object=value=>value&&typeof value==='object'&&!Array.isArray(value),integer=value=>Number.isSafeInteger(value)&&value>=1;
+    if(!object(raw)||raw.version!==1||Object.keys(raw).some(key=>!['version','buildings','jobs'].includes(key))||!object(raw.buildings)||Object.keys(raw.buildings).length!==SENTO_BUILDING_IDS.length||!SENTO_BUILDING_IDS.every(id=>integer(raw.buildings[id]))||!Array.isArray(raw.jobs))invalid();
     const buildings=Object.fromEntries(SENTO_BUILDING_IDS.map(id=>[id,raw.buildings[id]])),counts=new Map(),fields=['kind','id','remaining','total','remainingSeconds','totalSeconds','targetLevel'];
     const jobs=raw.jobs.map(job=>{
       if(!object(job)||Object.keys(job).some(key=>!fields.includes(key))||job.kind!=='building'||!SENTO_BUILDING_SET.has(job.id))invalid();
       const count=counts.get(job.id)||0,target=buildings[job.id]+count+1,from=target-1,total=from>=16?3:from>=6||job.id==='keep'?2:1;
-      if(job.targetLevel!==target||target>SENTO_BUILDING_LIMIT||job.total!==total||job.totalSeconds!==total*60||!Number.isFinite(job.remainingSeconds)||job.remainingSeconds<=0||job.remainingSeconds>job.totalSeconds||job.remaining!==Math.ceil((job.remainingSeconds-1e-8)/60)||count&&job.remainingSeconds!==job.totalSeconds)invalid();
+      if(!integer(target)||job.targetLevel!==target||job.total!==total||job.totalSeconds!==total*60||!Number.isFinite(job.remainingSeconds)||job.remainingSeconds<=0||job.remainingSeconds>job.totalSeconds||job.remaining!==Math.ceil((job.remainingSeconds-1e-8)/60)||count&&job.remainingSeconds!==job.totalSeconds)invalid();
       counts.set(job.id,count+1);return Object.fromEntries(fields.map(key=>[key,job[key]]));
     });
     if(counts.size>2+Math.floor(buildings.keep/8))invalid();
@@ -525,17 +525,17 @@
     for(const event of events){const key=event.kind==='castle'?'castle':event.id;if(event.level!==previousLevels[key]+1)bad();previousLevels[key]=event.level;}
     let worldRules;
     if(raw.worldRules!==undefined){
-      const rules=raw.worldRules,percent=value=>Number.isInteger(value)&&value>=-50&&value<=100;
-      if(!obj(rules)||Object.keys(rules).some(key=>!['version','revision','points'].includes(key))||rules.version!==1||!num(rules.revision,Number.MAX_SAFE_INTEGER)||!Array.isArray(rules.points)||!rules.points.length||rules.points.length>513)bad();
+      const rules=raw.worldRules,percent=value=>Number.isInteger(value)&&value>=(rules.version===2?-100:-50)&&value<=(rules.version===2?10000:100);
+      if(!obj(rules)||Object.keys(rules).some(key=>!['version','revision','points'].includes(key))||![1,2].includes(rules.version)||!num(rules.revision,Number.MAX_SAFE_INTEGER)||!Array.isArray(rules.points)||!rules.points.length||rules.points.length>513)bad();
       let previousAt=-1,previousRevision=-1;
       const points=rules.points.map(point=>{
         const effects=point?.effects;
-        if(!obj(point)||Object.keys(point).some(key=>!['revision','effectiveElapsedMs','planId','effects'].includes(key))||!num(point.revision,Number.MAX_SAFE_INTEGER)||point.revision>rules.revision||point.revision<=previousRevision||!num(point.effectiveElapsedMs)||point.effectiveElapsedMs>raw.asOfElapsedMs||point.effectiveElapsedMs<=previousAt||typeof point.planId!=='string'||!point.planId||point.planId.length>100||!obj(effects)||Object.keys(effects).length!==3||!obj(effects.production)||Object.keys(effects.production).length!==RESOURCES.length||!RESOURCES.every(key=>percent(effects.production[key]))||!percent(effects.constructionCostPercent)||!percent(effects.recruitCostPercent))bad();
-        if(point.revision===0&&(point.effectiveElapsedMs!==0||point.planId!=='neutral'||RESOURCES.some(key=>effects.production[key]!==0)||effects.constructionCostPercent!==0||effects.recruitCostPercent!==0))bad();
+        if(!obj(point)||Object.keys(point).some(key=>!['revision','effectiveElapsedMs','planId','effects'].includes(key))||!num(point.revision,Number.MAX_SAFE_INTEGER)||point.revision>rules.revision||point.revision<=previousRevision||!num(point.effectiveElapsedMs)||point.effectiveElapsedMs>raw.asOfElapsedMs||point.effectiveElapsedMs<=previousAt||typeof point.planId!=='string'||!point.planId||point.planId.length>100||!obj(effects)||Object.keys(effects).length!==(rules.version===2?4:3)||!obj(effects.production)||Object.keys(effects.production).length!==RESOURCES.length||!RESOURCES.every(key=>percent(effects.production[key]))||!percent(effects.constructionCostPercent)||!percent(effects.recruitCostPercent)||rules.version===2&&!percent(effects.researchCostPercent))bad();
+        if(point.revision===0&&(point.effectiveElapsedMs!==0||point.planId!=='neutral'||RESOURCES.some(key=>effects.production[key]!==0)||effects.constructionCostPercent!==0||effects.recruitCostPercent!==0||rules.version===2&&effects.researchCostPercent!==0))bad();
         previousAt=point.effectiveElapsedMs;previousRevision=point.revision;
-        return{revision:point.revision,effectiveElapsedMs:point.effectiveElapsedMs,planId:point.planId,effects:{production:Object.fromEntries(RESOURCES.map(key=>[key,effects.production[key]])),constructionCostPercent:effects.constructionCostPercent,recruitCostPercent:effects.recruitCostPercent}};
+        return{revision:point.revision,effectiveElapsedMs:point.effectiveElapsedMs,planId:point.planId,effects:{production:Object.fromEntries(RESOURCES.map(key=>[key,effects.production[key]])),constructionCostPercent:effects.constructionCostPercent,recruitCostPercent:effects.recruitCostPercent,...(rules.version===2?{researchCostPercent:effects.researchCostPercent}:{})}};
       });
-      worldRules={version:1,revision:rules.revision,points};
+      worldRules={version:rules.version,revision:rules.revision,points};
     }
     const projection={version:1,campaignId,revision:raw.revision,proof:raw.proof,asOfElapsedMs:raw.asOfElapsedMs,accessWindows,...(enhanced?{enhancementWindows}:{}),base:{id:STAFF_BASE_ID,revision:base.revision,createdElapsedMs:base.createdElapsedMs,initial:{castleLevel:base.initial.castleLevel,...(enhanced?{buildings:copy(base.initial.buildings)}:{})},history,jobs},...(worldRules?{worldRules}:{}),...(raw.hasMore===true?{hasMore:true}:{})};
     const boundaries=[...new Set([base.createdElapsedMs,...[...accessWindows,...enhancementWindows].flatMap(window=>window.toElapsedMs===null?[window.fromElapsedMs]:[window.fromElapsedMs,window.toElapsedMs]),...events.map(event=>event.effectiveElapsedMs),...(worldRules?.points||[]).map(point=>point.effectiveElapsedMs)])].sort((a,b)=>a-b);
@@ -567,6 +567,7 @@
     let lo=0,hi=points.length;while(lo<hi){const mid=Math.floor((lo+hi)/2);if(points[mid].effectiveElapsedMs<=elapsed)lo=mid+1;else hi=mid;}
     return points[lo-1]?.effects||NEUTRAL_WORLD_RULE_EFFECTS;
   }
+  function worldRuleEffectsKey(effects){return JSON.stringify([...RESOURCES.map(key=>effects.production[key]),effects.constructionCostPercent,effects.researchCostPercent??effects.constructionCostPercent,effects.recruitCostPercent]);}
   function courtEstateBoundaryAfter(view,elapsed){const bounds=view?.boundaries||[];let lo=0,hi=bounds.length;while(lo<hi){const mid=Math.floor((lo+hi)/2);if(bounds[mid]<=elapsed)lo=mid+1;else hi=mid;}return bounds[lo]??Infinity;}
   function normalizeUpkeepState(raw,turn){
     const bad=()=>{throw new Error('月次の兵維持費の記録が正しくありません。');},obj=value=>value&&typeof value==='object'&&!Array.isArray(value),num=value=>Number.isSafeInteger(value)&&value>=0;
@@ -947,7 +948,7 @@
     static scaleUpgradeCost(cost,ownedCastleCount){return scaleUpgradeCost(cost,ownedCastleCount);}
     static evaluationRank(score){return evaluationRank(score);}
     static get maxConstructionJobs(){return MAX_CONSTRUCTION_JOBS;}
-    static get worldRulesVersion(){return 1;}
+    static get worldRulesVersion(){return 2;}
     static normalizeSentoDevelopment(raw){return normalizeSentoDevelopment(raw);}
     static normalizeBranchState(value,options={}){return normalizeBranchState(value,options);}
     static pruneBranchState(state,options={}){return pruneBranchState(state,options);}
@@ -986,7 +987,7 @@
       let next=null;try{if(raw!==null)next=normalizeCourtEstateProjection(raw,this.state.walking.campaignId);}catch{return true;}
       const current=this._courtEstateView(),end=elapsedMillis(this.state);if(fromElapsedMs>=end)return false;
       const points=[...new Set([fromElapsedMs,end,...(current?.boundaries||[]),...(next?.boundaries||[]),current?.projection.asOfElapsedMs,next?.projection.asOfElapsedMs])].filter(at=>at>=fromElapsedMs&&at<=end).sort((a,b)=>a-b);
-      for(let i=1;i<points.length;i++){const at=(points[i-1]+points[i])/2;if(courtEstateLevelAt(current,at)!==courtEstateLevelAt(next,at)||JSON.stringify(courtEstateEnhancementsAt(current,at))!==JSON.stringify(courtEstateEnhancementsAt(next,at))||JSON.stringify(worldRuleEffectsAt(current,at))!==JSON.stringify(worldRuleEffectsAt(next,at)))return true;}
+      for(let i=1;i<points.length;i++){const at=(points[i-1]+points[i])/2;if(courtEstateLevelAt(current,at)!==courtEstateLevelAt(next,at)||JSON.stringify(courtEstateEnhancementsAt(current,at))!==JSON.stringify(courtEstateEnhancementsAt(next,at))||worldRuleEffectsKey(worldRuleEffectsAt(current,at))!==worldRuleEffectsKey(worldRuleEffectsAt(next,at)))return true;}
       return false;
     }
     setCourtEstateProjection(raw){
@@ -1010,7 +1011,7 @@
       const shared=this._courtEstateEnhancementsAt(elapsed)?.buildings,sento=this.isSento,personal=sento?this._ensureSentoDevelopment().buildings:this.state.buildings;
       // Read the active residence once, with the same private-stage caps as
       // buildingLevel. The completed levels are still read fresh on every call.
-      return sento||shared?Object.fromEntries(BUILDINGS.map(({id})=>[id,Math.max(sento?Math.min(personal[id]||0,SENTO_BUILDING_SET.has(id)?SENTO_BUILDING_LIMIT:0):personal[id],shared?.[id]||0)])):personal;
+      return sento||shared?Object.fromEntries(BUILDINGS.map(({id})=>[id,Math.max(sento?(SENTO_BUILDING_SET.has(id)?personal[id]||0:0):personal[id],shared?.[id]||0)])):personal;
     }
     effectiveCastleLevel(id,elapsed=elapsedMillis(this.state)){
       const castle=this.state.castles[id];if(!castle)return 0;
@@ -1260,7 +1261,7 @@
       const validBuildings=value=>value&&BUILDINGS.every(b=>Number.isInteger(value[b.id])&&value[b.id]>=(b.core?1:0)&&value[b.id]<=32);
       if(!base||base.id!==STAFF_BASE_ID||!Number.isSafeInteger(base.revision)||base.revision<0||!validBuildings(base.buildings)||!validBuildings(base.initial?.buildings)||!Number.isInteger(base.castleLevel)||base.castleLevel<1||base.castleLevel>128||!Number.isInteger(base.initial.castleLevel)||base.initial.castleLevel<1||base.initial.castleLevel>128||!Array.isArray(base.history)||base.history.length>2200||!Array.isArray(base.jobs)||base.jobs.length>192)return fail('共同拠点の情報を確認できません。');
       if(base.durability!==undefined)try{normalizeDurability(base.durability);}catch{return fail('共同拠点の耐久値を確認できません。');}
-      const validCastle=(value,id)=>value&&typeof value==='object'&&!Array.isArray(value)&&[...CASTLES.map(c=>c.clan),...CLANS.map(c=>c.name),'在地衆',ADMIN_ASSETS.clanName].includes(value.owner)&&Number.isInteger(value.troops)&&value.troops>=0&&value.troops<=ASSET_CAP&&Number.isInteger(value.wall)&&value.wall>=1&&value.wall<=32&&Number.isInteger(value.level)&&value.level>=1&&value.level<=this.castleLevelLimit(id);
+      const validCastle=(value,id)=>value&&typeof value==='object'&&!Array.isArray(value)&&[...CASTLES.map(c=>c.clan),...CLANS.map(c=>c.name),'在地衆',ADMIN_ASSETS.clanName].includes(value.owner)&&Number.isInteger(value.troops)&&value.troops>=0&&value.troops<=ASSET_CAP&&Number.isSafeInteger(value.wall)&&value.wall>=1&&value.wall<=(id===RETIRED_BASE_ID?Number.MAX_SAFE_INTEGER:32)&&Number.isInteger(value.level)&&value.level>=1&&value.level<=this.castleLevelLimit(id);
       if(base.personalClan!==undefined&&!CLANS.some(c=>c.name===base.personalClan)||base.clanSinceElapsedMs!==undefined&&(!Number.isSafeInteger(base.clanSinceElapsedMs)||base.clanSinceElapsedMs<0)||base.accessSinceElapsedMs!==undefined&&(!Number.isSafeInteger(base.accessSinceElapsedMs)||base.accessSinceElapsedMs<0)||base.personalHome!==undefined&&(!CASTLE_BY_ID[base.personalHome]||['edo',STAFF_BASE_ID].includes(base.personalHome))||base.personalCycleHome!==undefined&&(!CASTLE_BY_ID[base.personalCycleHome]||['edo',STAFF_BASE_ID].includes(base.personalCycleHome))||base.personalBaseCastle!==undefined&&!validCastle(base.personalBaseCastle,STAFF_BASE_ID)||base.personalHomeCastle!==undefined&&!validCastle(base.personalHomeCastle,base.personalHome))return fail('共同拠点へ就任する前の領国を確認できません。');
       const events=[...base.history,...base.jobs.map(job=>({...job,level:job.targetLevel,effectiveElapsedMs:job.completesElapsedMs}))];
       if(events.some(e=>!['building','castle'].includes(e.kind)||!(e.kind==='castle'?e.id===STAFF_BASE_ID:BUILDINGS.some(b=>b.id===e.id))||!Number.isInteger(e.level)||e.level<1||e.level>(e.kind==='castle'?128:32)||!Number.isSafeInteger(e.effectiveElapsedMs)||e.effectiveElapsedMs<0))return fail('共同普請の履歴を確認できません。');
@@ -1695,7 +1696,7 @@
     ownedCastles(){return this.ownedCastleIds().map(id=>this.castle(id));}
     upgradeCastleCount(){return CASTLES.reduce((count,castle)=>count+(this.canOwnCastle(castle.id)&&castle.id!==RETIRED_BASE_ID&&!(this.isStaff&&castle.id===STAFF_BASE_ID)&&this.state.castles[castle.id]?.owner===this.state.clan?1:0),this._courtEstateLevelAt()>0?1:0);}
     upgradeCostMultiplier(){return upgradeCostMultiplier(this.upgradeCastleCount());}
-    scaleUpgradeCost(cost){const scaled=scaleUpgradeCost(cost,this.upgradeCastleCount());if(scaled===null)return null;const percent=this.getWorldRuleEffects().constructionCostPercent;if(percent)for(const key of RESOURCES)if(Object.hasOwn(scaled,key))scaled[key]=Math.ceil(scaled[key]*(100+percent)/100);return scaled;}
+    scaleUpgradeCost(cost,kind='construction'){const scaled=scaleUpgradeCost(cost,this.upgradeCastleCount());if(scaled===null)return null;const effects=this.getWorldRuleEffects(),percent=kind==='research'?(effects.researchCostPercent??effects.constructionCostPercent):effects.constructionCostPercent;if(percent)for(const key of RESOURCES)if(Object.hasOwn(scaled,key))scaled[key]=Math.ceil(scaled[key]*(100+percent)/100);return scaled;}
     adjacentTargets(){const ids=new Set();for(const ownId of this.ownedCastleIds())for(const id of CASTLE_BY_ID[ownId].neighbors)if((this.canOwnCastle(id)||id===DEPUTY_BASE_ID)&&this.state.castles[id].owner!==this.state.clan)ids.add(id);return [...ids].map(id=>this.castle(id));}
     commandMax(){return 3+Math.floor(this.buildingLevel('keep')/8);}
     constructionSlots(){return 2+Math.floor(this.buildingLevel('keep')/8);}
@@ -1703,7 +1704,7 @@
     _activeConstructionJobs(){return this.isSento?[...this.state.jobs.filter(job=>job.kind!=='building'),...this._ensureSentoDevelopment().jobs]:this.state.jobs;}
     constructionChains(){return new Set(this._activeConstructionJobs().filter(j=>j.kind!=='research').map(j=>j.kind+':'+j.id)).size;}
     buildingCatalog(){return this.isSento?SENTO_BUILDINGS:BUILDINGS;}
-    buildingMax(id){return this.isSento?(id===undefined||SENTO_BUILDING_SET.has(id)?SENTO_BUILDING_LIMIT:0):32;}
+    buildingMax(id){return this.isSento?(id===undefined||SENTO_BUILDING_SET.has(id)?Infinity:0):32;}
     buildingLevel(id){return Math.min((this.isSento?this._ensureSentoDevelopment().buildings:this.state.buildings)[id]||0,this.buildingMax(id));}
     troopCapacity(){const buildings=this.effectiveBuildings(),extra=EXTRA_FACILITIES.filter(b=>b.category==='military').reduce((a,b)=>a+buildings[b.id]*b.capacity*this._governorBonus(b.id),0);return Math.min(ASSET_CAP,Math.floor((1000+buildings.barracks*2000+buildings.keep*500+(this.ownedCastleIds().filter(id=>id!==RETIRED_BASE_ID).length+(this._courtEstateLevelAt()>0?1:0)+homeRetainerCount(this.state)*RETAINER_SHARE)*INITIAL_CASTLE.capacity+extra)*this._governorBonus('barracks'))+this.branchFacilityBonuses().capacity);}
     log(text,kind='info'){this.state.log.unshift({turn:this.state.turn,text,kind});this.state.log=this.state.log.slice(0,160);}
@@ -1795,7 +1796,7 @@
     _governorViews(assignments=this.state.governors){const variants=new Set(this.state.officerVariants);return new Map([...new Set(Object.values(assignments))].map(id=>[id,this._governorOfficer(id,variants)]));}
     _governorBonus(id,officers,assignments=this.state.governors){return this.governorBonusFor(id,assignments[id],officers);}
     _facilityEffect(category,officers,assignments=this.state.governors,buildings=this.effectiveBuildings()){return EXTRA_FACILITIES.filter(b=>b.category===category).reduce((a,b)=>a+buildings[b.id]*b.effect*this._governorBonus(b.id,officers,assignments),0);}
-    buildingUnlock(id){const b=Object.hasOwn(BUILDING_BY_ID,id)?BUILDING_BY_ID[id]:null;if(!b)return{ok:false,requiredLevel:1,reason:'施設が見つかりません。'};if(this.isSento&&!SENTO_BUILDING_SET.has(id))return{ok:false,requiredLevel:b.requiredKeep,reason:'仙洞御所では12種類の施設を各20段階まで強化できます。'};const requiredLevel=this.isSento?1:b.requiredKeep,ok=this.buildingLevel('keep')>=requiredLevel;return{ok,requiredLevel,reason:ok?'建設・増築できます。':`天守 Lv.${requiredLevel}が必要です。`};}
+    buildingUnlock(id){const b=Object.hasOwn(BUILDING_BY_ID,id)?BUILDING_BY_ID[id]:null;if(!b)return{ok:false,requiredLevel:1,reason:'施設が見つかりません。'};if(this.isSento&&!SENTO_BUILDING_SET.has(id))return{ok:false,requiredLevel:b.requiredKeep,reason:'仙洞御所で普請できるのは専用の12施設です。'};const requiredLevel=this.isSento?1:b.requiredKeep,ok=this.buildingLevel('keep')>=requiredLevel;return{ok,requiredLevel,reason:ok?'建設・増築できます。':`天守 Lv.${requiredLevel}が必要です。`};}
     governorDescription(id){const category=BUILDINGS.find(b=>b.id===id)?.category;const named={keep:'政治力に応じて武将の登用費用を軽減します。',barracks:'政治力に応じて兵数上限を増やし募兵費用を軽減します。',wall:'政治力に応じて本拠の防衛力を高めます。',academy:'政治力に応じて研究費用を軽減します。'};return named[id]||({gold:'政治力に応じてこの施設の金銭生産を増やします。',rice:'政治力に応じてこの施設の兵糧生産を増やします。',wood:'政治力に応じてこの施設の木材生産を増やします。',stone:'政治力に応じてこの施設の石材生産を増やします。',military:'政治力に応じてこの施設の攻撃力・兵数上限の効果を高めます。',defense:'政治力に応じてこの施設の防衛補正を高めます。',research:'政治力に応じてこの施設の研究費軽減を強化します。',diplomacy:'政治力に応じてこの施設の交渉・偵察・登用費軽減を強化します。'})[category]||'';}
     buildingSummary(id){const b=BUILDINGS.find(b=>b.id===id);if(!b)return'';const lv=this.buildingLevel(id);if(!lv)return'未建設';const gov=this._governorBonus(id),v=lv*b.effect*gov;if(!b.core){if(RESOURCES.includes(b.category))return`${({gold:'金銭',rice:'兵糧',wood:'木材',stone:'石材'})[b.category]} +${Math.floor(v).toLocaleString()} /月（技術補正前）`;if(b.category==='military')return`攻撃 +${(v*100).toFixed(1)}%・兵数 +${Math.floor(lv*b.capacity*gov).toLocaleString()}`;if(b.category==='defense')return`領国防衛 +${(v*100).toFixed(1)}%`;if(b.category==='research')return`研究効率 +${(v*100).toFixed(1)}%`;return`交渉効率 +${(v*100).toFixed(1)}%`;}
       if(id==='barracks')return `兵数上限 ${this.troopCapacity().toLocaleString()}`;
@@ -1808,7 +1809,7 @@
     defensePower(id){const c=this.castle(id);if(!c)return 0;const s=this.state,condition=c.durability.fortificationFactor;if(c.owner!==s.clan)return Math.round(c.troops*(1+c.wall*.16*condition)*(1+(c.level-1)*.04*condition));const home=id===s.home,reinforce=Math.round(s.troops*(home?.45:.18)),wall=home?this.effectiveBuildings().wall:c.wall;return Math.round((c.troops+retainerDefenseTroops(s,id)+reinforce)*(1+wall*.16*condition)*(1+s.tech.discipline*.06)*(['徳川家',ADMIN_ASSETS.clanName].includes(s.clan)?1.15:1)*(home?this._governorBonus('wall'):1)*(1+this._facilityEffect('defense')*condition)*(1+(this.effectiveCastleLevel(id)-1)*.04*condition));}
 
     facilityUpkeep(id,level=this.buildingLevel(id)){
-      if(!BUILDINGS.some(facility=>facility.id===id)||!Number.isInteger(level)||level<0||level>32)return null;
+      if(!BUILDINGS.some(facility=>facility.id===id)||!Number.isSafeInteger(level)||level<0||level>32&&!(this.isSento&&SENTO_BUILDING_SET.has(id)))return null;
       return Object.fromEntries(RESOURCES.map(key=>[key,MAINTENANCE_RULES.facilityLevel[key]*level]));
     }
     castleUpkeep(id,level=this.state.castles[id]?.level){
@@ -1953,16 +1954,16 @@
       // because a developed town produces more than the ordinary savings rate.
       return{...net,upkeep:maintenance.totalUpkeep.rice,grossRice,rankRiceBonus,gross,rawNet,surplusAdjustment,operatingNet,repairUpkeep,repair,net,troopUpkeep:maintenance.troopUpkeep,facilityUpkeep:maintenance.facilityUpkeep,governorCount:maintenance.governorCount,governorSalary:maintenance.governorSalary,totalTroops:maintenance.totalTroops,troopBreakdown:maintenance.troops,facilityLevels:maintenance.facilities};
     }
-    costs(id,fromLevel){const b=BUILDINGS.find(b=>b.id===id);if(fromLevel===undefined){const jobs=this.isStaff?STAFF_VIEW.get(this)?.base.jobs||[]:this.isSento?this._ensureSentoDevelopment().jobs:this.state.jobs;fromLevel=Math.max(this.isSento?this.buildingLevel(id):this.state.buildings[id]??0,...jobs.filter(j=>j.kind==='building'&&j.id===id).map(j=>j.targetLevel));}if(!b||!Number.isInteger(fromLevel)||fromLevel<0||fromLevel>32||this.isSento&&(!SENTO_BUILDING_SET.has(id)||fromLevel>=SENTO_BUILDING_LIMIT))return null;const level=fromLevel,mult=1+level*.32+level*level*.025,turns=level>=16?3:level>=6||id==='keep'?2:1;return this.scaleUpgradeCost({gold:Math.round(b.base.gold*mult),wood:Math.round(b.base.wood*mult),stone:Math.round(b.base.stone*mult),rice:0,turns,seconds:turns*60});}
+    costs(id,fromLevel){const b=BUILDINGS.find(b=>b.id===id);if(fromLevel===undefined){const jobs=this.isStaff?STAFF_VIEW.get(this)?.base.jobs||[]:this.isSento?this._ensureSentoDevelopment().jobs:this.state.jobs;fromLevel=Math.max(this.isSento?this.buildingLevel(id):this.state.buildings[id]??0,...jobs.filter(j=>j.kind==='building'&&j.id===id).map(j=>j.targetLevel));}if(!b||!Number.isSafeInteger(fromLevel)||fromLevel<0||(this.isSento?(!SENTO_BUILDING_SET.has(id)||fromLevel>=Number.MAX_SAFE_INTEGER):fromLevel>32))return null;const level=fromLevel,mult=1+level*.32+level*level*.025,turns=level>=16?3:level>=6||id==='keep'?2:1;return this.scaleUpgradeCost({gold:Math.round(b.base.gold*mult),wood:Math.round(b.base.wood*mult),stone:Math.round(b.base.stone*mult),rice:0,turns,seconds:turns*60});}
     upgrade(id){
       if(this.isStaff)return fail('共同普請は通信で全スタッフへ反映します。');
       const g=this._guard();if(g)return g;
       const b=BUILDINGS.find(b=>b.id===id);if(!b)return fail('施設が見つかりません。');
       const jobs=this.isSento?this._ensureSentoDevelopment().jobs:this.state.jobs,chain=jobs.filter(j=>j.kind==='building'&&j.id===id),level=chain.at(-1)?.targetLevel??(this.isSento?this.buildingLevel(id):this.state.buildings[id]);
-      if(level>=this.buildingMax(id))return fail(this.isSento?SENTO_BUILDING_SET.has(id)?'仙洞御所の施設は最高のLv.20まで建設・予約されています。':'仙洞御所では12種類の施設を各20段階まで強化できます。':'この施設は最高レベルまで建設・予約されています。');
+      if(level>=this.buildingMax(id))return fail(this.isSento?'仙洞御所で普請できるのは専用の12施設です。':'この施設は最高レベルまで建設・予約されています。');
       const unlock=this.buildingUnlock(id);if(!unlock.ok)return fail(unlock.reason);
       if(!chain.length&&this.constructionChains()>=this.constructionSlots())return fail(`同時に建設・増築できる施設は${this.constructionSlots()}つまでです。`);
-      const cost=this.costs(id,level);if(!this._canPay(cost))return fail('増築に必要な資源が足りません。');
+      const cost=this.costs(id,level);if(!cost)return fail('この段階の強化費用を確認できません。');if(!this._canPay(cost))return fail('増築に必要な資源が足りません。');
       const startsInSeconds=chain.reduce((sum,j)=>sum+j.remainingSeconds,0);this._pay(cost);jobs.push({kind:'building',id,remaining:cost.turns,total:cost.turns,remainingSeconds:cost.turns*60,totalSeconds:cost.turns*60,targetLevel:level+1});
       return this._action(`${b.name}をLv.${level+1}へ${chain.length?'連続増築として予約':'建設・増築開始'}。${chain.length?'前の工事に続いて着工し、':''}工期${cost.turns*60}秒（通常速度）。`,'build',{queued:chain.length>0,targetLevel:level+1,startsInSeconds});
     }
@@ -2101,7 +2102,7 @@
       return this._action(`${n.toLocaleString()}人を募兵しました。`,'army');
     }
     train(){const g=this._guard();if(g)return g;if(this.state.morale>=100)return fail('士気は最高です。');const cost=this.trainingCost();if(!this._canPay(cost))return fail('訓練には金銭180・兵糧250が必要です。');this._pay(cost);const gain=this.trainingGain();this.state.morale=clamp(this.state.morale+gain,0,100);return this._action(`軍団を訓練。士気が${this.state.morale}になりました。`,'army');}
-    researchCost(id){if(!TECHS.some(t=>t.id===id))return null;const buildings=this.effectiveBuildings(),lv=this.state.tech[id],divisor=this._governorBonus('academy')*(1+(buildings.academy-1)*.025+this._facilityEffect('research',undefined,this.state.governors,buildings)),turns=lv>=2?2:1;return this.scaleUpgradeCost({gold:Math.round((650+lv*420)/divisor),wood:Math.round((180+lv*120)/divisor),stone:Math.round((120+lv*100)/divisor),rice:0,turns,seconds:turns*60});}
+    researchCost(id){if(!TECHS.some(t=>t.id===id))return null;const buildings=this.effectiveBuildings(),lv=this.state.tech[id],divisor=this._governorBonus('academy')*(1+(buildings.academy-1)*.025+this._facilityEffect('research',undefined,this.state.governors,buildings)),turns=lv>=2?2:1;return this.scaleUpgradeCost({gold:Math.round((650+lv*420)/divisor),wood:Math.round((180+lv*120)/divisor),stone:Math.round((120+lv*100)/divisor),rice:0,turns,seconds:turns*60},'research');}
     research(id){const g=this._guard();if(g)return g;const t=TECHS.find(t=>t.id===id);if(!t)return fail('技術が見つかりません。');if(this.state.tech[id]>=t.max)return fail('この技術は研究を極めています。');if(this.state.tech[id]>=this.buildingLevel('academy'))return fail('先に学問所を増築してください。');if(this.state.jobs.some(j=>j.kind==='research'))return fail('研究は同時に1つまで進められます。');const cost=this.researchCost(id);if(!this._canPay(cost))return fail('研究に必要な資源が足りません。');this._pay(cost);this.state.jobs.push({kind:'research',id,remaining:cost.turns,total:cost.turns,remainingSeconds:cost.turns*60,totalSeconds:cost.turns*60,targetLevel:this.state.tech[id]+1});return this._action(`${t.name}の研究を開始。あと${cost.turns*60}秒（通常速度）で完成。`,'research');}
     diplomacy(castleId){const g=this._guard();if(g)return g;const c=this.castle(castleId);if(!c||c.owner===this.state.clan)return fail('外交先の他勢力を選んでください。');if((this.state.treaties[c.owner]||0)>this.state.turn)return fail('すでに同盟を結んでいます。');const active=Object.values(this.state.treaties).filter(t=>t>this.state.turn).length;if(active>=2)return fail('同時に結べる同盟は2勢力までです。');const cost=this.diplomacyCost(castleId);if(!this._canPay(cost))return fail(`同盟には金銭${cost.gold}が必要です。`);this._pay(cost);this.state.treaties[c.owner]=this.state.turn+6;return this._action(`${c.owner}と6か月の同盟を締結しました。`,'diplomacy');}
     scout(castleId){const g=this._guard();if(g)return g;const c=this.castle(castleId);if(!c||c.owner===this.state.clan)return fail('偵察する敵城を選んでください。');if(!this.adjacentTargets().some(t=>t.id===castleId))return fail('偵察できるのは自領に隣接する敵城です。');const cost=this.scoutCost(castleId);if(!this._canPay(cost))return fail(`偵察には金銭${cost.gold}が必要です。`);this._pay(cost);this.state.scouted[castleId]=this.state.turn+3;return this._action(`${c.name}を偵察。3か月間、この城への攻撃力が10%増加します。`,'scout');}
@@ -2837,7 +2838,7 @@
       this._gain({magatama:GACHA.monthlyReward});events.push(`月次褒賞として勾玉${GACHA.monthlyReward}を受け取りました。`);
       // Production, jobs and command recovery already progressed continuously in tick().
       s.morale=clamp(s.morale+2,15,100);
-      for(const c of CASTLES){const v=s.castles[c.id];if(v.owner===s.clan)v.troops=Math.min(Math.max(v.troops,1200+this.buildingLevel('wall')*300),v.troops+60);else v.troops=Math.min(s.difficulty==='hard'?8500:6500,v.troops+(s.difficulty==='hard'?110:s.difficulty==='easy'?40:70));}
+      for(const c of CASTLES){const v=s.castles[c.id];if(v.owner===s.clan)v.troops=Math.min(ASSET_CAP,Math.max(v.troops,1200+this.buildingLevel('wall')*300),v.troops+60);else v.troops=Math.min(s.difficulty==='hard'?8500:6500,v.troops+(s.difficulty==='hard'?110:s.difficulty==='easy'?40:70));}
       for(const [clan,until]of Object.entries(s.treaties)){if(until<=s.turn){delete s.treaties[clan];events.push(`${clan}との同盟期間が終了しました。`);}}
       for(const [id,until]of Object.entries(s.scouted))if(until<=s.turn)delete s.scouted[id];
       if(s.turn%4===0){const roll=this.random();if(roll<.25){const gain=350+this.buildingLevel('market')*70;this._gain({gold:gain});events.push(`城下で市が賑わい、臨時収入${gain}を得ました。`);}else if(roll<.5){const gain=500+this.buildingLevel('farm')*80;this._gain({rice:gain});events.push(`豊作により兵糧${gain}を追加で収穫しました。`);}else if(roll<.7){this._gain({wood:300,stone:200});events.push('領民の協力により木材300・石材200が集まりました。');}else if(roll<.85){s.morale=clamp(s.morale+8,15,100);events.push('軍中に結束が広がり、士気が8上昇しました。');}else{const loss=Math.min(250,s.resources.rice);s.resources.rice-=loss;events.push(`長雨により兵糧${loss}を失いました。`);}}
@@ -2888,19 +2889,19 @@
       }
       const serviceSave=[STAFF_BASE_ID,'sunpu'].includes(s.staffService?.baseId);if(serviceSave&&!g.isStaff){s.command=Math.min(Number(s.command),3+Math.floor((g.isSento&&s.sentoDevelopment?s.sentoDevelopment.buildings.keep:s.buildings?.keep)/8));if(isObj(s.governors))s.governors=Object.fromEntries(Object.entries(s.governors).filter(([id])=>!BUILDINGS.some(b=>b.id===id)||s.buildings?.[id]>0||s.sentoDevelopment?.buildings[id]>0));}
       if(s.troopTransferSequence===undefined)s.troopTransferSequence=0;
-      if(!num(s.turn,0,MAX_TURN)||!num(s.troops,0,ASSET_CAP)||!num(s.troopTransferSequence,0,1000000000)||!num(s.morale,0,100)||!num(s.prestige)||!num(s.command,0,7)||!num(s.seed,0,4294967295))invalid();
+      if(!num(s.turn,0,MAX_TURN)||!num(s.troops,0,ASSET_CAP)||!num(s.troopTransferSequence,0,1000000000)||!num(s.morale,0,100)||!num(s.prestige)||!num(s.command,0,Number.MAX_SAFE_INTEGER)||!num(s.seed,0,4294967295))invalid();
       s.upkeep=normalizeUpkeepState(s.upkeep,s.turn);
       s.repair=normalizeRepairState(s.repair,s.turn);
       if(!isObj(s.resources)||!RESOURCES.every(k=>num(s.resources[k])))invalid();
       if(!isObj(s.buildings)||Object.keys(s.buildings).length!==BUILDINGS.length||!BUILDINGS.every(b=>num(s.buildings[b.id],b.core?1:0,32)))invalid();
       const commandKeep=g.isSento&&s.sentoDevelopment?s.sentoDevelopment.buildings.keep:!g.isSento&&s.home===RETIRED_BASE_ID&&s.sentoDevelopment?Math.max(s.buildings.keep,s.sentoDevelopment.buildings.keep):s.buildings.keep;
-      if(!g.isStaff&&s.command>3+Math.floor(commandKeep/8))invalid();
+      if(s.command>(g.isStaff?7:3+Math.floor(commandKeep/8)))invalid();
       if(!isObj(s.tech)||!TECHS.every(t=>num(s.tech[t.id],0,t.max)))invalid();
       const validOwner=new Set([...CASTLES.map(c=>c.clan),'在地衆',ADMIN_ASSETS.clanName]);for(const c of CLANS)validOwner.add(c.name);
       // Legacy metropolitan saves used Lv.64. Validate that former range first,
       // then lower only those three castle levels; retain the complete campaign.
       const legacyCastleLevels=new Map();
-      if(!isObj(s.castles)||Object.keys(s.castles).length!==CASTLES.length||!CASTLES.every(c=>{const v=s.castles[c.id],limit=g.castleLevelLimit(c.id),legacyLimit=['sunpu','nijo','osaka','nagoya'].includes(c.id)?64:limit;if(isObj(v)&&v.level===undefined)v.level=1;const valid=isObj(v)&&validOwner.has(v.owner)&&num(v.troops,0,ASSET_CAP)&&num(v.wall,1,32)&&num(v.level,1,legacyLimit);if(valid&&v.level>limit){legacyCastleLevels.set(c.id,v.level);v.level=limit;}return valid;}))invalid();
+      if(!isObj(s.castles)||Object.keys(s.castles).length!==CASTLES.length||!CASTLES.every(c=>{const v=s.castles[c.id],limit=g.castleLevelLimit(c.id),legacyLimit=['sunpu','nijo','osaka','nagoya'].includes(c.id)?64:limit;if(isObj(v)&&v.level===undefined)v.level=1;const valid=isObj(v)&&validOwner.has(v.owner)&&num(v.troops,0,ASSET_CAP)&&num(v.wall,1,c.id===RETIRED_BASE_ID?Number.MAX_SAFE_INTEGER:32)&&num(v.level,1,legacyLimit);if(valid&&v.level>limit){legacyCastleLevels.set(c.id,v.level);v.level=limit;}return valid;}))invalid();
       try{for(const row of Object.values(s.castles))if(row.durability!==undefined)row.durability=normalizeDurability(row.durability);}catch{invalid();}
       if(!Array.isArray(s.officers)||s.officers.length>g.roster.length||new Set(s.officers).size!==s.officers.length||s.officers.some(id=>typeof id!=='string'||!g.officer(id)))invalid();
       if(!Array.isArray(s.army)||s.army.length>3||new Set(s.army).size!==s.army.length||s.army.some(id=>!s.officers.includes(id)))invalid();
@@ -2982,7 +2983,7 @@
       n.jobs=n.jobs.map(j=>({...Object.fromEntries(['kind','id','remaining','total','remainingSeconds','totalSeconds','targetLevel'].map(k=>[k,j[k]])),...(j.kind==='branch'&&j.repair===true?{repair:true}:{}),...(j.kind==='branch'&&j.facilityId!==undefined?{facilityId:j.facilityId}:{}),...(j.kind==='branch'&&j.completesElapsedMs!==undefined?{completesElapsedMs:j.completesElapsedMs}:{})}));
       if(serviceSave){n.staffService={baseId:STAFF_BASE_ID};if(CLANS.some(c=>c.name===s.staffService.personalClan)){
         const clan=s.staffService.personalClan,valid=id=>CASTLE_BY_ID[id]&&!['edo',STAFF_BASE_ID].includes(id),home=valid(s.staffService.personalHome)?s.staffService.personalHome:CLANS.find(c=>c.name===clan).home,cycleHome=valid(s.staffService.personalCycleHome)?s.staffService.personalCycleHome:home,rawHome=s.staffService.personalHomeCastle;
-        if(rawHome!==undefined&&(!isObj(rawHome)||!validOwner.has(rawHome.owner)||!num(rawHome.troops,0,ASSET_CAP)||!num(rawHome.wall,1,32)||!num(rawHome.level,1,['nijo','osaka','nagoya','sunpu'].includes(home)?64:g.castleLevelLimit(home))))invalid();
+        if(rawHome!==undefined&&(!isObj(rawHome)||!validOwner.has(rawHome.owner)||!num(rawHome.troops,0,ASSET_CAP)||!num(rawHome.wall,1,home===RETIRED_BASE_ID?Number.MAX_SAFE_INTEGER:32)||!num(rawHome.level,1,['nijo','osaka','nagoya','sunpu'].includes(home)?64:g.castleLevelLimit(home))))invalid();
         const homeCastle=rawHome?{owner:rawHome.owner,troops:rawHome.troops,wall:rawHome.wall,level:Math.min(rawHome.level,g.castleLevelLimit(home)),...(rawHome.durability!==undefined?{durability:normalizeDurability(rawHome.durability)}:{})}:null;
         STAFF_ORIGIN.set(g,{clan,home,cycleHome,...(homeCastle?{homeCastle}:{})});n.staffService={baseId:STAFF_BASE_ID,personalClan:clan,personalHome:home,personalCycleHome:cycleHome,...(homeCastle?{personalHomeCastle:copy(homeCastle)}:{})};
       }}
