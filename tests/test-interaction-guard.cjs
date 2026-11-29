@@ -82,6 +82,28 @@ test('a select popup that consumes keyboard keyup still releases its pending pai
  f.doc.dispatch('keydown',{key:'Enter',code:'Enter',target:select});f.advance(0);f.render('main',()=>calls.push('paint'));
  f.advance(1999);assert.deepEqual(calls,[]);f.advance(1);assert.deepEqual(calls,['paint']);
 });
+test('native select popups that consume pointer release cannot strand background updates',()=>{
+ for(const pointer of [true,false])for(const release of ['change','focusout','idle']){
+  const f=fixture({pointer}),select={localName:'select',isConnected:true},calls=[];
+  f.doc.dispatch(pointer?'pointerdown':'touchstart',{target:select,pointerId:1,touches:[{identifier:1,target:select}]});
+  f.advance(0);f.render('main',()=>calls.push('paint'));f.advance(500);assert.deepEqual(calls,[]);
+  if(release!=='idle')f.doc.dispatch(release,{target:select});
+  if(release==='focusout')f.advance(0);
+  else{f.advance(release==='idle'?1499:219);assert.deepEqual(calls,[]);f.advance(1);}
+  assert.deepEqual(calls,['paint']);assert.equal(f.timers.size,0);
+ }
+});
+test('bounded select activation preserves unrelated held pointers',()=>{
+ for(const pointer of [true,false]){
+  const f=fixture({pointer}),button={localName:'button'},select={localName:'select',isConnected:true},calls=[];
+  f.doc.dispatch(pointer?'pointerdown':'touchstart',{target:button,pointerId:1,touches:[{identifier:1,target:button}]});
+  f.doc.dispatch(pointer?'pointerdown':'touchstart',{target:select,pointerId:2,touches:[{identifier:1,target:button},{identifier:2,target:select}]});
+  f.advance(0);f.render('main',()=>calls.push('paint'));f.advance(2500);assert.deepEqual(calls,[]);
+  f.doc.dispatch('change',{target:select});f.advance(1000);assert.deepEqual(calls,[]);
+  f.doc.dispatch(pointer?'pointerup':'touchend',{target:button,pointerId:1,touches:[{identifier:2,target:select}]});
+  f.advance(pointer?220:350);assert.deepEqual(calls,['paint']);assert.equal(f.timers.size,0);
+ }
+});
 test('touch fallback protects delayed synthetic clicks and handles multiple contacts',()=>{
  const f=fixture({pointer:false}),calls=[];
  f.doc.dispatch('touchstart',{touches:[{identifier:1},{identifier:2}]});f.advance(0);f.render('main',()=>calls.push('paint'));

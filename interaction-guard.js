@@ -53,7 +53,10 @@
   function pause(delay=quiet){quietUntil=Math.max(quietUntil,now()+delay);schedule();}
   function chooseSelect(event){select=selectTarget(event.target);selectUntil=select?now()+selectDelay:0;}
   function pointerDown(event){
-   if(!trusted(event))return;noteDirect(event);pointers.add(event.pointerId??'mouse');chooseSelect(event);pause();
+   if(!trusted(event))return;noteDirect(event);chooseSelect(event);
+   // Native select popups can consume pointerup as well as keyup. Their
+   // bounded popup hold must not leave an indefinite active pointer behind.
+   const id=event.pointerId??'mouse';if(select)pointers.delete(id);else pointers.add(id);pause();
   }
   function pointerUp(event){
    if(!trusted(event))return;noteDirect(event);pointers.delete(event.pointerId??'mouse');
@@ -68,7 +71,7 @@
   }
   function touch(event){
    if(!trusted(event))return;lastTouch=now();noteDirect(event);pointers.clear();
-   for(const point of event.touches||[])pointers.add(point.identifier);
+   for(const point of event.touches||[])if(!selectTarget(point.target||event.target))pointers.add(point.identifier);
    if(event.type==='touchstart')chooseSelect(event);
    pause(event.type==='touchend'||event.type==='touchcancel'?Math.max(quiet,350):quiet);
   }

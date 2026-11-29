@@ -26,6 +26,9 @@ the engine, save format and server implementation are unchanged.
 - Dialog refreshes no longer overwrite StableDOM's visual-anchor adjustment
   with an obsolete numeric scroll position. Explicit navigation and message
   history positioning retain their existing behavior.
+- Native select popups use a bounded interaction hold even if the platform
+  consumes pointerup or touchend. A changed selection, focus departure or
+  timeout resumes pending updates without releasing unrelated held contacts.
 
 ## Automated verification
 
@@ -44,9 +47,10 @@ skipped by the existing CI runner when Playwright is not installed.
 
 Relevant added/expanded coverage includes:
 
-- 21 interaction-guard scenarios: mouse/touch/keyboard activation, typing,
+- 23 interaction-guard scenarios: mouse/touch/keyboard activation, typing,
   composition, native select, scroll, blur/visibility, coalescing, cancellation
-  and forced authority updates.
+  and forced authority updates, including missing select release events and
+  preservation of unrelated active contacts.
 - 14 Sento/main synchronization groups, including a real held-button snapshot,
   exactly one charged action, latest-resource rejection, immediate authority
   loss and stale view/dialog/campaign rejection.
@@ -81,11 +85,11 @@ hardware; touch and IME behavior are covered by deterministic event fixtures.
 
 | Initial bundles | v5.33.2 | v5.33.3 | Change |
 | --- | ---: | ---: | ---: |
-| Raw bytes | 4,096,764 | 4,108,722 | +11,958 (0.29%) |
-| Gzip bytes | 1,126,680 | 1,130,548 | +3,868 (0.34%) |
+| Raw bytes | 4,096,764 | 4,108,788 | +12,024 (0.29%) |
+| Gzip bytes | 1,126,680 | 1,130,578 | +3,898 (0.35%) |
 
 The raw ceiling remains 4,130,000 bytes. The gzip ceiling increases by 4,000
-to 1,131,000 bytes, leaving 452 bytes of headroom. The increase consists of
+to 1,131,000 bytes, leaving 422 bytes of headroom. The increase consists of
 interaction protection and integration code; no runtime dependency, font or
 media asset was added. This is an interaction-continuity fix, not a claim of
 lower transfer size or faster device-specific loading.
