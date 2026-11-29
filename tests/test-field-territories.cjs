@@ -28,7 +28,7 @@ const court = (playerId, extra = {}) => territory(playerId, 'kyoto_gosho', {
   holdingKind:'court-estate', canDevelopCourtEstate:true, level:24, ...extra
 });
 
-function fixture(initialTargets, {identity = {id:'me'}, paginate = false} = {}) {
+function fixture(initialTargets, {identity = {id:'me'}, paginate = false, serverRules = rules} = {}) {
   const {doc, host} = setup();
   doc.hidden = false;
   doc.addEventListener = doc.removeEventListener = () => {};
@@ -36,7 +36,7 @@ function fixture(initialTargets, {identity = {id:'me'}, paginate = false} = {}) 
   const add = host.addEventListener.bind(host);
   host.addEventListener = (type, handler) => { listeners.set(type, handler); add(type, handler); };
   const maps = [], posts = [], opened = [], messages = [], requests = [];
-  let targets = copy(initialTargets), updates = 0, detailRefreshes = 0, adviceCalls = 0, failureCursor = null, mapMounts = 0;
+  let targets = copy(initialTargets), currentRules = {...serverRules}, updates = 0, detailRefreshes = 0, adviceCalls = 0, failureCursor = null, mapMounts = 0;
   const local = {home:'kiyosu', troops:5000, command:3, resources:{rice:9000, gold:1000}, army:[], tech:{}, morale:80};
   const castleIds = [...new Set(['kiyosu', 'odawara', 'sunpu', 'kyoto_gosho', ...initialTargets.flatMap(p => [p.homeCastleId, p.targetCastleId])])];
   const geography = {castles:Object.fromEntries(castleIds.map((id, i) => [id, {lon:130 + i % 12, lat:30 + Math.floor(i / 12) % 10}]))};
@@ -65,7 +65,7 @@ function fixture(initialTargets, {identity = {id:'me'}, paginate = false} = {}) 
     request:async (route, options) => {
       if (options.method === 'POST') { posts.push({route, data:copy(options.data)}); return {ok:false, error:{message:'Unexpected test mutation'}}; }
       if (route.startsWith('/field/me')) return {
-        rules, relationships:[], battles:[], self:{homeCastleId:'kiyosu'},
+        rules:currentRules, relationships:[], battles:[], self:{homeCastleId:'kiyosu'},
         attack:{ready:true, availableTroops:5000, minTroops:300, maxTroops:100000, command:3, rice:9000}
       };
       requests.push(route);
@@ -74,9 +74,9 @@ function fixture(initialTargets, {identity = {id:'me'}, paginate = false} = {}) 
         if (cursor === failureCursor) throw Error('続きの本拠を取得できませんでした。');
         // The real API pages owners; one owner can contribute many holdings.
         const owners = [...new Set(targets.map(p => p.playerId))].sort(), available = owners.filter(id => id > cursor), page = new Set(available.slice(0, limit));
-        return {targets:copy(targets.filter(p => page.has(p.playerId))), players:[], total:owners.length, nextCursor:available.length > limit ? available[limit - 1] : null, rules};
+        return {targets:copy(targets.filter(p => page.has(p.playerId))), players:[], total:owners.length, nextCursor:available.length > limit ? available[limit - 1] : null, rules:currentRules};
       }
-      return {targets:copy(targets), players:[], total:new Set(targets.map(p => p.playerId)).size, rules};
+      return {targets:copy(targets), players:[], total:new Set(targets.map(p => p.playerId)).size, rules:currentRules};
     }
   };
   let controller = scope.SengokuField.mount(host, mountOptions);
@@ -102,6 +102,7 @@ function fixture(initialTargets, {identity = {id:'me'}, paginate = false} = {}) 
     doc, host, local, scope, get controller() { return controller; }, maps, posts, opened, messages, requests, input, send,
     select:targetId => send('select-player', {targetId}, {force:true}),
     replace:next => { targets = copy(next); }, latest:() => maps.at(-1),
+    setRules:next => { currentRules = {...next}; },
     failPage:cursor => { failureCursor = cursor; },
     mounts:() => mapMounts,
     reopen:() => { controller.destroy(); controller = scope.SengokuField.mount(host, mountOptions); },
@@ -247,6 +248,43 @@ test('regional protection labels the exact holding and allows an explicit noncap
       assert.equal(f.posts[0].data.targetPlayerId, 'other'); assert.equal(f.posts[0].data.targetCastleId, target.targetCastleId);
     } finally { f.controller.destroy(); }
   }
+});
+
+test('unified-region capture displays and confirms the server-authorized occupation and refreshes changed permission', async () => {
+  const target = territory('official', 'inuyama', {displayOnly:false, defenseTroops:900, defensePower:3500, regionProtected:true, protectedRegion:'東海', battleMode:'capture', capturable:true});
+  const captureRules = {...rules, nobleUnifiedRegionCapture:true}, f = fixture([home('me'), target], {serverRules:captureRules});
+  try {
+    await f.controller.refresh(); await f.select('official:inuyama');
+    const notice = () => f.detail().querySelector('[data-field-region-protected]').textContent;
+    assert.match(notice(), /東海の統一地域 · 占領可.*勝利すると占領できます/);
+    assert.doesNotMatch(f.detail().textContent, /占領は移りません|占領不可/);
+    assert.match(f.detail().textContent, /双方の本拠は変わりません/);
+    assert.equal(f.detail().querySelector('[data-field-battle-mode]').dataset.fieldBattleMode, 'capture');
+    assert.match(f.rows().find(row => row.dataset.targetId === 'official:inuyama').textContent, /統一地域 · 占領可/);
+    await f.send('attack', {}, {force:true}); assert.equal(f.posts.length, 0);
+    await f.send('confirm-attack');
+    assert.match(f.detail().querySelector('.field-confirm').textContent, /統一地域への占領戦.*勝利すると占領できます/);
+    f.replace([home('me'), {...target, battleMode:'reward', capturable:false}]);
+    await f.controller.refresh({background:true}); await f.send('attack', {}, {force:true});
+    assert.equal(f.posts.length, 0, 'Losing eligibility cannot reuse a capture confirmation');
+    assert.equal(f.detail().querySelector('.field-confirm'), null);
+    assert.match(notice(), /地域保護.*占領は移りません/);
+    await f.send('confirm-attack');
+    f.replace([home('me'), target]); await f.controller.refresh({background:true});
+    await f.send('attack', {}, {force:true}); assert.equal(f.posts.length, 0, 'A reward confirmation cannot authorize a newly available capture');
+    assert.equal(f.detail().querySelector('.field-confirm'), null);
+    await f.send('confirm-attack');
+    f.setRules(rules); await f.controller.refresh({background:true});
+    assert.equal(f.detail().querySelector('.field-confirm'), null);
+    assert.equal(f.detail().querySelector('[data-field-action="confirm-attack"]'), null);
+    assert.doesNotMatch(notice(), /占領可|勝利すると占領できます/);
+    await f.send('attack', {}, {force:true}); assert.equal(f.posts.length, 0, 'An absent capability fails closed even when the target still claims capture');
+    f.setRules(captureRules); await f.controller.refresh({background:true});
+    await f.send('confirm-attack'); await f.send('attack');
+    assert.equal(f.posts.length, 1);
+    assert.equal(f.posts[0].route, '/field/attack');
+    assert.equal(f.posts[0].data.targetPlayerId, 'official'); assert.equal(f.posts[0].data.targetCastleId, 'inuyama');
+  } finally { f.controller.destroy(); }
 });
 
 test('a changed or unverified regional protection status invalidates an existing attack confirmation', async () => {

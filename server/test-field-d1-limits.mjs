@@ -64,7 +64,7 @@ try{
    const defender=await fixture(h,'統一地域を守る任命中納言',{startCastle:'kiyosu',holdings:region.castleIds});
    h.sql.prepare('INSERT INTO court_office_appointments(office_id,user_id,appointment_token,appointed_by,appointed_at) VALUES(?,?,?,?,?)').run('chunagon',defender.user.id,crypto.randomUUID(),admin.user.id,h.now);
    const target=(await get(h,actor,'/field?limit=100')).targets.find(item=>item.playerId===defender.user.id&&item.targetCastleId==='okazaki');
-   assert(target);assert.equal(target.attackable,true);assert.equal(target.regionProtected,true);assert.equal(target.capturable,false);assert.equal(target.battleMode,'reward');
+   assert(target);assert.equal(target.attackable,true);assert.equal(target.regionProtected,true);assert.equal(target.capturable,true);assert.equal(target.battleMode,'capture');
    assert.equal((await get(h,actor,'/court/retirement')).retirement.kind,'cloistered-emperor');
    const body={targetPlayerId:defender.user.id,targetCastleId:'okazaki',troops:3000,tactic:'balanced',requestId:crypto.randomUUID(),deviceId:actor.deviceId,expectedRevision:row(h,actor).revision};
    const scenario={name:deputy?'cloistered-deputy':'cloistered',tables:snapshotTables(h),operations:[]};scenarios.push(scenario);
@@ -82,10 +82,11 @@ try{
    const reservedRow=row(h,actor),retry=(await h.api('/field/attack',post(actor,body))).data;
    assert.equal(retry.idempotent,true);assert.equal(retry.march.id,departure.march.id);assert.deepEqual(row(h,actor),reservedRow,'Departure replay cannot reserve troops or charge food twice');
    const battle=await settleFieldMarch(h,actor,departure);
-   assert.equal(battle.won,true);assert.equal(battle.battleMode,'reward');assert.equal(battle.capture.captured,false);assert.deepEqual(battle.defenderLost,{troops:0,garrison:0});assert.equal(battle.durability,undefined);assert(battle.loot.gold>0);
+   assert.equal(battle.won,true);assert.equal(battle.battleMode,'capture');assert.equal(battle.capture.captured,true);assert.equal(battle.capture.kind,'territory');assert(battle.defenderLost.troops>0);assert(battle.durability);assert(battle.loot.gold>0);
    const defended=save(h,defender).state;
    assert.equal(defended.home,'kiyosu');assert.deepEqual(defended.cycle.protectedRegions,['東海']);
-   for(const id of region.castleIds)assert.equal(defended.castles[id].owner,defended.clan,id+' ownership survives a won protected-region attack');
+   assert(defended.cycle.releasedCastles.includes('okazaki'));assert.equal(save(h,actor).state.castles.okazaki.owner,save(h,actor).state.clan);
+   for(const id of region.castleIds)assert.equal(defended.castles[id].owner===defended.clan,id!=='okazaki',id+' transfers only if it is the actual captured territory');
    for(const key of resources)assert.equal(battle.loot[key],Math.floor((defended.resources[key]+battle.loot[key])/2),key+' is debited from the defender exactly once');
    const actorReceipt=row(h,actor),defenderReceipt=row(h,defender),receipt=(await h.api('/field/attack',post(actor,body))).data;
    assert.equal(receipt.idempotent,true);assert.equal(receipt.battle.id,battle.id);assert.deepEqual(row(h,actor),actorReceipt);assert.deepEqual(row(h,defender),defenderReceipt);
@@ -98,7 +99,7 @@ try{
     {sql:'SELECT * FROM field_battles WHERE id=?',params:[battle.id]},
     {sql:'SELECT * FROM field_requests WHERE actor_id=? AND request_id=?',params:[actor.user.id,body.requestId]}
    ].map(query=>({...query,rows:h.sql.prepare(query.sql).all(...query.params)}));
-   checks++;console.log('PASS '+(deputy?'Kagoshima-retaining ':'')+'cloistered sovereign attacks a unified office-holder territory, preserves ownership and replays without extra charges');
+   checks++;console.log('PASS '+(deputy?'Kagoshima-retaining ':'')+'cloistered sovereign captures a unified office-holder territory and replays without duplicate transfers or charges');
   }finally{calls+=h.calls;h.close();}
  }
 }finally{globalThis.fetch=originalFetch;crypto.getRandomValues=originalRandom;}
