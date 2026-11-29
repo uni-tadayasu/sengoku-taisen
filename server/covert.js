@@ -7,7 +7,7 @@ import {maintenanceContext,protectMaintenance,externalTroopSnapshotStatements} f
 // module is a public role projection or a client-provided intelligence report.
 import {GameEngine,GAME_OFFICERS} from './game-runtime.js';
 import {recordCastleSiege} from './durability.js';
-import {prepareProtection,protectionBattleStatements} from './protection.js';
+import {prepareProtection} from './protection.js';
 import {getAllianceDefense} from './alliance.js';
 import {guardLordSupport,residencyTargetGuard,prepareResidencySuccession,prepareResidencyCpuLosses} from './residency.js';
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
@@ -118,7 +118,7 @@ async function playerTarget(ctx,targetSpec,clock,action,term=null){
  const courtEstate=await h.courtEstateContext(db,target,save,clock,now);
  const g=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:courtEstate.projection,isSento:!!target.is_sento,isAdmin:!!target.is_admin,isDeputy:!!target.is_deputy,isStaff:!!target.is_staff,isCourtProtected:!!target.is_court_protected}),castle=defenseState.castles[targetSpec.castleId],palaceCombatEffects=g.courtEstateCombatEffects(clock.elapsedMs);
  if(palaceCombatEffects)defenseState.palaceCombatEffects=palaceCombatEffects;
- const support=await getAllianceDefense(db,target,targetSpec.castleId,now),protection=action==='retaliate'?await prepareProtection(db,user,target,now,{reward:rewardOnly,fail:h.fail}):{guard:safe,shieldUntil:0};
+ const support=await getAllianceDefense(db,target,targetSpec.castleId,now),protection=action==='retaliate'?await prepareProtection(db,user,target,now,{reward:rewardOnly,fail:h.fail}):{guard:safe};
  const supportedState={...defenseState,worldClock:{...s.worldClock,elapsedMs:clock.elapsedMs},castles:{...defenseState.castles,[targetSpec.castleId]:{...castle,troops:castle.troops+support.troops}}};
  const isHome=targetSpec.castleId===s.home;
  const snapshot=GameEngine.normalizeCovertSnapshot({level:isHome&&palaceCombatEffects?Math.max(castle.level,palaceCombatEffects.castleLevel):castle.level,troops:s.troops,garrison:castle.troops,wall:isHome?Math.max(defenseState.buildings.wall,palaceCombatEffects?.wall||0):castle.wall,defensePower:h.fieldDefense(supportedState,'balanced',0,targetSpec.castleId).power,resources:s.resources,army:g.armyStats()});
@@ -214,7 +214,7 @@ async function mutation(ctx,action){
    if(target.journey){const personal=await h.staffPersonalProgressStatement(db,target.target,defenderNext,now,gate,gateArgs,target.journey.game.getStaffPersonalProgress?.(),null,{exactHomeTroops:true,committedCastleId:targetSpec.castleId});if(personal)statements.push(personal);for(const event of h.saveAchievements(target.journey.before,defenderNext))statements.push(h.achievementStatement(db,target.target.id,event,now,gate,gateArgs));}
   }
   const battle=incomingBattle;
-  statements.push(...protectionBattleStatements(db,target.target.id,now,target.protection.shieldUntil,gate,gateArgs),...target.support.statements(battle,gate,gateArgs));
+  statements.push(...target.support.statements(battle,gate,gateArgs));
   statements.push(stmt(db,`INSERT INTO covert_battles(id,attacker_id,defender_id,occurred_elapsed_ms,result_json,created_at) SELECT ?,?,?,?,?,? WHERE ${gate}`,battle.id,user.id,target.target.id,clock.elapsedMs,JSON.stringify(battle),now,...gateArgs));
   const title=battle.castleName+'の戦闘報告',mailBody=battle.castleName+'が部隊の襲撃を受けました。'+(b.won?'相手部隊が戦闘で優勢となりました。':'守備隊が相手部隊を退けました。')+'損失は軍団'+b.defenderLost.troops+'人・守備兵'+b.defenderLost.garrison+'人です。資源の損失：'+[['gold','金銭'],['rice','兵糧'],['wood','木材'],['stone','石材']].map(([key,label])=>label+b.loot[key].toLocaleString('ja-JP')).join('・')+'。',mailRequest='system:covert:'+battle.id,mailHash=await h.hash(JSON.stringify([target.target.id,title,mailBody]));
   statements.push(stmt(db,`INSERT INTO mail_campaigns(id,sender_id,target_user_id,title,body,gift_json,request_id,payload_hash,created_at) SELECT ?,?,?,?,?,NULL,?,?,? WHERE ${gate}`,'m_sys_'+battle.id,user.id,target.target.id,title,mailBody,mailRequest,mailHash,now,...gateArgs));

@@ -1,5 +1,13 @@
 # 戦国VS（SENGOKU VS）通信API
 
+## 復興保護の撤廃（API v5.44.1）
+
+短時間の連続攻撃による復興保護は発動しません。過去に保存された `pvp_protection.recovery_until` が未来の値でも、対象一覧、対人出陣、到着時の合戦、部隊の反撃を制限しません。攻撃件数の集計と復興保護期限の更新は行いません。
+
+`GET /protection` および共通フィールドの保護情報は、互換性のため `recoveryActive:false` と `recoveryUntil:0` を返します。規則は `recoveryEnabled:false`、`repeatedWindowMinutes:0`、`repeatedHits:0`、`recoveryMinutes:0` です。`protectionUntil` は初心者保護の期限のみを反映します。既存のDBカラムと応答キーは保持し、新しいDB移行はありません。
+
+登録後24時間の初心者保護とその明示解除、同盟・同城の制限、共通時間60秒の戦後保護と出陣の再準備、その他の出陣・占領条件は継続します。
+
 ## 公家・皇族による所領・統一地域の占領（v5.42.0）
 
 `GET /field` の各対象の `battleMode` と `capturable` は、閲覧者の現在の身分を確認して返します。公家・皇族・天皇・上皇・法皇の資格を持つ領主は、明示的に選択した他プレイヤーの本拠以外の通常領地で `battleMode:"capture"`, `capturable:true` を受け取り、既存の `POST /field/attack` から占領戦へ出陣できます。任命官職だけでは資格を付与しません。通常の武家による従来の襲撃・大都市占領は維持します。
@@ -238,7 +246,7 @@ Migrations `0056_court_membership`, `0058_court_lineage`, `0059_court_membership
 
 `GET /field` now advertises `rules.occupiedTerritoryBattles:true`. Ordinary non-home castles owned by a listed player in the current campaign cycle are combat targets with `holdingKind:"territory"`, `displayOnly:false`, `battleMode:"raid"`, `capturable:false`, real defense/durability data, and the established `attackable`/`attackReason` result. These are resource raids under the existing battle rules: the target player's selected garrison defends, a victory transfers the available 50% of each resource at resolution, and ownership/home are not changed. The three major cities retain their existing capture rules; an authority-protected major-city owner can instead have the server-declared noncapturing raid mode. The private additional Kyoto court-estate projection remains `displayOnly:true` and is not an attack target.
 
-Submit the existing `POST /field/attack` envelope with both `targetPlayerId` and `targetCastleId`, following the ordinary confirmation and guarded sync facade. The server validates actual ownership at departure and arrival; special fixed bases cannot be forged as an ordinary outpost. Target save revision, household, guild, individual alliance, newcomer/recovery protection, roles, world clock and writer lease retain their existing checks. If a target is lost while marching, the existing cancellation receipt returns the reserved troops/food/command instead of attacking a different castle. Request replay remains idempotent. `holdingKind` and client mode flags grant no authority.
+Submit the existing `POST /field/attack` envelope with both `targetPlayerId` and `targetCastleId`, following the ordinary confirmation and guarded sync facade. The server validates actual ownership at departure and arrival; special fixed bases cannot be forged as an ordinary outpost. Target save revision, household, guild, individual alliance, newcomer protection, roles, world clock and writer lease retain their existing checks. If a target is lost while marching, the existing cancellation receipt returns the reserved troops/food/command instead of attacking a different castle. Request replay remains idempotent. `holdingKind` and client mode flags grant no authority.
 
 `GET /field?view=owners&limit=100` includes the same current ordinary occupied holdings as the full field and returns top-level `ownersIncludeTerritories:true`. Its targets retain `{playerId,name,avatarVersion,homeCastleId,targetCastleId,relationship}` and add `holdingKind:"territory"` for ordinary non-home holdings. It reads only owned castle IDs and public identity, without calculating defense, officer evaluation or loading army/branch state. `limit` and `nextCursor` count players, so a page can contain up to 12,800 target rows. The target identity is always the exact `playerId + ':' + targetCastleId`; overlapping individual holdings are not collapsed into a fabricated single owner. Consumers must complete all pages and confirm the capability flag before treating absence as an empty territory. The residency directory remains authoritative for the ordinary home lord's seat, while field holdings supplement the ownership display. GET does not settle or alter player saves. At a pending cycle boundary both responses keep holdings in fully conquered regions and omit other old-cycle holdings.
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {harness} from './test-support.mjs';
-import {prepareProtection,protectionStatus,protectionBattleStatements,enrollProtection} from './protection.js';
+import {prepareProtection,protectionStatus,enrollProtection} from './protection.js';
 
 const h=harness();let passed=0;
 const scope=async(name,work)=>{await work();passed++;console.log('PASS '+name);};
@@ -36,13 +36,20 @@ try{
   const check=()=>h.sql.prepare('SELECT ('+prepared.guard.sql+') AS permitted').get(...prepared.guard.args).permitted;
   assert.equal(check(),1);await enrollProtection(h.db,raw,h.now);assert.equal(check(),0);
  });
- await scope('field and covert attacks both count toward real-time reconstruction protection',async()=>{
+ await scope('legacy reconstruction protection is inactive without changing newcomer protection or its revision',async()=>{
   await h.api('/protection/end',post(d.token,{confirm:true}));
   for(let i=0;i<2;i++)h.sql.prepare('INSERT INTO covert_battles(id,attacker_id,defender_id,occurred_elapsed_ms,result_json,created_at) VALUES(?,?,?,?,?,?)').run('cb_fixture_'+i,a.user.id,d.user.id,i*60000,JSON.stringify({castleId:'inuyama'}),h.now-1000*(i+1));
-  const p=await prepareProtection(h.db,user(a),user(d),h.now,{fail});assert.equal(p.shieldUntil,h.now+7200000);
-  await h.db.batch(protectionBattleStatements(h.db,d.user.id,h.now,p.shieldUntil,'1=1',[]));assert.equal((await protectionStatus(h.db,d.user.id,h.now)).recoveryActive,true);
-  await assert.rejects(prepareProtection(h.db,user(a),user(d),h.now,{fail}),e=>e.code==='TARGET_REALTIME_PROTECTED');
-  h.now+=7200001;assert.equal((await protectionStatus(h.db,d.user.id,h.now)).recoveryActive,false);
+  h.sql.prepare('UPDATE pvp_protection SET recovery_until=? WHERE user_id=?').run(h.now+7200000,d.user.id);
+  const before=h.sql.prepare('SELECT * FROM pvp_protection WHERE user_id=?').get(d.user.id);
+  const state=(await h.api('/protection',{token:d.token})).data;
+  assert.equal(state.recoveryActive,false);assert.equal(state.recoveryUntil,0);assert.equal(state.beginnerActive,false);
+  assert.equal(state.rules.beginnerHours,24);assert.equal(state.rules.recoveryEnabled,false);
+  for(const key of ['repeatedWindowMinutes','repeatedHits','recoveryMinutes'])assert.equal(state.rules[key],0);
+  const prepared=await prepareProtection(h.db,user(a),user(d),h.now,{fail});
+  assert.equal(h.sql.prepare('SELECT ('+prepared.guard.sql+') AS permitted').get(...prepared.guard.args).permitted,1);
+  const targets=(await h.api('/field?limit=100',{token:a.token})).data.targets;
+  const target=targets.find(t=>t.playerId===d.user.id);assert.equal(target.attackable,true);assert.equal(target.protectionUntil,0);
+  assert.deepEqual(h.sql.prepare('SELECT * FROM pvp_protection WHERE user_id=?').get(d.user.id),before);
  });
  await scope('individual resources and magatama normalize legacy saves to one hundred million',async()=>{
   const p=await h.session('上限確認');await seed(p);const row=h.sql.prepare('SELECT * FROM player_saves WHERE user_id=?').get(p.user.id),save=JSON.parse(row.save_json);

@@ -65,7 +65,7 @@ await scope('public targets retain battle rules while displaying ordinary occupi
   await attack(h,a,body(h,a,b,'unknown'),400);assert.equal(count(h,'field_battles'),0);
 });
 
-for(const kind of ['self','household','guild','allied','beginner','recovery'])await scope('ordinary occupied territory keeps the '+kind+' attack guard without spending',async h=>{
+for(const kind of ['self','household','guild','allied','beginner'])await scope('ordinary occupied territory keeps the '+kind+' attack guard without spending',async h=>{
   const actor=await fixture(h,'所領検査の攻め手',{home:'inuyama',holdings:kind==='self'?['azuchi']:[]});
   const defender=kind==='self'?actor:await fixture(h,'所領検査の守り手',{home:kind==='household'?'inuyama':'kiyosu',holdings:['azuchi']});
   if(kind==='guild'){
@@ -76,12 +76,24 @@ for(const kind of ['self','household','guild','allied','beginner','recovery'])aw
     const [first,second]=[actor.user.id,defender.user.id].sort();
     h.sql.prepare("INSERT INTO field_relations(user_a,user_b,status,proposed_by,expires_elapsed_ms,updated_elapsed_ms,revision,updated_at) VALUES(?,?,'allied',?,600000,0,1,?)").run(first,second,actor.user.id,h.now);
   }
-  if(kind==='beginner'||kind==='recovery')h.sql.prepare('INSERT INTO pvp_protection(user_id,beginner_until,recovery_until,revision) VALUES(?,?,?,1)').run(defender.user.id,kind==='beginner'?h.now+86400000:0,kind==='recovery'?h.now+7200000:0);
+  if(kind==='beginner')h.sql.prepare('INSERT INTO pvp_protection(user_id,beginner_until,revision) VALUES(?,?,1)').run(defender.user.id,h.now+86400000);
   const displayed=(await h.api('/field?limit=100',{token:actor.token})).data.targets.find(t=>t.playerId===defender.user.id&&t.targetCastleId==='azuchi');
   assert(displayed);assert.equal(displayed.attackable,false);
   const before=save(h,actor),rejected=await attack(h,actor,body(h,actor,defender,'azuchi'),kind==='self'?400:409);
-  const codes={self:'INVALID_TARGET',household:'HOUSEHOLD_ALLIED',guild:'SAME_GUILD_TARGET',allied:'ALLIED_TARGET',beginner:'TARGET_REALTIME_PROTECTED',recovery:'TARGET_REALTIME_PROTECTED'};
+  const codes={self:'INVALID_TARGET',household:'HOUSEHOLD_ALLIED',guild:'SAME_GUILD_TARGET',allied:'ALLIED_TARGET',beginner:'TARGET_REALTIME_PROTECTED'};
   assert.equal(rejected.error.code,codes[kind]);assert.deepEqual(save(h,actor),before);assert.equal(count(h,'battle_marches'),0);assert.equal(count(h,'field_battles'),0);
+});
+
+for(const castleId of ['azuchi','nijo'])await scope('legacy reconstruction protection allows departure and arrival at '+castleId,async h=>{
+  const actor=await fixture(h,'復興保護撤廃の攻め手',{home:'inuyama'}),defender=await fixture(h,'旧復興保護の領主',{holdings:[castleId]});
+  const legacyUntil=h.now+7200000;
+  h.sql.prepare('INSERT INTO pvp_protection(user_id,beginner_until,recovery_until,revision) VALUES(?,0,?,1)').run(defender.user.id,legacyUntil);
+  const displayed=(await h.api('/field?limit=100',{token:actor.token})).data.targets.find(t=>t.playerId===defender.user.id&&t.targetCastleId===castleId);
+  assert(displayed);assert.equal(displayed.attackable,true);assert.equal(displayed.protectionUntil,0);
+  const request=body(h,actor,defender,castleId),result=await outcome(true,()=>fight(h,actor,request));
+  assert.equal(result.battle.castleId,castleId);assert.equal(result.battle.won,true);assert.equal(count(h,'field_battles'),1);
+  assert.equal(result.battle.capture.captured,castleId==='nijo');
+  assert.equal(h.sql.prepare('SELECT recovery_until FROM pvp_protection WHERE user_id=?').get(defender.user.id).recovery_until,legacyUntil,'battles never renew legacy reconstruction protection');
 });
 
 await scope('ordinary territory ownership changing before departure prevents the escrow transaction',async h=>{

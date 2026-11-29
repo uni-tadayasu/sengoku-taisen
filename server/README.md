@@ -1,3 +1,11 @@
+## API Ver.5.44.1 — 復興保護の撤廃
+
+短時間に繰り返し攻撃を受けた際の2時間の復興保護を撤廃します。既存の `recovery_until` が未来でも、共通フィールドの一覧・出陣・到着時の合戦・部隊の反撃で攻撃を制限しません。連続攻撃の件数集計と保護期限の生成・更新を削除しました。
+
+旧クライアントとの互換性のため、保護APIの `recoveryActive` は常に `false`、`recoveryUntil` は常に `0` とし、規則は `recoveryEnabled:false` と旧復興保護関連の数値 `0` を返します。既存カラムは保持し、DB移行やプレイヤーのセーブ変更は不要です。初心者保護、同盟・同城の制限、共通時間60秒の戦後保護と再準備、占領資格は従来どおりです。
+
+`test-protection.mjs`・`test-field-capture.mjs`・`test-recovery-removal.mjs` で旧保護の無効化、連続合戦後の保護未生成、領地・支拠点への出陣と到着、残す保護条件を検証します。
+
 ## Ver.5.43.0 — 対人戦の全兵投入
 
 対人戦の出陣上限を固定10万人から、現在の本隊兵数（既存所有上限1億人）へ変更します。`FIELD_RULES.fullArmyAttacks:true` とヘルス応答の `features.fullArmyFieldAttacks:true` で対応を示します。保存・操作端末・指令・兵糧・同盟・本拠と領地の占領資格は引き続き確認し、兵数はサーバー側の実残高を超えられません。
@@ -396,7 +404,7 @@ GitHub Pagesの文字・画面更新に加え、API専用Sitesプロジェクト
 | 共通エンジン・ブラウザの `progress.js` | 再開できる初陣ガイド、5組の編成セットと奉行変更の確認、通常CPU戦の消費なし試算・戦報、武将熟練と称号、周回成績・自己最高。熟練称号は能力値を加算しません。 |
 | `alliance.js` | `GET /alliance` と `/alliance/*`。加入方針・申請・招待、非公開作戦地図・参加表明・担当、実兵の集結出陣と援軍防衛、帰還兵、出金ルール・承認・貢献台帳。 |
 | `conquest.js` | `GET /conquest`・`/conquest/history`、`POST /conquest/{join,action}`。全同盟が共有する129城、同盟ごとの兵・物資、唯一の城所有、出陣・援軍・輸送・普請、順位・個人貢献・歴代成績・記念称号。 |
-| `protection.js` | `GET /protection`・`POST /protection/end`。一般領主の登録後24時間の保護、対人出陣前の明示解除、対象となる対人攻撃が30分以内に3回で120分の復興保護。同じ同盟の仲間への出陣も拒否。 |
+| `protection.js` | `GET /protection`・`POST /protection/end`。一般領主の登録後24時間の初心者保護と対人出陣前の明示解除。同じ同盟の仲間への出陣も拒否。連続攻撃による復興保護は撤廃済み。 |
 | `notifications.js` / `web-push.js` | `GET /notifications`、`POST /notifications/{preferences,subscribe,unsubscribe}`。通知設定・端末と配信台帳。配信起動は `POST /notifications/tick`。 |
 | `public-court.js` | 公開応答に、現在の在任資格・任命・功績から確認した官職だけを付加。名札は8官職それぞれの紋と役職名で表示します。管理権限のフラグ・任期・認証情報は公開しません。 |
 | `message-addressing.js`、`honorific-text.js`、`honorific-intent.js` | 受信者の現在の官職・位階を確認し、目上の領主に届く本文を小型の日本語分類モデルと活用規則で整えます。変換はWorker内で完結します。 |
@@ -414,7 +422,7 @@ GitHub Pagesの文字・画面更新に加え、API専用Sitesプロジェクト
 | `0022_player_progress.sql` | 成長任務・物語ごとの観測値・報酬と交換の受取記録。 |
 | `0023_alliance_strategy.sql` | 募集方針・加入申請・作戦・参加表明・預託兵・出金申請・貢献・操作記録。 |
 | `0024_shared_conquest.sql` | 大会・同盟・参加者・共有城・初占領・操作記録。城の所有は大会と城の組で一意。 |
-| `0025_protection_notifications.sql` | 初心者／復興保護、通知設定・端末・outbox・scheduler。端末の `revision` と outbox の `lease_token` も必要。 |
+| `0025_protection_notifications.sql` | 初心者保護・旧復興保護用スキーマ、通知設定・端末・outbox・scheduler。旧復興保護カラムは互換性のため保持し、判定には使用しません。端末の `revision` と outbox の `lease_token` も必要。 |
 
 配置後は `GET /health` の `version:"4.0.0"` と `progression`・`armyPresets`・`allianceStrategy`・`sharedConquest`・`newcomerProtection`・`webPush` の各featureを確認します。`webPush:true` はコードの対応を表し、配信設定の準備完了は認証済みの `GET /notifications` の `configured` で確認します。
 
