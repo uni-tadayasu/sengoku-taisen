@@ -13,8 +13,8 @@ function fn(name){
  }
  assert.fail('Unclosed function '+name);
 }
-const functions=['patchHTML','replaceMainContents','render','modal','constructionJobs','currentJob','constructionCount','buildingChain','buildingTailLevel','jobKey','jobDuration','jobClockText','refreshJobTimers','staffConstructionReady','castleLevelLimit','hasResources','costHtml','sharedJobAttribution','buildingQueueHtml','facilityMaintenanceHtml','buildingAvailability','buildingModal','refreshLiveControls','refreshActiveModal','interactionLocator','locateInteraction','preserveInteraction','confirmedWorldClock','clockIsApplied','canMutate','requireWritable','queueWorldProgress','setSyncAccess','processWorldClock','upgradeDurableBuilding','trustedBranchAuthority','trustedMaintenanceAuthority','trustedCourtProtection','trustedSentoAccess','trustedCourtEstateProjection','applyCloudSave'];
-function fixture({deputy=false}={}){
+const functions=['patchHTML','replaceMainContents','render','modal','constructionJobs','currentJob','constructionCount','buildingChain','buildingTailLevel','jobKey','jobDuration','jobClockText','refreshJobTimers','staffConstructionReady','castleLevelLimit','hasResources','costHtml','sharedJobAttribution','buildingQueueHtml','facilityMaintenanceHtml','buildingAvailability','buildingModal','refreshLiveControls','refreshActiveModal','interactionLocator','locateInteraction','deferGameplayRefresh','preserveInteraction','confirmedWorldClock','clockIsApplied','canMutate','requireWritable','queueWorldProgress','setSyncAccess','processWorldClock','upgradeDurableBuilding','trustedBranchAuthority','trustedMaintenanceAuthority','trustedCourtProtection','trustedSentoAccess','trustedCourtEstateProjection','applyCloudSave'];
+function fixture({deputy=false,guard=false,header=false}={}){
  let now=100000;const {doc,host}=setup();doc.hidden=false;doc.getElementById=id=>doc.querySelector('#'+id);host.id='main';
  const dialog=doc.createElement('dialog');dialog.id='modal';dialog.innerHTML='<div id="modal-content"></div>';doc.body.appendChild(dialog);
  const timers=new Map(),frames=new Map(),writes=[],disabledChanges=[],saved=[],stored=new Map();let serial=0,userId='lord-one';
@@ -35,9 +35,24 @@ function fixture({deputy=false}={}){
  for(const name of ['Town','Facilities','Map','Field','Roaming','Covert','Court','Officers','Army','Research','Council','Crests'])c['render'+name]=()=>'<button data-action="building" data-id="farm">田畑</button>';
  vm.createContext(c);vm.runInContext(functions.map(fn).join('\n'),c);c.worldClockStatusKey='true:true:1:1:'+JSON.stringify(c.game.getWorldRuleEffects());
  c.render();c.buildingModal('farm');const button=doc.querySelector('[data-action="upgrade"]');assert(button);assert.equal(button.disabled,false);button.focus();
+ const events=new Map(),guardTimers=new Map(),guardErrors=[];
+ function event(type,properties={},handler=()=>{}){
+  const value={type,isTrusted:true,eventPhase:1,target:button,...properties};for(const listener of events.get(type)||[])listener(value);value.eventPhase=3;handler(value);value.eventPhase=0;return value;
+ }
+ if(guard){
+  doc.addEventListener=(type,listener)=>{if(!events.has(type))events.set(type,new Set());events.get(type).add(listener);};doc.removeEventListener=(type,listener)=>events.get(type)?.delete(listener);
+  c.window.PointerEvent=function PointerEvent(){};
+  c.window.SengokuInteractionGuard=require('../interaction-guard.js').create(doc,{window:c.window,now:()=>now,setTimeout:(callback,delay)=>{guardTimers.set(++serial,{callback,at:now+delay});return serial;},clearTimeout:id=>guardTimers.delete(id),reportError:error=>guardErrors.push(error)});
+ }
+ if(header){
+  const top=doc.createElement('header');top.innerHTML='<div id="calendar"></div><div id="resources"></div><div id="clan-panel"></div><button id="sound-button"></button>';doc.body.insertBefore(top,host);
+  Object.assign(c,{settings:{sound:false},economyNumber:String,economyBalanceTitle:()=>'',refreshEconomyPanels(){},getEvaluation:()=>null,clanInfo:()=>({leader:'将軍'}),clanCrest:()=>'',evaluationEntry:()=>''});
+  vm.runInContext(fn('date')+'\n'+fn('renderHeader'),c);c.renderHeader();
+ }
  doc.onAttributeChange=event=>{if(event.node===button&&event.name==='disabled')disabledChanges.push(event.after!==null);};
  const content=doc.querySelector('#modal-content');doc.onRemove=node=>{if(node===button||node.contains(button))writes.push('button removed');};
- return{c,doc,host,dialog,button,content,frames,timers,disabledChanges,writes,saved,projection,
+ return{c,doc,host,dialog,button,content,frames,timers,disabledChanges,writes,saved,projection,event,guardErrors,
+  advance(ms){const end=now+ms;let passes=0;while(true){const next=[...guardTimers].filter(([,value])=>value.at<=end).sort((a,b)=>a[1].at-b[1].at||a[0]-b[0])[0];if(!next)break;assert(++passes<100,'guard callbacks must settle');now=next[1].at;guardTimers.delete(next[0]);next[1].callback();}now=end;assert.deepEqual(guardErrors,[]);},
   frame(){const pending=[...frames.entries()];for(const[id,callback]of pending){if(!frames.has(id))continue;frames.delete(id);callback();}},
   tasks(){const pending=[...timers.entries()];for(const[id,callback]of pending){if(!timers.has(id))continue;timers.delete(id);callback();}},
   clock(ms){shared={ready:true,clock:{...shared.clock,elapsedMs:ms,confirmedElapsedMs:ms,calendar:{elapsed:ms/1000%60,cycle:1}}};c.queueWorldProgress();},
@@ -95,5 +110,57 @@ test('a click racing only the accepted court clock catches up once and creates e
  const f=fixture(),c=f.c;assert(c.game.setCourtEstateProjection(f.projection(c.game,5000)).ok);f.clock(5000);assert.equal(c.canMutate(),false);assert.equal(f.button.disabled,false);
  assert(c.requireWritable());assert.equal(c.game.state.worldClock.elapsedMs,5000);const cost=c.game.costs('farm'),resources=copy(c.game.state.resources),command=c.game.state.command;
  assert(c.upgradeDurableBuilding('farm').ok);f.tasks();f.frame();assert.equal(c.game.state.sentoDevelopment.jobs.length,1);assert.equal(c.game.state.command,command-1);for(const key of D.resources)assert.equal(c.game.state.resources[key],resources[key]-(cost[key]||0));
+});
+test('a snapshot and clock settlement during a held pointer retain the clickable control and charge one order',()=>{
+ const f=fixture({guard:true}),c=f.c,original=f.button,body=f.content.innerHTML;
+ f.event('pointerdown',{pointerId:1});f.advance(0);c.setSyncAccess({reason:'applying',writable:false});f.replace();c.setSyncAccess({reason:'writer',writable:true});f.frame();f.tasks();f.advance(1000);
+ assert.equal(c.game.state.worldClock.elapsedMs,5000,'data and clock continue to settle while presentation waits');assert.equal(c.canMutate(),true);
+ assert.strictEqual(f.doc.querySelector('[data-action="upgrade"]'),original);assert.equal(original.disabled,false);assert.equal(f.content.innerHTML,body);assert.deepEqual(f.writes,[]);assert.deepEqual(f.disabledChanges,[]);
+ const cost=c.game.costs('farm'),resources=copy(c.game.state.resources),command=c.game.state.command,saves=f.saved.length;let clicks=0;
+ f.event('pointerup',{pointerId:1});f.advance(20);assert.strictEqual(f.doc.querySelector('[data-action="upgrade"]'),original);
+ f.event('click',{},()=>{assert.equal(original.disabled,false);clicks++;assert(c.requireWritable());assert(c.upgradeDurableBuilding('farm').ok);});
+ f.advance(1000);f.tasks();f.frame();assert.equal(clicks,1);assert.equal(c.game.state.sentoDevelopment.jobs.length,1);assert.equal(c.game.state.command,command-1);assert.equal(f.saved.length,saves+1);
+ for(const key of D.resources)assert.equal(c.game.state.resources[key],resources[key]-(cost[key]||0));
+});
+test('resource changes retain the pressed button but its click validates the latest balance',()=>{
+ const f=fixture({guard:true}),c=f.c;f.event('pointerdown',{pointerId:1});f.advance(0);
+ c.setSyncAccess({reason:'applying',writable:false});f.replace(1000,s=>{s.resources.gold=0;});c.setSyncAccess({reason:'writer',writable:true});f.frame();f.tasks();
+ assert.strictEqual(f.doc.querySelector('[data-action="upgrade"]'),f.button);assert.equal(f.button.disabled,false);assert.equal(c.game.state.resources.gold,0);assert.deepEqual(f.disabledChanges,[]);
+ const before=copy(c.game.state);let rejected;
+ f.event('pointerup',{pointerId:1});f.event('click',{},()=>{assert(c.requireWritable());rejected=c.upgradeDurableBuilding('farm');});
+ assert.equal(rejected.ok,false);assert.deepEqual(copy(c.game.state),before);f.advance(220);
+ assert.equal(f.button.disabled,true);assert.equal(c.game.state.sentoDevelopment.jobs.length,0);assert.deepEqual(f.disabledChanges,[true]);
+});
+test('revoked authority disables a held control immediately and cannot be restored by an older queued paint',()=>{
+ for(const patch of [{reason:'follower',writable:false},{reason:'auth',ready:false,writable:false,rolePending:true},{reason:'banned',banned:true,writable:false},{reason:'lease-expired',writable:false,leaseExpiresAt:null}]){
+  const f=fixture({guard:true}),c=f.c;f.event('pointerdown',{pointerId:1});f.advance(0);c.refreshActiveModal();c.refreshLiveControls();
+  c.setSyncAccess(patch);assert.equal(f.button.disabled,true);assert.equal(c.canMutate(),false);assert.equal(c.upgradeDurableBuilding('farm').ok,false);
+  f.event('pointerup',{pointerId:1});f.advance(220);assert.equal(f.button.disabled,true);assert.equal(c.game.state.sentoDevelopment.jobs.length,0);
+ }
+});
+test('a lease expiring during an active gesture is enforced without waiting for the gesture to end',()=>{
+ const f=fixture({guard:true}),c=f.c;f.event('pointerdown',{pointerId:1});f.advance(0);c.refreshActiveModal();
+ f.time(129500);c.refreshLiveControls();assert.equal(c.canMutate(),false);assert.equal(f.button.disabled,true);assert.equal(c.upgradeDurableBuilding('farm').ok,false);
+ f.event('pointerup',{pointerId:1});f.advance(220);assert.equal(f.button.disabled,true);assert.equal(c.game.state.sentoDevelopment.jobs.length,0);
+});
+test('coalescing a header refresh cannot consume the pending main view refresh',()=>{
+ const f=fixture({guard:true,header:true}),c=f.c,oldBalance=f.doc.querySelector('#header-balance-gold').textContent;
+ f.event('pointerdown',{pointerId:1});f.advance(0);c.game.state.resources.gold-=1234;c.renderHeader();
+ c.renderTown=()=>'<section id="fresh-town"><button data-action="building" data-id="market">更新済みの市場</button></section>';
+ c.preserveInteraction(f.host,c.render);assert.equal(f.doc.querySelector('#header-balance-gold').textContent,oldBalance);assert.equal(f.doc.querySelector('#fresh-town'),null);
+ f.event('pointerup',{pointerId:1});f.advance(220);assert.equal(f.doc.querySelector('#header-balance-gold').textContent,String(c.game.state.resources.gold));assert(f.doc.querySelector('#fresh-town'));assert.match(f.host.textContent,/更新済みの市場/);
+});
+test('switching facilities discards the old modal callback after the actual user action',()=>{
+ const f=fixture({guard:true}),c=f.c;let obsolete=0;f.event('pointerdown',{pointerId:1});f.advance(0);
+ c.preserveInteraction(f.content,()=>{obsolete++;c.buildingModal('farm');});
+ f.event('pointerup',{pointerId:1});f.event('click',{},()=>c.buildingModal('market'));assert.equal(c.activeModalContext.id,'market');
+ f.advance(220);assert.equal(obsolete,0);assert.equal(c.activeModalContext.id,'market');assert.equal(f.doc.querySelector('[data-action="upgrade"]').dataset.id,'market');
+});
+test('navigation and campaign changes discard queued drawing callbacks for the previous state',()=>{
+ for(const change of [c=>{c.currentView='map';},c=>{c.roleEpoch++;},c=>{c.game.state.walking.campaignId='another-campaign';}]){
+  const f=fixture({guard:true}),c=f.c;let obsolete=0;f.event('pointerdown',{pointerId:1});f.advance(0);
+  c.preserveInteraction(f.host,()=>{obsolete++;c.replaceMainContents('<p>古い画面</p>');});change(c);
+  f.event('pointerup',{pointerId:1});f.advance(220);assert.equal(obsolete,0);assert.doesNotMatch(f.host.textContent,/古い画面/);
+ }
 });
 console.log(checks+' Sento sync presentation groups passed. No external requests.');

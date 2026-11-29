@@ -140,6 +140,32 @@ test('silent shared refresh preserves tab, scroll and focused construction choic
   const s = setup(); await s.api.open({ tab: 'facilities' }); const body = s.get('.estate-content'); body.scrollTop = 420; const keep = s.doc.querySelectorAll('[data-estate="prepare"]').find(n => n.getAttribute('data-target') === 'keep'); keep.focus(); s.server.snapshot.resources.gold = 12345; await s.api.refresh({ silent: true });
   assert.equal(s.api.getState().tab, 'facilities'); assert.equal(body.scrollTop, 420); assert.equal(s.doc.activeElement.getAttribute('data-target'), 'keep'); assert.equal(s.api.getState().data.resources.gold, 12345); s.api.close();
 });
+test('a silent estate refresh retains a pressed choice and its direct click opens the latest review', async () => {
+  const s=setup();await s.api.open({tab:'facilities'});const u=require('./helpers/interaction-clock.cjs').attach(s.doc,s.scope),body=s.get('.estate-content'),before=body.innerHTML;
+  const button=s.doc.querySelectorAll('[data-estate="prepare"]').find(node=>node.getAttribute('data-target')==='keep');u.event('pointerdown',{pointerId:1,target:button});u.advance(0);
+  s.server.snapshot.resources.gold=12345;await s.api.refresh({silent:true});u.advance(1000);
+  assert.equal(s.api.getState().data.resources.gold,12345,'verified data updates immediately');assert.equal(body.innerHTML,before);assert.equal(button.isConnected,true);assert.equal(button.disabled,false);
+  u.event('pointerup',{pointerId:1,target:button});u.event('click',{target:button},()=>s.click('prepare','keep'));assert(s.get('.estate-confirm'));assert.equal(s.posts().length,0);
+  u.advance(220);assert(s.api.getState().hasConfirmation);assert(s.get('.estate-confirm'));assert(s.get('.estate-content').textContent.includes('12,345'));s.api.close();
+});
+test('estate role revocation and loss of development eligibility immediately remove or disable pressed choices', async () => {
+  for(const mode of ['revoked','ineligible','readonly']){
+    const s=setup();await s.api.open({tab:'facilities'});const u=require('./helpers/interaction-clock.cjs').attach(s.doc,s.scope),button=s.doc.querySelectorAll('[data-estate="prepare"]').find(node=>node.getAttribute('data-target')==='keep');
+    u.event('pointerdown',{pointerId:1,target:button});u.advance(0);await s.api.refresh({silent:true});
+    if(mode==='revoked')s.api.updateAccess(false);
+    else if(mode==='ineligible'){s.server.snapshot.canDevelop=false;await s.api.refresh({silent:true});}
+    else{s.setContext({...s.context(),writable:false,gameWritable:false});await s.api.open();}
+    const choices=s.doc.querySelectorAll('[data-estate="prepare"]');assert(mode==='revoked'?choices.length===0:choices.every(node=>node.disabled));assert.equal(s.api.prepare('building','keep'),false);assert.equal(s.posts().length,0);
+    u.event('pointerup',{pointerId:1});u.advance(220);assert.equal(s.api.prepare('building','keep'),false);s.api.close();
+  }
+});
+test('estate tab changes paint immediately and a closed dialog cannot be repainted by queued work', async () => {
+  const s=setup();await s.api.open({tab:'facilities'});const u=require('./helpers/interaction-clock.cjs').attach(s.doc,s.scope);
+  u.event('pointerdown',{pointerId:1});u.advance(0);await s.api.refresh({silent:true});
+  u.event('pointerup',{pointerId:1});u.event('click',{},()=>s.click('tab','jobs'));assert.equal(s.api.getState().tab,'jobs');assert(s.get('.estate-empty'));
+  u.advance(220);assert.equal(s.api.getState().tab,'jobs');assert.equal(s.get('.estate-grid'),null);
+  u.event('pointerdown',{pointerId:2});u.advance(0);await s.api.refresh({silent:true});s.api.close();u.event('pointerup',{pointerId:2});u.advance(220);assert.equal(s.get('.estate-dialog'),null);
+});
 test('untrusted names are escaped and malformed refreshes do not replace verified shared data', async () => {
   const snapshot = view(); snapshot.home.name = '<img src=x onerror=evil()>'; snapshot.role.title = '<script>evil()</script>'; const s = setup({ snapshot }); await s.api.open(); assert.equal(s.get('img'), null); assert.equal(s.get('script'), null); assert(s.get('.estate-content').textContent.includes('<img'));
   s.setHandler(() => ({ ok: true, courtEstate: { ...view(), resources: {} }, clock: clock() })); assert.equal(await s.api.refresh(), false); assert.equal(s.api.getState().data.base.revision, 4); assert(s.api.getState().error); s.api.close();

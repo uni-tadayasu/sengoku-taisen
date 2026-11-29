@@ -1,4 +1,9 @@
 const assert=require('node:assert/strict');
+const fs=require('node:fs'),vm=require('node:vm');
+const {setup:domSetup}=require('./helpers/dom-model.cjs');
+const {bindScrollGeometry}=require('./helpers/scroll-geometry.cjs');
+const {interactionFixture}=require('./helpers/interaction-fixture.cjs');
+const stable=require('../stable-dom.js');
 const {createController,scrollAfterUpdate,mergeMessages,textLength,escape}=require('../letters.js');
 const THREAD='lt_'+'1'.repeat(32),OTHER='lt_'+'2'.repeat(32);
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return{promise,resolve,reject};};
@@ -71,6 +76,56 @@ test('old pages merge without duplicates and reading position remains stable on 
   assert.equal(scrollAfterUpdate({top:600,height:1000,clientHeight:400,nextHeight:1300}),900,'a reader at the bottom follows the new arrival');
   assert.equal(scrollAfterUpdate({top:20,height:1000,clientHeight:400,nextHeight:1800,prepend:true}),820,'prepending history retains the same visible message');
   assert.deepEqual(mergeMessages([{seq:2,text:'old'},{seq:4}],[{seq:1},{seq:2,text:'updated'}]).map(x=>x.seq),[1,2,4]);h.controller.dispose();
+});
+
+function mountedView(controller={close(){},markRead(){}}){
+  const {doc}=domSetup(),win={document:doc,SengokuStableDOM:stable},source=fs.readFileSync(require.resolve('../letters.js'),'utf8');
+  // Load the actual private view alongside its module; no network or live
+  // singleton is started by the loading-state document.
+  vm.runInNewContext(source.replace('const api={createController,','const api={createView,createController,'),{window:win});
+  const ui=win.SengokuLetters.createView(doc,controller);
+  return{doc,ui,win,get:selector=>doc.querySelector(selector)};
+}
+test('mounted inbox insertions keep the visible conversation button at the same position',()=>{
+  const h=setup(),v=mountedView(),threads=Array.from({length:5},(_,i)=>({...h.data.thread,id:'lt_'+String(i+1).repeat(32),title:'書状'+i}));
+  const state={...h.controller.getState(),open:true,ownerId:'u_me',view:'inbox',threads};v.ui.render(state);
+  const main=v.get('[data-letter-main]'),list=v.get('[data-letter-inbox]'),button=list.querySelectorAll('.letters-inbox-row')[2];
+  bindScrollGeometry(v.doc,main,list,'.letters-inbox-row');main.scrollTop=150;button.focus();const top=button.getBoundingClientRect().top;
+  v.ui.render({...state,threads:[{...threads[0],id:'lt_'+'a'.repeat(32)},...threads]});
+  assert.equal(main.scrollTop,250);assert.equal(button.getBoundingClientRect().top,top);assert.equal(v.doc.activeElement,button);assert(button.isConnected);v.ui.dispose();h.controller.dispose();
+});
+test('mounted conversation corrections preserve older reading while the bottom still follows arrivals',()=>{
+  const h=setup(),v=mountedView(),messages=Array.from({length:5},(_,i)=>({...h.data.messages[0],id:'m_'+(i+1),seq:i+1,text:'本文'+i}));
+  const state={...h.controller.getState(),open:true,ownerId:'u_me',view:'thread',thread:h.data.thread,messages,change:'status'};v.ui.render(state);
+  const scroll=v.get('[data-letter-scroll]'),list=v.get('[data-letter-messages]'),message=list.querySelectorAll('.letters-message')[2];
+  const height=row=>row.textContent.includes('長文')?180:100;
+  bindScrollGeometry(v.doc,scroll,list,'.letters-message',{height});Object.defineProperty(scroll,'scrollHeight',{get:()=>list.querySelectorAll('.letters-message').reduce((sum,row)=>sum+height(row),0)});
+  scroll.scrollTop=150;const top=message.getBoundingClientRect().top,corrected=[{...messages[0],text:'長文の修正'},...messages.slice(1)];v.ui.render({...state,messages:corrected});
+  assert.equal(scroll.scrollTop,230);assert.equal(message.getBoundingClientRect().top,top);assert(message.isConnected);
+  scroll.scrollTop=scroll.scrollHeight-scroll.clientHeight;v.ui.render({...state,messages:[...corrected,{...messages[0],id:'m_6',seq:6,text:'新着'}]});
+  assert.equal(scroll.scrollTop,scroll.scrollHeight-scroll.clientHeight);v.ui.dispose();h.controller.dispose();
+});
+test('new letters wait through a held conversation button and private resets bypass the hold',()=>{
+  const h=setup(),v=mountedView(),gesture=interactionFixture(v.doc);v.win.SengokuInteractionGuard=gesture.guard;
+  try{
+    const state={...h.controller.getState(),open:true,ownerId:'u_me',view:'inbox',threads:[h.data.thread]};v.ui.render(state);const main=v.get('[data-letter-main]'),button=v.get('.letters-inbox-row'),before=main.innerHTML;
+    gesture.dispatch('pointerdown',{pointerId:1,target:button});gesture.advance(0);const updated={...state,threads:[{...h.data.thread,lastMessage:{...h.data.messages[0],text:'新しい書状'}}]};v.ui.render(updated);gesture.advance(1000);assert.equal(main.innerHTML,before);assert(button.isConnected);
+    gesture.dispatch('pointerup',{pointerId:1,target:button});gesture.advance(1000);assert.match(main.textContent,/新しい書状/);assert(button.isConnected);
+    gesture.dispatch('pointerdown',{pointerId:2,target:button});gesture.advance(0);v.ui.render({...updated,threads:[{...h.data.thread,title:'保留中の表示'}]});v.ui.render({...state,change:'banned',suspended:true,threads:[],messages:[]});
+    assert.match(main.textContent,/利用停止中/);assert(!button.isConnected);gesture.dispatch('pointerup',{pointerId:2,target:button});gesture.advance(1000);assert.match(main.textContent,/利用停止中/);assert.doesNotMatch(main.textContent,/保留中の表示/);
+  }finally{v.ui.dispose();h.controller.dispose();gesture.dispose();}
+});
+
+test('a queued letter update rechecks the live account before painting',async()=>{
+  const h=setup(),v=mountedView(h.controller),gesture=interactionFixture(v.doc);v.win.SengokuInteractionGuard=gesture.guard;
+  try{
+    await h.controller.openInbox();v.ui.render(h.controller.getState());const main=v.get('[data-letter-main]'),button=v.get('.letters-inbox-row'),before=main.innerHTML;
+    gesture.dispatch('pointerdown',{pointerId:1,target:button});gesture.advance(0);
+    h.data.messages.push({...h.data.messages.at(-1),id:'private-next',seq:3,text:'前の領主の未表示書状'});await h.controller.refresh();v.ui.render(h.controller.getState());
+    h.setUser({id:'u_other',name:'別の領主',guildId:'g_new'});
+    gesture.dispatch('pointerup',{pointerId:1,target:button});gesture.advance(1000);
+    assert.equal(main.innerHTML,before);assert.doesNotMatch(main.textContent,/前の領主の未表示書状/);
+  }finally{v.ui.dispose();h.controller.dispose();gesture.dispose();}
 });
 
 test('read acknowledgements only cover visible opened conversations and coalesce while in flight',async()=>{

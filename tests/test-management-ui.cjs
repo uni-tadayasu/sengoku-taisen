@@ -145,6 +145,37 @@ test('the affordable filter can be refreshed explicitly after income changes wit
  const before=JSON.stringify(game.state);await f.click(host.querySelector('[data-action="facility-refresh"]'));
  assert(host.querySelectorAll('.facility-entry').length>0);assert.equal(c.facilityState,'affordable');assert.equal(JSON.stringify(game.state),before);
 });
+test('completed upgrades reorder real facility levels while retaining the original rows, buttons and click destinations',async()=>{
+ const f=fixture(),{c,game,host,doc}=f,opened=[];
+ for(const building of data.buildings)game.state.buildings[building.id]=10;
+ game.state.buildings.keep=32;game.state.buildings.farm=1;game.state.buildings.market=2;
+ game.state.resources={gold:100000000,rice:100000000,wood:100000000,stone:100000000};
+ for(let i=0;i<2;i++){game.state.command=game.commandMax();assert(game.upgrade('farm').ok);}
+ const seconds=game.constructionJobs().filter(job=>job.id==='farm').reduce((sum,job)=>sum+job.remainingSeconds,0);
+ c.facilitySort='level-asc';c.facilityLayout='list';c.buildingModal=id=>opened.push(id);f.mountFacilities();
+ const row=host.querySelector('[data-facility-entry="farm"]'),button=row.querySelector('[data-action="building"]'),market=host.querySelector('[data-facility-entry="market"]'),marketButton=market.querySelector('[data-action="building"]');
+ row.setAttribute('data-loaded','1');button.focus();host.scrollTop=280;
+ assert.deepEqual(host.querySelectorAll('[data-facility-entry]').slice(0,2).map(node=>node.dataset.facilityEntry),['farm','market']);
+ game._cpuTurn=()=>[];game._advanceRealtime(seconds);assert.equal(game.buildingLevel('farm'),3);
+ const before=JSON.stringify(game.state);c.patchHTML(host.querySelector('#facility-results'),c.facilitiesResults());
+ assert.deepEqual(host.querySelectorAll('[data-facility-entry]').slice(0,2).map(node=>node.dataset.facilityEntry),['market','farm']);
+ assert.strictEqual(host.querySelector('[data-facility-entry="farm"]'),row);assert.strictEqual(row.querySelector('[data-action="building"]'),button);
+ assert.strictEqual(host.querySelector('[data-facility-entry="market"]'),market);assert.strictEqual(market.querySelector('[data-action="building"]'),marketButton);
+ assert.equal(row.getAttribute('data-loaded'),'1');assert.strictEqual(doc.activeElement,button);assert.equal(host.scrollTop,280);
+ await f.click(button);assert.deepEqual(opened,['farm']);assert.equal(JSON.stringify(game.state),before,'display updates and opening a facility never repeat a construction order');
+});
+test('finishing a preceding filtered job retains the next facility button and its keyboard focus',async()=>{
+ const f=fixture(),{c,game,host,doc}=f,opened=[];
+ game.state.resources={gold:100000000,rice:100000000,wood:100000000,stone:100000000};
+ for(const id of ['farm','market']){game.state.command=game.commandMax();assert(game.upgrade(id).ok);}
+ game.state.jobs.find(job=>job.id==='farm').remainingSeconds=1;
+ c.facilityState='working';c.buildingModal=id=>opened.push(id);f.mountFacilities();
+ const finished=host.querySelector('[data-facility-entry="farm"]'),row=host.querySelector('[data-facility-entry="market"]'),button=row.querySelector('[data-action="building"]');button.focus();
+ game._cpuTurn=()=>[];game._advanceRealtime(1);c.patchHTML(host.querySelector('#facility-results'),c.facilitiesResults());
+ assert.equal(finished.isConnected,false);assert.equal(host.querySelectorAll('[data-facility-entry]').length,1);
+ assert.strictEqual(host.querySelector('[data-facility-entry="market"]'),row);assert.strictEqual(row.querySelector('[data-action="building"]'),button);assert.strictEqual(doc.activeElement,button);
+ await f.click(button);assert.deepEqual(opened,['market']);
+});
 test('a denied localStorage getter leaves facility controls and in-memory preferences usable',async()=>{
  const f=fixture(),{c,host}=f;f.mountFacilities();Object.defineProperty(c,'localStorage',{configurable:true,get(){throw new Error('SecurityError');}});
  await f.click(host.querySelector('[data-action="facility-layout"][data-id="list"]'));

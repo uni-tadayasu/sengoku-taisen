@@ -292,7 +292,7 @@
 
   function createUI(options = {}) {
     const doc = options.document || global.document;
-    let dialog, controller, returnFocus, disposed = false, timer, focusConfirmation = false, lastIdentity = '';
+    let dialog, controller, returnFocus, disposed = false, timer, focusConfirmation = false, lastIdentity = '', latestState = null, renderedState = null;
     const later = options.setTimeout || global.setTimeout, cancelTimer = options.clearTimeout || global.clearTimeout;
     function ensureDialog() {
       if (dialog || !doc) return;
@@ -320,12 +320,20 @@
     }
     function render(state) {
       if (disposed) return;
+      latestState = state;
       if (!state.open) {
+        global.SengokuInteractionGuard?.cancel?.(dialog); renderedState = null;
         if (dialog?.open) { dialog.close(); if (returnFocus?.isConnected) returnFocus.focus?.({ preventScroll: true }); }
         if (lastIdentity !== state.identity && dialog) dialog.querySelector('.cer-main').innerHTML = '';
         lastIdentity = state.identity; options.onChange?.(state); return;
       }
       ensureDialog(); if (!dialog) return;
+      const host = dialog, viewKey = value => JSON.stringify([value.identity, value.pane, value.mode, value.selectedId]);
+      const key = viewKey(state);
+      if (global.SengokuInteractionGuard?.defer?.(host, () => render(controller.snapshot()), {
+        force: !host.open || !renderedState || viewKey(renderedState) !== key || renderedState.authorized && !state.authorized || !renderedState.sending && state.sending,
+        current: () => { const fresh = controller.snapshot(); return !disposed && dialog === host && host.open && latestState === state && fresh.open && viewKey(fresh) === key; }
+      })) return;
       const main = dialog.querySelector('.cer-main'), top = main.scrollTop, html = markup(state);
       if (global.SengokuStableDOM?.patch) global.SengokuStableDOM.patch(main, html, { key: ['court-events', state.identity] });
       else {
@@ -333,7 +341,7 @@
         if (main.innerHTML !== html) main.innerHTML = html;
         if (field) { const node = doc.getElementById?.(field) || main.querySelector('#' + field); if (node) { node.focus?.({ preventScroll: true }); if (Number.isInteger(start) && node.setSelectionRange) try { node.setSelectionRange(start, end); } catch (_) {} } }
       }
-      if (main.scrollTop !== top) main.scrollTop = top;
+      if (!global.SengokuStableDOM?.patch && main.scrollTop !== top) main.scrollTop = top;
       for (const [name, value] of [['cer-prompt', state.prompt], ['cer-template-query', state.query], ['cer-duration', state.durationDays], ['cer-ai-template', state.templateId]]) {
         const node = main.querySelector('#' + name); if (node && node.value !== String(value)) node.value = String(value);
       }
@@ -341,7 +349,7 @@
       if (!dialog.open) dialog.showModal();
       if (focusConfirmation && state.confirmation) { const panel = main.querySelector('.cer-confirm'); panel?.focus?.({ preventScroll: true }); panel?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' }); }
       else if (state.change === 'result' && state.message && !state.pending) { const heading = main.querySelector('[data-cer-preview-title]'); heading?.focus?.({ preventScroll: true }); heading?.scrollIntoView?.({ block: 'start', behavior: 'instant' }); }
-      lastIdentity = state.identity; options.onChange?.(state);
+      lastIdentity = state.identity; renderedState = state; options.onChange?.(state);
     }
     controller = createController({ ...options, onChange: render });
     async function poll() {
@@ -353,7 +361,7 @@
     return {
       async open() { if (disposed) return false; if (!controller.snapshot().open) returnFocus = doc?.activeElement; return controller.open(); },
       close: () => controller.close(), refreshAccess: () => controller.refreshAccess(), refresh: () => controller.refresh(), getState: () => controller.snapshot(), controller,
-      dispose() { if (disposed) return; disposed = true; cancelTimer?.(timer); controller.dispose(); dialog?.remove(); dialog = null; }
+      dispose() { if (disposed) return; disposed = true; global.SengokuInteractionGuard?.cancel?.(dialog); cancelTimer?.(timer); controller.dispose(); dialog?.remove(); dialog = null; }
     };
   }
   let instance;

@@ -218,7 +218,7 @@ function render(frame){
  const html=selectedReport?genericReport(selectedReport):boardMarkup(data,filters,clock);
   const scroll=body.scrollTop,focused=doc.activeElement,reportFocus=body.contains(focused)?focused?.dataset?.travelReport:null,backFocus=body.contains(focused)&&focused?.hasAttribute?.('data-travel-back');
   if(global.SengokuStableDOM?.patch)global.SengokuStableDOM.patch(body,html);else body.innerHTML=html;
-  renderedShape=shape;dialogCounters=[...body.querySelectorAll('[data-travel-countdown]')];dialogProgress=[...body.querySelectorAll('[data-travel-progress]')];dialogWaits=[...body.querySelectorAll('[data-travel-wait]')];body.scrollTop=scroll;
+  renderedShape=shape;dialogCounters=[...body.querySelectorAll('[data-travel-countdown]')];dialogProgress=[...body.querySelectorAll('[data-travel-progress]')];dialogWaits=[...body.querySelectorAll('[data-travel-wait]')];if(!global.SengokuStableDOM?.patch)body.scrollTop=scroll;
   if(reportFocus||backFocus){const next=[...body.querySelectorAll('[data-travel-report],[data-travel-back]')].find(node=>backFocus?node.hasAttribute('data-travel-back'):node.dataset.travelReport===reportFocus);if(next&&doc.activeElement!==next)next.focus({preventScroll:true});}
  }
  for(const node of dialogCounters){const march=active.get(node.dataset.travelCountdown);if(march)text(node,countdown(march,clock));}

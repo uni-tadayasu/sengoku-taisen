@@ -75,6 +75,21 @@ test('each queued stage has its own clock and stays at zero progress until it ac
  h.c.refreshJobTimers();assert.notEqual(h.clocks[0].dataset.jobClock,h.clocks[1].dataset.jobClock);assert.match(h.clocks[0].textContent,/経過/);assert.match(h.clocks[1].textContent,/着工まで/);assert.equal(h.progress[1].style.width,'0%');
  h.game.state.jobs[0].remainingSeconds=20;h.game.state.jobs[0].remaining=1;h.c.refreshJobTimers();assert.match(h.clocks[0].textContent,/あと 20秒/);assert.match(h.clocks[1].textContent,/着工まで 20秒/);assert.match(h.clocks[1].textContent,/工期 1分00秒/);
 });
+test('completion removes only its own job row and retains later queue clocks, focus and scroll',()=>{
+ for(const renderName of ['jobsHtml','buildingQueueHtml']){
+  const h=harness();upgrade(h);upgrade(h);upgrade(h,'market');h.game.state.jobs[0].remainingSeconds=1;h.game.state.jobs[0].remaining=1;
+  vm.runInContext(fn('jobsHtml'),h.c);const stable=require('../stable-dom.js'),{host,doc}=setup();
+  const markup=()=>renderName==='jobsHtml'?h.c.jobsHtml():h.c.buildingQueueHtml('farm');
+  stable.patch(host,markup());const jobs=h.game.constructionJobs().filter(job=>job.id==='farm'),firstKey=h.c.jobKey(jobs[0]),nextKey=h.c.jobKey(jobs[1]);
+  const firstClock=host.querySelector('[data-job-clock="'+firstKey+'"]'),clock=host.querySelector('[data-job-clock="'+nextKey+'"]'),row=clock.closest('.job-item');
+  row.setAttribute('data-loaded','1');clock.focus();host.scrollTop=96;
+  h.game._cpuTurn=()=>[];h.game._advanceRealtime(1);stable.patch(host,markup());
+  assert.equal(firstClock.isConnected,false,renderName+' must remove the completed job');
+  assert.strictEqual(host.querySelector('[data-job-clock="'+nextKey+'"]'),clock,renderName+' must preserve the next countdown node');
+  assert.strictEqual(clock.closest('.job-item'),row);assert.equal(row.getAttribute('data-loaded'),'1');assert.strictEqual(doc.activeElement,clock);assert.equal(host.scrollTop,96);
+  assert.match(clock.textContent,/経過/,'the retained reservation clock becomes the running job');assert.equal(h.game.constructionJobs().filter(job=>job.id==='farm').length,1);
+ }
+});
 test('level 32 is the last reservation and the displayed facility remains at its completed level',()=>{
  const h=harness();h.game.state.buildings.farm=30;upgrade(h);upgrade(h);h.c.buildingModal('farm');assert.equal(h.game.state.buildings.farm,30);assert.equal(h.c.buildingTailLevel('farm'),32);assert.match(h.html(),/Lv\.32まで予約済み/);assert(!h.footer().includes('data-action="upgrade"'));h.controls.push({dataset:{action:'upgrade',id:'farm'}});h.c.refreshLiveControls();assert.equal(h.controls[0].disabled,true);
 });

@@ -187,7 +187,7 @@
     const top=resetScroll?0:scroll.scrollTop,focused=global.document.activeElement,focusKey=list.contains(focused)?focused?.dataset?.defenseOpen:null;
     const html=visible.map(rowMarkup).join('');
     if(global.SengokuStableDOM?.patch)global.SengokuStableDOM.patch(list,html);else if(list.innerHTML!==html)list.innerHTML=html;
-    scroll.scrollTop=top;
+    if(resetScroll||!global.SengokuStableDOM?.patch)scroll.scrollTop=top;
     if(focusKey&&global.document.activeElement!==focused){const next=Array.from(list.querySelectorAll('[data-defense-open]')).find(node=>node.dataset.defenseOpen===focusKey);(next||dialog.querySelector('[data-defense-refresh]'))?.focus({preventScroll:true});}
     text('[data-defense-count]',`${visible.length} / ${rows.length}拠点を表示（全${session.model.summary.bases}拠点）`);
     dialog.querySelector('[data-defense-empty]').hidden=rows.length>0;
@@ -205,7 +205,7 @@
     text('[data-defense-clock]',model.clockLabel);text('[data-defense-note]',model.note);
     dialog.querySelector('[data-defense-note]').hidden=!model.note;
     text('[data-defense-update]','計算時点の状況です。進行後は再計算できます。');
-    renderRows();scroll.scrollTop=scrollTop;return true;
+    renderRows();if(!global.SengokuStableDOM?.patch)scroll.scrollTop=scrollTop;return true;
   }
   function invalidate() {
     if(!session||!dialog?.open||!activeGame())return false;

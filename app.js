@@ -348,6 +348,7 @@
   }
   function renderHeader(clockOnly=false){
     if(window.SENGOKU_AT_TITLE===true)return;
+    if(window.SengokuInteractionGuard&&deferGameplayRefresh(document.body,()=>preserveInteraction(document.body,()=>renderHeader(false)),{key:renderHeader}))return;
     const s=state(),shared=window.SengokuWorldClock?.snapshot(),clock=shared?.clock,d=date(clock?.calendar?.turn);
     if(startPending){
       patchHTML($('#calendar'),`<b>${d.year}年 ${d.month}月</b><span>全員共通の暦</span>`);
@@ -421,7 +422,7 @@
     patchHTML($('#main'),html,{key:currentView,preserveSelectors:['#world-map']});
   }
 
-  function render(){if(window.SENGOKU_AT_TITLE===true)return;const syncPaint=refreshLiveControls.syncPaint;if(syncPaint){syncPaint.main=true;return;}renderHeader();nav();Promise.resolve().then(()=>{window.SengokuProgress?.refresh?.();window.SengokuRewards?.prime?.();});
+  function render(){if(window.SENGOKU_AT_TITLE===true)return;const syncPaint=refreshLiveControls.syncPaint;if(syncPaint){syncPaint.main=true;return;}if(window.SengokuInteractionGuard&&deferGameplayRefresh($('#main'),()=>preserveInteraction($('#main'),render),{force:$('#main')?.dataset.view!==(startPending?'start':currentView)}))return;renderHeader();nav();Promise.resolve().then(()=>{window.SengokuProgress?.refresh?.();window.SengokuRewards?.prime?.();});
     if(startPending){if(courtController){courtController.dispose();courtController=null;}if(fieldController){fieldController.destroy();fieldController=null;}if(roamingController){roamingController.dispose();roamingController=null;}if(covertController){covertController.dispose();covertController=null;}$('#main').dataset.view='start';patchHTML($('#main'),renderStartSelection(),{key:'start'});refreshLiveControls({refreshHints:false});window.SengokuDesktopFit?.refresh();window.SengokuHintsUI?.refresh?.();return;}
     if(currentView==='field'&&fieldController&&$('#shared-field')){fieldController.update(fieldOptions());refreshLiveControls({refreshHints:false});refreshJobTimers();window.SengokuDesktopFit?.refresh();window.SengokuHintsUI?.refresh?.();return;}
     if(currentView==='roaming'&&roamingController&&$('#roaming-field')){refreshLiveControls({refreshHints:false});window.SengokuDesktopFit?.refresh();window.SengokuHintsUI?.refresh?.();return;}
@@ -1056,7 +1057,7 @@
     return `${catalogChips('facility',facilityState,[['all','すべて'],['available','強化候補'],['affordable','資源充足'],['unbuilt','未建設'],['working','普請中'],['vacant','奉行未任命'],['complete','完成']])}<div class="catalog-result-summary"><p role="status"><strong>${list.length}</strong> / ${buildings.length}施設 · ${facilityPage} / ${pages}頁</p><button type="button" class="text-link" data-action="catalog-reset" data-kind="facility"${filtered?'':' disabled'}>条件をリセット</button></div>${notes[facilityState]?`<p class="catalog-filter-note">${notes[facilityState]}${facilityState==='affordable'?'<button type="button" class="text-link" data-action="facility-refresh">最新の資源で更新</button>':''}</p>`:''}<div class="facility-catalog${facilityLayout==='list'?' facility-catalog-list':''}">${list.slice((facilityPage-1)*pageSize,facilityPage*pageSize).map(row=>{
       const {building:b,level,maximum,job:j,unlock:u,cost,status}=row;
       const statusLabel={complete:'最高段階',working:'普請中',locked:'解放待ち',shortage:'資源不足',funded:'資源充足'}[status];
-      return `<section class="facility-entry" data-category="${esc(b.category)}" data-facility-entry="${b.id}">${window.SengokuArt?.facility(b.id,'facility-art',level||1)||''}<div class="facility-entry-heading"><span class="building-symbol">${icon(b.icon)}</span><div><small>${categoryNames[b.category]||'城下町'}</small><h3>${esc(b.name)}</h3></div><span class="facility-seal">${level?`<b>${level}</b><small>/ ${maximum}</small>`:'<small>未建設</small>'}</span></div><p class="facility-description">${esc(b.description)}</p><div class="facility-effect">${esc(b.effectText||b.output)}</div><div class="facility-management-meta">${facilityGovernorLabel(b.id,level)}<span class="facility-readiness" data-facility-status="${status}"${status==='shortage'||status==='funded'?' data-facility-funding':''}>${statusLabel}</span></div>${j?`<div class="notice">Lv.${j.targetLevel}へ${j.shared?'共同普請':'普請'}中 · <span data-job-clock="${jobKey(j)}">${esc(jobClockText(j))}</span>${sharedJobAttribution(j)}</div><div class="progress"><i data-job-progress="${jobKey(j)}" style="width:${j.queued?0:game.constructionProgress(j)}%"></i></div><button class="button gold full" data-action="building" data-id="${b.id}">${buildingTailLevel(b.id)<maximum?'次の増築を予約':'増築の予定を確認'}</button>`:level>=maximum?`<div class="notice">最高段階に到達</div><button class="button full" data-action="building" data-id="${b.id}">施設・奉行を確認</button>`:`${costHtml(cost)}<button class="button ${u.ok?'gold':''} full" data-action="building" data-id="${b.id}">${u.ok?(level?'増築・奉行を管理':'建設する'):esc(u.reason||`天守Lv.${u.requiredLevel}で解放`)}</button>`}</section>`;
+      return `<section class="facility-entry" data-stable-key="facility-${esc(b.id)}" data-category="${esc(b.category)}" data-facility-entry="${b.id}">${window.SengokuArt?.facility(b.id,'facility-art',level||1)||''}<div class="facility-entry-heading"><span class="building-symbol">${icon(b.icon)}</span><div><small>${categoryNames[b.category]||'城下町'}</small><h3>${esc(b.name)}</h3></div><span class="facility-seal">${level?`<b>${level}</b><small>/ ${maximum}</small>`:'<small>未建設</small>'}</span></div><p class="facility-description">${esc(b.description)}</p><div class="facility-effect">${esc(b.effectText||b.output)}</div><div class="facility-management-meta">${facilityGovernorLabel(b.id,level)}<span class="facility-readiness" data-facility-status="${status}"${status==='shortage'||status==='funded'?' data-facility-funding':''}>${statusLabel}</span></div>${j?`<div class="notice">Lv.${j.targetLevel}へ${j.shared?'共同普請':'普請'}中 · <span data-job-clock="${jobKey(j)}">${esc(jobClockText(j))}</span>${sharedJobAttribution(j)}</div><div class="progress"><i data-job-progress="${jobKey(j)}" style="width:${j.queued?0:game.constructionProgress(j)}%"></i></div><button class="button gold full" data-action="building" data-id="${b.id}">${buildingTailLevel(b.id)<maximum?'次の増築を予約':'増築の予定を確認'}</button>`:level>=maximum?`<div class="notice">最高段階に到達</div><button class="button full" data-action="building" data-id="${b.id}">施設・奉行を確認</button>`:`${costHtml(cost)}<button class="button ${u.ok?'gold':''} full" data-action="building" data-id="${b.id}">${u.ok?(level?'増築・奉行を管理':'建設する'):esc(u.reason||`天守Lv.${u.requiredLevel}で解放`)}</button>`}</section>`;
     }).join('')||'<div class="empty catalog-empty"><p>条件に合う施設はありません。</p><button type="button" class="button" data-action="catalog-reset" data-kind="facility">すべての施設を表示</button></div>'}</div>${pageControls('facility-page',facilityPage,pages)}`;
   }
   function renderFacilities(){
@@ -1250,11 +1251,11 @@
     return `<section class="panel staff-base-notice"><div class="panel-heading"><h2>${icon('users')}共同拠点</h2><span>共同普請</span></div><p>徳川家の共同本拠、京都御所の城郭・城下町を仲間と共に育てます。</p><div class="stat-row"><span>京都御所の城郭</span><b>Lv.${home.level} / ${castleLevelLimit(staffBaseId)}</b></div><div class="stat-row"><span>共同普請</span><b>${constructionCount(true)} / ${game.constructionSlots()} 件</b></div><p class="staff-base-note">着手した領主が自分の資源と指令1回を支払います。武将・研究・資源・奉行は個人ごとに保持します。</p>${ready?'':'<p class="notice" role="status">共同拠点の最新の成長を確認しています。確認後に共同普請できます。</p>'}<button class="button gold full staff-base-upgrade" data-action="staff-base-detail">${icon('castle')}京都御所の共同普請を開く</button></section>`;
   }
   function staffBaseModal(){modal('京都御所の共同普請','徳川家 · 共同本拠 · 仲間と成長を共有',game.isStaff?castleDetail(staffBaseId):'<div class="notice">スタッフ権限が変更されました。現在の役職を交流画面で確認してください。</div>',`<button class="button" data-action="close">閉じる</button>`,'staff-base',{id:staffBaseId});}
-  function jobsHtml(jobs=constructionJobs()){return `<div class="jobs-list${game.isStaff?' staff-base-jobs':''}">${jobs.map(j=>{const info=j.kind==='branch'?{name:j.name||window.SengokuBranches?.jobName?.(game,j)||window.SengokuBranches?.name?.(game,j.id)||'支拠点'}:(j.kind==='building'?data.buildings:j.kind==='castle'?data.castles:data.techs).find(b=>b.id===j.id),key=jobKey(j);return `<div class="job-item${j.shared?' staff-base-job':''}"><div class="job-top"><span>${esc(info?.name)} Lv.${j.targetLevel}${j.queued?' · 予約':''}${game.isStaff&&!j.shared?' · 個人':''}</span><small data-job-clock="${key}">${esc(jobClockText(j))}</small></div>${sharedJobAttribution(j)}<div class="progress"><i data-job-progress="${key}" style="width:${j.queued?0:game.constructionProgress(j)}%"></i></div></div>`;}).join('')}</div>`;}
+  function jobsHtml(jobs=constructionJobs()){return `<div class="jobs-list${game.isStaff?' staff-base-jobs':''}">${jobs.map(j=>{const info=j.kind==='branch'?{name:j.name||window.SengokuBranches?.jobName?.(game,j)||window.SengokuBranches?.name?.(game,j.id)||'支拠点'}:(j.kind==='building'?data.buildings:j.kind==='castle'?data.castles:data.techs).find(b=>b.id===j.id),key=jobKey(j);return `<div class="job-item${j.shared?' staff-base-job':''}" data-stable-key="job-${esc(key)}"><div class="job-top"><span>${esc(info?.name)} Lv.${j.targetLevel}${j.queued?' · 予約':''}${game.isStaff&&!j.shared?' · 個人':''}</span><small data-job-clock="${key}">${esc(jobClockText(j))}</small></div>${sharedJobAttribution(j)}<div class="progress"><i data-job-progress="${key}" style="width:${j.queued?0:game.constructionProgress(j)}%"></i></div></div>`;}).join('')}</div>`;}
 
   function buildingQueueHtml(id,chain=buildingChain(id)){
     if(!chain.length)return '';
-    return `<section class="construction-queue"><h3>${icon('castle')}連続増築 <small>Lv.${chain[chain.length-1].targetLevel}まで手配済み</small></h3><div class="jobs-list">${chain.map(job=>`<div class="job-item${job.shared?' staff-base-job':''}"><div class="job-top"><span>Lv.${job.targetLevel}へ · ${job.queued?'予約済み':'普請中'}</span><small data-job-clock="${jobKey(job)}">${esc(jobClockText(job))}</small></div>${sharedJobAttribution(job)}<div class="progress"><i data-job-progress="${jobKey(job)}" style="width:${job.queued?0:game.constructionProgress(job)}%"></i></div></div>`).join('')}</div><p class="subtitle">前の工事が終わると、次の段階へ順番に着工します。</p></section>`;
+    return `<section class="construction-queue"><h3>${icon('castle')}連続増築 <small>Lv.${chain[chain.length-1].targetLevel}まで手配済み</small></h3><div class="jobs-list">${chain.map(job=>`<div class="job-item${job.shared?' staff-base-job':''}" data-stable-key="job-${esc(jobKey(job))}"><div class="job-top"><span>Lv.${job.targetLevel}へ · ${job.queued?'予約済み':'普請中'}</span><small data-job-clock="${jobKey(job)}">${esc(jobClockText(job))}</small></div>${sharedJobAttribution(job)}<div class="progress"><i data-job-progress="${jobKey(job)}" style="width:${job.queued?0:game.constructionProgress(job)}%"></i></div></div>`).join('')}</div><p class="subtitle">前の工事が終わると、次の段階へ順番に着工します。</p></section>`;
   }
   function buildingAvailability(id,{cost,chain,usedSlots,writable=canMutate()}={}){
     const s=state(),building=(game.buildingCatalog?.()||data.buildings).find(row=>row.id===id);
@@ -2408,6 +2409,7 @@
   function refreshLiveControls({refreshHints=true}={}){
     if(refreshLiveControls.suspended||window.SENGOKU_AT_TITLE===true&&!activeModal)return;
     const syncPaint=refreshLiveControls.syncPaint;if(syncPaint){syncPaint.controls=true;syncPaint.hints=syncPaint.hints||refreshHints;return;}
+    if(window.SengokuInteractionGuard&&deferGameplayRefresh(document.body,()=>refreshLiveControls({refreshHints}),{key:refreshLiveControls}))return;
     refreshTouchHeaderStatus();
     if(!game?.state)return;
     if(currentView==='map')window.SengokuCourtEstate?.ensure?.();
@@ -2539,6 +2541,7 @@
   }
   function refreshJobTimers(){
     if(refreshJobTimers.suspended||window.SENGOKU_AT_TITLE===true&&!activeModal)return;
+    if(window.SengokuInteractionGuard&&deferGameplayRefresh(document.body,refreshJobTimers,{key:refreshJobTimers}))return;
     const active=node=>{const dialog=node.closest?.('dialog');return node.isConnected!==false&&dialog?.open!==false&&!node.closest?.('[hidden],[inert]')&&!(window.SENGOKU_AT_TITLE===true&&node.closest?.('#app'));};
     const nodes=selector=>window.SengokuLiveDOM?.nodes?.(selector)||document.querySelectorAll(selector);
     const clocks=Array.from(nodes('[data-job-clock]')).filter(active),bars=Array.from(nodes('[data-job-progress]')).filter(active);
@@ -2585,8 +2588,18 @@
     if(locator.data){const matches=[...container.querySelectorAll(locator.tag||'*')].filter(node=>Object.entries(locator.data).every(([key,value])=>node.dataset?.[key]===value));return matches[locator.index||0]||matches[0]||null;}
     let node=container;for(const index of locator.path||[]){node=node?.children?.[index];if(!node)return null;}return node;
   }
+  function deferGameplayRefresh(container,draw,{key=container,force=false}={}){
+    const guard=window.SengokuInteractionGuard;if(typeof guard?.defer!=='function'||!container)return false;
+    const view=currentView,epoch=roleEpoch,campaign=state().walking?.campaignId,started=!startPending;
+    const inModal=container.id==='modal-content'||Boolean(container.closest?.('#modal')),kind=activeModal,context=activeModalContext;
+    // Only presentation waits. Real access/lease changes still disable controls
+    // immediately, and every command checks the current model when clicked.
+    const urgent=!saveEnabled||!canMutate(true,true);
+    return guard.defer(key,draw,{force:force||urgent,current:()=>container.isConnected!==false&&currentView===view&&roleEpoch===epoch&&state().walking?.campaignId===campaign&&(!startPending)===started&&(!inModal||$('#modal')?.open&&activeModal===kind&&activeModalContext===context)});
+  }
   function preserveInteraction(container,draw){
     if(!container){draw();return;}
+    if(window.SengokuInteractionGuard&&deferGameplayRefresh(container,()=>preserveInteraction(container,draw)))return;
     const epoch=interactionEpoch,view=currentView,previous=interactionRestores.get(container),token={anchor:previous?.anchor??container.style?.overflowAnchor??'',epoch,view,pending:true},focused=document.activeElement,focus=interactionLocator(focused,container),selection=focus?{start:focused.selectionStart,end:focused.selectionEnd,direction:focused.selectionDirection}:null;
     interactionRestores.set(container,token);
     const pendingScroll=previous?.pending&&previous.epoch===epoch&&previous.view===view&&previous.scrollSnapshot;
@@ -2633,6 +2646,7 @@
   function diplomacyModal(id){const c=game.castle(id);if(!c)return;modal(`${c.owner}と同盟を結ぶ`,'6か月間、互いの領地への攻撃を停止します。',`<p>同盟は最大2勢力まで。同盟期間が終わると再び攻撃の対象になります。</p>${costHtml(game.diplomacyCost(id))}<p>指示を1回使います。</p>`,`<button class="button" data-action="close">やめる</button><button class="button gold" data-action="diplomacy" data-id="${id}">同盟を結ぶ</button>`,'diplomacy',{id});}
   function refreshActiveModal(){
     const syncPaint=refreshLiveControls.syncPaint;if(syncPaint){syncPaint.modal=true;return;}
+    if(window.SengokuInteractionGuard&&deferGameplayRefresh($('#modal-content'),refreshActiveModal))return;
     if((activeModal==='gacha-animation'||activeModal==='gacha-result')&&gachaPresentation&&gachaPresentation.scope!==gachaScope()){closeModal();return;}
     if($('#modal').open&&activeModal==='settings'){
       const panel=$('[data-deputy-officer-settings]');

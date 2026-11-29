@@ -5,6 +5,7 @@ const vm=require('node:vm');
 const {SengokuEngine:Engine,SENGOKU_DATA:catalog}=require('../engine.js');
 const planner=require('../command-center.js');
 const {setup}=require('./helpers/dom-model.cjs');
+const {bindInteractionGuard}=require('./helpers/interaction-guard-fixture.cjs');
 const source=fs.readFileSync(require.resolve('../command-center.js'),'utf8');
 const makeGame=()=>new Engine({seed:38,clan:'織田家'});
 const clock={elapsedMs:0,realNowMs:100000,running:true,speed:1};
@@ -167,6 +168,30 @@ test('switching from a preset back to custom restores the exact custom draft',()
 test('preset costs track new reservations without replacing focused controls',()=>{
   const h=mount();h.open({kind:'building',id:'farm'});const input=h.dialog.querySelector('[data-budget-target="gold"]'),choice=h.dialog.querySelector('[data-budget-choice]');choice.focus();
   const old=input.value;assert(h.game.upgrade('farm').ok);h.emit();assert.notEqual(input.value,old);assert.equal(input.value,String(h.game.costs('farm').gold));assert.equal(h.doc.activeElement,choice);h.ui.closePlanner();
+});
+test('the planner holds automatic cost changes and resumes from the newest game object',()=>{
+  const h=mount(),gesture=bindInteractionGuard(h.win);h.open({kind:'building',id:'farm'});
+  const button=h.dialog.querySelector('[data-budget-add]'),input=h.dialog.querySelector('[data-budget-target="gold"]'),balance=h.dialog.querySelector('[data-budget-current="gold"]'),old=input.value,before=balance.textContent;
+  button.focus();gesture.dispatch('pointerdown',{target:button});assert(h.game.upgrade('farm').ok);h.emit();
+  const next=Engine.fromSave(h.game.exportSave());next.state.resources.gold=54321;h.setGame(next);h.emit({...clock,speed:4});gesture.advance(3000);
+  assert.equal(input.value,old);assert.equal(balance.textContent,before);assert.equal(h.doc.activeElement,button);
+  gesture.dispatch('pointerup',{target:button});gesture.advance(220);
+  assert.equal(input.value,String(next.costs('farm').gold));assert.notEqual(input.value,old);assert.equal(balance.textContent,'54,321');assert.equal(h.doc.activeElement,button);h.ui.closePlanner();gesture.dispose();
+});
+test('planner choices and typed budgets stay immediate while a background refresh is waiting',()=>{
+  const h=mount(),gesture=bindInteractionGuard(h.win);gesture.dispatch('pointerdown',{target:h.launch});assert(h.open());
+  const choice=h.dialog.querySelector('[data-budget-choice]'),input=h.dialog.querySelector('[data-budget-target="gold"]');
+  h.game.state.resources.gold=0;h.emit();choice.value='custom';gesture.dispatch('change',{target:choice});
+  assert.equal(h.dialog.querySelector('[data-budget-goal]').textContent,'自由な予算');assert.equal(h.dialog.querySelector('[data-budget-current="gold"]').textContent,'0');
+  input.value='17000';gesture.dispatch('input',{target:input});assert.equal(h.dialog.querySelector('[data-budget-required="gold"]').textContent,'17,000');
+  gesture.dispatch('pointerup',{target:h.launch});gesture.advance(220);assert.equal(input.value,'17000');assert.equal(choice.value,'custom');h.ui.closePlanner();gesture.dispose();
+});
+test('a closed planner discards pending paints and a new goal opens immediately',()=>{
+  const h=mount(),gesture=bindInteractionGuard(h.win);h.open({kind:'building',id:'farm'});gesture.dispatch('wheel');
+  h.game.state.resources.gold=123;h.emit();h.ui.closePlanner();const before=h.dialog.textContent;
+  gesture.advance(220);assert.equal(h.dialog.textContent,before);
+  gesture.dispatch('wheel');assert(h.open({kind:'research',id:'cultivation'}));assert.match(h.dialog.querySelector('[data-budget-goal]').textContent,/灌漑農法/);
+  h.emit();h.win.SENGOKU_AT_TITLE=true;h.emit();assert.equal(h.dialog.open,false);assert.equal(h.counts.listeners,0);gesture.advance(220);gesture.dispose();
 });
 test('navigation and account changes release the shared subscription before leaving',()=>{
   const h=mount();h.open();h.dialog.querySelector('[data-budget-go="research"]').dispatchEvent({type:'click'});assert.deepEqual(h.navigated,['research']);assert.equal(h.dialog.open,false);assert.equal(h.counts.listeners,0);

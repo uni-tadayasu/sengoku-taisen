@@ -1,5 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),{createController,createUI,cleanSnapshot,cleanResult,transferPreview,pageMarkup}=require('../troop-garrisons.js'),stable=require('../stable-dom.js'),{setup:domSetup}=require('./helpers/dom-model.cjs');
+const {interactionFixture}=require('./helpers/interaction-fixture.cjs');
 const tests=[],test=(name,run)=>tests.push([name,run]),copy=value=>JSON.parse(JSON.stringify(value));
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return{promise,resolve,reject};};
 const drain=async()=>{for(let i=0;i<14;i++)await Promise.resolve();};
@@ -76,6 +77,17 @@ test('real dialog rendering retains the focused count and scroll during status u
  const h=fixture(),previous=global.SengokuStableDOM;global.SengokuStableDOM=stable;const ui=createUI({...h.options,document:dom.doc,autoPoll:false,setTimeout:()=>1,clearTimeout:()=>{}});
  try{await ui.open();ui.controller.setDestination('sunpu');ui.controller.setAmount('125');const input=dom.doc.querySelector('#troop-garrison-send-amount'),body=dom.doc.querySelector('[data-garrison-body]');input.focus();body.scrollTop=300;await ui.controller.refresh();assert.strictEqual(dom.doc.querySelector('#troop-garrison-send-amount'),input);assert.strictEqual(dom.doc.activeElement,input);assert.equal(input.value,'125');assert.equal(body.scrollTop,300);assert(dom.doc.querySelector('[data-garrison-form="recall"]'));}
  finally{ui.dispose();h.controller.dispose();global.SengokuStableDOM=previous;}
+});
+test('garrison background reads wait for the gesture while revoked write access disables immediately',async()=>{
+ const dom=domSetup(),gesture=interactionFixture(dom.doc),h=fixture(),previousStable=global.SengokuStableDOM,previousGuard=global.SengokuInteractionGuard;global.SengokuStableDOM=stable;global.SengokuInteractionGuard=gesture.guard;
+ const ui=createUI({...h.options,document:dom.doc,autoPoll:false,setTimeout:()=>1,clearTimeout(){}});
+ try{
+  await ui.open();ui.controller.setDestination('sunpu');const body=dom.doc.querySelector('[data-garrison-body]'),button=body.querySelector('[type="submit"]'),before=body.innerHTML;
+  gesture.dispatch('pointerdown',{pointerId:1,target:button});gesture.advance(0);h.data.army.troops=2000;await ui.controller.refresh({quiet:true});gesture.advance(1000);
+  assert.equal(body.innerHTML,before);assert.equal(button.disabled,false);gesture.dispatch('pointerup',{pointerId:1,target:button});gesture.advance(1000);assert.notEqual(body.innerHTML,before);assert(button.isConnected);
+  gesture.dispatch('pointerdown',{pointerId:2,target:button});gesture.advance(0);h.data.army.troops=1500;await ui.controller.refresh({quiet:true});h.setContext({...h.getContext(),writable:false});await ui.refreshIdentity();assert.equal(button.disabled,true);
+  ui.close();gesture.dispatch('pointerup',{pointerId:2,target:button});gesture.advance(1000);assert.equal(dom.doc.querySelector('dialog').open,false);
+ }finally{ui.dispose();h.controller.dispose();gesture.dispose();global.SengokuStableDOM=previousStable;global.SengokuInteractionGuard=previousGuard;}
 });
 
 (async()=>{for(const[name,run]of tests){await run();console.log('PASS '+name);}console.log(tests.length+' vacant-castle garrison UI checks passed. No live requests.');})().catch(error=>{console.error(error);process.exitCode=1;});
