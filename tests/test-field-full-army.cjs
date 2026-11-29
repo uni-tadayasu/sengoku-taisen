@@ -87,6 +87,27 @@ test('full selection remains bounded by server availability, local changes and e
   assert.equal(F.attackTroopBounds({...ctx.me, attack:{...ctx.me.attack, maxTroops:0}}, ctx.state, rules).maximum, 0);
   assert.equal(F.attackTroopBounds({}, ctx.state, rules).maximum, 0);
 });
+test('second and third marches use remaining soldiers, while a fourth is blocked', () => {
+  const ctx = context(9000), m = id => ({id, kind:'castle', army:['traveling_'+id], troops:2000});
+  ctx.state.army = ['ready_general']; ctx.state.march = m('one');
+  assert.equal(F.attackValidation({...ctx, troops:9000}).ok, true);
+  ctx.state.marchQueue = [m('two')];
+  assert.equal(F.attackValidation({...ctx, troops:9000}).ok, true);
+  assert.equal(F.attackTroopBounds(ctx.me, ctx.state, ctx.rules).maximum, 9000);
+  assert.equal(F.attackValidation({...ctx, troops:11000}).ok, false, 'reserved soldiers cannot be reused');
+  ctx.state.marchQueue.push(m('three'));
+  const blocked = F.attackValidation({...ctx, troops:1000});
+  assert.equal(blocked.ok, false); assert.equal(blocked.code, 'MARCH_ACTIVE'); assert.match(blocked.message, /3部隊/);
+  ctx.state.marchQueue.shift(); assert.equal(F.attackValidation({...ctx, troops:1000}).ok, true);
+});
+test('a general in any departing army must be replaced before the next departure', () => {
+  const ctx = context(9000); ctx.state.army = ['general_b'];
+  ctx.state.march = {id:'one', army:['general_a']};
+  ctx.state.marchQueue = [{id:'two', army:['general_b']}];
+  const blocked = F.attackValidation({...ctx, troops:1000});
+  assert.equal(blocked.ok, false); assert.equal(blocked.code, 'OFFICER_MARCHING'); assert.match(blocked.message, /軍団編成/);
+  ctx.state.army = ['general_c']; assert.equal(F.attackValidation({...ctx, troops:1000}).ok, true);
+});
 test('large force estimates show exact reserves and verified court military effects', () => {
   const ctx = context(), normal = F.estimateBattle(ctx), strengthened = F.estimateBattle({...ctx, combatEffects:{military:.25}});
   assert.equal(normal.ok, true); assert.equal(normal.allTroops, true); assert.equal(normal.reserveAfter.troops, 0);
@@ -110,6 +131,22 @@ for (const territory of [false, true]) test((territory ? 'occupied territory' : 
     await f.click('attack');
     assert.equal(f.posts.length, 1);
     assert.deepEqual(f.posts[0], {route:'/field/attack', data:{targetPlayerId:'rival', targetCastleId:territory ? 'inuyama' : 'odawara', troops:1234567, tactic:'balanced'}});
+  } finally { f.controller.destroy(); }
+});
+test('mounted field reports the three slots and updates the departure guard after arrival', async () => {
+  const f = fixture({troops:9000});
+  try {
+    f.ctx.state.march = {id:'one', army:['general_a']};
+    f.ctx.state.marchQueue = [{id:'two', army:['general_b']}];
+    await f.controller.refresh(); await f.click('select-player');
+    assert.match(f.node('[data-field-march-capacity]').textContent, /2 \/ 3部隊/);
+    assert.equal(f.node('[data-field-action="confirm-attack"]').disabled, false);
+    f.ctx.state.marchQueue.push({id:'three', army:['general_c']}); f.controller.update();
+    assert.match(f.node('[data-field-march-capacity]').textContent, /3 \/ 3部隊/);
+    assert.equal(f.node('[data-field-action="confirm-attack"]').disabled, true);
+    await f.click('confirm-attack'); assert.equal(f.posts.length, 0);
+    f.ctx.state.marchQueue.pop(); f.controller.update();
+    assert.equal(f.node('[data-field-action="confirm-attack"]').disabled, false);
   } finally { f.controller.destroy(); }
 });
 test('insufficient rice preserves all selected troops and blocks sending', async () => {
@@ -162,3 +199,4 @@ test('followers cannot select or adopt a new full troop plan', async () => {
   for (const [name, run] of cases) { await run(); console.log('PASS ' + name); }
   console.log(cases.length + ' full army field checks passed.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
+

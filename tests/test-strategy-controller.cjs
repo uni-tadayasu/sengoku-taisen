@@ -5,14 +5,14 @@ const clone=value=>JSON.parse(JSON.stringify(value));
 const drain=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
 function deferred(){let resolve,reject;return{promise:new Promise((yes,no)=>{resolve=yes;reject=no;}),get resolve(){return resolve;},get reject(){return reject;}};}
 function harness(){
- let time=0,tid=0,uid=0,accessCallback;const timers=new Map(),events=new Map(),calls={begin:[],step:[],stop:[]},access={scopeId:'local/player/campaign/role/cycle',canRun:true,canAct:true,runId:null,reason:'ready',message:'出陣できます。'};
+ let time=0,tid=0,uid=0,accessCallback,marchesCallback;const timers=new Map(),events=new Map(),calls={begin:[],step:[],stop:[]},access={scopeId:'local/player/campaign/role/cycle',canRun:true,canAct:true,runId:null,reason:'ready',message:'出陣できます。'};
  const window={addEventListener(name,fn){if(!events.has(name))events.set(name,new Set());events.get(name).add(fn);},removeEventListener:(name,fn)=>events.get(name)?.delete(fn)},document={hidden:false,visibilityState:'visible',addEventListener:window.addEventListener,removeEventListener:window.removeEventListener};
  const decision={action:'attack',castleId:'himeji',castleName:'姫路城',tacticName:'堅陣',reason:'戦力を確認しました。',progress:{battles:0,maxBattles:3,remaining:3}};
  const bridge={getStrategyAccess:()=>({...access}),previewStrategy:text=>({ok:true,summary:text,policy:{maxBattles:3},decision:clone(decision)}),beginStrategy(text){calls.begin.push(text);access.runId='run-'+(++uid);return{ok:true,runId:access.runId,scopeId:access.scopeId,policy:{maxBattles:3},decision:clone(decision)};},stepStrategy(id){calls.step.push(id);return{ok:true,executed:true,decision:clone(decision),battle:{castleName:'姫路城',won:true,ourLost:20},message:'姫路城を占領しました。'};},stopStrategy(id){calls.stop.push(id);if(access.runId===id)access.runId=null;return{ok:true};}};
- const controller=createController({window,document,bridge:()=>bridge,now:()=>time,intervalMs:1,setTimeout:(fn,delay)=>{const id=++tid;timers.set(id,{fn,at:time+delay});return id;},clearTimeout:id=>timers.delete(id),subscribeAccess:fn=>{accessCallback=fn;return()=>{accessCallback=null;};},subscribeClock:()=>()=>{}});
+ const controller=createController({window,document,bridge:()=>bridge,now:()=>time,intervalMs:1,setTimeout:(fn,delay)=>{const id=++tid;timers.set(id,{fn,at:time+delay});return id;},clearTimeout:id=>timers.delete(id),subscribeAccess:fn=>{accessCallback=fn;return()=>{accessCallback=null;};},subscribeClock:()=>()=>{},subscribeMarches:fn=>{marchesCallback=fn;return()=>{marchesCallback=null;};}});
  async function advance(ms){const end=time+ms;for(let i=0;i<1000;i++){const next=[...timers].filter(([,t])=>t.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!next)break;time=next[1].at;timers.delete(next[0]);next[1].fn();await drain();}time=end;await drain();}
  function fire(name){for(const fn of [...events.get(name)||[]])fn();}
- return{controller,window,document,bridge,access,calls,timers,advance,fire,notify:()=>accessCallback?.()};
+ return{controller,window,document,bridge,access,calls,timers,advance,fire,notify:()=>accessCallback?.(),notifyMarches:data=>marchesCallback?.(data)};
 }
 let count=0;async function test(name,fn){await fn();count++;console.log('PASS '+name);}
 (async()=>{
@@ -43,6 +43,25 @@ let count=0;async function test(name,fn){await fn();count++;console.log('PASS '+
  });
  await test('the confirmed final attack stays at one, a new run starts at zero, and an unconfirmed result does not advance the displayed count',async()=>{
   for(const confirmed of [true,false]){const h=harness();h.bridge.stepStrategy=()=>({ok:confirmed,executed:true,confirmed,stop:true,message:confirmed?'設定した出陣回数に達しました。':'同期を確認しています。',battle:{won:true,castleName:'姫路城'},decision:{action:'attack',castleName:'姫路城',progress:{battles:0,maxBattles:1,remaining:1}},nextDecision:{action:'stop',progress:{battles:1,maxBattles:1,remaining:0}}});await h.controller.start('1回まで攻める');await h.advance(0);assert.equal(h.controller.getState().proposal.decision.progress.battles,confirmed?1:0);assert.equal(h.controller.getState().history.length,1);assert.equal(h.controller.getState().history[0].confirmed,confirmed);h.controller.refreshAccess();assert.equal(h.controller.getState().proposal.decision.progress.battles,confirmed?1:0,'Refreshing a completed run preserves its count');assert.equal((await h.controller.start('1回まで攻める')).ok,true);assert.equal(h.controller.getState().proposal.decision.progress.battles,0,'A new run uses a fresh zero-battle preview');h.controller.dispose();}
+ });
+ await test('long marches stay in the eight-row history while shorter follow-up battles finish',async()=>{
+  const h=harness();let count=0;
+  h.bridge.stepStrategy=id=>{h.calls.step.push(id);const n=++count;return{ok:true,executed:true,marchId:'army_'+n,marching:n<=2,confirmed:true,decision:{castleName:'目的地'+n},...(n<=2?{}:{battle:{won:true,ourLost:20}})};};
+  await h.controller.start('並行して進軍');await h.advance(88000);
+  assert.equal(count,12);const history=h.controller.getState().history;assert.equal(history.length,8);
+  for(const id of ['army_1','army_2'])assert.equal(history.find(row=>row.marchId===id)?.marching,true);
+  h.controller.dispose();
+ });
+ await test('confirmed arrivals refresh the other armies after AI stops without scheduling new attacks',async()=>{
+  const h=harness();let count=0;
+  h.bridge.stepStrategy=id=>{h.calls.step.push(id);return{ok:true,executed:true,marchId:'army_'+(++count),marching:true,confirmed:true,decision:{castleName:'目的地'+count}};};
+  await h.controller.start('三部隊まで進軍');await h.advance(16000);assert.equal(count,3);h.controller.stop();
+  const results={active:[],history:[{id:'army_2',status:'resolved',battle:{won:true,ourLost:12}},{id:'army_3',status:'cancelled',message:'帰還しました。'}]};
+  h.notifyMarches(results);let history=h.controller.getState().history;
+  assert.equal(history.find(row=>row.marchId==='army_1').marching,true);assert.equal(history.find(row=>row.marchId==='army_2').won,true);assert.equal(history.find(row=>row.marchId==='army_2').ourLost,12);assert.equal(history.find(row=>row.marchId==='army_3').cancelled,true);
+  h.notifyMarches(results);assert.equal(h.controller.getState().history.length,3);await h.advance(60000);assert.equal(count,3);assert.equal(h.controller.getState().active,false);assert.equal(h.timers.size,0);
+  h.access.scopeId='different-campaign';h.notifyMarches({history:[{id:'army_1',status:'resolved',battle:{won:false,ourLost:99}}]});assert.equal(h.controller.getState().history.find(row=>row.marchId==='army_1').marching,true,'other identities cannot alter retained history');
+  h.controller.dispose();
  });
  console.log(`${count} military strategy lifecycle checks passed. No external requests.`);
 })().catch(error=>{console.error(error);process.exitCode=1;});

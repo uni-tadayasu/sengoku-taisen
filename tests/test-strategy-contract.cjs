@@ -22,7 +22,7 @@ checks.push('campaign, cycle, home and authenticated-role changes retire the pri
 const loss=make(),lossPolicy=loss.compileStrategy('弱い城から攻める').policy,lossPlan=loss.planStrategy(lossPolicy);
 loss.random=()=>0.9999;const departure=loss.executeStrategy(lossPolicy,lossPlan);
 assert(departure.ok&&departure.marching);assert.equal(departure.battle,undefined);
-assert.equal(loss.planStrategy(lossPolicy).code,'STRATEGY_MARCHING');assert.equal(loss.state.stats.battles,0);
+assert.equal(loss.planStrategy(lossPolicy).code,'STRATEGY_OFFICERS');assert.equal(loss.state.stats.battles,0);
 let remaining=departure.march.remainingMs/1000;const receipts=[];
 while(remaining>0){const seconds=Math.min(remaining,5);receipts.push(...loss.tick(seconds).marchResults);remaining-=seconds;}
 assert.equal(receipts.length,1);const [arrival]=receipts;

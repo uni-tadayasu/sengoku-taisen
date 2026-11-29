@@ -31,7 +31,7 @@ async function eventGame(ctx,raw,now,snapshot=null){
   const normalized=h.normalizeGameSave(save,current,now,{reading:true,clock}),courtEstate=await h.courtEstateContext(db,current,normalized,clock,now);
   const game=GameEngine.fromSave(normalized,GAME_OFFICERS,{courtEstateProjection:courtEstate.projection,isSento:!!current.is_sento,isAdmin:!!current.is_admin,isDeputy:!!current.is_deputy,isStaff:!!current.is_staff,isCourtProtected:!!current.is_court_protected});
   game.eventElapsedMs=clock.elapsedMs;
-  if(game.state.march?.authority==='server')await restoreServerMarch(db,user.id,{state:game.state});
+  if(GameEngine.activeMarches(game.state).some(m=>m.authority==='server'))await restoreServerMarch(db,user.id,{state:game.state});
   game.state.officerHealth=GameEngine.projectOfficerHealth(game.state,clock.elapsedMs);
   if(current.is_staff&&!current.is_admin){
    const shared=snapshot?.staffBase||(await eventStmt(db,"SELECT state_json FROM staff_base WHERE id='kyoto_gosho'").first())?.state_json;

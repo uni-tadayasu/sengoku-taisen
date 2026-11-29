@@ -32,5 +32,26 @@ let tests=0;async function test(name,run){await run();tests++;console.log('PASS 
  await test('campaign change discards the old acceptance before applying it',async()=>{const h=setup();h.control.onPost=async body=>{h.ctx.state().walking.campaignId='new_story';return h.receipt(body);};await assert.rejects(h.ctx.departCampaign('castle','odawara','balanced',1000),e=>e.code==='STALE_IDENTITY');assert.equal(h.accepted.length,0);assert.equal(h.ctx.state().march,null);});
  await test('local departure rolls back its escrow when saving fails',async()=>{const h=setup();h.ctx.syncAccess.linked=false;const before=clone(h.ctx.state());h.control.saveFail=true;const r=await h.ctx.departCampaign('castle','odawara','balanced',1000);assert.equal(r.ok,false);assert.deepEqual(clone(h.ctx.state()),before);assert.equal(h.sent.length,0);});
  await test('AI uses the same server departure, waits for its march, then reacts to an arrival receipt',async()=>{const h=setup();h.ctx.strategyRun={id:'run_one',scopeId:'scope',active:true,policy:{}};const departed=await h.ctx.stepStrategy('run_one');assert.equal(departed.ok,true,departed.message);assert.equal(departed.executed,true);assert.equal(departed.marching,true);assert.equal(departed.battle,null);assert.equal(h.control.localCalls,0);assert.equal(h.ctx.strategyRun.pendingMarchId,'march_one');assert.equal(h.pending().length,0);const waiting=await h.ctx.stepStrategy('run_one');assert.equal(waiting.waiting,true);assert.equal(h.sent.length,1);h.ctx.game.state.march=null;h.ctx.game.state.marchHistory=[{id:'march_one',kind:'castle',status:'resolved',battle:{won:false,ourLost:250}}];const arrived=await h.ctx.stepStrategy('run_one');assert.equal(arrived.arrived,true);assert.equal(arrived.stop,true);assert.equal(arrived.battle.won,false);assert.equal(h.sent.length,1);assert.equal(h.ctx.strategyRun.active,false);});
+ await test('local travel projection includes every army without duplicating the legacy first march',()=>{
+  const marches=[{id:'one'},{id:'two'},{id:'three'}],history=[{id:'done',status:'resolved'}],state={march:marches[0],marchQueue:marches.slice(1),marchHistory:history,covert:{dispatches:[],history:[]}};
+  const ctx={state:()=>state,game:{getMarchStatuses:()=>marches,getMarchStatus:()=>marches[0]}};vm.createContext(ctx);vm.runInContext(fn('localMarches'),ctx);
+  assert.deepEqual(clone(ctx.localMarches()).map(m=>m.id),['one','two','three','done']);
+ });
+ await test('AI tracks three departures and processes an out-of-order arrival before opening the next slot',async()=>{
+  const h=setup(),active=()=>[h.ctx.state().march,...(h.ctx.state().marchQueue||[])].filter(Boolean);
+  h.ctx.state().troops=10000;h.ctx.game.getMarchStatuses=active;
+  h.ctx.game.planStrategy=()=>active().length>=3?{ok:true,action:'wait',code:'STRATEGY_MARCHING',reason:'3部隊が進軍中'}:{ok:true,action:'attack',castleId:'odawara',castleName:'小田原城',tactic:'balanced',tacticName:'正攻法',troops:1000};
+  h.control.onPost=async body=>{const r=h.receipt(body);r.march.id='march_'+h.sent.length;const all=[...active(),{id:r.march.id,kind:'castle',authority:'server'}];h.control.serverState={...clone(h.ctx.state()),troops:h.ctx.state().troops-1000,command:h.ctx.state().command-1,march:all[0],marchQueue:all.slice(1)};return r;};
+  h.ctx.strategyRun={id:'parallel_run',scopeId:'scope',active:true,policy:{}};
+  for(let i=1;i<=3;i++){const departed=await h.ctx.stepStrategy('parallel_run');assert.equal(departed.executed,true,departed.message);assert.equal(active().length,i);}
+  assert.deepEqual(clone(h.ctx.strategyRun.pendingMarchIds),['march_1','march_2','march_3']);assert.equal(h.ctx.state().troops,7000);
+  const waiting=await h.ctx.stepStrategy('parallel_run');assert.equal(waiting.waiting,true);assert.equal(h.sent.length,3);
+  h.ctx.state().marchQueue=h.ctx.state().marchQueue.filter(m=>m.id!=='march_2');h.ctx.state().marchHistory=[{id:'march_2',kind:'castle',status:'resolved',battle:{won:true}}];h.ctx.state().command=1;
+  const arrived=await h.ctx.stepStrategy('parallel_run');assert.equal(arrived.arrived,true);assert.equal(arrived.marchId,'march_2');assert.equal(arrived.stop,false);assert.deepEqual(clone(h.ctx.strategyRun.pendingMarchIds),['march_1','march_3']);
+  assert.equal((await h.ctx.stepStrategy('parallel_run')).executed,true);assert.equal(h.sent.length,4);assert.equal(active().length,3);
+  h.ctx.state().marchQueue=h.ctx.state().marchQueue.filter(m=>m.id!=='march_3');h.ctx.state().marchHistory.unshift({id:'march_3',kind:'castle',status:'resolved',battle:{won:false}});
+  const defeat=await h.ctx.stepStrategy('parallel_run');assert.equal(defeat.marchId,'march_3');assert.equal(defeat.stop,true);assert.equal(h.ctx.strategyRun.active,false);assert.equal(h.sent.length,4);
+ });
  console.log(`Travel bridge: ${tests} scenarios passed; no live requests.`);
 })().catch(error=>{console.error(error);process.exitCode=1;});
+

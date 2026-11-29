@@ -37,7 +37,7 @@ test('a final command pays at departure and the victory or defeat arrives once',
   const g=make(),target=g.adjacentTargets()[0];g.state.command=1;g.random=()=>0;
   const policy=g.compileStrategy(target.name+'を目指す。5回まで').policy,result=g.executeStrategy(policy,g.planStrategy(policy));
   assert(result.ok&&result.marching);assert.equal(g.state.command,0);
-  assert.equal(g.planStrategy(policy).code,'STRATEGY_MARCHING');
+  assert.equal(g.planStrategy(policy).code,'STRATEGY_OFFICERS');
   assert(arrive(g,result.march).battle.won);assert.equal(g.planStrategy(policy).code,'STRATEGY_TARGET_REACHED');
   const losing=make();losing.random=()=>.9999;
   const p=losing.compileStrategy('弱い城から攻める').policy,r=losing.executeStrategy(p,losing.planStrategy(p));
@@ -49,3 +49,4 @@ test('scope, source readiness, command, clock and resource constraints prevent e
  for(const change of [g=>g.state.command=0,g=>g.state.realtime.running=false,g=>g.state.resources.rice=100,g=>g.state.troops=300]){const g=make(),p=g.compileStrategy('弱い城から攻める').policy;change(g);const before=JSON.stringify(g.state),d=g.planStrategy(p);assert.equal(d.action,'wait');assert.equal(g.executeStrategy(p,d).ok,false);assert.equal(JSON.stringify(g.state),before);}const staff=make({isStaff:true}),p=staff.compileStrategy('弱い城から攻める').policy;assert.equal(staff.planStrategy(p).code,'STAFF_BASE_PENDING');});
 test('manual battle counts toward the run limit and full exact tokens reject forged decisions',()=>{const g=make(),p=g.compileStrategy('弱い城から攻める。1回まで').policy,d=g.planStrategy(p),before=JSON.stringify(g.state);assert.equal(g.executeStrategy(p,{...d,troops:d.troops+1}).ok,false);assert.equal(JSON.stringify(g.state),before);g.random=()=>0;assert(g.attack(d.castleId,d.tactic,d.troops).ok);assert.equal(g.planStrategy(p).code,'STRATEGY_LIMIT');});
 let snapshot;for(const [name,fn] of tests){fn();console.log('PASS '+name);}console.log(tests.length+' strategy engine checks passed.');
+

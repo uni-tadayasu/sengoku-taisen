@@ -6,15 +6,17 @@ import {GameEngine,GAME_OFFICERS} from './game-runtime.js';
 import {guardLordSupport,prepareResidencyCpuLosses} from './residency.js';
 const S=(db,sql,...args)=>db.prepare(sql).bind(...args),R=x=>x?.results||[];
 export const MARCH_GATE="EXISTS(SELECT 1 FROM battle_marches WHERE id=? AND status='marching' AND commit_token=?)";
+export const MAX_ACTIVE_MARCHES=3;
 export function marchDto(row,clock,now=Date.now()){
  if(!row)return null;const payload=JSON.parse(row.payload_json),result=row.result_json?JSON.parse(row.result_json):null;
  return{id:row.id,requestId:row.request_id,kind:row.kind,status:row.status,timeBasis:'world',sourceCastleId:row.source_castle_id,sourceName:payload.marker?.travel?.sourceName||row.source_castle_id,targetCastleId:row.target_castle_id,targetPlayerId:row.target_player_id||null,targetName:row.target_name,distanceKm:Number(row.distance_km),durationMs:Number(row.duration_ms),departedAtMs:Number(row.departed_ms),arrivesAtMs:Number(row.arrives_ms),remainingMs:row.status==='marching'?Math.max(0,Number(row.arrives_ms)-Number(clock.elapsedMs)):0,troops:Number(row.troops),...(payload.rally?{operationId:payload.rally.operationId}:{}),travel:payload.marker?.travel||payload.nativeMarch?.travel||null,...(result?{battle:result.battle||null,message:result.message||'',resolvedAt:result.resolvedAt||null}:{message:'目的地へ進軍しています。到着後に戦況を確認して合戦を行います。'})};
 }
 export async function findMarch(db,actorId,requestId){return S(db,'SELECT * FROM battle_marches WHERE actor_id=? AND request_id=?',actorId,requestId).first();}
-export async function activeMarch(db,actorId){return S(db,"SELECT * FROM battle_marches WHERE actor_id=? AND status='marching'",actorId).first();}
+export async function activeMarches(db,actorId){return R(await S(db,"SELECT * FROM battle_marches WHERE actor_id=? AND status='marching' ORDER BY created_at,id",actorId).all());}
+export async function activeMarch(db,actorId){return (await activeMarches(db,actorId))[0]||null;}
 export async function battleMarches(db,actorId,clock,now){
- const values=R(await S(db,'SELECT * FROM battle_marches WHERE actor_id=? ORDER BY created_at DESC,id DESC LIMIT 30',actorId).all());
- return{active:values.filter(x=>x.status==='marching').map(x=>marchDto(x,clock,now)),history:values.filter(x=>x.status!=='marching').slice(0,20).map(x=>marchDto(x,clock,now))};
+ const active=await activeMarches(db,actorId),history=R(await S(db,"SELECT * FROM battle_marches WHERE actor_id=? AND status<>'marching' ORDER BY created_at DESC,id DESC LIMIT 20",actorId).all());
+ return{active:active.map(x=>marchDto(x,clock,now)),history:history.map(x=>marchDto(x,clock,now)),limit:MAX_ACTIVE_MARCHES};
 }
 export function serverMarchMarker(record){
  const payload=JSON.parse(record.payload_json),marker=payload.marker;
@@ -24,9 +26,11 @@ export function serverMarchMarker(record){
  return{...marker,...(Array.isArray(army)?{army:[...army]}:{})};
 }
 export async function restoreServerMarch(db,actorId,save){
- if(!save)return save;const row=await activeMarch(db,actorId);
- if(row)save.state.march=serverMarchMarker(row);
- else if(save.state.march?.authority==='server')save.state.march=null;
+ if(!save)return save;const rows=await activeMarches(db,actorId),current=GameEngine.activeMarches(save.state),byId=new Map(rows.map(row=>[row.id,serverMarchMarker(row)]));
+ // Keep the user's departure order while replacing every marker from the
+ // reservation ledger. A later arrival never discards another active army.
+ const restored=current.filter(m=>byId.has(m.id)).map(m=>{const marker=byId.get(m.id);byId.delete(m.id);return marker;});
+ GameEngine.setActiveMarches(save.state,rows.length?[...restored,...byId.values()]:current.filter(m=>m.authority!=='server'));
  return save;
 }
 export function marchRecord({user,requestId,kind,save,travel,targetPlayerId=null,targetCampaignId=null,targetName,troops,tactic,foodCost,commandCost=1,clock,now,digest,payload={}}){
@@ -37,7 +41,7 @@ export function marchRecord({user,requestId,kind,save,travel,targetPlayerId=null
 }
 export function insertMarch(db,row,guard,args){
  const columns=['id','actor_id','request_id','kind','campaign_id','source_castle_id','target_castle_id','target_player_id','target_campaign_id','target_name','troops','food_cost','command_cost','departed_ms','arrives_ms','duration_ms','distance_km','status','request_hash','payload_json','commit_token','created_at','updated_at'];
- return S(db,`INSERT INTO battle_marches(${columns.join(',')}) SELECT ${columns.map(()=>'?').join(',')} WHERE ${guard} AND NOT EXISTS(SELECT 1 FROM battle_marches WHERE actor_id=? AND status='marching') ON CONFLICT DO NOTHING`,...columns.map(k=>row[k]),...args,row.actor_id);
+ return S(db,`INSERT INTO battle_marches(${columns.join(',')}) SELECT ${columns.map(()=>'?').join(',')} WHERE ${guard} AND (SELECT COUNT(*) FROM battle_marches WHERE actor_id=? AND status='marching')<${MAX_ACTIVE_MARCHES} ON CONFLICT DO NOTHING`,...columns.map(k=>row[k]),...args,row.actor_id);
 }
 export function finishMarchStatement(db,row,status,result,now,parentGate,parentArgs){return S(db,`UPDATE battle_marches SET status=?,result_json=?,revision=revision+1,updated_at=? WHERE id=? AND status='marching' AND revision=? AND ${parentGate}`,status,JSON.stringify({...result,resolvedAt:new Date(now).toISOString()}),now,row.id,row.revision,...parentArgs);}
 export async function advanceReservedMarch(ctx,saved,clock){
@@ -66,7 +70,7 @@ export async function cancelBattleMarch(ctx,row,message,extraStatements=()=>[]){
  save.state.troops=Math.min(100000000,save.state.troops+(row.kind==='rally'?0:Number(row.troops)));
  save.state.resources.rice=Math.min(100000000,save.state.resources.rice+Number(row.food_cost));
  save.state.command=Math.min(user.is_staff&&!user.is_admin?7:3+Math.floor(save.state.buildings.keep/8),save.state.command+Number(row.command_cost));
- if(save.state.march?.id===row.id)save.state.march=null;
+ GameEngine.setActiveMarches(save.state,GameEngine.activeMarches(save.state).filter(m=>m.id!==row.id));
  const cpuLosses=await prepareResidencyCpuLosses(db,{userId:user.id,events:journey.game.takeHomeDefenseLosses?.()||[],now,state:save.state});
  const result={message,battle:null,refund:{troops:row.kind==='rally'?0:Number(row.troops),rice:Number(row.food_cost),command:Number(row.command_cost)}},nonce=crypto.randomUUID();
  const guard="EXISTS(SELECT 1 FROM battle_marches WHERE id=? AND status='cancelled' AND commit_token=?)",args=[row.id,nonce];

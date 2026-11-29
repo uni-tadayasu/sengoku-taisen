@@ -3,7 +3,7 @@ import {externalTroopSnapshotStatements} from './maintenance.js';
 // The receipt owns every side effect in one D1 transaction.
 import {GameEngine,GAME_OFFICERS} from './game-runtime.js';
 import {ensureResidency,RESIDENCY_CASTLES,prepareResidencySuccession} from './residency.js';
-import {activeMarch,finishMarchStatement,advanceReservedMarch} from './marches.js';
+import {activeMarches,finishMarchStatement,advanceReservedMarch} from './marches.js';
 import {rallyMarchCancellation} from './alliance.js';
 import {reconcileCovertProgress} from './covert.js';
 import {prepareRelocationProgress} from './progress.js';
@@ -14,7 +14,8 @@ const notice='本拠移転で旧戦役の派遣を終了しました。';
 
 export function closeReservations(db,userId,campaignId,now,nonce,gate,args,march,retiredCovert,dispatchIds,elapsedMs,message=notice){
  const changes=[];
- if(march){
+ for(const pending of Array.isArray(march)?march:march?[march]:[]){
+  const march=pending;
   changes.push(finishMarchStatement(db,march,'cancelled',{message,battle:null},now,gate,args));
   if(march.kind==='rally')changes.push(...rallyMarchCancellation(db,march,gate,args));
  }
@@ -91,7 +92,7 @@ export async function relocateResidence(ctx,body){
    {sql:'NOT EXISTS(SELECT 1 FROM castle_residents WHERE user_id=?)',args:[user.id]};
  const progress=await prepareRelocationProgress(db,user.id,before,now);
  progress.guard={sql:progress.guard.sql+' AND '+journey.branches.guard.sql,args:[...progress.guard.args,...journey.branches.guard.args]};
- const role=h.roleCommitGuard(user),departure=leaving?.guard||noGuard,march=await activeMarch(db,user.id);
+ const role=h.roleCommitGuard(user),departure=leaving?.guard||noGuard,march=await activeMarches(db,user.id);
  const nonce=crypto.randomUUID(),gate='EXISTS(SELECT 1 FROM castle_residency_requests WHERE actor_id=? AND request_id=? AND commit_token=?)',args=[user.id,requestId,nonce];
  const statements=[stmt(db,`INSERT INTO castle_residency_requests(actor_id,request_id,request_hash,commit_token,castle_id,mode,created_at)
    SELECT ?,?,?,?,?,CASE WHEN s.lord_user_id IS NULL THEN 'lord' ELSE 'retainer' END,?

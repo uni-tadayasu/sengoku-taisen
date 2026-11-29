@@ -49,10 +49,10 @@ await scope('online CPU castle battle uses authoritative saved reservation and r
  const done=await arrive(h,p,accepted.march);assert.equal(done.active.length,0);assert.equal(done.history[0].status,'resolved');assert(done.history[0].battle);assert.equal(done.save.state.stats.battles,before.stats.battles+1);assert.doesNotThrow(()=>GameEngine.fromSave(done.save,GAME_OFFICERS));
  const again=(await h.api('/marches/campaign',post(p,body))).data;assert(again.idempotent);assert.equal(again.battle.won,done.history[0].battle.won);assert.equal(state(h,p).stats.battles,before.stats.battles+1);
 });
-await scope('roaming pending produces no loot or respawn before arrival and shares the main army lock',async h=>{
+await scope('roaming pending produces no loot or respawn before arrival and reserves its commanders',async h=>{
  const p=await player(h,'野良進軍'),t=await enemy(h,'別の攻撃先'),d=GameEngine.roamingDeploymentDefaults(),unit=GameEngine.roamingDeploymentSummary(d).castles.flatMap(c=>GameEngine.roamingDeploymentUnits(d,c.castleId)).find(u=>u.encounterId==='road_scouts'),s=state(h,p),body={encounterId:unit.encounterId,unitId:unit.unitId,castleId:unit.castleId,deploymentRevision:d.revision,tactic:'balanced',troops:1000,campaignId:s.walking.campaignId,sequence:0,requestId:crypto.randomUUID(),deviceId:p.deviceId,expectedRevision:row(h,p).revision};
  const accepted=(await h.api('/roaming/battle',post(p,body))).data;assert(accepted.marching);assert.equal(count(h,'roaming_battles'),0);assert.equal(count(h,'roaming_unit_cooldowns'),0);assert.equal(state(h,p).roaming.sequence,0);
- const block=await h.api('/field/attack',post(p,fieldBody(h,p,t),409));assert.equal(block.data.error.code,'ARMY_MARCHING');
+ const block=await h.api('/field/attack',post(p,fieldBody(h,p,t),409));assert.equal(block.data.error.code,'OFFICER_MARCHING');
  const done=await arrive(h,p,accepted.march);assert.equal(done.history[0].status,'resolved');assert.equal(count(h,'roaming_battles'),1);assert.equal(done.save.state.roaming.sequence,1);const again=(await h.api('/roaming/battle',post(p,body))).data;assert(again.idempotent);assert.equal(count(h,'roaming_battles'),1);
 });
 await scope('covert dispatch keeps intelligence private until arrival, refreshes target state and creates one station',async h=>{
