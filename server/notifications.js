@@ -1,6 +1,13 @@
 import {allowedPushEndpoint,pushDecode,sendWebPush} from './web-push.js';
 import {socialNotificationAccess,socialNotificationContent,readSocialNotifications} from './social-notifications.js';
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args),rows=r=>r?.results||[];
+// A digest may recheck eight nested social proofs. Preserve their bind order
+// while keeping the conjunction balanced within D1's expression-depth limit.
+function allSql(conditions){
+ if(conditions.length===1)return '('+conditions[0]+')';
+ const middle=Math.floor(conditions.length/2);
+ return '('+allSql(conditions.slice(0,middle))+' AND '+allSql(conditions.slice(middle))+')';
+}
 const legacyTypes=['battle','letter','operation','construction','event'],messageTypes=['chat','worldChat','announcement'],types=[...legacyTypes,...messageTypes];
 const defaults={enabled:false,battle:true,letter:true,operation:true,construction:true,event:true,chat:true,worldChat:false,announcement:true,quietStart:0,quietEnd:0,digestMinutes:0};
 const dto=p=>p?{enabled:!!p.enabled,...Object.fromEntries(types.map(k=>[k,!!p[k]])),quietStart:p.quiet_start,quietEnd:p.quiet_end,digestMinutes:p.digest_minutes}:{...defaults};
@@ -302,7 +309,8 @@ async function deliverUser(env,p,clock,now,{messageOnly=false,courtAccess=null}=
     // The shared admission guard appears once, rather than once per message.
     if(hasCourt)currentSources.push(deliverySnapshot.courtAccess.guard);
     if(pending.some(m=>m.category==='construction')&&Number.isSafeInteger(clock?.revision))currentSources.push({sql:'EXISTS(SELECT 1 FROM world_clock WHERE id=? AND revision=?)',args:[clock.id||'world-v1',clock.revision]});
-    const result=await stmt(db,`UPDATE notification_subscriptions SET last_sent_at=? WHERE id=? AND user_id=? AND revision=? AND last_sent_at=? AND ${current.sql} AND ${currentSources.map(s=>'('+s.sql+')').join(' AND ')} AND (SELECT COUNT(*) FROM notification_outbox WHERE lease_token=? AND leased_until>? AND delivered_at IS NULL AND id IN (SELECT value FROM json_each(?)))=? RETURNING id`,commitNow,sub.id,p.user_id,sub.revision,sub.last_sent_at,...current.args,...currentSources.flatMap(s=>s.args),token,commitNow,JSON.stringify(pending.map(m=>m.id)),pending.length).all();return rows(result).length===1;
+    const deliveryGuard=allSql(['id=?','user_id=?','revision=?','last_sent_at=?',current.sql,...currentSources.map(source=>source.sql),'(SELECT COUNT(*) FROM notification_outbox WHERE lease_token=? AND leased_until>? AND delivered_at IS NULL AND id IN (SELECT value FROM json_each(?)))=?']);
+    const result=await stmt(db,`UPDATE notification_subscriptions SET last_sent_at=? WHERE ${deliveryGuard} RETURNING id`,commitNow,sub.id,p.user_id,sub.revision,sub.last_sent_at,...current.args,...currentSources.flatMap(s=>s.args),token,commitNow,JSON.stringify(pending.map(m=>m.id)),pending.length).all();return rows(result).length===1;
    });
    if(r.cancelled)return{sent:0,failed:0};
    if(r.ok){
