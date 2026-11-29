@@ -9,7 +9,7 @@ const kinds={castle:'城への出陣',branch:'支拠点への出陣',field:'共�
 function cleanTravel(value){
  if(!value||!id(value.sourceCastleId)||!id(value.targetCastleId)||!finite(value.distanceKm)||value.distanceKm>25000||!finite(value.durationMs)||value.durationMs>31*86400000)return null;
  const name=(value,key,castleId)=>String(value[key]||global.SengokuTravel?.coordinates?.[castleId]?.name||castleId).slice(0,120);
- return{sourceCastleId:value.sourceCastleId,targetCastleId:value.targetCastleId,sourceName:name(value,'sourceName',value.sourceCastleId),targetName:name(value,'targetName',value.targetCastleId),distanceKm:value.distanceKm,durationMs:value.durationMs};
+ return{sourceCastleId:value.sourceCastleId,targetCastleId:value.targetCastleId,sourceName:name(value,'sourceName',value.sourceCastleId),targetName:name(value,'targetName',value.targetCastleId),distanceKm:value.distanceKm,durationMs:value.durationMs,...(['north','east','south','west'].includes(value.branchDirection)?{branchDirection:value.branchDirection}:{}),...(finite(value.localOffsetKm)&&value.localOffsetKm<=20?{localOffsetKm:value.localOffsetKm}:{})};
 }
 function cleanMarch(value){
  if(!value||!id(value.id)||!Object.hasOwn(kinds,value.kind))return null;
