@@ -21,6 +21,18 @@ test('ownership labels use verified player identity rather than the shared clan 
   assert.equal(make(player('ally','kiyosu',{relationship:'allied'}),{id:'me'}).ownerRelation,'ally');
   assert.equal(F.ownershipFor(player('other'),{identity:{id:'me'}}).badge,'他領');
 });
+test('Sento stays a personal independent holding beside the shared Kyoto marker',()=>{
+  const sento=target('retired','sento_gosho','sento_gosho',{name:'院の領主',isSento:true}),kyoto=target('emperor','kyoto_gosho','kyoto_gosho',{name:'御所の領主',isStaff:true});
+  const coords={sento_gosho:{lon:135.766,lat:35.021},kyoto_gosho:{lon:135.762,lat:35.025}};
+  const groups=F.groupBases(F.normalizePlayers([sento,kyoto]),coords,[],{id:'retired'});
+  assert.equal(groups.length,2);
+  const own=F.ownershipFor(sento,{identity:{id:'retired'}}),other=F.ownershipFor(sento,{identity:{id:'visitor'}});
+  assert.equal(own.relation,'self');assert.equal(other.relation,'other');assert.equal(own.badge,'独立拠点');assert.equal(other.title,'院の領主の独立拠点');
+  assert.match(own.detail,/本人/);assert.doesNotMatch(JSON.stringify(own),/共同/);
+  assert.equal(groups.find(g=>g.id==='sento_gosho').ownerRelation,'self');
+  assert.equal(groups.find(g=>g.id==='kyoto_gosho').ownerRelation,'shared');
+  assert.equal(F.ownershipFor(kyoto).badge,'共同領地');
+});
 test('a co-located map label identifies the displayed lord without claiming exclusive ownership',()=>{
   const coords={kiyosu:{lon:136.8432,lat:35.2162}},people=F.normalizePlayers([player('a','kiyosu',{name:'甲'}),player('b','kiyosu',{name:'乙'})]);
   const first=F.groupBases(people,coords,[],{id:'a'})[0],selected=F.groupBases(people,coords,[],{id:'a'},'b:kiyosu')[0];

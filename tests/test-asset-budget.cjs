@@ -187,7 +187,12 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // (about 0.27% / 0.27%). Keep the existing raw ceiling and 629 gzip bytes
 // of headroom. No new media, fonts or runtime dependencies are added; this
 // is the measured feature allowance, not a claim about loading speed.
-const rawBudget=4130000,gzipBudget=1136000;
+// v5.38 adds persistent recipient consent, receipt recovery, notification
+// destinations and independent Sento presentation. Measured entry: 4,158,773
+// raw / 1,141,591 gzip, +32,372 / +6,220 from v5.37 (0.78% / 0.55%).
+// Keep less than 4 KB raw / 2 KB gzip of headroom. No media, fonts or
+// runtime dependencies are added; this allowance is not a latency claim.
+const rawBudget=4162000,gzipBudget=1143000;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');

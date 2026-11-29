@@ -6,7 +6,7 @@ import {readCourtProtection} from './court-protection.js';
 import {messageRegister} from './message-addressing.js';
 import {courtRetirementStatus} from './retirement.js';
 import {courtImperialFamilySql} from './court-lineage.js';
-import {fixture,post,appoint,makeImperial,nominateSuccessor,certifySuccessor,row,save,count} from './test-court-support.mjs';
+import {fixture,post,appoint,makeImperial,nominateSuccessor,certifySuccessor,acceptReaccession,row,save,count} from './test-court-support.mjs';
 
 let checks=0,calls=0,maxBindings=0;
 async function scope(name,run){const h=harness(),batch=h.db.batch.bind(h.db);h.db.batch=statements=>{for(const statement of statements){maxBindings=Math.max(maxBindings,statement.params.length);assert(statement.params.length<=100,'D1 bind limit');}return batch(statements);};try{await run(h);checks++;console.log('PASS '+name);}finally{calls+=h.calls;h.close();}}
@@ -61,7 +61,7 @@ try{
   const replay=(await ordain(h,emperor,body)).data;assert.equal(replay.idempotent,true);assert.deepEqual(replay.receipt,accepted.receipt);assert.equal(count(h,'court_ordination_requests'),1);
   await ordain(h,emperor,{...body,expectedRevision:1},409);assert.equal(count(h,'court_cloistered_emperors'),1);
   const profile=(await h.api('/players?q='+encodeURIComponent(emperor.user.name))).data.players.find(p=>p.id===emperor.user.id);assert.deepEqual(profile.courtOffice,{title:'法皇',kind:'cloistered-emperor'});
-  assert.equal((await readCourtProtection(h.db,emperor.user.id)).protected,true);assert.deepEqual((await h.api('/court/estate',{token:emperor.token})).data.courtEstate.role,{id:'cloistered-emperor',title:'法皇'});
+  assert.equal((await readCourtProtection(h.db,emperor.user.id)).protected,true);assert.equal((await h.api('/court/estate',{token:emperor.token,expected:403})).data.error.code,'COURT_ESTATE_REQUIRED');
   const speaker=await fixture(h,'法皇への謁見者'),register=await messageRegister(h.db,speaker.user,{kind:'person',id:emperor.user.id},h.now,async ids=>new Map(ids.map(id=>[id,0])),(status,code,message)=>{throw Object.assign(Error(message),{status,code});});assert.equal(await register.write('ここで待って'),'ここで待っていただけますか');
  });
  await scope('one shared retired-or-cloistered seat returns every other abdicator to royalty without inherited immunity',async h=>{
@@ -92,12 +92,12 @@ try{
   await h.api('/admin/staff',post(admin,{action:'appoint',targetPlayerId:a.user.id,requestId:crypto.randomUUID()}));
   const candidates=(await h.api('/court/succession',{token:b.token})).data.candidates;assert.equal(candidates.find(p=>p.id===a.user.id).homeCastleId,'sento_gosho');
   const nominated=await nominateSuccessor(h,b,a);assert.equal(nominated.nomination.retirement.kind,'retired-emperor');assert.equal((await h.api('/admin/court/succession',{token:admin.token})).data.retirementPreview.kind,'retired-emperor');
-  const accepted=await certifySuccessor(h,admin,nominated.nomination);assert.equal(accepted.receipt.retirement.kind,'retired-emperor');assert.equal((await state(h,a)).kind,'none');assert.equal((await state(h,b)).title,'上皇');assert.equal(count(h,'court_cloistered_emperors'),0);assert.equal(count(h,'court_ordination_requests'),1);assert.deepEqual(holders(h).map(r=>[r.user_id,r.kind]),[[b.user.id,'retired-emperor']]);
+  const invitation=await certifySuccessor(h,admin,nominated.nomination);assert.equal(invitation.nomination.retirement.kind,'retired-emperor');await acceptReaccession(h,a,invitation);assert.equal((await state(h,a)).kind,'none');assert.equal((await state(h,b)).title,'上皇');assert.equal(count(h,'court_cloistered_emperors'),0);assert.equal(count(h,'court_ordination_requests'),1);assert.deepEqual(holders(h).map(r=>[r.user_id,r.kind]),[[b.user.id,'retired-emperor']]);
   await h.api('/sync/lease',post(a,{deviceId:a.deviceId}));await h.api('/sync/lease',post(b,{deviceId:b.deviceId}));assert.equal(save(h,a).state.home,'kyoto_gosho');assert.equal(save(h,b).state.home,'sento_gosho');
  });
  await scope('concurrent ordination requests commit once and historical receipts cannot restore a title after coronation',async h=>{
   const{people:[a,b]}=await family(h,2);await retire(h,a,b);const body=await ordination(h,a),responses=await Promise.all([ordain(h,a,body),ordain(h,a,body)]);assert.equal(responses.filter(r=>r.data.idempotent).length,1);assert.equal(count(h,'court_cloistered_emperors'),1);assert.equal(count(h,'court_ordination_requests'),1);
-  await h.api('/admin/staff',post(h.operator,{action:'appoint',targetPlayerId:a.user.id,requestId:crypto.randomUUID()}));await appoint(h,a);assert.equal(holders(h).length,0);
+  await h.api('/admin/staff',post(h.operator,{action:'appoint',targetPlayerId:a.user.id,requestId:crypto.randomUUID()}));await acceptReaccession(h,a,await appoint(h,a));assert.equal(holders(h).length,0);
   const replay=(await ordain(h,a,body)).data;assert.equal(replay.idempotent,true);assert.equal(replay.retirement.kind,'none');assert.equal(replay.receipt.title,'法皇');assert.equal(count(h,'court_cloistered_emperors'),0);
  });
  await scope('failed ordination batches roll back completely and lost responses replay the original committed receipt',async h=>{

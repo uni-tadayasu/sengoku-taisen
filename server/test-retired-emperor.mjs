@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {harness} from './test-support.mjs';
-import {fixture,post,appoint,row,save,count,nominateSuccessor,makeImperial} from './test-court-support.mjs';
+import {fixture,post,appoint,row,save,count,nominateSuccessor,makeImperial,acceptReaccession} from './test-court-support.mjs';
 import {messageRegister} from './message-addressing.js';
 
 let checks=0,calls=0;
@@ -152,7 +152,7 @@ try{
   await h.api('/admin/staff',post(f.operator,{requestId:crypto.randomUUID(),targetPlayerId:f.current.user.id,action:'appoint'}));
   assert.deepEqual((await publicPerson(h,f.current)).courtOffice,{title:'上皇',kind:'retired-emperor'});
   assert.equal(h.sql.prepare('SELECT COUNT(*) n FROM court_kyoto_offices WHERE user_id=?').get(f.current.user.id).n,0);
-  await appoint(h,f.current);
+  await acceptReaccession(h,f.current,await appoint(h,f.current));
   assert.deepEqual((await publicPerson(h,f.current)).courtOffice,{title:'天皇',kind:'emperor'});
   assert.equal(h.sql.prepare('SELECT office_id FROM court_kyoto_offices WHERE user_id=?').get(f.current.user.id).office_id,'emperor');
  });

@@ -21,7 +21,7 @@ const targetCastleName=player=>{if(player?.targetBranchId&&typeof player?.target
 const targetKey=player=>String(player?.playerId||'')+':'+targetCastleId(player);
 const isHomeTarget=player=>!player?.targetBranchId&&targetCastleId(player)===player?.homeCastleId;
 const isCourtEstate=player=>targetCastleId(player)===STAFF_BASE_ID&&player?.holdingKind==='court-estate';
-const holdingLabel=player=>isCourtEstate(player)?'共同領地':player?.holdingKind==='territory'?'占領領地':isHomeTarget(player)?'本拠':'所領';
+const holdingLabel=player=>targetCastleId(player)===RETIRED_BASE_ID?'独立拠点':isCourtEstate(player)?'共同領地':player?.holdingKind==='territory'?'占領領地':isHomeTarget(player)?'本拠':'所領';
 const protectedRegionName=player=>player?.regionProtected===true&&typeof player.protectedRegion==='string'?player.protectedRegion.trim().slice(0,40):'';
 const regionProtectionLabel=player=>{const region=protectedRegionName(player);return region?region+'の地域保護':'地域保護';};
 function normalizeDurability(raw){
@@ -92,6 +92,7 @@ function ownershipFor(player,{identity,relationship=player?.relationship}={}){
     return{relation:'shared',badge:'共同領地',lordLabel:isCourtEstate(player)?'共同領地':'駐在領主',title:control?`${control.governmentName}の支配下`:'朝廷の共同領地',detail:control?`支配者 ${control.controller.name}`:'役職者で共有する京都御所',mapLabel:control?`支配者 ${control.controller.name}`:'朝廷の共同領地'};
   }
   const relation=player?.self||player?.playerId===identity?.id?'self':relationship==='allied'?'ally':'other',name=String(player?.name||'領主');
+  if(targetCastleId(player)===RETIRED_BASE_ID)return{relation,badge:'独立拠点',lordLabel:'領主',title:`${name}の独立拠点`,detail:'上皇・法皇本人が育てる仙洞御所',mapLabel:`領主 ${name} · 独立拠点`};
   return{relation,badge:relation==='self'?'自領':relation==='ally'?'同盟領':'他領',lordLabel:'領主',title:`${name}の領地`,detail:'',mapLabel:`領主 ${name}`};
 }
 function ownershipBanner(player,options){

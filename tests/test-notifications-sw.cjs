@@ -29,7 +29,7 @@ test('when there is no game window, notification clicks open only the local reca
  const f=fixture();f.control.windows=[{url:'https://other.example.invalid/',focus:()=>{throw Error('foreign tab');}}];await f.click();assert.deepEqual(f.opened,['./?notice=1']);assert.deepEqual(f.trace,['close','match','open']);
 });
 test('chat and mail notifications preserve only an allowed screen and tap into the game',async()=>{
- for(const destination of ['mail','letters','world','guild','friends','admin','news','trade','notifications','courtChat','courtAudiences','courtNegotiations']){
+ for(const destination of ['mail','letters','world','guild','friends','admin','news','trade','notifications','courtChat','courtAudiences','courtNegotiations','courtReaccession']){
   const f=fixture();await f.emit('push',{data:{json:()=>({title:'戦国VS',destination,url:'https://untrusted.invalid/'})}});
   assert.deepEqual(f.shown[0].options.data,{destination});assert.equal(f.shown[0].options.tag,'sengoku-'+destination);
   await f.emit('notificationclick',{notification:{data:f.shown[0].options.data,close:()=>{}}});assert.deepEqual(f.opened,['./?notice='+destination]);

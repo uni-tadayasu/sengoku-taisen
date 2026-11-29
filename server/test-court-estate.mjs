@@ -62,11 +62,15 @@ try{
   const{admin,member}=await setup(h);for(const p of [admin,member]){const view=await estate(h,p),before=structuredClone(save(h,p).state),paidBefore=assets(h,p),body=operation(h,p,view,'building',p===admin?'farm':'market'),result=(await upgrade(h,p,body)).data;paid(paidBefore,assets(h,p),result.receipt);assert.equal(result.courtEstate.home.id,p===admin?'edo':'kyoto_gosho');keepPersonal(before,save(h,p).state);}
   const legacy=operation(h,admin,await estate(h,admin));delete legacy.accessStamp;await h.api('/staff/base/upgrade',post(admin,legacy,403));
  });
- await scope('retired Emperor keeps the restored ordinary home and gains shared development only',async h=>{
+ await scope('retired Emperor keeps the independent Sento home without shared Kyoto development',async h=>{
   const{admin,ordinary,member}=await setup(h),next=await fixture(h,'後継の天皇候補',{staff:true});
+  const oldView=await estate(h,member);
   await appoint(h,member);const nomination=(await nominateSuccessor(h,member,next)).nomination;await certifySuccessor(h,admin,nomination);await h.api('/sync?deviceId='+member.deviceId,{token:member.token});
-  const view=await estate(h,member),before=structuredClone(save(h,member).state);assert.equal(view.courtEstate.role.id,'retired-emperor');assert.notEqual(before.home,'kyoto_gosho');assert.equal(view.courtEstate.home.id,before.home);
-  const result=(await upgrade(h,member,operation(h,member,view))).data;assert.equal(result.user.isStaff,false);keepPersonal(before,save(h,member).state);assert.equal(result.courtEstate.role.title,'上皇');await h.api('/court/succession',{token:member.token,expected:403});
+  const before={player:row(h,member),base:baseRow(h),count:receipts(h)},info=(await h.api('/court',{token:member.token})).data;
+  assert.equal(save(h,member).state.home,'sento_gosho');assert.equal(info.self.canDevelopEstate,false);assert.equal(info.features.estate,false);
+  assert.equal((await h.api('/court/estate',{token:member.token,expected:403})).data.error.code,'COURT_ESTATE_REQUIRED');
+  assert.equal((await upgrade(h,member,operation(h,member,oldView),403)).data.error.code,'COURT_ESTATE_REQUIRED');
+  assert.deepEqual(row(h,member),before.player);assert.deepEqual(baseRow(h),before.base);assert.equal(receipts(h),before.count);await h.api('/court/succession',{token:member.token,expected:403});
  });
  await scope('idempotent retries, unknown outcomes and semantic request reuse cannot double charge',async h=>{
   const{ordinary}=await setup(h);await regent(h,ordinary);const view=await estate(h,ordinary),body=operation(h,ordinary,view),before=assets(h,ordinary);

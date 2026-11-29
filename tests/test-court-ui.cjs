@@ -243,7 +243,7 @@ test('shared Kyoto sovereignty is visible to visitors with escaped government an
 });
 test('only the Emperor can nominate; the chancellor gets a separate certification panel',async()=>{
  for(const role of [{staff:true},{regent:true},{}]){const h=fixture(role);await h.controller.load();assert(!h.calls.some(row=>['/court/succession','/admin/court/succession'].includes(row.route)));assert.doesNotMatch(Court.markup(h.controller.snapshot()),/data-court-action="confirm-succession"|皇位継承の認証/);assert.equal(h.controller.confirmSuccession(),false);}
- const emperor=fixture({emperor:true});await emperor.controller.load();const html=Court.markup(emperor.controller.snapshot());assert.match(html,/次の天皇を指名する/);assert.match(html,/認証が完了するまで/);assert.match(html,/幕府開設の承認権限/);assert(!emperor.calls.some(row=>row.route==='/admin/court/succession'));
+ const emperor=fixture({emperor:true});await emperor.controller.load();const html=Court.markup(emperor.controller.snapshot());assert.match(html,/次の天皇を指名する/);assert.match(html,/認証と必要な本人の承諾が完了するまで/);assert.match(html,/幕府開設の承認権限/);assert(!emperor.calls.some(row=>row.route==='/admin/court/succession'));
  const admin=fixture({admin:true});await admin.controller.load();assert(admin.calls.some(row=>row.route==='/admin/court/succession'));assert.match(Court.markup(admin.controller.snapshot()),/皇位継承の認証/);assert.equal(admin.controller.confirmSuccession(),false);
 });
 test('nomination pins both appointments, confirms the approval requirement and preserves the Emperor role and home',async()=>{

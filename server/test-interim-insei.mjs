@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {harness} from './test-support.mjs';
-import {fixture,post,row,save,count,appoint} from './test-court-support.mjs';
+import {fixture,post,row,save,count,appoint,acceptReaccession} from './test-court-support.mjs';
 let checks=0,calls=0,maxBindings=0;
 const network=globalThis.fetch;globalThis.fetch=async()=>{throw Error('Interim Insei tests cannot use real services');};
 async function scope(name,run){const h=harness(),statement=h.db.statement.bind(h.db);h.db.statement=(sql,params)=>{maxBindings=Math.max(maxBindings,params.length);assert(params.length<=100);return statement(sql,params);};try{await run(h);checks++;console.log('PASS '+name);}finally{calls+=h.calls;h.close();}}
@@ -25,7 +25,7 @@ try{
  });
  await scope('coronation revokes interim Insei immediately and old receipts cannot restore retirement',async h=>{
   const{admin,emperor}=await setup(h);await abdicate(h,emperor);await h.api('/sync/lease',post(emperor,{deviceId:emperor.deviceId}));const b=await body(h,emperor,'duty','audience'),accepted=(await act(h,emperor,b)).data,stale=await body(h,emperor,'duty','relief');
-  await h.api('/admin/staff',post(admin,{requestId:crypto.randomUUID(),action:'appoint',targetPlayerId:emperor.user.id}));await appoint(h,emperor);assert.equal(count(h,'court_interim_retirements'),0);assert.equal(count(h,'court_provisional_emperor'),0);assert.equal((await read(h,emperor)).available,false);await act(h,emperor,stale,403);
+  await h.api('/admin/staff',post(admin,{requestId:crypto.randomUUID(),action:'appoint',targetPlayerId:emperor.user.id}));await acceptReaccession(h,emperor,await appoint(h,emperor));assert.equal(count(h,'court_interim_retirements'),0);assert.equal(count(h,'court_provisional_emperor'),0);assert.equal((await read(h,emperor)).available,false);await act(h,emperor,stale,403);
   const replay=(await act(h,emperor,b)).data;assert.equal(replay.idempotent,true);assert.equal(replay.insei.available,false);assert.deepEqual(replay.receipt,accepted.receipt);assert.equal(count(h,'insei_accounts'),1);assert.equal(count(h,'insei_requests'),1);assert.equal(count(h,'court_interim_abdication_requests'),1);assert.equal(count(h,'court_interim_retirements'),0);
  });
 }finally{globalThis.fetch=network;}

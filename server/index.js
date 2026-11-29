@@ -29,6 +29,7 @@ import {courtRelationsSql,publicCourtRelations,handleCourtNegotiations} from './
 import {releaseFieldCastle,releasePersonalCastle} from './field-release.js';
 import {handleCourtSuccession} from './succession.js';
 import {handleCourtRetirement} from './retirement.js';
+import {courtReaccessionStatus,handleCourtReaccession} from './reaccession.js';
 import {handleInterimAbdication} from './interim-succession.js';
 import {handleInsei} from './insei.js';
 import {handleInseiTax} from './insei-tax.js';
@@ -61,8 +62,8 @@ import {readMusicBroadcast,handleAdminMusic} from './admin-music.js';
 import {readCloisteredMusic} from './cloistered-music.js';
 import {lordSupportSql,guardLordSupport,ensureResidency,residencySnapshot,residencyDirectory,residencyStart,initialResidencyStatements,residencyTargetGuard,prepareResidencySuccession,prepareResidencyCpuLosses} from './residency.js';
 const API = '/api/v1';
-const API_VERSION = '5.37.0';
-const API_FEATURES = Object.freeze({trades:true,moderation:true,playerExpulsion:true,moderatedNameReuse:true,deputyOperator:true,deputyOperations:true,privateOperationsLabels:true,deputyOfficer:true,kagoshimaProtected:true,premium:true,timedEvents:true,troopTrades:true,roamingBattles:true,roamingDeployment:true,covertDispatch:true,privatePlayerRoles:true,guildIcons:true,court:true,kyotoGosho:true,branches:true,branchBattles:true,branchFacilities:true,audioCalls:true,progression:true,armyPresets:true,allianceStrategy:true,sharedConquest:true,newcomerProtection:true,webPush:true,messagePush:true,pushDeviceTest:true,battleAdviser:true,battleCatalog:true,eventBattleRewards:true,shogunate:true,shogunateGovernance:true,attackTravel:true,castleResidency:true,retainerCastleStats:true,residencyRelocation:true,maintenanceUpkeep:true,strongholdDurability:true,chatReplies:true,chatMentions:true,covertReturnTravel:true,allianceUnitTravel:true,legacySaveRecovery:true,displayNameVariants:true,courtOffices:true,serverSummons:true,loginRewards:true,paidRerolls:true,supporterChoices:true,premiumGrowthMetrics:true,adminMusicBroadcast:true,rankRiceProduction:true,shogunateApproval:true,imperialSuccession:true,retiredEmperor:true,regency:true,courtEventRoom:true,imperialSuccessionApproval:true,courtEstate:true,fieldTerritories:true,fieldOwnerProjection:true,courtEstateField:true,courtMembership:true,fieldTerritoryAttacks:true,unifiedTerritoryOwners:true,regionalInheritance:true,regionalProtection:true,communityNotifications:true,manualChatRead:true,courtLineage:true,imperialHouse:true,fieldRelease:true,courtNegotiations:true,courtNobles:true,imperialSuccessionEligibility:true,cloisteredEmperor:true,imperialRetirementSlots:true,retiredShogunateIndependence:true,sentoGosho:true,sentoFacilityUpgrades:true,sentoUnlimitedFacilities:true,imperialPalaceEnhancements:true,cloisteredReward:true,imperialSelfAccession:true,cloisteredEmperorCrest:true,insei:true,inseiTax:true,courtInterimAbdication:true,provisionalEmperorAI:true,regentMembershipRetention:true,cloisteredEmperorMusic:false,inseiDevelopment:true,inseiWorldRules:true,inseiFreeTextRules:true,inseiPlayerRules:true,sentoKugeDispatch:true,retainedKagoshimaDomestic:true,cloisteredEmperorAppointments:true,riceStockUpkeep:true});
+const API_VERSION = '5.38.0';
+const API_FEATURES = Object.freeze({trades:true,moderation:true,playerExpulsion:true,moderatedNameReuse:true,deputyOperator:true,deputyOperations:true,privateOperationsLabels:true,deputyOfficer:true,kagoshimaProtected:true,premium:true,timedEvents:true,troopTrades:true,roamingBattles:true,roamingDeployment:true,covertDispatch:true,privatePlayerRoles:true,guildIcons:true,court:true,kyotoGosho:true,branches:true,branchBattles:true,branchFacilities:true,audioCalls:true,progression:true,armyPresets:true,allianceStrategy:true,sharedConquest:true,newcomerProtection:true,webPush:true,messagePush:true,pushDeviceTest:true,battleAdviser:true,battleCatalog:true,eventBattleRewards:true,shogunate:true,shogunateGovernance:true,attackTravel:true,castleResidency:true,retainerCastleStats:true,residencyRelocation:true,maintenanceUpkeep:true,strongholdDurability:true,chatReplies:true,chatMentions:true,covertReturnTravel:true,allianceUnitTravel:true,legacySaveRecovery:true,displayNameVariants:true,courtOffices:true,serverSummons:true,loginRewards:true,paidRerolls:true,supporterChoices:true,premiumGrowthMetrics:true,adminMusicBroadcast:true,rankRiceProduction:true,shogunateApproval:true,imperialSuccession:true,retiredEmperor:true,regency:true,courtEventRoom:true,imperialSuccessionApproval:true,courtEstate:true,fieldTerritories:true,fieldOwnerProjection:true,courtEstateField:true,courtMembership:true,fieldTerritoryAttacks:true,unifiedTerritoryOwners:true,regionalInheritance:true,regionalProtection:true,communityNotifications:true,manualChatRead:true,courtLineage:true,imperialHouse:true,fieldRelease:true,courtNegotiations:true,courtNobles:true,imperialSuccessionEligibility:true,cloisteredEmperor:true,imperialRetirementSlots:true,retiredShogunateIndependence:true,sentoGosho:true,sentoFacilityUpgrades:true,sentoUnlimitedFacilities:true,imperialPalaceEnhancements:true,cloisteredReward:true,imperialSelfAccession:true,cloisteredEmperorCrest:true,insei:true,inseiTax:true,courtInterimAbdication:true,provisionalEmperorAI:true,regentMembershipRetention:true,cloisteredEmperorMusic:false,inseiDevelopment:true,inseiWorldRules:true,inseiFreeTextRules:true,inseiPlayerRules:true,sentoKugeDispatch:true,retainedKagoshimaDomestic:true,cloisteredEmperorAppointments:true,riceStockUpkeep:true,retiredReaccessionConsent:true,independentSentoBase:true});
 const MAX_BODY = 16 * 1024;
 const MAX_SAVE_BODY = 2 * 1024 * 1024;
 const MAX_AVATAR_BYTES = 48 * 1024;
@@ -1640,7 +1641,7 @@ function roleCommitGuard(user) {
     AND COALESCE((SELECT revision FROM player_expulsions WHERE user_id=role_actor.id),0)=?
     AND ${courtProtectionSql('role_actor.id')}=? AND EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=role_actor.id)=?)`,args:[user.id,user.is_admin?1:0,user.staff_term||'',user.deputy_term||'',Number(user.moderation_epoch||0),Number(user.expulsion_epoch||0),user.is_court_protected?1:0,user.is_sento?1:0]};
 }
-async function requireCurrentStaffBase(db,user,{allowAdmin=false}={}) {await requireAccountAccess(db,user);const current=await getUser(db,user.id);if(!current||!(allowAdmin?current.is_admin||current.is_staff:current.is_staff&&!current.is_admin)||current.staff_term!==user.staff_term||(current.deputy_term||'')!==(user.deputy_term||'')||!!current.is_admin!==!!user.is_admin)fail(403,'STAFF_BASE_REQUIRED','スタッフの役職が変更されました。');return current;}
+async function requireCurrentStaffBase(db,user,{allowAdmin=false}={}) {await requireAccountAccess(db,user);const current=await getUser(db,user.id);if(!current||current.is_sento||!(allowAdmin?current.is_admin||current.is_staff:current.is_staff&&!current.is_admin)||current.staff_term!==user.staff_term||(current.deputy_term||'')!==(user.deputy_term||'')||!!current.is_admin!==!!user.is_admin)fail(403,'STAFF_BASE_REQUIRED','スタッフの役職が変更されました。');return current;}
 const STAFF_TERM_SQL="COALESCE(sm.term_id,'legacy:'||sm.appointed_at)";
 const STAFF_MEMBER_GUARD=`EXISTS(SELECT 1 FROM staff_members sm WHERE sm.user_id=? AND ${STAFF_TERM_SQL}=?) AND NOT EXISTS(SELECT 1 FROM settings WHERE key='adminUserId' AND value=?)`;
 const COURT_EDO_REASON='京都御所から江戸城へ出陣できるのは、在任中の天皇または摂政です。';
@@ -1851,7 +1852,7 @@ async function ensureStaffCampaign(db,user,now,clock=undefined,{deferClanMigrati
 }
 async function staffBaseUpgrade(db,user,raw,now,estateAccess=null) {
   const estate=!!estateAccess,estateHelpers={requireAccountAccess,fail},requireCurrent=async()=>{if(estate)await assertCourtEstateAccess(db,user,estateAccess,estateHelpers);else await requireCurrentStaffBase(db,user);};
-  if(estate)await requireCurrent();else if(!user.is_staff||user.is_admin)fail(403,'STAFF_BASE_REQUIRED','スタッフとして京都御所へ接続してください。');
+  if(estate)await requireCurrent();else if(!user.is_staff||user.is_admin||user.is_sento)fail(403,'STAFF_BASE_REQUIRED','スタッフとして京都御所へ接続してください。');
   if(!raw||Array.isArray(raw)||Object.keys(raw).some(k=>!['kind','id','requestId','deviceId','expectedRevision','baseRevision',...(estate?['accessStamp']:[])].includes(k))||!['building','castle'].includes(raw.kind))fail(400,'INVALID_INPUT','共同普請の指定が正しくありません。');
   const body={...raw,id:idField(raw.kind==='castle'&&raw.id==='sunpu'?'kyoto_gosho':raw.id,'普請する施設'),requestId:idField(raw.requestId,'操作番号'),deviceId:idField(raw.deviceId,'端末')};
   if(!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision<0||!Number.isSafeInteger(body.baseRevision)||body.baseRevision<0||body.kind==='castle'&&body.id!=='kyoto_gosho'||body.kind==='building'&&!BUILDINGS.some(b=>b.id===body.id))fail(400,'INVALID_INPUT','共同普請の対象と更新番号を確認してください。');
@@ -3065,6 +3066,10 @@ async function route(request, env, now) {
       await stmt(db,'SELECT house_id,original_clan,imperial_house_name,revision FROM court_lineages LIMIT 1').first();
       await stmt(db,'SELECT action,request_hash,result_revision FROM court_lineage_requests LIMIT 1').first();
       await stmt(db,'SELECT (SELECT COUNT(*) FROM court_cloistered_emperors) AS cloistered,(SELECT COUNT(*) FROM court_ordination_requests) AS ordinations,(SELECT COUNT(*) FROM court_retirement_holders) AS retirement_holders').first();
+      await stmt(db,'SELECT target_retirement_source,target_succession_id,target_ordained_at,target_accession_term,invalidated_reason FROM court_reaccession_consents LIMIT 1').first();
+      await stmt(db,'SELECT consent_id,action,result_json FROM court_reaccession_requests LIMIT 1').first();
+      const reaccessionSchema=await stmt(db,"SELECT (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name LIKE 'court_reaccession_%') AS n,(SELECT instr(sql,'courtReaccession') FROM sqlite_master WHERE type='table' AND name='notification_social_events') AS notifications_ready").first();
+      if(Number(reaccessionSchema?.n)!==39||!(Number(reaccessionSchema?.notifications_ready)>0))throw Error('Court reaccession migration incomplete');
       await stmt(db,'SELECT request_id,term_id,base_id FROM court_retained_memberships LIMIT 1').first();
       await stmt(db,'SELECT term_id,started_at FROM court_rank_terms LIMIT 1').first();
       await stmt(db,'SELECT term_id,merit,completed FROM court_rank_progress LIMIT 1').first();
@@ -3188,6 +3193,7 @@ async function route(request, env, now) {
   if(path==='/castles/residency/relocate'&&method==='POST')return relocateResidence(expansionContext,await readBody(request));
   if(path==='/court/nobles'||path==='/court/nobles/exchange')return handleCourtNobles(expansionContext);
   if(path==='/court/retirement'||path==='/court/retirement/ordain')return handleCourtRetirement(expansionContext);
+  if(path==='/court/reaccession'||path.startsWith('/court/reaccession/')||path==='/admin/court/reaccession'||path.startsWith('/admin/court/reaccession/'))return handleCourtReaccession(expansionContext);
   if(path==='/insei'||path==='/insei/action')return handleInsei(expansionContext);
   if(path==='/insei/tax')return handleInseiTax(expansionContext);
   if(path==='/insei/rules'||path==='/insei/rules/adopt'||path==='/insei/rules/interpret')return handleInseiWorldRules(expansionContext);
@@ -3218,6 +3224,8 @@ async function route(request, env, now) {
       result.membership=courtMembershipStatus(user,result.evaluation);
       result.lineage=await courtLineageStatus(expansionContext);
       result.accession=await courtAccessionStatus(expansionContext);
+      const reaccession=await courtReaccessionStatus(expansionContext);result.reaccession=reaccession.value;
+      const courtGuard=courtResponseGuards.get(request);courtResponseGuards.set(request,courtGuard?{sql:'('+courtGuard.sql+') AND ('+reaccession.guard.sql+')',args:[...courtGuard.args,...reaccession.guard.args],code:reaccession.guard.code,message:reaccession.guard.message}:reaccession.guard);
       const estate=await courtEstateAuthority(db,user,expansionContext.helpers);
       result.self.canDevelopEstate=estate.eligible;result.features.estate=estate.eligible;
       result.accessStamp=await hash(JSON.stringify([result.accessStamp,estate.accessStamp]));

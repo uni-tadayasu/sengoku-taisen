@@ -5,7 +5,8 @@ import {settleShogunateApprovals,readPalaceControl} from './shogunate.js';
 import {settleCourtSuccessionNominations} from './succession.js';
 import {recordNotificationCourtRead} from './notifications.js';
 import {courtEstateSnapshotStatements} from './court-estate-ledger.js';
-import {courtImperialCandidateSql,courtImperialMemberTerm,isCourtImperialFamily,courtImperialAdmissionStatement} from './court-lineage.js';
+import {courtImperialAppointmentCandidateSql,courtImperialAppointmentTermSql,courtImperialMemberTerm,isCourtImperialFamily,courtImperialAdmissionStatement} from './court-lineage.js';
+import {consentValidSql,courtReaccessionTarget,expectedRetirementKind,reaccessionReceiptOnly,priorCourtReaccession,courtReaccessionResult,createCourtReaccession} from './reaccession.js';
 import {courtRetirementStatus} from './retirement.js';
 import {courtProvisionalEmperor} from './interim-succession.js';
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args),rows=value=>value?.results||[],iso=value=>new Date(Number(value)).toISOString();
@@ -32,6 +33,7 @@ async function finish(ctx,access,payload){
  // A visitor promoted while identities are being decorated must not escape
  // under their old public identity after becoming a court official.
  const guard=visitors.length?{sql:access.guard.sql+` AND NOT EXISTS(SELECT 1 FROM users u WHERE u.id IN (${visitors.map(()=>'?').join(',')}) AND ${currentOfficial('u.id')})`,args:[...access.guard.args,...visitors]}:access.guard;
+ if(payload.reaccessionRequest){const consent=payload.reaccessionRequest;guard.sql+=` AND EXISTS(SELECT 1 FROM court_reaccession_consents rc WHERE rc.id=? AND rc.status=? AND rc.revision=?${consent.status==='pending'?` AND ${consentValidSql('rc')}`:''})`;guard.args.push(consent.id,consent.status,consent.revision);}
  ctx.helpers.registerGuard(guard);return{...payload,contentRevision:access.contentRevision};
 }
 async function revision(db){return Number((await stmt(db,'SELECT content_revision FROM moderation_state WHERE id=1').first()).content_revision);}
@@ -48,14 +50,14 @@ async function roster(ctx,access){
   EXISTS(SELECT 1 FROM court_regent r WHERE r.id=1 AND r.user_id=u.id) AS regent,
   EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=u.id) AS retired,
   EXISTS(SELECT 1 FROM court_retirement_holders c WHERE c.user_id=u.id AND c.kind='cloistered-emperor') AS cloistered,
-  ${courtImperialCandidateSql('u.id')} AS imperial_candidate,
+  ${courtImperialAppointmentCandidateSql('u.id')} AS imperial_candidate,${courtImperialAppointmentTermSql('u.id')} AS candidate_term,
   (SELECT imperial_house_name FROM court_lineages WHERE user_id=u.id) AS imperial_house_name,
   COALESCE((SELECT merit FROM court_rank_progress p WHERE p.user_id=u.id),0) AS merit,
   COALESCE((SELECT completed FROM court_rank_progress p WHERE p.user_id=u.id),0) AS completed
-  FROM users u LEFT JOIN staff_members sm ON sm.user_id=u.id WHERE ${activeAuthor('u.id')} AND ${currentOfficial('u.id')} ORDER BY operator DESC,leader DESC,regent DESC,merit DESC,u.id`)]);
+  FROM users u LEFT JOIN staff_members sm ON sm.user_id=u.id WHERE ${activeAuthor('u.id')} AND (${currentOfficial('u.id')} OR EXISTS(SELECT 1 FROM court_retirement_holders rh WHERE rh.user_id=u.id)) ORDER BY operator DESC,leader DESC,regent DESC,merit DESC,u.id`)]);
  const people=rows(result[0]).map(row=>{
   const title=row.regent&&!row.operator&&!row.leader?'摂政':row.retired&&!row.operator&&!row.leader?row.cloistered?'法皇':'上皇':titleFor(Number(row.merit),!!row.operator,!!row.leader);
-  return{id:row.id,name:row.name,title,officeJurisdiction:officeJurisdiction(title,!!row.term_id||!!row.retained_term),merit:Number(row.merit),completedUpgrades:Number(row.completed),isLeader:!!row.leader&&!row.operator,termId:row.term_id||row.retained_term||null,canBecomeEmperor:!!row.imperial_candidate&&!row.operator,imperialHouseName:row.imperial_house_name||null};
+  return{id:row.id,name:row.name,title,officeJurisdiction:officeJurisdiction(title,!!row.term_id||!!row.retained_term),merit:Number(row.merit),completedUpgrades:Number(row.completed),isLeader:!!row.leader&&!row.operator,termId:row.candidate_term||row.term_id||row.retained_term||null,canBecomeEmperor:!!row.imperial_candidate&&!row.operator,imperialHouseName:row.imperial_house_name||null,requiresAccessionConsent:!!row.retired,retirementKind:row.retired?row.cloistered?'cloistered-emperor':'retired-emperor':null};
  });
  return{ok:true,roster:people,leaderId:people.find(row=>row.isLeader)?.id||null,thresholds:THRESHOLDS};
 }
@@ -124,16 +126,33 @@ async function audienceWrite(ctx,access,id=null){
 }
 async function appoint(ctx,access){
  const {db,user,now,helpers:h}=ctx;if(!user.is_admin)h.fail(403,'ADMIN_REQUIRED','朝廷の任命は運営だけが行えます。');
- const body=await h.readBody(ctx.request);keys(body,['requestId','targetPlayerId'],h);const requestId=h.idField(body.requestId,'操作番号'),targetId=body.targetPlayerId===null?null:h.idField(body.targetPlayerId,'対象のスタッフ'),digest=await h.hash(JSON.stringify(['leader',targetId])),existing=await prior(ctx,requestId,digest);
+ const receiptOnly=reaccessionReceiptOnly(ctx),body=await h.readBody(ctx.request);keys(body,['requestId','targetPlayerId','expectedRetirementKind'],h);
+ const expectedKind=expectedRetirementKind(body,h),requestId=h.idField(body.requestId,'操作番号'),targetId=body.targetPlayerId===null?null:h.idField(body.targetPlayerId,'対象の皇族'),
+  digest=await h.hash(JSON.stringify(['leader',targetId,...(expectedKind?[expectedKind]:[])])),existing=await prior(ctx,requestId,digest),consent=await priorCourtReaccession(ctx,requestId,digest);
+ if(consent)return finish(ctx,access,{...await roster(ctx,access),...await courtReaccessionResult(ctx,consent,true)});
+ if(receiptOnly&&!existing)h.fail(404,'COURT_REACCESSION_RECEIPT_PENDING','この任命・再即位依頼はまだ受け付けていません。');
  await settleCourtSuccessionNominations(db,now);
  const successionGuard=targetId?"NOT EXISTS(SELECT 1 FROM court_succession_nominations WHERE status='pending')":'1=1';
  if(!existing&&targetId&&await stmt(db,"SELECT 1 AS pending FROM court_succession_nominations WHERE status='pending'").first())h.fail(409,'COURT_SUCCESSION_PENDING','後継者の指名が認証待ちです。認証・却下、または天皇による取り消しを先に行ってください。');
- let committed=false;if(!existing){let target=null,guard={sql:'1=1',args:[]};if(targetId){target=await h.getUser(db,targetId);if(!target||!courtImperialMemberTerm(target)||target.is_admin||target.ban_active)h.fail(400,'COURT_LEADER_REQUIRED','京都御所に正式加入している皇族を選んでください。');if(!isCourtImperialFamily(target))h.fail(400,'COURT_IMPERIAL_FAMILY_REQUIRED','天皇になるには皇族であることが必要です。宮家を創立した皇族を選んでください。');const account=h.accountCommitGuard(target);guard={sql:`EXISTS(SELECT 1 FROM users ic_target WHERE ic_target.id=? AND ${courtImperialCandidateSql('ic_target.id','?')}) AND NOT EXISTS(SELECT 1 FROM settings WHERE key='adminUserId' AND value=?) AND ${account.sql}`,args:[target.id,courtImperialMemberTerm(target),target.id,...account.args]};}
- await h.budget(db,'court-leader:'+user.id,30,60000,now);const clock=await h.getWorldClock(db,now),nonce=crypto.randomUUID(),args=[user.id,requestId,nonce],statements=[stmt(db,`INSERT INTO court_requests(actor_id,request_id,kind,request_hash,commit_token,entity_id,created_at) SELECT ?,?,'leader',?,?,?,? WHERE ${access.guard.sql} AND ${guard.sql} AND ${successionGuard} ON CONFLICT(actor_id,request_id) DO NOTHING RETURNING *`,user.id,requestId,digest,nonce,targetId,now,...access.guard.args,...guard.args)];
- if(target)statements.push(courtImperialAdmissionStatement(db,target.id,courtImperialMemberTerm(target),user.id,now,clock.elapsedMs,GATE,args),stmt(db,`DELETE FROM court_retired_emperors WHERE user_id=? AND ${GATE}`,target.id,...args),stmt(db,`INSERT INTO court_leader(id,user_id,term_id,appointment_token,appointed_by,updated_at) SELECT 1,?,?,?,?,? WHERE ${GATE} ON CONFLICT(id) DO UPDATE SET user_id=excluded.user_id,term_id=excluded.term_id,appointment_token=excluded.appointment_token,appointed_by=excluded.appointed_by,updated_at=excluded.updated_at`,target.id,courtImperialMemberTerm(target),nonce,user.id,now,...args));
- else statements.push(stmt(db,`DELETE FROM court_leader WHERE id=1 AND ${GATE}`,...args));
- statements.push(...courtEstateSnapshotStatements(db,clock,GATE,args));
- const result=await db.batch(statements);committed=!!rows(result[0]).length;if(!committed&&!await prior(ctx,requestId,digest)){await allowed(ctx,access);if(targetId&&await stmt(db,"SELECT 1 AS pending FROM court_succession_nominations WHERE status='pending'").first())h.fail(409,'COURT_SUCCESSION_PENDING','後継者の指名が認証待ちです。指名の記録を確認してください。');h.fail(409,'COURT_LEADER_CHANGED','スタッフの任期または利用状態が変わりました。一覧を更新してください。');}}
+ let committed=false;if(!existing){let target=null,guard={sql:'1=1',args:[]};
+  if(targetId){
+   target=await h.getUser(db,targetId);const retirement=await courtReaccessionTarget(db,targetId);
+   if(expectedKind&&retirement?.kind!==expectedKind)h.fail(409,'COURT_REACCESSION_CHANGED','対象の上皇・法皇の身分が変わりました。最新の内容で依頼を確認してください。');
+   if(!target||!retirement&&!courtImperialMemberTerm(target)||target.is_admin||target.ban_active)h.fail(400,'COURT_LEADER_REQUIRED','正式加入している皇族、または現在の上皇・法皇を選んでください。');
+   if(!isCourtImperialFamily(target))h.fail(400,'COURT_IMPERIAL_FAMILY_REQUIRED','天皇になるには皇族であることが必要です。宮家を創立した皇族を選んでください。');
+   const account=h.accountCommitGuard(target),term=retirement?.accession_term||courtImperialMemberTerm(target);
+   guard={sql:`EXISTS(SELECT 1 FROM users ic_target WHERE ic_target.id=? AND ${courtImperialAppointmentCandidateSql('ic_target.id','?')}) AND NOT EXISTS(SELECT 1 FROM settings WHERE key='adminUserId' AND value=?) AND ${account.sql}`,args:[target.id,term,target.id,...account.args]};
+   if(retirement)return finish(ctx,access,{...await roster(ctx,access),...await createCourtReaccession(ctx,{target,retirement,requestId,digest,guard:{sql:`${access.guard.sql} AND ${guard.sql} AND ${successionGuard}`,args:[...access.guard.args,...guard.args]}})});
+   // The legacy body may never bypass consent if retirement changes while an
+   // ordinary appointment is awaiting its transaction.
+   guard.sql+=' AND NOT EXISTS(SELECT 1 FROM court_retirement_holders WHERE user_id=?)';guard.args.push(target.id);
+  }else if(expectedKind)h.fail(400,'INVALID_INPUT','再即位を依頼する相手を選んでください。');
+  await h.budget(db,'court-leader:'+user.id,30,60000,now);const clock=await h.getWorldClock(db,now),nonce=crypto.randomUUID(),args=[user.id,requestId,nonce],statements=[stmt(db,`INSERT INTO court_requests(actor_id,request_id,kind,request_hash,commit_token,entity_id,created_at) SELECT ?,?,'leader',?,?,?,? WHERE ${access.guard.sql} AND ${guard.sql} AND ${successionGuard} ON CONFLICT(actor_id,request_id) DO NOTHING RETURNING *`,user.id,requestId,digest,nonce,targetId,now,...access.guard.args,...guard.args)];
+  if(target)statements.push(courtImperialAdmissionStatement(db,target.id,courtImperialMemberTerm(target),user.id,now,clock.elapsedMs,GATE,args),stmt(db,`DELETE FROM court_retired_emperors WHERE user_id=? AND ${GATE}`,target.id,...args),stmt(db,`INSERT INTO court_leader(id,user_id,term_id,appointment_token,appointed_by,updated_at) SELECT 1,?,?,?,?,? WHERE ${GATE} ON CONFLICT(id) DO UPDATE SET user_id=excluded.user_id,term_id=excluded.term_id,appointment_token=excluded.appointment_token,appointed_by=excluded.appointed_by,updated_at=excluded.updated_at`,target.id,courtImperialMemberTerm(target),nonce,user.id,now,...args));
+  else statements.push(stmt(db,`DELETE FROM court_leader WHERE id=1 AND ${GATE}`,...args));
+  statements.push(...courtEstateSnapshotStatements(db,clock,GATE,args));
+  const result=await db.batch(statements);committed=!!rows(result[0]).length;if(!committed&&!await prior(ctx,requestId,digest)){await allowed(ctx,access);if(targetId&&await stmt(db,"SELECT 1 AS pending FROM court_succession_nominations WHERE status='pending'").first())h.fail(409,'COURT_SUCCESSION_PENDING','後継者の指名が認証待ちです。指名の記録を確認してください。');h.fail(409,'COURT_LEADER_CHANGED','スタッフの任期または利用状態が変わりました。一覧を更新してください。');}
+ }
  await settleCourtSuccessionNominations(db,now);
  return finish(ctx,access,{...await roster(ctx,access),idempotent:!committed});
 }

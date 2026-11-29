@@ -19,11 +19,20 @@ function fixture(destination='courtAudiences'){
  const f={context,identity,control,info,location,routes,navigations,replaced,field,entry:context.entry,get controller(){return context.courtController?.controller;},dispose(){context.courtController?.dispose();context.courtController=null;}};fixtures.push(f);return f;
 }
 test('startup court notifications flow through the actual app mount with the intended fresh section',async()=>{
- for(const [destination,section,endpoint]of [['courtChat','chat','/court/chat?'],['courtAudiences','audiences','/court/audiences?']]){
+ for(const [destination,section,endpoint]of [['courtChat','chat','/court/chat?'],['courtAudiences','audiences','/court/audiences?'],['courtReaccession','overview','/court']]){
   const f=fixture(destination);f.entry.openPendingRecap();await until(()=>f.controller&&!f.controller.snapshot().loading);
   assert.deepEqual(f.navigations,['court']);assert.equal(f.controller.snapshot().section,section);assert.equal(f.routes[0].route,'/court');assert(f.routes.some(c=>c.route.startsWith(endpoint)));assert(f.routes.every(c=>c.method==='GET'));assert.equal(f.context.courtNotificationRequested,'');assert.equal(f.context.courtManagementRequested,false);assert.equal(f.entry.pending(),false);assert.equal(f.location.searchParams.has('notice'),false);assert.equal(f.location.searchParams.get('source'),'push');assert.equal(f.location.hash,'#court');
   const count=f.routes.length;f.entry.openPendingRecap();await Promise.resolve();assert.equal(f.routes.length,count);f.dispose();
  }
+});
+test('reaccession notifications only open a fresh overview even for a low-rank recipient',async()=>{
+ const f=fixture('courtReaccession');f.info.eligible=false;f.entry.openPendingRecap();await until(()=>f.controller&&!f.controller.snapshot().loading);
+ assert.deepEqual(f.navigations,['court']);assert.equal(f.controller.snapshot().section,'overview');assert.equal(f.entry.pending(),false);assert.equal(f.location.searchParams.has('notice'),false);assert.deepEqual(f.routes.map(c=>[c.route,c.method]),[['/court','GET']]);assert.equal(f.controller.snapshot().confirmation,null);assert.equal(f.controller.snapshot().pending,null);f.dispose();
+});
+test('opening a reaccession notification in an existing court view never confirms a pending action',async()=>{
+ const f=fixture('courtReaccession');f.entry.openCourt();await until(()=>f.controller&&!f.controller.snapshot().loading);const controller=f.controller;assert(controller.selectSection('chat'));await until(()=>controller.snapshot().chatLoaded);controller.update('chat','先の送信結果を確認');assert.equal(await controller.submit('chat'),false);const before=f.routes.length;
+ f.entry.openPendingRecap();assert.equal(f.entry.pending(),true);assert.equal(f.location.searchParams.get('notice'),'courtReaccession');assert.equal(f.routes.length,before);assert.equal(controller.snapshot().section,'chat');
+ f.control.allowSend=true;assert.equal(await controller.submit(),true);const confirmed=f.routes.length;f.entry.openPendingRecap();await until(()=>!controller.snapshot().loading);assert.strictEqual(f.controller,controller);assert.equal(controller.snapshot().section,'overview');assert.equal(f.entry.pending(),false);assert.deepEqual(f.routes.slice(confirmed).map(c=>[c.route,c.method]),[['/court','GET']]);assert.equal(controller.snapshot().confirmation,null);f.dispose();
 });
 test('an existing court view uses notification navigation and clears a previously open audience',async()=>{
  const f=fixture();f.entry.openCourt();await until(()=>f.controller&&!f.controller.snapshot().loading);const same=f.controller;assert(same.selectSection('audiences'));await until(()=>same.snapshot().threadsLoaded);assert(same.openThread(THREAD));await until(()=>!!same.snapshot().thread);same.update('reply','以前の拝謁への返信');const before=f.routes.length;

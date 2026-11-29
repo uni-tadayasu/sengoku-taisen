@@ -526,6 +526,20 @@
       "when": 1799280000026,
       "tag": "0074_cloistered_court_appointments",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "6",
+      "when": 1799280000027,
+      "tag": "0075_retired_reaccession_consent",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "6",
+      "when": 1799280000028,
+      "tag": "0076_court_reaccession_notifications",
+      "breakpoints": true
     }
   ]
 }

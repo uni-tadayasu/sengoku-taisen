@@ -1,5 +1,5 @@
 /* 本体は先に保存。大きな絵巻は、実際に開いたものから保存します。 */
-const RELEASE='5.37.0-20261129';
+const RELEASE='5.38.0-20261129';
 const CACHE='sengoku-taisen-v'+RELEASE;
 const scopeURL=()=>self.registration?.scope||self.location.origin+'/';
 const currentMatch=(request,name=CACHE)=>caches.open(name).then(cache=>cache.match(request));
@@ -233,7 +233,7 @@ self.addEventListener('fetch', event => {
 
 });
 // The browser decrypts the authenticated Web Push payload before this event.
-const notificationDestination=value=>['mail','letters','world','guild','friends','admin','news','trade','notifications','courtChat','courtAudiences','courtNegotiations'].includes(value)?value:'recap';
+const notificationDestination=value=>['mail','letters','world','guild','friends','admin','news','trade','notifications','courtChat','courtAudiences','courtNegotiations','courtReaccession'].includes(value)?value:'recap';
 const notificationEntry=destination=>'./?notice='+(destination==='recap'?'1':destination);
 self.addEventListener('push',event=>{
  let payload={};try{payload=event.data?.json()||{};}catch(_){}
