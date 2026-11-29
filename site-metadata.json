@@ -94,7 +94,7 @@
       "path": "/sengoku-vs/",
       "title": "戦国VS ゲーム紹介｜遊び方・無料範囲・対応端末",
       "description": "戦国VSの公式紹介。城下町づくり、武将編成、CPU勢力との合戦、領主同士の同盟・交易を紹介します。基本プレイ無料の範囲、PC・スマホの対応、始め方、データの引き継ぎも確認できます。",
-      "dateModified": "2026-11-28",
+      "dateModified": "2026-11-29",
       "artwork": {
         "path": "assets/chronicle/war-jade.webp",
         "alt": "金の紋を染めた旗を従え、朝日の峠を白馬で進む朱の衣の騎手",
@@ -171,8 +171,8 @@
     "about": {
       "path": "/about/",
       "title": "戦国VSの作品概要｜世界観・収録内容・制作資料",
-      "description": "戦国VSの世界観・対応端末・利用料金と、256人の武将と24人の公家、129の城と拠点、64種類の施設を紹介。人物・地図・家紋の資料、イラストの制作方針、KASAI SOLUTIONSの著作権表記を確認できます。",
-      "dateModified": "2026-11-28",
+      "description": "戦国VSの世界観・対応端末・利用料金と、256人の武将と24人の公家、仙洞御所を含む130の城と拠点、64種類の施設を紹介。人物・地図・家紋の資料、イラストの制作方針、KASAI SOLUTIONSの著作権表記を確認できます。",
+      "dateModified": "2026-11-29",
       "artwork": {
         "path": "assets/chronicle/court-jade.webp",
         "alt": "翡翠色の格子と金屏風を備えた御殿で、使者二人が庭の水辺を背に向かい合う",
@@ -191,7 +191,7 @@
       "path": "/press/",
       "title": "戦国VS 紹介・掲載用素材｜画像・ロゴ・動画・公式情報",
       "description": "戦国VSを記事・動画・SNSで紹介するための公式素材ページ。作品情報、基本プレイ無料の範囲、日本語の紹介文、共有画像・ロゴ・短い紹介動画と英語の作品概要をまとめています。",
-      "dateModified": "2026-11-28",
+      "dateModified": "2026-11-29",
       "artwork": {
         "path": "assets/chronicle/court-jade.webp",
         "alt": "翡翠色の格子と金屏風を備えた御殿で、使者二人が庭の水辺を背に向かい合う",
@@ -217,7 +217,7 @@
       "locale": "en_US",
       "title": "SENGOKU VS | Free-to-play Japanese browser strategy game",
       "description": "Build a castle town, recruit officers and conquer rival castles in SENGOKU VS. An English introduction to the Japanese-language browser game: how to start, screenshots, free play and online features.",
-      "dateModified": "2026-11-27",
+      "dateModified": "2026-11-29",
       "artwork": {
         "path": "assets/chronicle/war-jade.webp",
         "alt": "A rider in vermilion on a white horse leads a procession of gold-crested banners through a mountain pass at sunrise.",

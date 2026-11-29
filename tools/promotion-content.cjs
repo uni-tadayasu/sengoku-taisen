@@ -28,6 +28,7 @@ const firstSteps = Object.freeze({
 
 const jadePath = 'assets/promo/sengoku-vs-jade-campaign-ja-en-20261127';
 const jadeTrailer = Object.freeze({
+  id: 'jade-trailer', publishedAt: '2026-11-27', languages: ['ja', 'en'],
   url: 'https://www.youtube.com/watch?v=KFzGnhcSRIA',
   video: jadePath + '.mp4', poster: jadePath + '-poster.jpg',
   japaneseCaptions: jadePath + '-ja.vtt', englishCaptions: jadePath + '-en.vtt',
@@ -35,6 +36,25 @@ const jadeTrailer = Object.freeze({
   description: '翡翠の天守紋と月夜の城下町を描いた公式イラストから、武将と天下地図のゲーム画面へ。日本語と英語で戦国VSを紹介する短編映像です。',
   seconds: 28
 });
+
+const invitePath = 'assets/promo/sengoku-vs-invite-ja-20261129';
+const inviteTrailer = Object.freeze({
+  id: 'invite-trailer', publishedAt: '2026-11-29', languages: ['ja'],
+  video: invitePath + '.mp4', poster: invitePath + '-poster.jpg',
+  captions: invitePath + '.vtt', metadata: invitePath + '.json',
+  title: '城下町から、仲間と天下へ。',
+  description: '登録なしのCPU戦役から、領主登録をして世界チャット・同盟・交易へ。仲間と遊ぶための準備を紹介する34秒の日本語動画です。',
+  note: '実ゲーム静止画は戦国VS Ver.5.9.11の撮影用デモです。登録・交流の場面は説明画面で、実際の操作画面ではありません。',
+  seconds: 34
+});
+
+function invitePlayer(file) {
+  return `<figure class="promotion-trailer-media"><video class="press-video" controls playsinline preload="metadata" width="720" height="1280" poster="${esc(file(inviteTrailer.poster))}" aria-label="${esc(inviteTrailer.title)}">
+      <source src="${esc(file(inviteTrailer.video))}" type="video/mp4">
+      <track kind="captions" src="${esc(file(inviteTrailer.captions))}" srclang="ja" label="日本語" default>
+      <p><a href="${esc(file(inviteTrailer.video))}">動画を開く（MP4）</a></p>
+    </video><figcaption>${inviteTrailer.seconds}秒・日本語字幕</figcaption></figure>`;
+}
 
 function jadePlayer(file, language) {
   const english = language === 'en';
@@ -46,14 +66,15 @@ function jadePlayer(file, language) {
     </video><figcaption>${english ? jadeTrailer.seconds + ' seconds · Japanese and English captions' : jadeTrailer.seconds + '秒・日本語／English字幕'} · <a href="${esc(jadeTrailer.url)}" target="_blank" rel="noopener noreferrer">${english ? 'Watch on YouTube' : 'YouTubeで見る'}</a></figcaption></figure>`;
 }
 
-function videoSchema(site) {
+function videoSchema(site, video = jadeTrailer) {
   return {
     '@type': 'VideoObject',
-    '@id': site.origin + '/sengoku-vs/#jade-trailer',
-    name: '戦国VS｜' + jadeTrailer.title, description: jadeTrailer.description,
-    thumbnailUrl: site.origin + '/' + jadeTrailer.poster, uploadDate: '2026-11-27',
-    duration: 'PT' + jadeTrailer.seconds + 'S', contentUrl: site.origin + '/' + jadeTrailer.video,
-    encodingFormat: 'video/mp4', inLanguage: ['ja', 'en'], sameAs: jadeTrailer.url,
+    '@id': site.origin + '/sengoku-vs/#' + video.id,
+    name: '戦国VS｜' + video.title, description: video.description,
+    thumbnailUrl: site.origin + '/' + video.poster, uploadDate: video.publishedAt,
+    duration: 'PT' + video.seconds + 'S', contentUrl: site.origin + '/' + video.video,
+    encodingFormat: 'video/mp4', inLanguage: video.languages,
+    ...(video.url ? { sameAs: video.url } : {}),
     publisher: { '@id': site.origin + '/#organization' }, about: { '@id': site.origin + '/#game' }
   };
 }
@@ -82,4 +103,4 @@ function invitationURL(site, page, source, medium = 'referral', content = 'socia
   return url.href;
 }
 
-module.exports = { captureManifest, screenCaptures, invitationURL, trailer, firstSteps, jadeTrailer, jadePlayer, videoSchema, renderScreenshots };
+module.exports = { captureManifest, screenCaptures, invitationURL, trailer, firstSteps, jadeTrailer, jadePlayer, inviteTrailer, invitePlayer, videoSchema, renderScreenshots };

@@ -1,0 +1,416 @@
+{
+  "title": "戦国VS｜城下町から、仲間と天下へ。",
+  "createdDate": "2026-11-29",
+  "language": "ja",
+  "purpose": "Introduce the no-registration CPU trial and the lord-registration route to online chat, alliances and trading.",
+  "durationSeconds": 34.0,
+  "width": 720,
+  "height": 1280,
+  "fps": 24,
+  "bytes": 1369676,
+  "sha256": "fe2bf0b0e3d9165641c82658996df4191988b3d1b1f3fd760b1cca32eb4a4cbe",
+  "narration": false,
+  "musicVolumeMultiplier": 0.65,
+  "sourceImagesUnchanged": true,
+  "gameplayRecording": false,
+  "onlineScenes": "Editorial text explains supported features; no fabricated chat, player counts, or simulated game UI.",
+  "sourceVersion": "5.9.11",
+  "scenes": [
+    {
+      "seconds": 5,
+      "key": "opening",
+      "kicker": "日本語の戦国ブラウザゲーム",
+      "heading": [
+        "城下町から、",
+        "仲間と天下へ。"
+      ],
+      "screen": "town",
+      "crop": [
+        238,
+        194,
+        760,
+        510
+      ],
+      "body": [
+        "好きな一城から、領国を育てる。",
+        "PC・スマホ・タブレットで遊べます。"
+      ],
+      "start": 0,
+      "end": 5,
+      "captions": [
+        "戦国VS",
+        "日本語の戦国ブラウザゲーム",
+        "城下町から、",
+        "仲間と天下へ。",
+        "好きな一城から、領国を育てる。",
+        "PC・スマホ・タブレットで遊べます。",
+        "実ゲーム静止画：撮影用デモ・Ver.5.9.11",
+        "基本プレイ無料。任意の有料商品があります。"
+      ]
+    },
+    {
+      "seconds": 6,
+      "key": "trial",
+      "kicker": "まずは、ひとりで試す",
+      "heading": [
+        "登録なしで、",
+        "CPU戦役へ。"
+      ],
+      "screen": "map",
+      "crop": null,
+      "body": [
+        "「端末だけで遊ぶ」から始められます。",
+        "城下町を育て、次の一城へ。"
+      ],
+      "start": 5,
+      "end": 11,
+      "captions": [
+        "戦国VS",
+        "まずは、ひとりで試す",
+        "登録なしで、",
+        "CPU戦役へ。",
+        "「端末だけで遊ぶ」から始められます。",
+        "城下町を育て、次の一城へ。",
+        "実ゲーム静止画：撮影用デモ・Ver.5.9.11",
+        "基本プレイ無料。任意の有料商品があります。"
+      ]
+    },
+    {
+      "seconds": 5,
+      "key": "officers",
+      "kicker": "あなたの軍団をつくる",
+      "heading": [
+        "武将を選び、",
+        "軍団を整える。"
+      ],
+      "screen": "officers",
+      "crop": [
+        238,
+        142,
+        1182,
+        630
+      ],
+      "body": [
+        "能力と役目を見比べて編成。",
+        "あなたの采配で、戦役を進めよう。"
+      ],
+      "start": 11,
+      "end": 16,
+      "captions": [
+        "戦国VS",
+        "あなたの軍団をつくる",
+        "武将を選び、",
+        "軍団を整える。",
+        "能力と役目を見比べて編成。",
+        "あなたの采配で、戦役を進めよう。",
+        "実ゲーム静止画：撮影用デモ・Ver.5.9.11",
+        "基本プレイ無料。任意の有料商品があります。"
+      ]
+    },
+    {
+      "seconds": 6,
+      "key": "register",
+      "kicker": "仲間と遊ぶための準備",
+      "heading": [
+        "ゲーム内の",
+        "「交流」へ。"
+      ],
+      "guide": [
+        [
+          "入口",
+          "ゲーム内の「交流」"
+        ],
+        [
+          "登録",
+          "新しく領主を登録"
+        ],
+        [
+          "接続",
+          "領主名を入力して接続"
+        ]
+      ],
+      "body": [
+        "「初めての方」から登録できます。",
+        "登録後は、領主同士の交流へ。"
+      ],
+      "start": 16,
+      "end": 22,
+      "captions": [
+        "戦国VS",
+        "仲間と遊ぶための準備",
+        "ゲーム内の",
+        "「交流」へ。",
+        "入口：ゲーム内の「交流」",
+        "登録：新しく領主を登録",
+        "接続：領主名を入力して接続",
+        "「初めての方」から登録できます。",
+        "登録後は、領主同士の交流へ。",
+        "遊び方の案内。操作画面ではありません。",
+        "基本プレイ無料。任意の有料商品があります。"
+      ]
+    },
+    {
+      "seconds": 6,
+      "key": "community",
+      "kicker": "領主登録後に楽しめること",
+      "heading": [
+        "出会って、",
+        "協力する。"
+      ],
+      "guide": [
+        [
+          "会話",
+          "世界チャット"
+        ],
+        [
+          "仲間",
+          "同盟"
+        ],
+        [
+          "交換",
+          "交易"
+        ]
+      ],
+      "body": [
+        "世界で会話し、同盟に参加。",
+        "交易は、相手の承認で成立します。"
+      ],
+      "start": 22,
+      "end": 28,
+      "captions": [
+        "戦国VS",
+        "領主登録後に楽しめること",
+        "出会って、",
+        "協力する。",
+        "会話：世界チャット",
+        "仲間：同盟",
+        "交換：交易",
+        "世界で会話し、同盟に参加。",
+        "交易は、相手の承認で成立します。",
+        "遊び方の案内。操作画面ではありません。",
+        "基本プレイ無料。任意の有料商品があります。"
+      ]
+    },
+    {
+      "seconds": 6,
+      "key": "closing",
+      "kicker": "一城から、天下へ。",
+      "heading": [
+        "戦国VS",
+        "ブラウザで遊べる。"
+      ],
+      "closing": true,
+      "body": [],
+      "start": 28,
+      "end": 34,
+      "captions": [
+        "戦国VS",
+        "一城から、天下へ。",
+        "戦国VS",
+        "ブラウザで遊べる。",
+        "基本プレイ無料。インストール不要。PC・スマホ・タブレット対応。",
+        "https://www.kasai-solutions-inc.com/sengoku-vs/",
+        "任意の有料商品があります。"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "path": "assets/promo/screenshots/sengoku-vs-town-20261127-raden.jpg",
+      "sha256": "1918fd7fa2fa24d1226d87677611730cb85b4ff66c67dcaf76cd84c828983c4b",
+      "captureVersion": "5.9.11",
+      "captureContext": "Released game interface, local demo progress at Kiyosu Castle; archival still capture."
+    },
+    {
+      "path": "assets/promo/screenshots/sengoku-vs-map-20261127-raden.jpg",
+      "sha256": "dcd6248139966dc3c9438534de9d67dfb1aa0fc74035dda2b4fc92b05b40b82e",
+      "captureVersion": "5.9.11",
+      "captureContext": "Released game interface, local demo progress at Kiyosu Castle; archival still capture."
+    },
+    {
+      "path": "assets/promo/screenshots/sengoku-vs-officers-20261127-raden.jpg",
+      "sha256": "abf623ac55a7a1116df44acb09fe16945a827a449e881d48675f270c740f0853",
+      "captureVersion": "5.9.11",
+      "captureContext": "Released game interface, local demo progress at Kiyosu Castle; archival still capture."
+    },
+    {
+      "path": "assets/music/world-march.mp3",
+      "sha256": "06627e878dbf404d5279b62eabc7dd6f16f5d8ffe8bf85f99722b16de4be1abe",
+      "title": "旌旗越ゆる稜線",
+      "provenance": "Existing original score and recording documented in ARTWORK.md, assets/music/masters.json and tools/render-soundtrack.py."
+    }
+  ],
+  "factSources": [
+    "tools/share-page.cjs",
+    "tools/about-content.cjs",
+    "tools/press-content.cjs",
+    "social.js"
+  ],
+  "ffprobe": {
+    "format": {
+      "filename": "sengoku-vs-invite-ja-20261129.mp4",
+      "nb_streams": 2,
+      "nb_programs": 0,
+      "nb_stream_groups": 0,
+      "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+      "format_long_name": "QuickTime / MOV",
+      "start_time": "0.000000",
+      "duration": "34.000000",
+      "size": "1369676",
+      "bit_rate": "322276",
+      "probe_score": 100,
+      "tags": {
+        "major_brand": "isom",
+        "minor_version": "512",
+        "compatible_brands": "isomiso2avc1mp41",
+        "title": "戦国VS｜城下町から、仲間と天下へ。",
+        "encoder": "Lavf61.7.103",
+        "comment": "実ゲーム静止画は撮影用デモ・Ver.5.9.11。登録・交流の場面は説明図。"
+      }
+    },
+    "streams": [
+      {
+        "index": 0,
+        "codec_name": "h264",
+        "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+        "profile": "High",
+        "codec_type": "video",
+        "codec_tag_string": "avc1",
+        "codec_tag": "0x31637661",
+        "width": 720,
+        "height": 1280,
+        "coded_width": 720,
+        "coded_height": 1280,
+        "closed_captions": 0,
+        "film_grain": 0,
+        "has_b_frames": 2,
+        "sample_aspect_ratio": "1:1",
+        "display_aspect_ratio": "9:16",
+        "pix_fmt": "yuvj420p",
+        "level": 31,
+        "color_range": "pc",
+        "color_space": "bt470bg",
+        "chroma_location": "left",
+        "field_order": "progressive",
+        "refs": 1,
+        "is_avc": "true",
+        "nal_length_size": "4",
+        "id": "0x1",
+        "r_frame_rate": "24/1",
+        "avg_frame_rate": "24/1",
+        "time_base": "1/12288",
+        "start_pts": 0,
+        "start_time": "0.000000",
+        "duration_ts": 417792,
+        "duration": "34.000000",
+        "bit_rate": "185982",
+        "bits_per_raw_sample": "8",
+        "nb_frames": "816",
+        "extradata_size": 49,
+        "disposition": {
+          "default": 1,
+          "dub": 0,
+          "original": 0,
+          "comment": 0,
+          "lyrics": 0,
+          "karaoke": 0,
+          "forced": 0,
+          "hearing_impaired": 0,
+          "visual_impaired": 0,
+          "clean_effects": 0,
+          "attached_pic": 0,
+          "timed_thumbnails": 0,
+          "non_diegetic": 0,
+          "captions": 0,
+          "descriptions": 0,
+          "metadata": 0,
+          "dependent": 0,
+          "still_image": 0,
+          "multilayer": 0
+        },
+        "tags": {
+          "language": "und",
+          "handler_name": "VideoHandler",
+          "vendor_id": "[0][0][0][0]",
+          "encoder": "Lavc61.19.101 libx264"
+        }
+      },
+      {
+        "index": 1,
+        "codec_name": "aac",
+        "codec_long_name": "AAC (Advanced Audio Coding)",
+        "profile": "LC",
+        "codec_type": "audio",
+        "codec_tag_string": "mp4a",
+        "codec_tag": "0x6134706d",
+        "sample_fmt": "fltp",
+        "sample_rate": "44100",
+        "channels": 2,
+        "channel_layout": "stereo",
+        "bits_per_sample": 0,
+        "initial_padding": 0,
+        "id": "0x2",
+        "r_frame_rate": "0/0",
+        "avg_frame_rate": "0/0",
+        "time_base": "1/44100",
+        "start_pts": 0,
+        "start_time": "0.000000",
+        "duration_ts": 1499400,
+        "duration": "34.000000",
+        "bit_rate": "129682",
+        "nb_frames": "1466",
+        "extradata_size": 5,
+        "disposition": {
+          "default": 1,
+          "dub": 0,
+          "original": 0,
+          "comment": 0,
+          "lyrics": 0,
+          "karaoke": 0,
+          "forced": 0,
+          "hearing_impaired": 0,
+          "visual_impaired": 0,
+          "clean_effects": 0,
+          "attached_pic": 0,
+          "timed_thumbnails": 0,
+          "non_diegetic": 0,
+          "captions": 0,
+          "descriptions": 0,
+          "metadata": 0,
+          "dependent": 0,
+          "still_image": 0,
+          "multilayer": 0
+        },
+        "tags": {
+          "language": "und",
+          "handler_name": "SoundHandler",
+          "vendor_id": "[0][0][0][0]"
+        }
+      }
+    ]
+  },
+  "publishing": "Not posted to any external platform by this script.",
+  "verification": {
+    "fullDecode": "FFmpeg error-only full decode completed successfully",
+    "visualReviewSeconds": [
+      2,
+      8,
+      13,
+      25
+    ],
+    "videoFrames": 816,
+    "audioMeanDbFS": -26.9,
+    "audioMaxDbFS": -11.0,
+    "faststart": true,
+    "notes": "Text width checked using actual Noto CJK font metrics. Original screenshot JPEGs were not modified. No external publish action performed."
+  },
+  "poster": {
+    "path": "assets/promo/sengoku-vs-invite-ja-20261129-poster.jpg",
+    "frameTimeSeconds": 2,
+    "width": 720,
+    "height": 1280,
+    "bytes": 219507,
+    "sha256": "0702503275dda37400a91a01d5f22454069afa8128091d2a0af39ff2f57c9160",
+    "source": "Unmodified frame extracted from the completed MP4."
+  }
+}
