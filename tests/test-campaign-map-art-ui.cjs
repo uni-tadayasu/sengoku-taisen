@@ -167,6 +167,9 @@ test('shared growth presentation normalizes malformed inputs and never promotes 
   assert.equal(art.castleGrowthInfo('kiyosu',{castleLevel:2,keepLevel:24}).level,2,'A foreign/outpost castle cannot inherit a home keep');
   assert.equal(art.castleGrowthInfo('edo',{castleLevel:999,keepLevel:'24',home:true}).level,64);
   assert.equal(art.castleGrowthInfo('kyoto_gosho',{castleLevel:Infinity,keepLevel:32,home:true}).level,32);
+  const sento=art.castleGrowthInfo('sento_gosho',{castleLevel:128,keepLevel:150,home:true});
+  assert.equal(sento.keepLevel,150);assert.equal(sento.castleLevel,128);assert.equal(sento.level,150);assert(sento.summary.includes('天守 Lv.150'));
+  assert.equal(art.castleGrowthInfo('kiyosu',{castleLevel:1,keepLevel:150,home:true}).keepLevel,32);
 });
 
 test('clusters and unavailable artwork retain normal map symbols, castle coverage and tooltips',()=>{

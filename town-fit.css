@@ -99,6 +99,11 @@ html.sengoku-desktop-fit[data-layout-townheight] #main .town-panel .town-scene {
 #main .town-panel > .scene-caption > div { min-width: 0; }
 #main .town-panel > .scene-caption strong { display: block; font-size: clamp(18px, 1.55vw, 25px); letter-spacing: .08em; overflow-wrap: anywhere; text-shadow: none; }
 #main .town-panel > .scene-caption small { display: block; margin-top: 3px; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+#main .retained-town-overview{min-width:0}
+#main .retained-town-overview>.panel,#main .retained-town-overview>.branch-troop-transfer{margin-top:16px}
+#main .retained-town-facilities>summary{cursor:pointer;font-weight:700;line-height:1.8}
+#main .retained-town-facilities dl{margin:12px 0 0}
+#main .retained-town-facilities dd{margin:0;font-variant-numeric:tabular-nums}
 #main .town-panel > .scene-caption .weather { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
 @media (max-width: 600px) {
   #main .town-panel { border-radius: 9px; }

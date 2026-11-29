@@ -3,11 +3,13 @@
   'use strict';
   const ASSETS = { gold: '金銭', rice: '兵糧', wood: '木材', stone: '石材', magatama: '勾玉' };
   const GROUPS = { policy: 'policies', duty: 'duties', project: 'projects', decree: 'decrees' };
-  const TABS = [['duties', '政務'], ['policies', '施策'], ['projects', '事業'], ['decrees', '院宣'], ['history', '履歴'], ['rules', '院政AI']];
+  const TABS = [['duties', '政務'], ['policies', '施策'], ['projects', '事業'], ['decrees', '院宣'], ['tax', '徴税'], ['history', '履歴'], ['rules', '院政AI']];
+  const RULE_TEXT_MAX = 4000, RULE_EFFECT_FIELDS = ['production.gold', 'production.rice', 'production.wood', 'production.stone', 'constructionCostPercent', 'researchCostPercent', 'recruitCostPercent'];
   const RULE_FIELDS = ['economy', 'works', 'military'], RULE_GOALS = ['balanced', 'livelihood', 'development', 'readiness'];
   const CATEGORIES = { administration: '院政', agriculture: '農政', commerce: '商業', culture: '寺社文化', relief: '救済備蓄', learning: '学問記録', construction: '普請', diplomacy: '外交調停' };
   const PAGE_SIZE = 6, MAX = Number.MAX_SAFE_INTEGER;
-  const DEFINITIVE = new Set(['INSEI_HOLDER_REQUIRED', 'INSEI_CHANGED', 'INSEI_REFRESH_REQUIRED', 'INSEI_QUOTE_CHANGED', 'INSEI_RULES_CHANGED', 'INSEI_RULES_QUOTE_CHANGED', 'INSEI_RULES_SELECTED', 'INSEI_POLICY_SELECTED', 'INSEI_SHORTAGE', 'INSEI_PROGRESS_OVERFLOW', 'INSEI_DAY_CHANGED', 'INSEI_POLICY_LIMIT', 'INSEI_CLAIMED', 'INSEI_REWARD_CAP', 'INSEI_AUTHORITY_CAP', 'REQUEST_ID_REUSED', 'INVALID_INPUT']);
+  const TAX_RESOURCES = ['all', 'gold', 'rice', 'wood', 'stone', 'magatama'];
+  const DEFINITIVE = new Set(['INSEI_HOLDER_REQUIRED', 'INSEI_CHANGED', 'INSEI_REFRESH_REQUIRED', 'INSEI_QUOTE_CHANGED', 'INSEI_RULES_CHANGED', 'INSEI_RULES_QUOTE_CHANGED', 'INSEI_RULES_SELECTED', 'INSEI_RULES_UNRESOLVED', 'INSEI_RULES_PAYMENT_REQUIRED', 'INSEI_POLICY_SELECTED', 'INSEI_SHORTAGE', 'INSEI_PROGRESS_OVERFLOW', 'INSEI_DAY_CHANGED', 'INSEI_POLICY_LIMIT', 'INSEI_CLAIMED', 'INSEI_REWARD_CAP', 'INSEI_AUTHORITY_CAP', 'INSEI_AUTHORITY_SHORTAGE', 'INSEI_TAX_HOLDER_REQUIRED', 'INSEI_TAX_CHANGED', 'INSEI_TAX_QUOTE_CHANGED', 'INSEI_TAX_CAP', 'INSEI_TAX_EMPTY', 'REQUEST_ID_REUSED', 'INVALID_INPUT']);
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clone = value => value == null ? value : JSON.parse(JSON.stringify(value));
   const num = (v, min = 0, max = MAX) => Number.isSafeInteger(v) && v >= min && v <= max;
@@ -99,8 +101,33 @@
     return { version: 2, available: v.available, reason: v.reason || null, holder, serverNow: v.serverNow, calendar: { day: v.calendar.day, nextResetAt: v.calendar.nextResetAt, resetHour: 5, timeZone: 'Asia/Tokyo' }, revision: v.revision, quantity: v.quantity, resources, authority: { points: r.points, level: r.level, name: r.name, levelStart: r.levelStart, nextLevelAt: r.nextLevelAt ?? null, totalLevels: null, cap: null }, activePolicies: [...v.activePolicies], stats: { ...stats }, ...lists, history, proclamations };
   }
   function cleanRuleEffects(value) {
-    if (!value || !object(value.production) || !['gold', 'rice', 'wood', 'stone'].every(key => num(value.production[key], -100, 1000)) || !num(value.constructionCostPercent, -100, 1000) || !num(value.recruitCostPercent, -100, 1000)) return null;
-    return { production: Object.fromEntries(['gold', 'rice', 'wood', 'stone'].map(key => [key, value.production[key]])), constructionCostPercent: value.constructionCostPercent, recruitCostPercent: value.recruitCostPercent };
+    if (!value || !object(value.production) || !['gold', 'rice', 'wood', 'stone'].every(key => num(value.production[key], -100, 10000)) || !num(value.constructionCostPercent, -100, 10000) || value.researchCostPercent !== undefined && !num(value.researchCostPercent, -100, 10000) || !num(value.recruitCostPercent, -100, 10000)) return null;
+    return { production: Object.fromEntries(['gold', 'rice', 'wood', 'stone'].map(key => [key, value.production[key]])), constructionCostPercent: value.constructionCostPercent, researchCostPercent: value.researchCostPercent ?? value.constructionCostPercent, recruitCostPercent: value.recruitCostPercent };
+  }
+  const normalizeRuleText = value => typeof value === 'string' ? value.replace(/\r\n?/g, '\n').trim() : '';
+  const ruleTextLength = value => Array.from(normalizeRuleText(value)).length;
+  const validRuleText = value => typeof value === 'string' && num(ruleTextLength(value), 1, RULE_TEXT_MAX);
+  const ruleEffectValue = (effects, field) => field.startsWith('production.') ? effects.production[field.slice(11)] : effects[field];
+  function cleanRuleChanges(values) {
+    if (!Array.isArray(values) || values.length > 7) return null;
+    const changes = values.map(v => v && RULE_EFFECT_FIELDS.includes(v.field) && num(v.from, -100, 10000) && num(v.to, -100, 10000) && v.from !== v.to && str(v.label, 240) && validRuleText(v.source) ? { field: v.field, from: v.from, to: v.to, label: v.label, source: v.source } : null);
+    return changes.some(row => !row) || new Set(changes.map(row => row.field)).size !== changes.length ? null : changes;
+  }
+  function cleanInterpretation(v) {
+    if (!v || v.version !== 1 || !id(v.interpretationRequestId) || !validRuleText(v.text) || v.text !== normalizeRuleText(v.text) || !str(v.summary, 1200) || typeof v.canApply !== 'boolean' || !reason(v.reason) || !num(v.expectedRulesRevision) || !id(v.successionId) || !Array.isArray(v.unresolved) || v.unresolved.length > 32 || v.unresolved.some(line => !str(line, 600))) return null;
+    const h = v.holder, effects = cleanRuleEffects(v.effects), effectLabels = ruleLabels(v.effectLabels), changes = cleanRuleChanges(v.changes);
+    if (!h || !id(h.id) || !id(h.successionId) || !str(h.name, 160) || !['retired-emperor', 'cloistered-emperor'].includes(h.kind) || h.title !== (h.kind === 'cloistered-emperor' ? '法皇' : '上皇') || v.successionId !== h.successionId || !effects || !effectLabels || !changes || changes.some(change => ruleEffectValue(effects, change.field) !== change.to)) return null;
+    if (v.quoteToken !== null && !token(v.quoteToken) || v.planId !== null && !/^custom_[a-f0-9]{64}$/.test(v.planId)) return null;
+    if (v.canApply && (v.unresolved.length || !changes.length || !token(v.quoteToken) || !v.planId || v.reason !== null)) return null;
+    return { version: 1, interpretationRequestId: v.interpretationRequestId, text: v.text, summary: v.summary, changes, effects, effectLabels, unresolved: [...v.unresolved], canApply: v.canApply, reason: v.reason || null, quoteToken: v.quoteToken, expectedRulesRevision: v.expectedRulesRevision, successionId: v.successionId, holder: { id: h.id, name: h.name, kind: h.kind, title: h.title, successionId: h.successionId }, planId: v.planId };
+  }
+  function cleanInterpretationReceipt(v) {
+    if (!v || !id(v.id) || v.kind !== 'world-rule-interpretation' || !num(v.textLength, 1, RULE_TEXT_MAX) || v.authorityCost !== v.textLength || !num(v.authorityBefore, v.authorityCost) || !num(v.authorityAfter) || v.authorityBefore - v.authorityCost !== v.authorityAfter || !num(v.governanceRevision, 1) || !time(v.at) || !id(v.successionId)) return null;
+    return { id: v.id, kind: v.kind, textLength: v.textLength, authorityCost: v.authorityCost, authorityBefore: v.authorityBefore, authorityAfter: v.authorityAfter, governanceRevision: v.governanceRevision, at: v.at, successionId: v.successionId };
+  }
+  function cleanPaidInterpretation(v) {
+    const interpretation = cleanInterpretation(v?.interpretation), interpretationReceipt = cleanInterpretationReceipt(v?.interpretationReceipt);
+    return interpretation && interpretationReceipt && interpretation.interpretationRequestId === interpretationReceipt.id && interpretation.successionId === interpretationReceipt.successionId && ruleTextLength(interpretation.text) === interpretationReceipt.textLength ? { interpretation, interpretationReceipt } : null;
   }
   function ruleLabels(values) { return Array.isArray(values) && values.length <= 12 && values.every(value => str(value, 240)) ? [...values] : null; }
   function cleanRulePlan(value) {
@@ -108,10 +135,16 @@
     if (!value || !id(value.id) || !str(value.name, 240) || !object(value.rules) || !RULE_FIELDS.every(key => id(value.rules[key])) || !effects || !effectLabels) return null;
     return { id: value.id, name: value.name, rules: Object.fromEntries(RULE_FIELDS.map(key => [key, value.rules[key]])), effects, effectLabels };
   }
-  function cleanRuleReceipt(value) {
+  function cleanRuleReceipt(value, privateReceipt = false) {
     const effectLabels = ruleLabels(value?.effectLabels);
     if (!value || value.kind !== 'world-rule' || !id(value.id) || !id(value.planId) || !str(value.name, 240) || !num(value.revision, 1) || !num(value.effectiveElapsedMs) || !time(value.at) || !id(value.actorId) || !id(value.successionId) || !str(value.actorName, 160) || !['上皇', '法皇'].includes(value.actorTitle) || !effectLabels) return null;
-    return { id: value.id, kind: 'world-rule', planId: value.planId, name: value.name, revision: value.revision, effectiveElapsedMs: value.effectiveElapsedMs, at: value.at, actorId: value.actorId, successionId: value.successionId, actorName: value.actorName, actorTitle: value.actorTitle, effectLabels };
+    let textFields = {};
+    if (value.contractVersion === 2) {
+      const effects = cleanRuleEffects(value.effects);
+      if (!/^custom_[a-f0-9]{64}$/.test(value.planId) || !str(value.summary, 1200) || !effects || privateReceipt && (!validRuleText(value.text) || value.text !== normalizeRuleText(value.text) || !id(value.interpretationRequestId))) return null;
+      textFields = { contractVersion: 2, summary: value.summary, effects, ...(privateReceipt ? { text: value.text, interpretationRequestId: value.interpretationRequestId } : {}) };
+    } else if (value.contractVersion !== undefined && value.contractVersion !== 1) return null;
+    return { id: value.id, kind: 'world-rule', planId: value.planId, name: value.name, revision: value.revision, effectiveElapsedMs: value.effectiveElapsedMs, at: value.at, actorId: value.actorId, successionId: value.successionId, actorName: value.actorName, actorTitle: value.actorTitle, effectLabels, ...textFields };
   }
   function cleanWorldRules(value) {
     if (!value || value.version !== 1 || typeof value.available !== 'boolean' || !reason(value.reason) || !num(value.revision) || !time(value.serverNow) || !RULE_GOALS.includes(value.goal) || value.scope !== 'all-bases' || !str(value.scopeLabel, 100)) return null;
@@ -138,18 +171,59 @@
     });
     if (plans.some(p => !p) || new Set(plans.map(p => p.id)).size !== plans.length || !plans.some(p => p.id === 'neutral')) return null;
     const current = cleanRulePlan(value.current), meta = value.current;
-    if (!current || !plans.some(p => p.id === current.id) || meta.revision !== value.revision || !num(meta.effectiveElapsedMs) || !time(meta.adoptedAt) || typeof meta.actorName !== 'string' || meta.actorName.length > 160 || !['', '上皇', '法皇'].includes(meta.actorTitle) || meta.revision > 0 && (!meta.actorName || !meta.actorTitle)) return null;
+    if (!current || !plans.some(p => p.id === current.id) && !/^custom_[a-f0-9]{64}$/.test(current.id) || meta.revision !== value.revision || !num(meta.effectiveElapsedMs) || !time(meta.adoptedAt) || typeof meta.actorName !== 'string' || meta.actorName.length > 160 || !['', '上皇', '法皇'].includes(meta.actorTitle) || meta.revision > 0 && (!meta.actorName || !meta.actorTitle)) return null;
     if (!Array.isArray(value.proposals) || value.proposals.length > 3 || value.proposals.some(p => !p || !plans.some(plan => plan.id === p.planId) || !Number.isFinite(p.score) || Math.abs(p.score) > 1000000 || !Array.isArray(p.reasons) || !p.reasons.length || p.reasons.length > 8 || p.reasons.some(text => !str(text))) || new Set(value.proposals.map(p => p.planId)).size !== value.proposals.length) return null;
     if (!Array.isArray(value.history) || value.history.length > 20) return null;
-    const history = value.history.map(cleanRuleReceipt);
+    const history = value.history.map(row => cleanRuleReceipt(row));
     if (history.some(r => !r) || new Set(history.map(r => r.revision)).size !== history.length) return null;
-    return { version: 1, available: value.available, reason: value.reason || null, holder, revision: value.revision, serverNow: value.serverNow, goal: value.goal, scope: 'all-bases', scopeLabel: value.scopeLabel, analysis, goals: value.goals.map(g => ({ id: g.id, name: g.name, description: g.description })), categories, plans, current: { ...current, revision: meta.revision, effectiveElapsedMs: meta.effectiveElapsedMs, adoptedAt: meta.adoptedAt, actorName: meta.actorName, actorTitle: meta.actorTitle }, proposals: value.proposals.map(p => ({ planId: p.planId, score: p.score, reasons: [...p.reasons] })), history };
+    return { version: 1, available: value.available, reason: value.reason || null, holder, revision: value.revision, serverNow: value.serverNow, goal: value.goal, scope: 'all-bases', scopeLabel: value.scopeLabel, analysis, goals: value.goals.map(g => ({ id: g.id, name: g.name, description: g.description })), categories, plans, current: { ...current, revision: meta.revision, effectiveElapsedMs: meta.effectiveElapsedMs, adoptedAt: meta.adoptedAt, actorName: meta.actorName, actorTitle: meta.actorTitle, ...(typeof meta.summary === 'string' && meta.summary.length <= 1200 ? { summary: meta.summary } : {}) }, freeText: value.freeText?.version === 1 && value.freeText.maxLength === RULE_TEXT_MAX && value.freeText.authorityPerCharacter === 1 && value.freeText.counting === 'unicode-code-points' ? { version: 1, maxLength: RULE_TEXT_MAX, authorityPerCharacter: 1, counting: 'unicode-code-points' } : null, proposals: value.proposals.map(p => ({ planId: p.planId, score: p.score, reasons: [...p.reasons] })), history };
+  }
+  function taxAmounts(value, maximum = MAX) {
+    const result = assets(value, maximum);
+    return result && Object.keys(result).length === Object.keys(ASSETS).length ? result : null;
+  }
+  function cleanTaxReceipt(v) {
+    if (!v || v.contractVersion !== 1 || v.kind !== 'tax' || !id(v.id) || !id(v.successionId) || !str(v.name, 160) || !num(v.ratePercent, 1, 100) || !TAX_RESOURCES.includes(v.resource) || !num(v.targetCount, 1) || !num(v.chargedCount, 1, v.targetCount) || !time(v.at)) return null;
+    const totals = taxAmounts(v.totals, 100000000);
+    if (!totals || !Object.values(totals).some(Boolean) || v.resource !== 'all' && Object.entries(totals).some(([key, amount]) => key !== v.resource && amount)) return null;
+    return { contractVersion: 1, id: v.id, kind: 'tax', name: v.name, ratePercent: v.ratePercent, resource: v.resource, targetCount: v.targetCount, chargedCount: v.chargedCount, totals, at: v.at, successionId: v.successionId };
+  }
+  function cleanTax(v) {
+    if (!v || v.version !== 1 || typeof v.available !== 'boolean' || typeof v.canCollect !== 'boolean' || !reason(v.reason) || !time(v.serverNow) || !num(v.ratePercent, 1, 100) || !TAX_RESOURCES.includes(v.resource) || !num(v.targetCount) || !num(v.chargedCount, 0, v.targetCount) || !Array.isArray(v.history) || v.history.length > 30 || v.quoteToken !== null && !token(v.quoteToken)) return null;
+    const totals = taxAmounts(v.totals), resources = taxAmounts(v.resources, 100000000), capacity = taxAmounts(v.capacity, 100000000), history = v.history.map(cleanTaxReceipt);
+    if (!totals || !resources || !capacity || history.some(row => !row) || new Set(history.map(row => row.id)).size !== history.length || Boolean(v.chargedCount) !== Object.values(totals).some(Boolean) || v.resource !== 'all' && Object.entries(totals).some(([key, amount]) => key !== v.resource && amount)) return null;
+    let holder = null;
+    if (v.holder !== null) {
+      const h = v.holder;
+      if (!h || !id(h.id) || !str(h.name, 160) || !id(h.successionId) || !['retired-emperor', 'cloistered-emperor'].includes(h.kind) || h.title !== (h.kind === 'cloistered-emperor' ? '法皇' : '上皇')) return null;
+      holder = { id: h.id, name: h.name, title: h.title, kind: h.kind, successionId: h.successionId };
+    }
+    if (v.available && (holder?.kind !== 'cloistered-emperor' || Object.keys(ASSETS).some(key => resources[key] + capacity[key] !== 100000000))) return null;
+    if (v.canCollect && (!v.available || !token(v.quoteToken) || v.reason !== null || !v.chargedCount || Object.keys(ASSETS).some(key => totals[key] > capacity[key]))) return null;
+    if (!v.available && (v.canCollect || v.quoteToken !== null || v.targetCount || v.chargedCount || history.length || [totals, resources, capacity].some(values => Object.values(values).some(Boolean)))) return null;
+    return { version: 1, available: v.available, canCollect: v.canCollect, reason: v.reason || null, holder, serverNow: v.serverNow, ratePercent: v.ratePercent, resource: v.resource, targetCount: v.targetCount, chargedCount: v.chargedCount, totals, resources, capacity, quoteToken: v.quoteToken, history };
   }
   const pendingKey = owner => 'sengoku-insei-pending-v1:' + encodeURIComponent(owner);
   const rulePendingKey = owner => 'sengoku-insei-rules-pending-v1:' + encodeURIComponent(owner);
+  const ruleDraftKey = owner => 'sengoku-insei-rule-draft-v2:' + encodeURIComponent(owner);
+  const ruleInterpretPendingKey = owner => 'sengoku-insei-rule-interpret-pending-v1:' + encodeURIComponent(owner);
+  const ruleInterpretationKey = owner => 'sengoku-insei-rule-interpretation-v1:' + encodeURIComponent(owner);
+  const taxPendingKey = owner => 'sengoku-insei-tax-pending-v1:' + encodeURIComponent(owner);
+  function cleanTaxPending(v) {
+    if (!v || v.contractVersion !== 1 || !num(v.ratePercent, 1, 100) || !TAX_RESOURCES.includes(v.resource) || !token(v.quoteToken) || !id(v.successionId) || !id(v.requestId) || v.confirmed !== true) return null;
+    return { contractVersion: 1, ratePercent: v.ratePercent, resource: v.resource, quoteToken: v.quoteToken, successionId: v.successionId, requestId: v.requestId, confirmed: true };
+  }
   function cleanRulePending(v) {
+    if (v?.contractVersion === 2) {
+      if (!validRuleText(v.text) || v.text !== normalizeRuleText(v.text) || !id(v.interpretationRequestId) || !token(v.quoteToken) || !num(v.expectedRulesRevision) || !id(v.successionId) || !id(v.requestId) || v.confirmed !== true) return null;
+      return { contractVersion: 2, text: v.text, interpretationRequestId: v.interpretationRequestId, quoteToken: v.quoteToken, expectedRulesRevision: v.expectedRulesRevision, successionId: v.successionId, requestId: v.requestId, confirmed: true };
+    }
     if (!v || v.contractVersion !== 1 || !id(v.planId) || !token(v.quoteToken) || !num(v.expectedRulesRevision) || !id(v.successionId) || !id(v.requestId) || v.confirmed !== true) return null;
     return { contractVersion: 1, planId: v.planId, quoteToken: v.quoteToken, expectedRulesRevision: v.expectedRulesRevision, successionId: v.successionId, requestId: v.requestId, confirmed: true };
+  }
+  function cleanRuleInterpretPending(v) {
+    if (!v || v.contractVersion !== 1 || !validRuleText(v.text) || v.text !== normalizeRuleText(v.text) || !num(v.governanceRevision) || !id(v.requestId) || !id(v.successionId) || v.confirmed !== true) return null;
+    return { contractVersion: 1, text: v.text, requestId: v.requestId, governanceRevision: v.governanceRevision, successionId: v.successionId, confirmed: true };
   }
   function cleanPending(v) {
     if (!v || !Object.hasOwn(GROUPS, v.kind) || !id(v.targetId) || !num(v.governanceRevision) || !id(v.requestId) || !id(v.successionId) || v.confirmed !== true) return null;
@@ -171,15 +245,26 @@
   let dialog = null, focus = null, data = null, busy = false, loading = false, error = '', message = '', confirmation = null, pending = null, identityKey = '', ownerId = '', generation = 0, readSequence = 0, tab = 'duties', timer = null, quoteTimer = null, lastWritable = null, quantityDraft = '1', decreeView = 'catalog';
   let filters = {}, opened = new Map(), returnTo = null, renderedView = '';
   let worldRules = null, rulesPending = null, rulesLoading = false, rulesError = '', rulesReadSequence = 0, rulesGoal = 'balanced', rulesPage = 1;
+  let ruleTextDraft = '', ruleInterpretation = null, ruleInterpretationReceipt = null, ruleInterpretPending = null, rulesInterpreting = false, rulesInterpretSequence = 0;
   let rulesDraft = { economy: 'balanced', works: 'standard', military: 'regular' };
+  let taxData = null, taxPending = null, taxLoading = false, taxError = '', taxReadSequence = 0, taxRateDraft = '10', taxResource = 'all';
   function readPending(owner) { try { return cleanPending(JSON.parse(global.localStorage?.getItem(pendingKey(owner)) || 'null')); } catch (_) { return null; } }
   function readRulePending(owner) { try { return cleanRulePending(JSON.parse(global.localStorage?.getItem(rulePendingKey(owner)) || 'null')); } catch (_) { return null; } }
+  function readRuleDraft(owner) { try { const value = global.localStorage?.getItem(ruleDraftKey(owner)); return typeof value === 'string' && ruleTextLength(value) <= RULE_TEXT_MAX ? value : ''; } catch (_) { return ''; } }
+  function readRuleInterpretPending(owner) { try { return cleanRuleInterpretPending(JSON.parse(global.localStorage?.getItem(ruleInterpretPendingKey(owner)) || 'null')); } catch (_) { return null; } }
+  function readPaidInterpretation(owner) { try { const saved = cleanPaidInterpretation(JSON.parse(global.localStorage?.getItem(ruleInterpretationKey(owner)) || 'null')); return saved?.interpretation.holder.id === owner ? saved : null; } catch (_) { return null; } }
+  function readTaxPending(owner) { try { return cleanTaxPending(JSON.parse(global.localStorage?.getItem(taxPendingKey(owner)) || 'null')); } catch (_) { return null; } }
   function cancelQuoteTimer() { if (quoteTimer != null) { global.clearTimeout?.(quoteTimer); quoteTimer = null; } }
   function identity() {
     const c = context(), stamp = stampOf(c);
     if (stamp !== identityKey) {
       identityKey = stamp; ownerId = String(c.playerId || ''); generation++; readSequence++; data = null; busy = false; loading = false; error = ''; message = ''; confirmation = null; tab = 'duties'; quantityDraft = '1'; decreeView = 'catalog'; filters = {}; opened = new Map(); returnTo = null; cancelQuoteTimer(); pending = allowed(c) ? readPending(ownerId) : null;
       worldRules = null; rulesPending = allowed(c) ? readRulePending(ownerId) : null; rulesLoading = false; rulesError = ''; rulesReadSequence++; rulesGoal = 'balanced'; rulesPage = 1; rulesDraft = { economy: 'balanced', works: 'standard', military: 'regular' };
+      ruleInterpretPending = allowed(c) ? readRuleInterpretPending(ownerId) : null;
+      ruleTextDraft = ruleInterpretPending?.text || (allowed(c) ? readRuleDraft(ownerId) : '');
+      const paid = allowed(c) ? readPaidInterpretation(ownerId) : null, usable = paid && paid.interpretation.text === normalizeRuleText(ruleTextDraft);
+      ruleInterpretation = usable ? paid.interpretation : null; ruleInterpretationReceipt = usable ? paid.interpretationReceipt : null; rulesInterpreting = false; rulesInterpretSequence++;
+      taxData = null; taxPending = allowed(c) ? readTaxPending(ownerId) : null; taxLoading = false; taxError = ''; taxReadSequence++; taxRateDraft = '10'; taxResource = 'all';
       if (dialog) close();
     }
     return c;
@@ -188,8 +273,14 @@
   const quantity = () => /^\d{1,3}$/.test(quantityDraft) && num(Number(quantityDraft), 1, 100) ? Number(quantityDraft) : null;
   const entryFor = (kind, targetId) => data?.[GROUPS[kind]]?.find(i => i.id === targetId);
   const eligible = (kind, item) => Boolean(item?.quote && ({ policy: item.canSelect, duty: item.canComplete, decree: item.canIssue, project: item.canInvest })[kind]);
-  const canAct = () => Boolean(writable(context()) && data?.available && data.holder?.id === ownerId && !busy && !loading && !rulesLoading && !pending && !rulesPending && quantity() === data.quantity);
-  const canRuleAct = () => Boolean(writable(context()) && worldRules?.available && worldRules.goal === rulesGoal && worldRules.holder?.id === ownerId && data?.available && data.holder?.successionId === worldRules.holder.successionId && !busy && !loading && !rulesLoading && !pending && !rulesPending);
+  const hasPending = () => Boolean(pending || rulesPending || taxPending || ruleInterpretPending);
+  const canAct = () => Boolean(writable(context()) && data?.available && data.holder?.id === ownerId && !busy && !loading && !rulesLoading && !rulesInterpreting && !taxLoading && !hasPending() && quantity() === data.quantity);
+  const canRuleAct = () => Boolean(writable(context()) && worldRules?.available && worldRules.goal === rulesGoal && worldRules.holder?.id === ownerId && data?.available && data.holder?.successionId === worldRules.holder.successionId && !busy && !loading && !rulesLoading && !rulesInterpreting && !taxLoading && !hasPending());
+  const canInterpretRules = () => Boolean(allowed(context()) && worldRules?.available && worldRules.freeText && worldRules.holder?.id === ownerId && data?.available && data.holder?.id === ownerId && data.holder.successionId === worldRules.holder.successionId && validRuleText(ruleTextDraft) && data.authority.points >= ruleTextLength(ruleTextDraft) && !ruleInterpretation && !busy && !loading && !rulesLoading && !rulesInterpreting && !taxLoading && !hasPending());
+  const canRuleTextAct = () => Boolean(canRuleAct() && ruleInterpretation?.canApply && ruleInterpretationReceipt?.id === ruleInterpretation.interpretationRequestId && ruleInterpretation.text === normalizeRuleText(ruleTextDraft) && ruleInterpretation.expectedRulesRevision === worldRules.revision && ruleInterpretation.successionId === worldRules.holder.successionId && ruleInterpretation.holder.id === ownerId);
+  const isTaxHolder = () => Boolean(data?.available && data.holder?.id === ownerId && data.holder.kind === 'cloistered-emperor');
+  const taxRate = () => /^\d{1,3}$/.test(taxRateDraft) && num(Number(taxRateDraft), 1, 100) ? Number(taxRateDraft) : null;
+  const canTaxAct = () => Boolean(writable(context()) && isTaxHolder() && taxData?.available && taxData.canCollect && taxData.holder?.id === ownerId && taxData.holder.successionId === data.holder.successionId && taxRate() === taxData.ratePercent && taxResource === taxData.resource && !busy && !loading && !rulesLoading && !rulesInterpreting && !taxLoading && !hasPending());
   const prefs = () => filters[tab] || (filters[tab] = { query: '', category: 'all', state: 'all', page: 1 });
   const detail = key => opened.get(key) ? ' open' : '';
   function clearPending(record) {
@@ -201,6 +292,20 @@
     const stored = readRulePending(ownerId);
     if (stored?.requestId === record.requestId) try { global.localStorage.removeItem(rulePendingKey(ownerId)); } catch (_) {}
     rulesPending = null;
+  }
+  function clearRuleInterpretPending(record) {
+    const stored = readRuleInterpretPending(ownerId);
+    if (stored?.requestId === record.requestId) try { global.localStorage.removeItem(ruleInterpretPendingKey(ownerId)); } catch (_) {}
+    ruleInterpretPending = null;
+  }
+  function clearPaidInterpretation() {
+    ruleInterpretation = null; ruleInterpretationReceipt = null;
+    try { global.localStorage.removeItem(ruleInterpretationKey(ownerId)); } catch (_) {}
+  }
+  function clearTaxPending(record) {
+    const stored = readTaxPending(ownerId);
+    if (stored?.requestId === record.requestId) try { global.localStorage.removeItem(taxPendingKey(ownerId)); } catch (_) {}
+    taxPending = null;
   }
   function projectLabel(projectId) { return data?.projects.find(p => p.id === projectId)?.name || projectId; }
   function changesMarkup(changes) {
@@ -259,7 +364,7 @@
   }
   const ruleRows = effects => [
     ...['gold', 'rice', 'wood', 'stone'].map(key => [ASSETS[key] + '生産', effects.production[key], false]),
-    ['普請・研究費', effects.constructionCostPercent, true], ['募兵費', effects.recruitCostPercent, true]
+    ['普請費', effects.constructionCostPercent, true], ['研究費', effects.researchCostPercent ?? effects.constructionCostPercent, true], ['募兵費', effects.recruitCostPercent, true]
   ];
   const signedPercent = value => value === 0 ? '通常どおり' : (value > 0 ? '+' : '−') + format(Math.abs(value)) + '%';
   function ruleEffectsMarkup(effects) {
@@ -275,24 +380,49 @@
   }
   function ruleHistoryMarkup() {
     const total = worldRules.history.length, pages = Math.max(1, Math.ceil(total / PAGE_SIZE)); rulesPage = Math.max(1, Math.min(rulesPage, pages));
-    return `<details class="insei-rule-history" data-insei-detail="rule-history"${detail('rule-history')}><summary>天下令の公開履歴 ${total}件</summary>${total ? `<ol class="insei-history">${worldRules.history.slice((rulesPage - 1) * PAGE_SIZE, rulesPage * PAGE_SIZE).map(r => `<li data-stable-key="rule-history-${r.revision}"><strong>第${format(r.revision)}次 · ${esc(r.name)}</strong><p>${esc(r.actorTitle)}・${esc(r.actorName)} <time datetime="${new Date(r.at).toISOString()}">${esc(clockLabel(r.at))}（日本時間）</time></p><p>${esc(r.effectLabels.join('・'))}</p></li>`).join('')}</ol>` : '<p>天下令の変更はまだありません。</p>'}${pages > 1 ? `<nav class="insei-pagination" aria-label="天下令の履歴ページ"><button class="button" data-insei="rules-page" data-delta="-1" ${rulesPage <= 1 ? 'disabled' : ''}>前の6件</button><span>${rulesPage} / ${pages}</span><button class="button" data-insei="rules-page" data-delta="1" ${rulesPage >= pages ? 'disabled' : ''}>次の6件</button></nav>` : ''}</details>`;
+    return `<details class="insei-rule-history" data-insei-detail="rule-history"${detail('rule-history')}><summary>天下令の公開履歴 ${total}件</summary>${total ? `<ol class="insei-history">${worldRules.history.slice((rulesPage - 1) * PAGE_SIZE, rulesPage * PAGE_SIZE).map(r => `<li data-stable-key="rule-history-${r.revision}"><strong>第${format(r.revision)}次 · ${esc(r.name)}</strong><p>${esc(r.actorTitle)}・${esc(r.actorName)} <time datetime="${new Date(r.at).toISOString()}">${esc(clockLabel(r.at))}（日本時間）</time></p><p>${esc(r.effectLabels.join('・'))}</p>${r.summary ? `<p class="insei-rule-summary">${esc(r.summary)}</p>` : ''}</li>`).join('')}</ol>` : '<p>天下令の変更はまだありません。</p>'}${pages > 1 ? `<nav class="insei-pagination" aria-label="天下令の履歴ページ"><button class="button" data-insei="rules-page" data-delta="-1" ${rulesPage <= 1 ? 'disabled' : ''}>前の6件</button><span>${rulesPage} / ${pages}</span><button class="button" data-insei="rules-page" data-delta="1" ${rulesPage >= pages ? 'disabled' : ''}>次の6件</button></nav>` : ''}</details>`;
   }
   function rulesMarkup() {
-    let content = `<p class="insei-intro">院政AIが諸国の状況を集計し、目標に合う天下令を提案します。生産・普請・研究・募兵のルールを、全領主の全拠点へ反映できます。</p>${rulesError ? `<p class="insei-status is-error" role="alert">${esc(rulesError)}</p>` : ''}`;
-    if (!worldRules) return content + `<div class="insei-empty"><h3>${rulesLoading ? '諸国の状況を確認しています' : '天下令を確認する'}</h3><p>現在の天下令と、状況に応じた三つの提案を読み込みます。</p><button class="button gold" data-insei="rules-reload" ${rulesLoading || busy ? 'disabled' : ''}>${rulesLoading ? '確認中…' : '天下令を読み込む'}</button></div>`;
-    const current = worldRules.current, selected = worldRules.plans.find(p => RULE_FIELDS.every(key => p.rules[key] === rulesDraft[key])), neutral = worldRules.plans.find(p => p.id === 'neutral');
-    content += `${!worldRules.available ? `<p class="insei-readonly">${esc(worldRules.reason || '現在の上皇・法皇が天下令を決定します。')}</p>` : ''}<section class="insei-rule-current" data-stable-key="rule-current"><div class="insei-card-title"><h3>現在の天下令</h3><span class="insei-badge">${esc(worldRules.scopeLabel)}</span></div><p><strong>${esc(current.name)}</strong></p>${ruleEffectsMarkup(current.effects)}<p class="insei-muted">${current.revision ? `第${format(current.revision)}次 · ${esc(current.actorTitle)}・${esc(current.actorName)}が${esc(clockLabel(current.adoptedAt))}（日本時間）に決定` : '天下令による補正はありません。'}</p><p class="insei-muted">新たな決定は、共通時計が施行時刻を過ぎたあとの生産と新しい支払いに反映します。時計の停止中は、再開後から反映します。</p></section>`;
-    content += `<section class="insei-rule-adviser" data-stable-key="rule-adviser"><h3>状況から提案を受ける</h3><label for="insei-rule-goal">院政AIの目標<select id="insei-rule-goal" data-insei-input="rule-goal">${worldRules.goals.map(g => `<option value="${g.id}" ${rulesGoal === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label><p class="insei-muted">${esc(worldRules.goals.find(g => g.id === rulesGoal)?.description || '')}</p><p class="insei-rule-analysis">${esc(worldRules.analysis.summary)}</p><p class="insei-muted">ゲーム内の状況評価AIが、36通りの効果と負担を比較します。${rulesLoading ? '新しい目標の提案を確認中です。' : ''}</p><div class="insei-rule-proposals">${worldRules.proposals.map((proposal, index) => { const plan = worldRules.plans.find(p => p.id === proposal.planId), key = 'proposal-' + plan.id; return `<article class="insei-card" data-stable-key="${key}"><span class="insei-rule-rank">提案 ${index + 1}</span><h3>${esc(plan.name)}</h3><p>${esc(proposal.reasons[1] || proposal.reasons[0])}</p><details class="insei-card-details" data-insei-detail="${key}"${detail(key)}><summary>提案理由と全効果</summary><ul>${proposal.reasons.map(reason => `<li>${esc(reason)}</li>`).join('')}</ul>${ruleEffectsMarkup(plan.effects)}</details>${ruleActionMarkup(plan, 'proposal')}</article>`; }).join('')}</div></section>`;
-    content += `<details class="insei-rule-editor" data-insei-detail="rule-editor"${detail('rule-editor')}><summary>三つの分野を自分で組み合わせる</summary><p class="insei-muted">生産・普請・募兵の方針を選ぶと、組み合わせた効果を確認できます。</p><div class="insei-rule-fields">${worldRules.categories.map(category => { const option = category.options.find(o => o.id === rulesDraft[category.id]); return `<label for="insei-rule-${category.id}">${esc(category.name)}<select id="insei-rule-${category.id}" data-insei-input="rule-${category.id}">${category.options.map(o => `<option value="${esc(o.id)}" ${rulesDraft[category.id] === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select><small>${esc(option?.description || '')}</small></label>`; }).join('')}</div>${selected ? `<div class="insei-rule-custom" data-stable-key="rule-custom"><h3>${esc(selected.name)}</h3>${ruleComparisonMarkup(current.effects, selected.effects)}${ruleActionMarkup(selected, 'custom')}</div>` : ''}</details>`;
-    if (neutral) content += `<details class="insei-rule-neutral" data-insei-detail="rule-neutral"${detail('rule-neutral')}><summary>通常のルールに戻す</summary><p>天下令による生産・費用の補正を解除します。これまでの育成と実行済みの記録は保持します。</p>${ruleActionMarkup(neutral, 'neutral')}</details>`;
+    let content = `<p class="insei-intro">決めたい天下令を自由に書くと、院政AIが要約と変更するルールを示します。内容を確認して、全領主の全拠点へ反映できます。</p>${rulesError ? `<p class="insei-status is-error" role="alert">${esc(rulesError)}</p>` : ''}`;
+    if (!worldRules) return content + `<div class="insei-empty"><h3>${rulesLoading ? '天下令を確認しています' : '天下令を確認する'}</h3><p>現在の天下令と公開履歴を読み込みます。</p><button class="button gold" data-insei="rules-reload" ${rulesLoading || busy ? 'disabled' : ''}>${rulesLoading ? '確認中…' : '天下令を読み込む'}</button></div>`;
+    const current = worldRules.current;
+    content += `${!worldRules.available ? `<p class="insei-readonly">${esc(worldRules.reason || '現在の上皇・法皇が天下令を決定します。')}</p>` : ''}<section class="insei-rule-current" data-stable-key="rule-current"><div class="insei-card-title"><h3>現在の天下令</h3><span class="insei-badge">${esc(worldRules.scopeLabel)}</span></div><p><strong>${esc(current.name)}</strong></p>${current.summary ? `<p class="insei-rule-summary">${esc(current.summary)}</p>` : ''}${ruleEffectsMarkup(current.effects)}<p class="insei-muted">${current.revision ? `第${format(current.revision)}次 · ${esc(current.actorTitle)}・${esc(current.actorName)}が${esc(clockLabel(current.adoptedAt))}（日本時間）に決定` : '天下令による補正はありません。'}</p><p class="insei-muted">新たな決定は、共通時計が施行時刻を過ぎたあとの生産と新しい支払いに反映します。時計の停止中は、再開後から反映します。</p></section>`;
+    if (worldRules.available) {
+      const locked = busy || hasPending(), count = ruleTextLength(ruleTextDraft), invalid = count > RULE_TEXT_MAX, balance = data?.available && data.holder?.id === ownerId ? data.authority.points : null, shortage = balance !== null && count > balance;
+      content += `<section class="insei-rule-writing" data-stable-key="rule-writing"><h3>天下令を自由に書く</h3><label for="insei-rule-text">実現したいルール<textarea id="insei-rule-text" data-insei-input="rule-text" rows="6" aria-describedby="insei-rule-text-help insei-rule-text-count insei-rule-cost-help" aria-invalid="${invalid}" placeholder="例：兵糧生産を50%増やす。普請費を半額にして、研究費は無料にする。募兵費は通常に戻す。" ${locked ? 'readonly' : ''}>${esc(ruleTextDraft)}</textarea></label><p id="insei-rule-text-count" class="insei-rule-text-count" role="status">${format(count)} / 4,000文字</p><dl class="insei-rule-cost" aria-label="要約に必要な院威"><div><dt>${ruleInterpretationReceipt ? '消費した院威' : '必要な院威'}</dt><dd>${format(count)}</dd></div><div><dt>現在の院威</dt><dd>${balance === null ? '確認中' : format(balance)}</dd></div><div><dt>${ruleInterpretationReceipt ? '支払い直後の院威' : '要約後の院威'}</dt><dd>${ruleInterpretationReceipt ? format(ruleInterpretationReceipt.authorityAfter) : balance === null ? '確認中' : shortage ? '不足' : format(balance - count)}</dd></div></dl><p id="insei-rule-cost-help" class="insei-rule-cost-help"><strong>要約1回につき、1文字あたり院威1を消費します。</strong>未対応・曖昧な指示や、変更なしという要約結果でも消費します。適用時の追加費用はありません。</p><details class="insei-rule-writing-help" data-insei-detail="rule-writing-help"${detail('rule-writing-help')}><summary>書き方と文字数の数え方</summary><p id="insei-rule-text-help" class="insei-muted">金銭・兵糧・木材・石材の生産、普請費、研究費、募兵費を文章で指定できます。「50%増やす」「2倍」「半額」「無料」など、対象と量を書いてください。書かなかった項目は現在のルールを引き継ぎます。</p><p class="insei-muted">通常は補正なしの状態を基準にします。「現在の兵糧生産を2倍にする」と書くと、現在の補正を含む値が基準です。「天下令を解除する」で全項目を通常に戻せます。</p><p class="insei-muted">文頭・文末の空白を除き、文章内の空白と改行も数えます。Unicodeのコードポイント単位で数え、改行は1文字です。意味が曖昧な指示や未対応の内容は確認欄に表示し、文章を直してすべて確認できてから適用します。</p><p class="insei-muted">権限・入力不備・院威不足で受け付けられなかった場合は、院威を消費しません。</p></details>${invalid ? '<p class="insei-status is-error" role="alert">文章は4,000文字以内で入力してください。</p>' : ''}${shortage && !ruleInterpretation ? `<p class="insei-status is-error" role="alert">院威が${format(count - balance)}不足しています。政務や事業などで院威を得てから利用してください。</p>` : ''}${!worldRules.freeText ? '<p class="insei-muted">要約の利用情報を確認するため、天下令を更新してください。</p>' : ''}<button id="insei-rule-interpret" class="button gold" data-insei="rule-interpret" ${canInterpretRules() ? '' : 'disabled'}>${rulesInterpreting ? '要約と支払いを確認中…' : ruleInterpretation ? 'この文章は要約済みです' : `院威${format(count)}を使って要約する`}</button></section>`;
+      if (ruleInterpretation) {
+        const interpreted = ruleInterpretation;
+        content += `<section class="insei-rule-interpretation" data-stable-key="rule-interpretation"><h3>院政AIの要約</h3>${ruleInterpretationReceipt ? `<p class="insei-rule-paid">${format(ruleInterpretationReceipt.textLength)}文字 · 院威${format(ruleInterpretationReceipt.authorityCost)}を消費済みです。支払い直後の院威：${format(ruleInterpretationReceipt.authorityAfter)}</p>` : ''}<p class="insei-rule-summary">${esc(interpreted.summary)}</p>${interpreted.unresolved.length ? `<div class="insei-rule-unresolved" role="alert"><h4>文章を確認してください</h4><ul>${interpreted.unresolved.map(line => `<li>${esc(line)}</li>`).join('')}</ul><p>一部の指示だけを先に適用することはありません。原文を直して、もう一度要約してください。新しい要約では、文字数に応じて院威を消費します。</p></div>` : ''}${ruleComparisonMarkup(current.effects, interpreted.effects)}${interpreted.reason ? `<p class="insei-muted">${esc(interpreted.reason)}</p>` : ''}<button id="insei-rule-text-prepare" class="button gold" data-insei="rule-text-prepare" ${canRuleTextAct() ? '' : 'disabled'}>要約した内容の適用を確認</button></section>`;
+      }
+    }
     return content + ruleHistoryMarkup();
   }
   function ruleConfirmMarkup() {
-    const chosen = confirmation, plan = chosen.plan;
+    const chosen = confirmation;
+    if (chosen.interpretation) {
+      const interpreted = chosen.interpretation;
+      return `<section class="insei-confirm insei-rule-confirm" role="region" aria-labelledby="insei-confirm-title" data-stable-key="confirmation"><h3 id="insei-confirm-title" tabindex="-1">要約した内容を全拠点へ適用しますか？</h3><h4>あなたが書いた原文</h4><blockquote class="insei-rule-original">${esc(interpreted.text)}</blockquote><h4>院政AIの要約</h4><p class="insei-rule-summary">${esc(interpreted.summary)}</p><p>${esc(chosen.holder.title)}・${esc(chosen.holder.name)}の決定として、要約とルールを<strong>全領主の全拠点</strong>へ反映します。一般城・特別拠点・共同御所・支拠点が対象です。</p>${ruleComparisonMarkup(chosen.previous.effects, interpreted.effects)}<p><strong>要約の院威は支払い済みです。適用時に院威や資源を追加で消費することはありません。</strong>同じ日でも改定でき、次の天下令が決まるまで継続します。</p><p>施行時刻以後の生産と新しい普請費・研究費・募兵費へ反映します。時計の停止中は再開後から反映し、過去の生産や支払いは変更しません。</p><div class="insei-confirm-actions"><button id="insei-confirm-back" class="button" data-insei="cancel" ${busy ? 'disabled' : ''}>戻る</button><button id="insei-confirm-submit" class="button gold" data-insei="confirm" ${canRuleTextAct() ? '' : 'disabled'}>要約した内容を全拠点へ適用</button></div></section>`;
+    }
+    const plan = chosen.plan;
     return `<section class="insei-confirm insei-rule-confirm" role="region" aria-labelledby="insei-confirm-title" data-stable-key="confirmation"><h3 id="insei-confirm-title" tabindex="-1">この天下令を全拠点へ反映しますか？</h3><p><strong>${esc(plan.name)}</strong></p><p>${esc(chosen.holder.title)}・${esc(chosen.holder.name)}の決定として公開し、<strong>全領主の全拠点</strong>に適用します。一般城・特別拠点・共同御所・支拠点が対象です。</p>${ruleComparisonMarkup(chosen.previous.effects, plan.effects)}<p><strong>採用の資源費用はありません。</strong>同じ日でも改定でき、次の天下令が決まるまで継続します。</p><p>決定後の共通時計の施行時刻から、新しい生産・普請費・研究費・募兵費へ反映します。すでに受け取った資源や支払い済みの普請は変わりません。時計の停止中は再開後から反映します。</p><div class="insei-confirm-actions"><button id="insei-confirm-back" class="button" data-insei="cancel" ${busy ? 'disabled' : ''}>戻る</button><button id="insei-confirm-submit" class="button gold" data-insei="confirm" ${!canRuleAct() ? 'disabled' : ''}>採用して全拠点に反映</button></div></section>`;
+  }
+  function taxMarkup() {
+    if (!isTaxHolder()) return '';
+    const locked = busy || taxLoading || hasPending(), valid = taxRate() !== null;
+    let content = `<section class="insei-tax" data-stable-key="tax"><h3>法皇の全国徴税</h3><p class="insei-intro">自分以外の全プレイヤーの保存済み資産から徴税します。ログアウト中の領主も対象です。徴収した資産は法皇本人の所持資産へ加算します。</p><div class="insei-tax-fields"><label for="insei-tax-resource">徴収する資産<select id="insei-tax-resource" data-insei-input="tax-resource" ${locked ? 'disabled' : ''}><option value="all" ${taxResource === 'all' ? 'selected' : ''}>全資産（金銭・兵糧・木材・石材・勾玉）</option>${Object.entries(ASSETS).map(([key, name]) => `<option value="${key}" ${taxResource === key ? 'selected' : ''}>${name}</option>`).join('')}</select></label><label for="insei-tax-rate">税率（1〜100%）<input id="insei-tax-rate" data-insei-input="tax-rate" type="number" min="1" max="100" step="1" inputmode="numeric" value="${esc(taxRateDraft)}" aria-invalid="${!valid}" aria-describedby="insei-tax-help" ${locked ? 'disabled' : ''}></label></div><p id="insei-tax-help" class="insei-muted">各領主の保存済み資産に税率を掛け、小数点以下を切り捨てます。1回ごとに確認して実行でき、回数制限・待ち時間はありません。</p>${!valid ? '<p class="insei-status is-error" role="alert">税率は1〜100の整数で入力してください。</p>' : ''}${taxError ? `<p class="insei-status is-error" role="alert">${esc(taxError)}</p>` : ''}<button class="button" data-insei="tax-reload" ${locked || !valid ? 'disabled' : ''}>${taxLoading ? '徴税額を確認中…' : '徴税額を更新'}</button>`;
+    if (taxData && taxData.ratePercent === taxRate() && taxData.resource === taxResource) {
+      content += `<div class="insei-tax-quote" data-stable-key="tax-quote"><h4>今回の徴収見込額</h4><p>対象 ${format(taxData.targetCount)}人 · 徴収見込み ${format(taxData.chargedCount)}人</p>${assetsMarkup(taxData.totals, '', '現在、徴収できる資産はありません。')}<p class="insei-muted">${esc(clockLabel(taxData.serverNow))}（日本時間）の保存済み資産を集計しています。</p>${taxData.reason ? `<p class="insei-readonly">${esc(taxData.reason)}</p>` : ''}<button id="insei-tax-prepare" class="button gold" data-insei="tax-prepare" ${canTaxAct() ? '' : 'disabled'}>徴税内容を確認</button></div>`;
+    } else content += '<p class="insei-muted">税率と資産を選び、「徴税額を更新」で今回の徴収見込みを確認してください。</p>';
+    if (taxData?.history.length) content += `<details class="insei-tax-history" data-insei-detail="tax-history"${detail('tax-history')}><summary>最近の徴税履歴 ${taxData.history.length}件</summary><ol class="insei-history">${taxData.history.map(row => `<li data-stable-key="tax-history-${row.id}"><strong>${esc(row.name)} · ${format(row.ratePercent)}% · ${esc(row.resource === 'all' ? '全資産' : ASSETS[row.resource])}</strong><time>${esc(clockLabel(row.at))}（日本時間）</time><p>${format(row.chargedCount)}人から徴収</p>${assetsMarkup(row.totals)}</li>`).join('')}</ol></details>`;
+    return content + '</section>';
+  }
+  function taxConfirmMarkup() {
+    const reviewed = confirmation.tax;
+    return `<section class="insei-confirm insei-tax-confirm" role="region" aria-labelledby="insei-confirm-title" data-stable-key="confirmation"><h3 id="insei-confirm-title" tabindex="-1">自分以外の全プレイヤーから徴税しますか？</h3><p><strong>${esc(reviewed.resource === 'all' ? '全資産（金銭・兵糧・木材・石材・勾玉）' : ASSETS[reviewed.resource])}の${format(reviewed.ratePercent)}%</strong>を徴収します。ログアウト中の領主も対象です。</p><p>対象 ${format(reviewed.targetCount)}人 · 徴収見込み ${format(reviewed.chargedCount)}人</p><h4>法皇本人の受取見込み</h4>${assetsMarkup(reviewed.totals)}<p>実行時の各プレイヤーの保存済み資産から、表示した税率で一度だけ徴収します。金額と人数は見込みです。実行までの資産・プレイヤー数の変化により、実際の徴収額と人数は変動します。</p><div class="insei-confirm-actions"><button id="insei-confirm-back" class="button" data-insei="cancel" ${busy ? 'disabled' : ''}>戻る</button><button id="insei-confirm-submit" class="button gold" data-insei="confirm" ${canTaxAct() ? '' : 'disabled'}>徴税を実行する</button></div></section>`;
   }
   function tabContent() {
     if (tab === 'rules') return rulesMarkup();
+    if (tab === 'tax') return taxMarkup();
     const intro = { duties: '政務は同じ日でも何度でも行えます。施策や事業の組み合わせで院威・返礼・事業進捗が変わります。', policies: '施策は複数を同時に施行できます。施行には費用がかかり、停止は無料です。施行中の費用と効果は各行動の見積に含まれます。', projects: '投資すると、その場で恒久事業の進捗が積み上がります。待ち時間はなく、育てた事業が次の政務・院宣・投資を支えます。', decrees: data.available ? '院宣は同じ日でも繰り返し発布できます。一通ごとに文面と費用を確認し、すべての領主へ公開します。' : '上皇・法皇が発布した院宣を閲覧できます。', history: '最近30件の政務・施策・事業・院宣について、実際に増減した資源と院威を確認できます。' };
     const publicList = tab === 'decrees' && (decreeView === 'public' || !data.available);
     return `<p class="insei-intro">${intro[tab] || ''}</p>${tab === 'decrees' && data.available ? `<div class="insei-subtabs" role="group" aria-label="院宣の表示"><button class="button ${!publicList ? 'gold' : ''}" data-insei="decree-view" data-view="catalog" aria-pressed="${!publicList}">発布する</button><button class="button ${publicList ? 'gold' : ''}" data-insei="decree-view" data-view="public" aria-pressed="${publicList}">公開済み ${data.proclamations.length}件</button></div>` : ''}${quantityMarkup()}${toolbarMarkup()}<div class="insei-list-results" data-stable-key="results-${tab}-${publicList ? 'public' : 'catalog'}">${resultsMarkup()}</div>`;
@@ -304,6 +434,7 @@
   function confirmMarkup() {
     if (!confirmation) return '';
     if (confirmation.kind === 'world-rule') return ruleConfirmMarkup();
+    if (confirmation.kind === 'tax') return taxConfirmMarkup();
     const { kind, item, quote: q } = confirmation;
     const title = kind === 'policy' ? q.enabled ? 'この施策を施行しますか？' : 'この施策を停止しますか？' : kind === 'decree' ? 'この院宣を発布しますか？' : kind === 'project' ? 'この事業へ投資しますか？' : 'この政務を実行しますか？';
     return `<section class="insei-confirm" role="region" aria-labelledby="insei-confirm-title" data-stable-key="confirmation"><h3 id="insei-confirm-title" tabindex="-1">${title}</h3><p><strong>${esc(item.name)}${q.quantity > 1 ? ' · ' + format(q.quantity) + '回' : ''}</strong></p>${kind === 'decree' ? `<blockquote>${esc(item.text)}</blockquote><p>${esc(data.holder.title)}・${esc(data.holder.name)}の名で、接続中のすべての領主に公開されます。</p>` : `<p>${esc(item.effect)}</p>`}${kind === 'project' ? `<p>現在 Lv.${format(item.level)} · 進捗 ${format(item.progress)} / ${format(item.requiredProgress)}</p>` : ''}${quoteMarkup(q, { confirmationView: true })}${kind === 'policy' ? `<p>${q.enabled ? 'ほかの施行中の施策を保ったまま追加します。' : 'この施策だけを停止します。停止の費用・返礼・院威の加算はありません。'}</p>` : '<p>表示した合計費用を、実行時に一度だけ支払います。成長した事業の効果は次の取引から適用されます。</p>'}<div class="insei-confirm-actions"><button id="insei-confirm-back" class="button" data-insei="cancel" ${busy ? 'disabled' : ''}>戻る</button><button id="insei-confirm-submit" class="button gold" data-insei="confirm" ${!canAct() ? 'disabled' : ''}>${kind === 'policy' ? q.enabled ? '施策を施行する' : '施策を停止する' : kind === 'decree' ? '院宣を発布する' : kind === 'project' ? '投資を実行する' : '政務を実行する'}</button></div></section>`;
@@ -330,16 +461,18 @@
     let content = `<p class="insei-status ${error ? 'is-error' : ''}" role="${error ? 'alert' : 'status'}">${esc(error || message || '')}</p>`;
     if (pending) content += `<section class="insei-pending"><p>前の操作の結果が未確認です。同じ操作番号で結果を確認してから、次の政務へ進めます。</p><button class="button gold" data-insei="retry" ${busy || !writable(c) ? 'disabled' : ''}>前の操作の結果を確認</button></section>`;
     if (rulesPending) content += `<section class="insei-pending"><p>天下令の採用結果が未確認です。同じ操作番号で結果を確認してから、次の操作へ進めます。</p><button class="button gold" data-insei="rules-retry" ${busy || !writable(c) ? 'disabled' : ''}>天下令の採用結果を確認</button></section>`;
+    if (ruleInterpretPending) content += `<section class="insei-pending insei-rule-payment-pending"><p>院政AIの要約・支払い結果が未確認です。${format(ruleTextLength(ruleInterpretPending.text))}文字、院威${format(ruleTextLength(ruleInterpretPending.text))}の同じ操作番号で結果を確認します。再確認で二重に消費することはありません。</p><button class="button gold" data-insei="rule-interpret-retry" ${busy || !allowed(c) ? 'disabled' : ''}>要約・支払い結果を確認</button></section>`;
+    if (taxPending) content += `<section class="insei-pending"><p>徴税の結果が未確認です。同じ操作番号で結果を確認してから、次の徴税へ進めます。</p><button class="button gold" data-insei="tax-retry" ${busy || !writable(c) ? 'disabled' : ''}>徴税の結果を確認</button></section>`;
     if (!writable(c)) content += `<p class="insei-readonly" role="status">${esc(c.reason || '現在は閲覧できます。政務を行うには、この端末の進行権と同期を確認してください。')}</p>`;
     if (!data) content += `<div class="insei-empty"><h3>${loading ? '院政庁を確認しています' : '院政庁を読み込む'}</h3><p>現在の上皇・法皇と、仙洞御所の政務を確認します。</p></div>`;
     else {
       if (!data.available) content += `<p class="insei-readonly" role="status">${esc(data.reason || '院政を行えるのは、現在の上皇・法皇本人だけです。')}</p>`;
       if (data.holder) {
         const r = data.authority, progress = r.nextLevelAt == null ? 100 : Math.min(100, Math.max(0, (r.points - r.levelStart) * 100 / (r.nextLevelAt - r.levelStart)));
-        content += `<section class="insei-hero"><div class="insei-heading"><span class="insei-seal" aria-hidden="true">院</span><div><small>仙洞御所・${esc(data.holder.title)}</small><h3>${esc(data.holder.name)}</h3><p>院政Lv.${format(r.level)}・${esc(r.name)}</p></div></div><div class="insei-authority"><div><span>積み重ねた院威</span><strong>${format(r.points)}</strong></div><progress value="${progress}" max="100" aria-label="院威の進行"></progress><small>${r.nextLevelAt == null ? '政務と事業の成果を積み重ねられます。' : '次の段階まで ' + format(r.nextLevelAt - r.points)}</small></div></section>${synergyMarkup()}`;
+        content += `<section class="insei-hero"><div class="insei-heading"><span class="insei-seal" aria-hidden="true">院</span><div><small>仙洞御所・${esc(data.holder.title)}</small><h3>${esc(data.holder.name)}</h3><p>院政Lv.${format(r.level)}・${esc(r.name)}</p></div></div><div class="insei-authority"><div><span>現在の院威</span><strong>${format(r.points)}</strong></div><progress value="${progress}" max="100" aria-label="院威の進行"></progress><small>${r.nextLevelAt == null ? '政務と事業の成果を積み重ねられます。' : '次の段階まで ' + format(r.nextLevelAt - r.points)}</small></div></section>${synergyMarkup()}`;
       } else content += '<div class="insei-empty"><h3>仙洞御所の院政庁</h3><p>上皇・法皇が施策を定め、政務・事業投資・院宣の発布を行う場所です。</p></div>';
       if (data.available) content += `<details class="insei-balance" data-insei-detail="balance"${detail('balance')}><summary>現在の所持資源を確認</summary>${assetsMarkup(data.resources)}</details>`;
-      const tabs = data.available ? TABS : TABS.filter(([key]) => key !== 'history');
+      const tabs = TABS.filter(([key]) => (key !== 'history' || data.available) && (key !== 'tax' || isTaxHolder()));
       if (!tabs.some(([key]) => key === tab)) tab = 'decrees';
       content += `<nav class="insei-tabs" aria-label="院政庁の項目">${tabs.map(([key, name]) => `<button id="insei-tab-${key}" class="button ${tab === key ? 'is-active' : ''}" data-insei="tab" data-tab="${key}" aria-current="${tab === key ? 'page' : 'false'}">${name}</button>`).join('')}</nav>${confirmMarkup()}<section class="insei-tab-content" aria-label="${tabs.find(i => i[0] === tab)?.[1] || ''}">${tabContent()}</section><p class="insei-footnote">日ごとの回数や院威の段階による利用制限はありません。施策・院威・事業・履歴は、上皇から法皇になっても引き継ぎます。</p>`;
     }
@@ -349,9 +482,13 @@
     if (category) category.value = prefs().category;
     if (filter) filter.value = prefs().state;
     if (qty && qty.value !== quantityDraft) qty.value = quantityDraft;
+    const ruleTextInput = body.querySelector('#insei-rule-text'); if (ruleTextInput && ruleTextInput.value !== ruleTextDraft) ruleTextInput.value = ruleTextDraft;
     const goal = body.querySelector('#insei-rule-goal'); if (goal) goal.value = rulesGoal;
     for (const field of RULE_FIELDS) { const input = body.querySelector('#insei-rule-' + field); if (input) input.value = rulesDraft[field]; }
-    dialog.querySelector('[data-insei="reload"]').disabled = busy || loading || rulesLoading;
+    const taxRateInput = body.querySelector('#insei-tax-rate'), taxResourceInput = body.querySelector('#insei-tax-resource');
+    if (taxRateInput && taxRateInput.value !== taxRateDraft) taxRateInput.value = taxRateDraft;
+    if (taxResourceInput) taxResourceInput.value = taxResource;
+    dialog.querySelector('[data-insei="reload"]').disabled = busy || loading || rulesLoading || rulesInterpreting || taxLoading;
     lastWritable = writable(c); renderedView = key;
   }
   async function request(route, options = { method: 'GET' }) {
@@ -371,7 +508,7 @@
       if (!current()) return false;
       const view = result?.ok === true ? cleanData(result.insei) : null;
       if (!view || view.quantity !== requested) throw Error('院政庁の情報を確認できませんでした。もう一度更新してください。');
-      data = view; if (worldRules?.available && (!view.available || view.holder?.successionId !== worldRules.holder?.successionId)) worldRules = null;
+      data = view; if (!isTaxHolder() || taxData?.holder?.successionId !== view.holder?.successionId) { taxData = null; taxReadSequence++; taxLoading = false; } if (worldRules?.available && (!view.available || view.holder?.successionId !== worldRules.holder?.successionId)) worldRules = null;
       if (!view.available && tab === 'duties') { tab = 'decrees'; decreeView = 'public'; } return true;
     } catch (e) { if (current()) error = e.message || '院政庁を読み込めませんでした。'; return false; }
     finally { if (isCurrent(stamp, gen) && sequence === readSequence) { loading = false; render(); } }
@@ -390,19 +527,144 @@
       if (!view || view.goal !== goal) throw Error('天下令の情報を確認できませんでした。もう一度更新してください。');
       if (!worldRules && view.current.id !== 'neutral') rulesDraft = clone(view.current.rules);
       worldRules = view;
+      if (ruleInterpretation && (!view.available || ruleInterpretation.expectedRulesRevision !== view.revision || ruleInterpretation.successionId !== view.holder?.successionId)) {
+        clearPaidInterpretation();
+        if (view.available) rulesError = '要約後に天下令が更新されました。現在のルールを確認して、もう一度要約してください。新しい要約では院威を消費します。';
+      }
       if (data && (data.available !== view.available || data.holder?.successionId !== view.holder?.successionId)) { data = null; await load(); }
       return current();
     } catch (e) { if (current()) rulesError = e.message || '天下令を読み込めませんでした。'; return false; }
     finally { if (isCurrent(stamp, gen) && sequence === rulesReadSequence) { rulesLoading = false; render(); } }
   }
+  async function loadTax() {
+    const c = identity(), rate = taxRate(), resource = taxResource;
+    if (!allowed(c) || !isTaxHolder() || busy || rate === null) return false;
+    const stamp = identityKey, gen = generation, sequence = ++taxReadSequence;
+    taxLoading = true; taxError = ''; confirmation = null; render();
+    const current = () => isCurrent(stamp, gen) && sequence === taxReadSequence && taxRate() === rate && taxResource === resource;
+    try {
+      if (writable(c)) { const flushed = await global.SengokuCloudSync?.flush?.(); if (flushed?.ok === false) throw Error('資産の同期を確認してから、徴税額を更新してください。'); }
+      if (!current()) return false;
+      const result = await request('/insei/tax?ratePercent=' + rate + '&resource=' + resource, { method: 'GET' });
+      if (!current()) return false;
+      const view = result?.ok === true ? cleanTax(result.tax) : null;
+      if (!view || view.ratePercent !== rate || view.resource !== resource || view.available && view.holder.id !== ownerId) throw Error('徴税の見積を確認できませんでした。もう一度更新してください。');
+      taxData = view;
+      if (!view.available || view.holder?.successionId !== data?.holder?.successionId) { taxData = null; await load(); }
+      return current();
+    } catch (e) { if (current()) taxError = e.message || '徴税額を読み込めませんでした。'; return false; }
+    finally { if (isCurrent(stamp, gen) && sequence === taxReadSequence) { taxLoading = false; render(); } }
+  }
+  function setTaxInput(field, value) {
+    identity(); if (busy || hasPending()) return false;
+    if (field === 'tax-rate') taxRateDraft = String(value).slice(0, 12);
+    else if (field === 'tax-resource' && TAX_RESOURCES.includes(value)) taxResource = value;
+    else return false;
+    taxReadSequence++; taxLoading = false; taxData = null; taxError = ''; confirmation = null; render(); return taxRate() !== null;
+  }
+  function prepareTax() {
+    identity(); if (!canTaxAct()) return false;
+    const body = dialog?.querySelector('.insei-content'); returnTo = { id: 'insei-tax-prepare', scroll: body?.scrollTop || 0 };
+    confirmation = { kind: 'tax', tax: clone(taxData) }; error = ''; taxError = ''; message = ''; render();
+    const title = dialog?.querySelector('#insei-confirm-title'); title?.focus?.({ preventScroll: true }); title?.scrollIntoView?.({ block: 'nearest', behavior: 'auto' }); return true;
+  }
+  async function executeTax(retry = false) {
+    const c = identity(); if (!allowed(c) || !writable(c) || busy || retry && !taxPending || !retry && (confirmation?.kind !== 'tax' || !canTaxAct())) return false;
+    const stamp = identityKey, gen = generation; error = ''; message = ''; taxError = '';
+    if (!taxPending) {
+      const reviewed = confirmation.tax;
+      if (reviewed.quoteToken !== taxData.quoteToken || reviewed.holder.successionId !== data.holder.successionId || reviewed.ratePercent !== taxRate() || reviewed.resource !== taxResource) { confirmation = null; error = '徴税の内容が変わりました。最新の徴収見込みを確認してください。'; render(); return false; }
+      try {
+        const record = cleanTaxPending({ contractVersion: 1, ratePercent: reviewed.ratePercent, resource: reviewed.resource, quoteToken: reviewed.quoteToken, successionId: reviewed.holder.successionId, requestId: global.crypto?.randomUUID?.(), confirmed: true });
+        if (!record) throw Error('操作番号を作成できませんでした。画面を開き直してください。');
+        const encoded = JSON.stringify(record); global.localStorage.setItem(taxPendingKey(ownerId), encoded);
+        if (global.localStorage.getItem(taxPendingKey(ownerId)) !== encoded) throw Error('徴税の確認情報を保存できません。端末の保存設定を確認してください。');
+        taxPending = record;
+      } catch (e) { error = e.message || '徴税の確認情報を保存できません。'; render(); return false; }
+    }
+    const record = clone(taxPending); confirmation = null; busy = true; readSequence++; rulesReadSequence++; rulesInterpretSequence++; rulesInterpreting = false; taxReadSequence++; loading = false; rulesLoading = false; taxLoading = false; cancelQuoteTimer(); render(); let refresh = false;
+    try {
+      const result = await request('/insei/tax', { method: 'POST', data: record });
+      if (!isCurrent(stamp, gen)) return false;
+      const view = result?.ok === true ? cleanTax(result.tax) : null, receipt = cleanTaxReceipt(result?.receipt);
+      const effectiveId = result?.effectiveRequestId == null ? record.requestId : id(result.effectiveRequestId) ? result.effectiveRequestId : null;
+      if (!view || !receipt || !effectiveId || receipt.id !== effectiveId || receipt.successionId !== record.successionId || receipt.ratePercent !== record.ratePercent || receipt.resource !== record.resource || view.available && view.holder.id !== ownerId) throw Error('徴税の結果を確認できませんでした。同じ操作の結果を確認してください。');
+      taxData = view; clearTaxPending(record);
+      message = `全国徴税${result.idempotent ? 'の実行済み記録を確認しました。' : 'を実行しました。'} ${format(receipt.chargedCount)}人から受取：${amountLabel(receipt.totals)}。`;
+      global.SengokuBridge?.playInterfaceSound?.(result.idempotent ? 'tap' : 'reward'); refresh = true; return true;
+    } catch (e) {
+      if (!isCurrent(stamp, gen)) return false;
+      error = e.message || '接続を確認して、徴税の結果を確認してください。';
+      if (e.retryable !== true && (DEFINITIVE.has(e.code) || [400, 404].includes(Number(e.status)))) { clearTaxPending(record); refresh = true; }
+      return false;
+    } finally {
+      if (isCurrent(stamp, gen)) {
+        busy = false; render();
+        if (refresh) { const previousError = error, previousMessage = message; await load(); if (isCurrent(stamp, gen)) { if (isTaxHolder()) await loadTax(); if (isCurrent(stamp, gen)) { error = previousError || error; message = previousMessage; render(); } } }
+      }
+    }
+  }
   async function refreshCurrent() {
-    if (tab === 'rules' && quantity() === null) quantityDraft = String(data?.quantity || 1);
+    if (['rules', 'tax'].includes(tab) && quantity() === null) quantityDraft = String(data?.quantity || 1);
     const success = await load();
-    return success && tab === 'rules' ? loadRules() : success;
+    return success && tab === 'rules' ? loadRules() : success && tab === 'tax' ? loadTax() : success;
   }
   function setRulesGoal(value) {
-    identity(); if (busy || !RULE_GOALS.includes(value)) return false;
+    identity(); if (busy || hasPending() || !RULE_GOALS.includes(value)) return false;
     rulesGoal = value; confirmation = null; rulesReadSequence++; rulesLoading = false; render(); void loadRules(); return true;
+  }
+  function setRuleText(value) {
+    identity(); if (busy || hasPending() || typeof value !== 'string') return false;
+    ruleTextDraft = value; clearPaidInterpretation(); rulesInterpretSequence++; rulesInterpreting = false; confirmation = null; rulesError = ''; message = '';
+    if (ruleTextLength(value) <= RULE_TEXT_MAX) try { global.localStorage?.setItem(ruleDraftKey(ownerId), value); } catch (_) {}
+    render(); return validRuleText(value);
+  }
+  async function interpretRules(retry = false) {
+    const c = identity(); if (!allowed(c) || busy || retry && !ruleInterpretPending || !retry && !canInterpretRules()) return false;
+    const stamp = identityKey, gen = generation; rulesError = ''; error = ''; message = '';
+    if (!ruleInterpretPending) {
+      try {
+        const record = cleanRuleInterpretPending({ contractVersion: 1, text: normalizeRuleText(ruleTextDraft), requestId: global.crypto?.randomUUID?.(), governanceRevision: data.revision, successionId: data.holder.successionId, confirmed: true });
+        if (!record) throw Error('操作番号を作成できませんでした。画面を開き直してください。');
+        const encoded = JSON.stringify(record); global.localStorage.setItem(ruleInterpretPendingKey(ownerId), encoded);
+        if (global.localStorage.getItem(ruleInterpretPendingKey(ownerId)) !== encoded) throw Error('要約・支払いの確認情報を保存できません。端末の保存設定を確認してください。');
+        ruleInterpretPending = record;
+      } catch (e) { rulesError = e.message || '要約・支払いの確認情報を保存できません。'; render(); return false; }
+    }
+    const record = clone(ruleInterpretPending); confirmation = null; busy = true; rulesInterpreting = true; readSequence++; rulesReadSequence++; rulesInterpretSequence++; taxReadSequence++; loading = false; rulesLoading = false; taxLoading = false; cancelQuoteTimer(); render(); let refresh = false;
+    try {
+      // Authority lives in the server's Insei ledger. Its own durable request
+      // prevents a repeated payment without touching personal-save writer leases.
+      const result = await request('/insei/rules/interpret', { method: 'POST', data: record });
+      if (!isCurrent(stamp, gen)) return false;
+      const paid = result?.ok === true ? cleanPaidInterpretation(result) : null, view = cleanData(result?.insei), interpreted = paid?.interpretation, receipt = paid?.interpretationReceipt;
+      if (!paid || !view || typeof result.idempotent !== 'boolean' || interpreted.text !== record.text || interpreted.holder.id !== ownerId || interpreted.successionId !== record.successionId || receipt.id !== record.requestId || receipt.governanceRevision !== record.governanceRevision + 1 || view.available && view.holder?.id !== ownerId) throw Error('要約・支払いの結果を確認できませんでした。同じ操作番号で結果を確認してください。');
+      const sameTerm = view.available && view.holder?.successionId === record.successionId, sameRules = worldRules?.revision === interpreted.expectedRulesRevision && worldRules.holder?.successionId === interpreted.successionId;
+      if (sameTerm && (view.revision < receipt.governanceRevision || view.revision === receipt.governanceRevision && view.authority.points !== receipt.authorityAfter) || sameRules && interpreted.changes.some(change => change.from !== ruleEffectValue(worldRules.current.effects, change.field))) throw Error('要約・支払い後の院政情報を確認できませんでした。同じ操作番号で結果を確認してください。');
+      data = view;
+      const encoded = JSON.stringify(paid); global.localStorage.setItem(ruleInterpretationKey(ownerId), encoded);
+      if (global.localStorage.getItem(ruleInterpretationKey(ownerId)) !== encoded) throw Error('支払い済みの要約を保存できませんでした。同じ操作番号で結果を確認してください。');
+      ruleInterpretation = interpreted; ruleInterpretationReceipt = receipt; clearRuleInterpretPending(record);
+      if (normalizeRuleText(ruleTextDraft) !== record.text) ruleTextDraft = record.text;
+      message = `院政AIの${result.idempotent ? '要約・支払い済み記録を確認しました' : '要約を確認しました'}。${format(receipt.textLength)}文字、院威${format(receipt.authorityCost)}を消費済みです。適用時の追加費用はありません。`;
+      global.SengokuBridge?.playInterfaceSound?.('tap'); refresh = !sameTerm || !sameRules || view.quantity !== quantity(); return true;
+    } catch (e) {
+      if (!isCurrent(stamp, gen)) return false;
+      rulesError = e.message || '接続を確認して、要約・支払いの結果を確認してください。';
+      if (e.retryable !== true && (DEFINITIVE.has(e.code) || [400, 404].includes(Number(e.status)))) { clearRuleInterpretPending(record); clearPaidInterpretation(); refresh = true; }
+      return false;
+    } finally {
+      if (isCurrent(stamp, gen)) {
+        busy = false; rulesInterpreting = false; render();
+        if (refresh) { const oldError = rulesError, oldMessage = message; await load(); if (isCurrent(stamp, gen)) { await loadRules(); if (isCurrent(stamp, gen)) { rulesError = oldError || rulesError; message = oldMessage; render(); } } }
+      }
+    }
+  }
+  function prepareRuleText() {
+    identity(); if (!canRuleTextAct()) return false;
+    const body = dialog?.querySelector('.insei-content'); returnTo = { id: 'insei-rule-text-prepare', scroll: body?.scrollTop || 0 };
+    confirmation = { kind: 'world-rule', interpretation: clone(ruleInterpretation), previous: clone(worldRules.current), holder: clone(worldRules.holder), revision: worldRules.revision, successionId: worldRules.holder.successionId }; error = ''; rulesError = ''; message = ''; render();
+    const title = dialog?.querySelector('#insei-confirm-title'); title?.focus?.({ preventScroll: true }); title?.scrollIntoView?.({ block: 'nearest', behavior: 'auto' }); return true;
   }
   function prepareRule(planId, triggerId) {
     identity(); if (!canRuleAct()) return false;
@@ -415,31 +677,31 @@
     const c = identity(); if (!allowed(c) || !writable(c) || busy || retry && !rulesPending || !retry && (confirmation?.kind !== 'world-rule' || !canRuleAct())) return false;
     const stamp = identityKey, gen = generation; error = ''; message = ''; rulesError = '';
     if (!rulesPending) {
-      const chosen = confirmation, plan = worldRules.plans.find(p => p.id === chosen.plan.id);
-      if (!plan?.canAdopt || plan.token !== chosen.plan.token || chosen.revision !== worldRules.revision || chosen.successionId !== worldRules.holder?.successionId) { confirmation = null; error = '天下令の内容が更新されました。もう一度案を確認してください。'; render(); return false; }
+      const chosen = confirmation, interpreted = chosen.interpretation, plan = interpreted ? null : worldRules.plans.find(p => p.id === chosen.plan.id);
+      if (chosen.revision !== worldRules.revision || chosen.successionId !== worldRules.holder?.successionId || (interpreted ? !canRuleTextAct() || interpreted.quoteToken !== ruleInterpretation.quoteToken || interpreted.text !== normalizeRuleText(ruleTextDraft) : !plan?.canAdopt || plan.token !== chosen.plan.token)) { confirmation = null; error = '天下令の内容が更新されました。もう一度要約とルールを確認してください。'; render(); return false; }
       try {
-        const record = cleanRulePending({ contractVersion: 1, planId: plan.id, quoteToken: plan.token, expectedRulesRevision: chosen.revision, successionId: chosen.successionId, confirmed: true, requestId: global.crypto?.randomUUID?.() });
+        const record = cleanRulePending({ ...(interpreted ? { contractVersion: 2, text: interpreted.text, interpretationRequestId: interpreted.interpretationRequestId, quoteToken: interpreted.quoteToken } : { contractVersion: 1, planId: plan.id, quoteToken: plan.token }), expectedRulesRevision: chosen.revision, successionId: chosen.successionId, confirmed: true, requestId: global.crypto?.randomUUID?.() });
         if (!record) throw Error('操作番号を作成できませんでした。画面を開き直してください。');
         const encoded = JSON.stringify(record); global.localStorage.setItem(rulePendingKey(ownerId), encoded);
         if (global.localStorage.getItem(rulePendingKey(ownerId)) !== encoded) throw Error('天下令の確認情報を保存できません。端末の保存設定を確認してください。');
         rulesPending = record;
       } catch (e) { error = e.message || '天下令の確認情報を保存できません。'; render(); return false; }
     }
-    const record = clone(rulesPending); confirmation = null; busy = true; readSequence++; rulesReadSequence++; loading = false; rulesLoading = false; cancelQuoteTimer(); render(); let refresh = false;
+    const record = clone(rulesPending); confirmation = null; busy = true; readSequence++; rulesReadSequence++; rulesInterpretSequence++; rulesInterpreting = false; loading = false; rulesLoading = false; cancelQuoteTimer(); render(); let refresh = false;
     try {
       const result = await request('/insei/rules/adopt', { method: 'POST', data: record });
       if (!isCurrent(stamp, gen)) return false;
-      const view = result?.ok === true ? cleanWorldRules(result.worldRules) : null, receipt = cleanRuleReceipt(result?.receipt);
+      const view = result?.ok === true ? cleanWorldRules(result.worldRules) : null, receipt = cleanRuleReceipt(result?.receipt, true);
       const effectiveId = result?.effectiveRequestId == null ? record.requestId : id(result.effectiveRequestId) ? result.effectiveRequestId : null;
-      if (!view || !receipt || !effectiveId || receipt.id !== effectiveId || receipt.planId !== record.planId || receipt.revision !== record.expectedRulesRevision + 1 || receipt.actorId !== ownerId || receipt.successionId !== record.successionId) throw Error('天下令の採用結果を確認できませんでした。同じ操作の結果を確認してください。');
-      worldRules = view; clearRulePending(record);
+      if (!view || !receipt || !effectiveId || receipt.id !== effectiveId || (record.contractVersion === 2 ? receipt.contractVersion !== 2 || receipt.text !== record.text || receipt.interpretationRequestId !== record.interpretationRequestId : receipt.planId !== record.planId) || receipt.revision !== record.expectedRulesRevision + 1 || receipt.actorId !== ownerId || receipt.successionId !== record.successionId) throw Error('天下令の採用結果を確認できませんでした。同じ操作の結果を確認してください。');
+      worldRules = view; clearPaidInterpretation(); clearRulePending(record);
       if (data && (data.available !== view.available || data.holder?.successionId !== view.holder?.successionId)) data = null;
-      message = `${receipt.name}${result.idempotent ? 'の採用済み記録を確認しました。' : 'を決定しました。'} 全領主の全拠点へ、施行時刻以後に反映します。`;
+      message = `${receipt.name}${result.idempotent ? 'の採用済み記録を確認しました。' : 'を決定しました。'}${receipt.summary ? ' ' + receipt.summary : ''} 全領主の全拠点へ、施行時刻以後に反映します。`;
       global.SengokuBridge?.playInterfaceSound?.('tap'); refresh = true; return true;
     } catch (e) {
       if (!isCurrent(stamp, gen)) return false;
       error = e.message || '接続を確認して、天下令の採用結果を確認してください。';
-      if (e.retryable !== true && (DEFINITIVE.has(e.code) || [400, 404].includes(Number(e.status)))) { clearRulePending(record); refresh = true; }
+      if (e.retryable !== true && (DEFINITIVE.has(e.code) || [400, 404].includes(Number(e.status)))) { clearRulePending(record); clearPaidInterpretation(); refresh = true; }
       return false;
     } finally {
       if (isCurrent(stamp, gen)) {
@@ -449,7 +711,7 @@
     }
   }
   function setQuantity(value, { immediate = false } = {}) {
-    identity(); if (busy || pending || rulesPending) return false;
+    identity(); if (busy || hasPending()) return false;
     quantityDraft = String(value).slice(0, 12); confirmation = null; cancelQuoteTimer(); readSequence++; loading = false; render();
     if (quantity() === null) return false;
     if (data?.quantity === quantity()) return true;
@@ -474,6 +736,7 @@
   }
   async function execute(retry = false) {
     if (!retry && confirmation?.kind === 'world-rule') return executeRule();
+    if (!retry && confirmation?.kind === 'tax') return executeTax();
     const c = identity(); if (!allowed(c) || !writable(c) || busy || retry && !pending || !retry && (pending || !confirmation || !canAct())) return false;
     const stamp = identityKey, gen = generation; error = ''; message = '';
     if (!pending) {
@@ -514,7 +777,7 @@
   }
   function tick() { identity(); if (dialog && lastWritable !== writable(context())) render(); }
   function close() {
-    if (timer != null) { global.clearInterval?.(timer); timer = null; } cancelQuoteTimer(); readSequence++; rulesReadSequence++; loading = false; rulesLoading = false;
+    if (timer != null) { global.clearInterval?.(timer); timer = null; } cancelQuoteTimer(); readSequence++; rulesReadSequence++; rulesInterpretSequence++; rulesInterpreting = false; taxReadSequence++; loading = false; rulesLoading = false; taxLoading = false;
     if (!dialog) return;
     const old = dialog, target = focus; global.SengokuInteractionGuard?.cancel?.(old); dialog = null; focus = null; confirmation = null; renderedView = '';
     old.close?.(); old.remove(); if (target?.isConnected) target.focus?.({ preventScroll: true });
@@ -523,7 +786,7 @@
     const c = identity();
     if (!allowed(c)) { global.SengokuBridge?.toast?.('交流で領主を登録・接続すると、院政庁を確認できます。', true); return Promise.resolve(false); }
     if (options && TABS.some(([key]) => key === options.tab)) tab = options.tab;
-    if (dialog) { confirmation = null; render(); return tab === 'rules' && (!worldRules || worldRules.goal !== rulesGoal) ? loadRules() : Promise.resolve(true); }
+    if (dialog) { confirmation = null; render(); return tab === 'rules' && (!worldRules || worldRules.goal !== rulesGoal) ? loadRules() : tab === 'tax' && !taxData ? loadTax() : Promise.resolve(true); }
     focus = global.document.activeElement; dialog = global.document.createElement('dialog'); dialog.setAttribute('class', 'insei-dialog'); dialog.setAttribute('aria-labelledby', 'insei-title');
     dialog.innerHTML = '<header class="insei-header"><div><small>仙洞御所から、世の安寧を願う</small><h2 id="insei-title">院政庁</h2></div><button class="button" data-insei="close" aria-label="院政庁を閉じる">閉じる</button></header><div class="insei-content"></div><footer class="insei-footer"><span class="insei-footer-note">仙洞御所・上皇と法皇の政庁</span><button class="button" data-insei="reload">院政庁を更新</button></footer>';
     dialog.addEventListener('cancel', e => { e.preventDefault(); close(); });
@@ -532,13 +795,19 @@
       switch (b.getAttribute('data-insei')) {
         case 'close': close(); break;
         case 'reload': void refreshCurrent(); break;
-        case 'tab': if (TABS.some(t => t[0] === b.getAttribute('data-tab'))) { tab = b.getAttribute('data-tab'); confirmation = null; render(); dialog?.querySelector('#insei-tab-' + tab)?.focus?.({ preventScroll: true }); if (tab === 'rules' && (!worldRules || worldRules.goal !== rulesGoal)) void loadRules(); } break;
+        case 'tab': if (TABS.some(t => t[0] === b.getAttribute('data-tab'))) { tab = b.getAttribute('data-tab'); confirmation = null; render(); dialog?.querySelector('#insei-tab-' + tab)?.focus?.({ preventScroll: true }); if (tab === 'rules' && (!worldRules || worldRules.goal !== rulesGoal)) void loadRules(); if (tab === 'tax' && !taxData) void loadTax(); } break;
         case 'prepare': prepare(b.getAttribute('data-kind'), b.getAttribute('data-target')); break;
         case 'cancel': cancelConfirmation(); break;
         case 'confirm': void execute(); break;
         case 'retry': void execute(true); break;
+        case 'tax-retry': void executeTax(true); break;
+        case 'tax-reload': void loadTax(); break;
+        case 'tax-prepare': prepareTax(); break;
         case 'rules-retry': void executeRule(true); break;
         case 'rules-reload': void loadRules(); break;
+        case 'rule-interpret': void interpretRules(); break;
+        case 'rule-interpret-retry': void interpretRules(true); break;
+        case 'rule-text-prepare': prepareRuleText(); break;
         case 'rule-prepare': prepareRule(b.getAttribute('data-plan'), b.id); break;
         case 'rules-page': rulesPage += Number(b.getAttribute('data-delta')); render(); break;
         case 'quantity': setQuantity(b.getAttribute('data-quantity'), { immediate: true }); break;
@@ -551,6 +820,8 @@
       if (e.isComposing) return;
       const input = e.target, field = input?.getAttribute?.('data-insei-input');
       if (!field) return;
+      if (field === 'rule-text') { setRuleText(input.value); return; }
+      if (field === 'tax-rate' || field === 'tax-resource') { setTaxInput(field, input.value); return; }
       if (field === 'rule-goal') { if (input.value !== rulesGoal) setRulesGoal(input.value); return; }
       if (field.startsWith('rule-') && RULE_FIELDS.includes(field.slice(5))) { const key = field.slice(5); if (worldRules?.categories.find(c => c.id === key)?.options.some(o => o.id === input.value)) { rulesDraft[key] = input.value; confirmation = null; render(); } return; }
       if (field === 'quantity') { setQuantity(input.value, { immediate: e.type === 'change' }); return; }
@@ -561,5 +832,5 @@
     global.document.body.appendChild(dialog); render(); dialog.showModal(); timer = global.setInterval?.(tick, 1000) ?? null;
     return refreshCurrent();
   }
-  global.SengokuInsei = { open, close, refresh: refreshCurrent, refreshAccess: identity, prepare, prepareRule, confirm: () => execute(), retry: () => pending ? execute(true) : executeRule(true), refreshRules: loadRules, setRulesGoal, setQuantity, cleanData, cleanWorldRules, getState: () => { identity(); return { loaded: Boolean(data), busy, loading, owner: ownerId, data: clone(data), hasPending: Boolean(pending || rulesPending), pending: clone(pending), rulesPending: clone(rulesPending), worldRules: clone(worldRules), rulesLoading, rulesError, rulesGoal, rulesDraft: clone(rulesDraft), hasConfirmation: Boolean(confirmation), error, message, tab, quantity: quantity(), quantityDraft, filters: clone(filters) }; } };
+  global.SengokuInsei = { open, close, refresh: refreshCurrent, refreshAccess: identity, prepare, prepareRule, prepareRuleText, setRuleText, interpretRules, cleanInterpretation, cleanInterpretationReceipt, prepareTax, refreshTax: loadTax, setTaxRate: value => setTaxInput('tax-rate', value), setTaxResource: value => setTaxInput('tax-resource', value), cleanTax, confirm: () => execute(), retry: () => pending ? execute(true) : taxPending ? executeTax(true) : rulesPending ? executeRule(true) : interpretRules(true), refreshRules: loadRules, setRulesGoal, setQuantity, cleanData, cleanWorldRules, getState: () => { identity(); return { loaded: Boolean(data), busy, loading, owner: ownerId, data: clone(data), hasPending: hasPending(), tax: clone(taxData), taxPending: clone(taxPending), taxLoading, taxError, taxRate: taxRate(), taxRateDraft, taxResource, pending: clone(pending), rulesPending: clone(rulesPending), worldRules: clone(worldRules), rulesLoading, rulesError, rulesGoal, rulesDraft: clone(rulesDraft), ruleTextDraft, ruleInterpretation: clone(ruleInterpretation), ruleInterpretationReceipt: clone(ruleInterpretationReceipt), ruleInterpretPending: clone(ruleInterpretPending), rulesInterpreting, hasConfirmation: Boolean(confirmation), error, message, tab, quantity: quantity(), quantityDraft, filters: clone(filters) }; } };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -128,7 +128,7 @@ test('Sento development records never grant imperial residence or deputy authori
 
 test('strict development normalization rejects unknown fields, wrong stages, malformed queues and partial waiting jobs',()=>{
   const g=rich(roles);assert(g.upgrade('farm').ok);assert(g.upgrade('farm').ok);const valid=clone(g.state.sentoDevelopment);
-  const mutations=[d=>{d.extra=true;},d=>{d.version=2;},d=>{d.buildings.farm=0;},d=>{d.buildings.farm=21;},d=>{delete d.buildings.wall;},d=>{d.buildings.dojo=1;},d=>{d.jobs[0].kind='castle';},d=>{d.jobs[0].targetLevel=3;},d=>{d.jobs[0].remainingSeconds=61;},d=>{d.jobs[0].totalSeconds=90;},d=>{d.jobs[0].remaining=2;},d=>{d.jobs[1].remainingSeconds=30;},d=>{d.jobs[0].extra=true;}];
+  const mutations=[d=>{d.extra=true;},d=>{d.version=2;},d=>{d.buildings.farm=0;},d=>{d.buildings.farm=Number.MAX_SAFE_INTEGER+1;},d=>{delete d.buildings.wall;},d=>{d.buildings.dojo=1;},d=>{d.jobs[0].kind='castle';},d=>{d.jobs[0].targetLevel=3;},d=>{d.jobs[0].remainingSeconds=61;},d=>{d.jobs[0].totalSeconds=90;},d=>{d.jobs[0].remaining=2;},d=>{d.jobs[1].remainingSeconds=30;},d=>{d.jobs[0].extra=true;}];
   assert.equal(E.normalizeSentoDevelopment(undefined),undefined);
   const normalized=E.normalizeSentoDevelopment(valid);assert.deepEqual(normalized,valid);normalized.buildings.farm=8;assert.equal(valid.buildings.farm,1);
   for(const mutate of mutations){const invalid=clone(valid);mutate(invalid);assert.throws(()=>E.normalizeSentoDevelopment(invalid));const save=JSON.parse(g.exportSave());save.state.sentoDevelopment=invalid;assert.throws(()=>E.fromSave(save,officers,roles));}

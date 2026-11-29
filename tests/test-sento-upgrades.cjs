@@ -8,22 +8,45 @@ const tests=[];const test=(name,run)=>tests.push([name,run]);
 function fresh(options={}){const g=new E({officers:[],seed:17,...options});g.state.resources={gold:1000000,rice:1000000,wood:1000000,stone:1000000};g._cpuTurn=()=>[];return g;}
 function projection(g){return{version:1,campaignId:g.state.walking.campaignId,revision:1,proof:'verified-sento-cap-test',asOfElapsedMs:300000,accessWindows:[{fromElapsedMs:0,toElapsedMs:null}],enhancementWindows:[{fromElapsedMs:0,toElapsedMs:null}],base:{id:'kyoto_gosho',revision:1,createdElapsedMs:0,initial:{castleLevel:27,buildings:Object.fromEntries(D.buildings.map(b=>[b.id,b.id==='farm'?30:b.id==='dojo'?28:b.core?8:3]))},history:[],jobs:[]}};}
 
-test('Sento exposes exactly twelve facilities capped at twenty while other residences retain sixty-four',()=>{
+test('Sento exposes exactly twelve uncapped facilities while other residences retain their32-level catalogue',()=>{
  const normal=fresh(),sento=fresh({isSento:true});
  assert.equal(normal.buildingCatalog().length,64);assert(normal.buildingCatalog().every(b=>normal.buildingMax(b.id)===32));
- assert.deepEqual(sento.buildingCatalog().map(b=>b.id),expectedIds);assert.deepEqual(D.sentoRules,{facilityIds:expectedIds,limit:20});
- assert.equal(sento.buildingMax(),20);assert(sento.buildingCatalog().every(b=>sento.buildingMax(b.id)===20));
+ assert.deepEqual(sento.buildingCatalog().map(b=>b.id),expectedIds);assert.deepEqual(D.sentoRules,{facilityIds:expectedIds,limit:null});
+ assert.equal(sento.buildingMax(),Infinity);assert(sento.buildingCatalog().every(b=>sento.buildingMax(b.id)===Infinity));
  assert.equal(sento.state.home,'sento_gosho');assert.deepEqual(sento.state.sentoDevelopment,{version:1,buildings:Object.fromEntries(expectedIds.map(id=>[id,1])),jobs:[]});assert.equal(sento.buildingMax('gold_mine'),0);assert.equal(sento.buildingMax('unknown'),0);
 });
 
-test('every Sento facility completes its twentieth stage and rejects a twenty-first reservation without spending',()=>{
- for(const id of expectedIds){
-  const g=fresh({isSento:true});g.state.sentoDevelopment.buildings.keep=20;g.state.sentoDevelopment.buildings[id]=19;g.state.command=5;
-  assert(g.upgrade(id).ok,id);assert.equal(g.state.sentoDevelopment.jobs[0].targetLevel,20);const queued=copy(g.state);
-  assert.equal(g.upgrade(id).ok,false,id);assert.equal(g.costs(id),null);assert.deepEqual(g.state,queued);
-  g._advanceRealtime(180);assert.equal(g.state.sentoDevelopment.buildings[id],20);assert.equal(g.buildingLevel(id),20);assert.equal(g.state.sentoDevelopment.jobs.length,0);
-  const saved=E.fromSave(g.exportSave(),[],{isSento:true});assert.equal(saved.buildingLevel(id),20);assert.equal(saved.upgrade(id).ok,false);
+test('all twelve facilities keep charging, queueing and completing beyond20,32 and100',()=>{
+ for(const id of expectedIds)for(const level of [20,32,100]){
+  const g=fresh({isSento:true});g.state.resources={gold:E.ASSET_CAP,rice:E.ASSET_CAP,wood:E.ASSET_CAP,stone:E.ASSET_CAP};g.state.sentoDevelopment.buildings.keep=100;g.state.sentoDevelopment.buildings[id]=level;g.state.command=g.commandMax();
+  const before=copy(g.state.resources),cost=g.costs(id);assert(cost&&cost.gold>0,id);assert.equal(g.buildingMax(id),Infinity);
+  assert(g.upgrade(id).ok,id);assert.equal(g.state.sentoDevelopment.jobs[0].targetLevel,level+1);
+  for(const key of D.resources)assert.equal(g.state.resources[key],before[key]-(cost[key]||0));
+  assert(g.upgrade(id).ok,id);assert.equal(g.state.sentoDevelopment.jobs[1].targetLevel,level+2);
+  g._advanceRealtime(360);assert.equal(g.state.sentoDevelopment.buildings[id],level+2);assert.equal(g.buildingLevel(id),level+2);assert.equal(g.state.sentoDevelopment.jobs.length,0);
+  assert.deepEqual(g.facilityUpkeep(id),Object.fromEntries(D.resources.map(key=>[key,D.maintenance.facilityLevel[key]*(level+2)])));
+  const saved=E.fromSave(g.exportSave(),[],{isSento:true});assert.equal(saved.buildingLevel(id),level+2);assert(saved.costs(id));assert(saved.upgrade(id).ok);
  }
+});
+
+test('large Sento stages retain higher effects, command capacity and valid saves without lifting castle limits',()=>{
+ const g=fresh({isSento:true});g.state.sentoDevelopment.buildings.keep=100;g.state.sentoDevelopment.buildings.farm=100;g.state.command=g.commandMax();
+ assert.equal(g.commandMax(),15);assert.equal(g.constructionSlots(),14);assert.equal(g.effectiveBuildings().farm,100);assert.equal(g.castleLevelLimit('sento_gosho'),128);
+ const lower=fresh({isSento:true});lower.state.sentoDevelopment.buildings.farm=20;assert(g.income().gross.rice>lower.income().gross.rice);
+ const saved=E.fromSave(g.exportSave(),[],{isSento:true});assert.equal(saved.state.command,15);assert.equal(saved.buildingLevel('keep'),100);
+ assert(saved.setSentoAccess(false).ok);assert(saved.state.command<=saved.commandMax());assert.equal(saved.buildingMax('farm'),32);assert.equal(saved.state.sentoDevelopment.buildings.farm,100);
+ g.state.sentoDevelopment.buildings.farm=Number.MAX_SAFE_INTEGER;const before=copy(g.state);assert.equal(g.costs('farm'),null);assert.equal(g.upgrade('farm').ok,false);assert.deepEqual(g.state,before);
+});
+
+test('Sento walls beyond32 retain their durability and saved history after leaving office',()=>{
+ const g=fresh({isSento:true});g.state.sentoDevelopment.buildings.wall=100;g.state.castles.sento_gosho.wall=100;
+ const options={castleId:'sento_gosho',level:1};assert.equal(E.durabilityMax({...options,wall:100})-E.durabilityMax({...options,wall:32}),68*500);
+ const loaded=E.fromSave(g.exportSave(),[],{isSento:true});assert.equal(loaded.state.castles.sento_gosho.wall,100);assert.equal(loaded.castle('sento_gosho').durability.max,g.castle('sento_gosho').durability.max);
+ assert(loaded.setSentoAccess(false).ok);const departed=E.fromSave(loaded.exportSave(),[]);assert.equal(departed.state.sentoDevelopment.buildings.wall,100);assert.equal(departed.canOwnCastle('sento_gosho'),false);assert(departed.setSentoAccess(true).ok);assert.equal(departed.buildingLevel('wall'),100);
+ const forged=JSON.parse(g.exportSave());forged.state.castles.kagoshima.wall=33;assert.throws(()=>E.fromSave(forged,[],{isSento:true}));
+ assert.equal(E.durabilityMax({castleId:'kiyosu',level:1,wall:100}),E.durabilityMax({castleId:'kiyosu',level:1,wall:32}));
+ g.state.sentoDevelopment.buildings.wall=1000000;g.state.castles.sento_gosho.troops=E.ASSET_CAP;g._advanceMonth({settleRepairs:false});assert.equal(g.state.castles.sento_gosho.troops,E.ASSET_CAP);
+ assert.equal(fresh().facilityUpkeep('wall',100),null);assert.equal(g.facilityUpkeep('gold_mine',100),null);
 });
 
 test('the other fifty-two facilities cannot be quoted, built or queued for Sento',()=>{
@@ -54,10 +77,10 @@ test('verified Kyoto enhancements retain their higher levels and facilities outs
  assert(g.setCourtEstateProjection(null).ok);assert.equal(g.effectiveBuildings().farm,11);assert.equal(g.effectiveBuildings().dojo,0);assert.deepEqual(g.state.buildings,raw);
 });
 
-test('all own economic and combat facility effects use capped levels, including legacy imports',()=>{
+test('own economic and combat effects use residence progress independently of legacy personal imports',()=>{
  const legacy=fresh({isSento:true}),capped=fresh({isSento:true});
  for(const b of D.buildings){legacy.state.buildings[b.id]=32;capped.state.buildings[b.id]=b.core?1:0;}
- for(const id of expectedIds){legacy.state.sentoDevelopment.buildings[id]=20;capped.state.sentoDevelopment.buildings[id]=20;}
+ for(const id of expectedIds){legacy.state.sentoDevelopment.buildings[id]=40;capped.state.sentoDevelopment.buildings[id]=40;}
  // Evaluation retains historical personal progress; compare rice before its rank bonus.
  assert.deepEqual(legacy.effectiveBuildings(),capped.effectiveBuildings());
  for(const key of ['gold','wood','stone'])assert.equal(legacy.income().gross[key],capped.income().gross[key]);assert.equal(legacy.income().rankRiceBonus.baseRice,capped.income().rankRiceBonus.baseRice);
@@ -67,8 +90,8 @@ test('all own economic and combat facility effects use capped levels, including 
 
 test('facility ledger filters a full global catalogue and shows active Sento levels',()=>{
  const g=fresh({isSento:true});g.state.buildings.farm=32;g.state.buildings.gold_mine=32;g.state.sentoDevelopment.buildings.farm=20;
- const rows=Management.facilityRows(g,D.buildings);assert.equal(rows.length,12);assert.deepEqual(rows.map(row=>row.building.id),expectedIds);assert(rows.every(row=>row.maximum===20));
- const farm=rows.find(row=>row.building.id==='farm');assert.equal(farm.level,20);assert.equal(farm.status,'complete');assert.deepEqual(farm.cost,{});
+ const rows=Management.facilityRows(g,D.buildings);assert.equal(rows.length,12);assert.deepEqual(rows.map(row=>row.building.id),expectedIds);assert(rows.every(row=>row.maximum===Infinity));
+ const farm=rows.find(row=>row.building.id==='farm');assert.equal(farm.level,20);assert.equal(farm.status,'funded');assert(farm.cost.gold>0);
  assert.equal(Management.facilityRows(fresh(),D.buildings).length,64);
 });
 

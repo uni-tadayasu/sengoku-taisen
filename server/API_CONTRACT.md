@@ -1,6 +1,99 @@
 # 戦国VS（SENGOKU VS）通信API
 
-## 院政AIと全拠点の天下令（v5.33.0）
+## 自由記述の院政AI・天下令（v5.34.0）
+
+院政AIの新しい画面は自由記述です。現在の上皇・法皇が1〜4,000文字の文章を入力し、1文字につき院威1を使って要約します。サーバーが解釈した要約と変更前後の効果を確認してから全領主の全拠点へ施行します。旧v1の定型案APIは互換用途で維持しますが、新画面で目標・3案・分野の選択は求めません。
+
+`POST /insei/rules/interpret` は次の項目だけを受け付けます。
+
+```js
+{
+  contractVersion: 1, text, requestId, governanceRevision,
+  successionId, confirmed: true
+}
+```
+
+改行をLFへ統一して前後をtrimした原文のUnicode code point数を計算し、内部の空白・改行も数えます。院威の残量と費用は使用前に画面へ表示します。現在の院政保持者・任期・アカウント資格、院政revision、要約の基準となる天下令revisionを検証し、院威の減算・院政revision更新・本人だけの要約受付記録を一つのD1 batchで確定します。個人保存のflush・writer leaseは不要で、金銭等の資産や天下令自体は変更しません。
+
+空欄・文字数超過・入力不正・院威不足・権限失効・確定時の競合では消費しません。正常に返る要約は、未対応内容や「現在と変更なし」を含む場合も院威を消費します。返却する `interpretation` は次の形です。
+
+```js
+{
+  version: 1, text, summary, changes, effects, effectLabels,
+  unresolved, canApply, reason, quoteToken,
+  expectedRulesRevision, successionId, holder, planId,
+  interpretationRequestId
+}
+```
+
+成功応答は `{ok:true,interpretation,interpretationReceipt,insei,idempotent}` です。`insei` は支払後の最新DTOで、現在の院威・院政Lv・院政revisionと各操作の見積を更新します。`interpretationReceipt` は `{id,kind:'world-rule-interpretation',textLength,authorityCost,authorityBefore,authorityAfter,governanceRevision,at,successionId}`。同じ受付番号と同じ確認内容の再送は、再解釈や再減算をせず、保存済みの要約・元の支払記録と現在の院政DTOを返します。内容を変えた受付番号の使い回しは拒否します。
+
+`effects` は `{production:{gold,rice,wood,stone},constructionCostPercent,researchCostPercent,recruitCostPercent}` です。生産4項目と費用3項目を独立して扱い、割合は通常値に対する整数の増減率です。`100` は通常の2倍、`-50` は半分、`-100` はゼロです。範囲は各項目−100〜10,000％です。例えば「金銭の生産を2倍、研究費を無料、募兵費を半分にする」は金銭生産+100％・研究費−100％・募兵費−50％となります。未指定の項目は現在の天下令を引き継ぎ、「天下令を解除する」等の全解除の文章では全項目を通常値へ戻します。勾玉の時間生産は新設しません。
+
+文章も通常値を基準に設定します。「現在の」「現在から」「現在比」と明記した場合は現在の倍率を基準に計算してから通常比の効果へ変換します。金銭がすでに通常比+50％の場合、「金銭生産を50%増やす」は+50％のまま、「現在の金銭生産を50%増やす」は+125％（通常の2.25倍）です。適用前の比較表は常に通常比の値を示します。
+
+解釈できない指定、曖昧な数値、競合する指定は `unresolved` に返し、`canApply:false`・`quoteToken:null`・`planId:null` とします。対応部分だけの自動施行はしません。現行と同じ効果の文章も施行不要とします。入力はルールとして検証し、実行コードに変換しません。外部モデルへの送信はありません。
+
+要約確認後の `POST /insei/rules/adopt` は次の項目だけを受け付けます。
+
+```js
+{
+  contractVersion: 2, text, interpretationRequestId, quoteToken, expectedRulesRevision,
+  successionId, confirmed: true, requestId, deviceId, expectedRevision
+}
+```
+
+本人の支払済み要約記録を `interpretationRequestId` で参照し、確認した原文・要約・効果を使います。本人・退位記録・身分・天下令revision・原文・要約・効果・変更内容に結び付いたトークンを照合し、見積ハッシュの自作や他人の要約IDだけでは採用できません。効果や要約をクライアントから指定することもできません。確定時にもアカウント、院政保持者、操作端末、保存revision、世界時計と天下令revisionを検証し、受付・ルール定義・世界状態・施行履歴を一つのD1 batchで記録します。支払済みの要約を施行する際には院威を追加消費しません。
+
+支払後に別の天下令が採用された場合、支払済みの要約は元の結果として復元できますが、古い天下令revisionからの採用は `INSEI_RULES_CHANGED` です。画面で最新のルールを確認して文章を要約し直します。原文編集や基準の変更による新しい要約は、新しい利用として文字数分の院威を使います。
+
+成功応答は完全な同期snapshotに `worldRules,receipt,idempotent` を加えます。本人のv2 receiptは旧天下令receiptの項目に `contractVersion:2,text,summary,effects,changes` を加えた形です。同じ受付番号と同じ確認内容の再送は元のreceiptを返し、重複施行しません。原文と原文を含む変更根拠は本人の確認・受付記録に限り、公開 `current`・`history` では除きます。公開情報は検証済みの要約と効果です。
+
+`GET /insei/rules` の `worldRules.version:1` は読み取り互換のため維持し、`freeText:{version:1,maxLength:4000,authorityPerCharacter:1,counting:'unicode-code-points'}` を追加します。自由記述の `current.id` は `custom_` にSHA-256値を結合したID、`rules` の各値は `custom` です。`current` とv2履歴には `summary` と独立した研究費を含む `effects` を返します。
+
+自由記述の施行区間を含む同期projectionは `courtEstateProjection.worldRules.version:2` とし、全pointの効果に `researchCostPercent` を含めます。旧定型案の研究費は従来の普請費補正を引き継ぎます。v1だけの区間は引き続きv1として返せます。v2のprojectionに対する同期PUTは `worldRulesVersion:2` を要求し、古いクライアントによる効果の消失は `409 INSEI_RULES_REFRESH_REQUIRED` で防ぎます。
+
+効果の施行時刻は確認済みの共通時計区間より後へ進めます。生産は境界を分割して計算し、支払い済みの工事・研究・募兵に新しい費用を遡及しません。無料指定は対象の資源費をゼロにしますが、育成条件・必要時間・兵の上限等は既存のままです。主なエラーは既存の院政エラーに加え `409 INSEI_RULES_UNRESOLVED` です。追加移行 `0072_insei_free_text_rules` は `insei_world_rule_plans` と `insei_interpretation_requests` を追加し、既存の保存やv1施行履歴を変更しません。
+
+## 法皇の全国徴税（v5.34.0）
+
+`GET /insei/tax?ratePercent=10&resource=all` は、現在の法皇本人に徴税の見積と最近30件の徴税履歴を返します。税率は整数1〜100、資産は `all|gold|rice|wood|stone|magatama` です。省略時は10％・全資産を使い、未知・重複クエリを拒否します。上皇を含むほかの領主には `available:false` と理由だけを返し、対象の集計・本人資産・履歴・見積トークンを公開しません。
+
+応答は `{ok:true,tax:{version:1,available,canCollect,reason,holder,serverNow,ratePercent,resource,targetCount,chargedCount,totals,resources,capacity,quoteToken,history}}` です。`holder` は院政の保持者DTOと同形、`totals`・`resources`・`capacity` は5資産すべての整数を持ちます。`targetCount` は本人以外の有効な保存を持つ領主数、`chargedCount` は選択した税率で1以上を納める領主数です。対象にオンライン状態・通常の役職・拠点による除外を設けません。未保存・無効な保存・BAN中・追放手続中のアカウントは対象外です。個人別の納税額や他人の保存内容は返しません。
+
+画面の合計は見込額です。確認は「指定した税率を実行時の保存済み資産へ適用すること」に対して行い、対象者の通常の自動保存で確認自体を無効にしません。`quoteToken` は法皇本人・退位記録・税率・資産の選択と契約に結び付けます。POSTは最新の資産から再計算し、領主・資産ごとに `floor(資産 × 税率 / 100)` を徴収します。今回の徴収額の全額が法皇の各所持上限1億へ収まらない場合は、全員の資産を保持して `INSEI_TAX_CAP` を返します。
+
+`POST /insei/tax` は次の項目だけを受け付けます。
+
+```json
+{
+  "contractVersion": 1,
+  "ratePercent": 10,
+  "resource": "all",
+  "quoteToken": "<GETで返された64桁の見積トークン>",
+  "successionId": "<現在の退位記録>",
+  "requestId": "<徴税ごとに一意な受付番号>",
+  "deviceId": "<操作端末>",
+  "expectedRevision": 1,
+  "confirmed": true
+}
+```
+
+現在の法皇、同じ退位記録、アカウント資格、writer端末とlease、本人の保存revision、共通時計を照合します。POSTで計算した対象者全員の集合・保存revision・資産を確定時にも検証し、途中変更では資産を移動しません。受付記録、法皇の加算、各納税者の同額減算と保存revisionをD1の単一batchで確定します。対象セーブの兵・武将・育成・経過時間・収入の端数は保持します。納税記録は本人のゲーム履歴へ追加します。対象者が古い保存をアップロードすると、既存の同期競合処理でサーバーの確定済み資産を再取得します。
+
+成功応答は通常の同期snapshotに `tax`・`receipt`・`idempotent` を加えた形です。`receipt` は `{contractVersion:1,id,kind:'tax',name:'全国徴税',ratePercent,resource,targetCount,chargedCount,totals,at,successionId}` で、実際の徴収額を示します。同じ `requestId` と同じ内容の再送は記録済みの結果を返し、追加徴税しません。受付番号の使い回しで内容を変えると `REQUEST_ID_REUSED` です。新しい確認と受付番号による繰り返し実行に、日次・累計回数・徴税固有の待ち時間はありません。
+
+主なエラーは `403 INSEI_TAX_HOLDER_REQUIRED`、`409 INSEI_TAX_CHANGED`、`409 INSEI_TAX_QUOTE_CHANGED`、`409 INSEI_TAX_CAP`、`409 INSEI_TAX_EMPTY` と、既存の同期・入力エラーです。追加移行 `0071_insei_taxation` は独立した `insei_tax_requests` と履歴indexだけを追加します。既存院政の受付・履歴契約は変更せず、配備自体による徴税もありません。
+
+## 仙洞御所の施設と御触書（v5.34.0）
+
+仙洞御所の12施設は、`sentoDevelopment.buildings`・予約された普請の `targetLevel` ともに正のsafe integerとして保存し、ゲーム上の強化上限を設けません。資源・指令・工事時間・連続する目標レベル・利用資格は引き続き検証します。天守の高レベルに応じた指令・普請枠を許容し、`sento_gosho` の城壁も高レベルのまま保存します。通常の城壁と通常施設の上限は32、仙洞御所の城郭上限は128です。
+
+`GET /achievements` に仙洞御所の施設・城郭の完成と、成立した政務・施策の施行と終了・院宣・事業・徴税・天下令の施行を追加します。既存の御触書応答形式を維持し、受付番号などで重複を防ぎます。要約のみの利用・採用前の案・入力原文・納税者ごとの個別資産は公開しません。
+
+## 定型案APIの互換契約（v5.33.0）
+
+以下は旧画面用の定型案APIです。v5.34.0の自由記述画面は上記の `/interpret` とv2採用を使用します。旧定型案と当時の施行履歴の効果は引き続き保持します。
 
 `GET /insei/rules?goal=balanced|livelihood|development|readiness` は、全領主の全拠点へ適用する天下令を返します。goal省略時はbalancedです。認証済みの一般領主も現行ルール・提案理由・公開履歴を閲覧でき、採用できるのは現在の上皇・法皇本人だけです。採用には資源費用や日次回数制限がありません。施行済みの天下令は、現職の交代後も次の変更まで継続します。
 

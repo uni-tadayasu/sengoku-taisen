@@ -3,6 +3,7 @@
 import {withCourtEstateGuard} from './court-estate-guard.js';
 import {GameEngine,GAME_OFFICERS} from './game-runtime.js';
 import {INSEI_POLICIES,INSEI_DUTIES,INSEI_DECREES,INSEI_PROJECTS,normalizeInseiAccount,authorityState,quoteInseiAction,projectRequiredProgress} from './insei-catalog.js';
+import {inseiActionAchievement} from './sento-achievements.js';
 const S=(db,sql,...args)=>db.prepare(sql).bind(...args),rows=result=>result?.results||[];
 const copy=value=>JSON.parse(JSON.stringify(value));
 const DAY=86400000,OFFSET=9*3600000,RESET=5*3600000;
@@ -46,7 +47,7 @@ async function quoteToken(ctx,holder,revision,action,quote){
 async function quoteDto(ctx,holder,revision,action,quote,resources){
  return{kind:action.kind,targetId:action.targetId,quantity:action.quantity,...(action.kind==='policy'?{enabled:action.enabled}:{}),token:await quoteToken(ctx,holder,revision,action,quote),cost:copy(quote.cost),offeredReward:copy(quote.reward),reward:cappedReward(resources,quote.reward,quote.cost),authorityGained:quote.authorityGained,authorityOffered:quote.authorityOffered,projectChanges:copy(quote.projectChanges),completedProjects:copy(quote.completedProjects),unit:copy(quote.unit),effects:copy(quote.effects)};
 }
-async function display(ctx,{save=null,quantity=1}={}){
+export async function readInseiSnapshot(ctx,{save=null,quantity=1}={}){
  const {db,user,helpers:h,now}=ctx,holder=await readHolder(db,now),available=holder?.user_id===user.id&&!user.expulsion_pending;
  const account=holder?await readAccount(db,holder.user_id):{state:normalizeInseiAccount(null),revision:0},state=account.state,calendar=inseiCalendar(now,state.lastDay),resources=resourceBalances(available?(save||JSON.parse((await h.getSyncRow(db,user.id))?.save_json||'null')):null);
  const [history,publicRows]=await Promise.all([
@@ -79,7 +80,7 @@ async function findReceipt(db,userId,requestId,digest,h){const row=await S(db,'S
 async function result(ctx,record,deviceId,idempotent){
  const {db,helpers:h}=ctx,user=await h.getUser(db,ctx.user.id);await h.requireAccountAccess(db,user);
  const now=Date.now(),snapshot=await h.syncSnapshot(db,await h.getSyncRow(db,user.id),user,deviceId,now),receipt=JSON.parse(record.result_json);
- return{...snapshot,insei:await display({...ctx,user,now},{save:snapshot.save,quantity:receipt.quantity||1}),receipt,idempotent};
+ return{...snapshot,insei:await readInseiSnapshot({...ctx,user,now},{save:snapshot.save,quantity:receipt.quantity||1}),receipt,idempotent};
 }
 async function mutate(ctx){
  const {db,user,helpers:h}=ctx,body=readInput(await h.readBody(ctx.request),h);
@@ -114,7 +115,8 @@ async function mutate(ctx){
    ON CONFLICT DO NOTHING RETURNING request_id`,user.id,body.requestId,holder.succession_id,claimKey,body.kind,digest,JSON.stringify(receipt),nonce,now,user.id,body.expectedRevision,body.deviceId,now,h.worldClockId,clock.revision,...accountGuard.args,...current.args,...role.args),
   S(db,`UPDATE player_saves SET save_json=?,revision=revision+1,updated_at=?,lease_expires_at=? WHERE user_id=? AND ${GATE}`,JSON.stringify(normalized),now,now+h.syncLease,user.id,...args),
   S(db,`INSERT INTO insei_accounts(user_id,data_json,revision,commit_token,updated_at) SELECT ?,?,1,?,? WHERE ${GATE}
-   ON CONFLICT(user_id) DO UPDATE SET data_json=excluded.data_json,revision=insei_accounts.revision+1,commit_token=excluded.commit_token,updated_at=excluded.updated_at`,user.id,JSON.stringify(next),nonce,now,...args)
+   ON CONFLICT(user_id) DO UPDATE SET data_json=excluded.data_json,revision=insei_accounts.revision+1,commit_token=excluded.commit_token,updated_at=excluded.updated_at`,user.id,JSON.stringify(next),nonce,now,...args),
+  h.achievementStatement(db,user.id,inseiActionAchievement(receipt),now,GATE,args)
  ]);
  const accepted=await findReceipt(db,user.id,body.requestId,digest,h);
  if(!accepted){await h.requireAccountAccess(db,user);h.fieldWriter(await h.getSyncRow(db,user.id),body.deviceId,body.expectedRevision,Date.now());h.fail(409,'INSEI_CHANGED',CHANGED);}
@@ -125,7 +127,7 @@ export async function handleInsei(ctx){
  if(ctx.path==='/insei'&&ctx.method==='GET'){
   const values=ctx.url.searchParams.getAll('quantity'),raw=values[0]??'1';
   if([...ctx.url.searchParams].some(([key])=>key!=='quantity')||values.length>1||!/^\d{1,3}$/.test(raw)||Number(raw)<1||Number(raw)>100)ctx.helpers.fail(400,'INVALID_INPUT','院政の数量は1〜100で指定してください。');
-  return{ok:true,insei:await display(ctx,{quantity:Number(raw)})};
+  return{ok:true,insei:await readInseiSnapshot(ctx,{quantity:Number(raw)})};
  }
  if([...ctx.url.searchParams].length)ctx.helpers.fail(400,'INVALID_INPUT','院政庁のURLを確認してください。');
  if(ctx.path==='/insei/action'&&ctx.method==='POST')return mutate(ctx);

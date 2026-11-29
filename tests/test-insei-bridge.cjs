@@ -6,10 +6,10 @@ const {harness:cloudHarness}=require('./test-court-protection-sync.cjs');
 const {SengokuEngine:E}=require('../engine.js');
 const app=fs.readFileSync(require.resolve('../app.js'),'utf8'),social=fs.readFileSync(require.resolve('../social.js'),'utf8');
 const facade=social.slice(social.indexOf('async function expansionRequest('),social.indexOf('function getCourtContext('));
-const copy=v=>JSON.parse(JSON.stringify(v)),ROUTE='/insei/action',RULE_ROUTE='/insei/rules/adopt',NOW=2000000000000;
+const copy=v=>JSON.parse(JSON.stringify(v)),ROUTE='/insei/action',RULE_ROUTE='/insei/rules/adopt',TAX_ROUTE='/insei/tax',NOW=2000000000000;
 function method(name){let start=app.indexOf('  function '+name+'(');if(start<0)start=app.indexOf('  async function '+name+'(');assert(start>=0,name);const line=app.indexOf('\n',start);if(app.slice(start,line).endsWith('}'))return app.slice(start,line);const end=app.indexOf('\n  }',start);assert(end>start,name);return app.slice(start,end+4);}
 async function harness(){
- const h=cloudHarness({sentoGosho:true,protectedOffice:true,writer:true}),c=h.c,actions=[],commits=new Map(),keys=new Set(),events=[],epochs={epoch:1,accountEpoch:1,privilegeEpoch:1};
+ const h=cloudHarness({sentoGosho:true,protectedOffice:true,writer:true}),c=h.c,actions=[],commits=new Map(),keys=new Set(),events=[],epochs={epoch:1,accountEpoch:1,privilegeEpoch:1},authority={points:1000,revision:0,receipts:new Map()};
  let transport=null,clockHook=null,blocked=false;
  h.server.save.state.worldClock={id:'court-protection-clock',elapsedMs:0};h.server.save.state.resources={gold:20000,rice:30000,wood:40000,stone:50000};h.server.save.state.magatama=100;
  const set=h.storage.setItem.bind(h.storage),remove=h.storage.removeItem.bind(h.storage);h.storage.setItem=(k,v)=>{keys.add(k);set(k,v);};h.storage.removeItem=k=>{keys.delete(k);remove(k);};h.storage.key=i=>[...keys][i]??null;Object.defineProperty(h.storage,'length',{get:()=>keys.size});
@@ -18,14 +18,19 @@ async function harness(){
  c.SengokuWorldClock.ensureFresh=async()=>{events.push('clock');if(clockHook)await clockHook();return c.SengokuWorldClock.snapshot();};
  const getContext=()=>({...epochs,playerId:c.SengokuSocial.getUser()?.id||'',user:blocked?null:c.SengokuSocial.getUser(),pending:blocked,banned:false});
  async function service(route,options){
+  if(route==='/insei/rules/interpret'){
+   const body=options.data;assert.deepEqual(Object.keys(body).sort(),['confirmed','contractVersion','governanceRevision','requestId','successionId','text'].sort());const previous=authority.receipts.get(body.requestId);if(previous)return{...copy(previous),insei:{revision:authority.revision,authority:{points:authority.points}},idempotent:true};
+   assert.equal(body.governanceRevision,authority.revision);assert.equal(body.contractVersion,1);assert.equal(body.confirmed,true);const cost=Array.from(body.text.replace(/\r\n?/g,'\n').trim()).length,before=authority.points;authority.points-=cost;authority.revision++;
+   const paid={ok:true,interpretation:{text:body.text,interpretationRequestId:body.requestId},interpretationReceipt:{id:body.requestId,kind:'world-rule-interpretation',textLength:cost,authorityCost:cost,authorityBefore:before,authorityAfter:authority.points,governanceRevision:authority.revision,at:NOW,successionId:body.successionId}};authority.receipts.set(body.requestId,copy(paid));return{...paid,insei:{revision:authority.revision,authority:{points:authority.points}},idempotent:false};
+  }
   if((options.method||'GET')!=='POST')return{ok:true,insei:{available:true}};
-  assert([ROUTE,RULE_ROUTE].includes(route));const body=options.data,digest=JSON.stringify([body.contractVersion,body.kind,body.targetId,body.day,body.successionId,body.confirmed,body.quantity,body.enabled,body.quoteToken,body.planId,body.expectedRulesRevision]);
+  assert([ROUTE,RULE_ROUTE,TAX_ROUTE].includes(route));const body=options.data,digest=JSON.stringify([body.contractVersion,body.kind,body.targetId,body.day,body.successionId,body.confirmed,body.quantity,body.enabled,body.quoteToken,body.planId,body.expectedRulesRevision,body.ratePercent,body.resource,body.text,body.interpretationRequestId]);
   const previous=commits.get(body.requestId);if(previous){assert.equal(previous.digest,digest);return{...h.snapshot(c.SengokuSocial.getUser().id,h.sync.getDevice().id),receipt:copy(previous.receipt),insei:{available:true},idempotent:true};}
   assert.equal(body.deviceId,h.sync.getDevice().id);assert.equal(body.expectedRevision,h.server.revision);assert.equal(body.confirmed,true);assert.equal(body.successionId,'retirement-term-one');
-  const game=E.fromSave(h.server.save,c.roster,{isSento:true,isCourtProtected:true}),cost=body.targetId==='relief'?{rice:2000}:body.targetId==='temples'?{wood:1000,stone:1000}:{},reward=body.targetId==='audience'?{gold:600,rice:600,wood:300,stone:300,magatama:20}:{};
+  const game=E.fromSave(h.server.save,c.roster,{isSento:true,isCourtProtected:true}),cost=body.targetId==='relief'?{rice:2000}:body.targetId==='temples'?{wood:1000,stone:1000}:{},reward=route===TAX_ROUTE?{gold:500,magatama:20}:body.targetId==='audience'?{gold:600,rice:600,wood:300,stone:300,magatama:20}:{};
   if(body.contractVersion===2){const n=body.quantity||1;for(const key of Object.keys(cost))cost[key]*=n;for(const key of Object.keys(reward))reward[key]*=n;if(body.kind==='project')cost.gold=100*n;if(body.kind==='policy'&&body.enabled)cost.gold=500;}
   assert(game._canPay(cost));game._pay(cost);game._gain(reward);h.server.save=JSON.parse(game.exportSave());if(route!==RULE_ROUTE)h.server.revision++;
-  const receipt={id:body.requestId,kind:route===RULE_ROUTE?'world-rule':body.kind,targetId:body.targetId,day:body.day,successionId:body.successionId,cost,reward,quantity:body.quantity,enabled:body.enabled,planId:body.planId};commits.set(body.requestId,{digest,receipt});return{...h.snapshot(c.SengokuSocial.getUser().id,h.sync.getDevice().id),receipt,insei:{available:true},idempotent:false};
+  const receipt={id:body.requestId,kind:route===RULE_ROUTE?'world-rule':route===TAX_ROUTE?'tax':body.kind,targetId:body.targetId,day:body.day,successionId:body.successionId,cost,reward,quantity:body.quantity,enabled:body.enabled,planId:body.planId,ratePercent:body.ratePercent,resource:body.resource,text:body.text,interpretationRequestId:body.interpretationRequestId};commits.set(body.requestId,{digest,receipt});return{...h.snapshot(c.SengokuSocial.getUser().id,h.sync.getDevice().id),receipt,insei:{available:true},idempotent:false};
  }
  const socialScope={getExpansionContext:getContext,staleIdentity:()=>Object.assign(Error('stale connection'),{code:'STALE_IDENTITY'}),api:async(route,options)=>{actions.push({route,options:copy(options)});events.push('send');return transport?transport(route,options,service):service(route,options);}};
  vm.createContext(socialScope);vm.runInContext(facade+'\nthis.request=expansionRequest;',socialScope);c.SengokuSocial.expansionRequest=socialScope.request;
@@ -33,7 +38,7 @@ async function harness(){
  assert((await h.start()).ok);assert.equal(h.sync.getStatus().writable,true);assert.equal(c.game.isSento,true);assert.equal(c.canMutate(),true);
  const flush=h.sync.flush.bind(h.sync),refresh=h.sync.refresh.bind(h.sync);h.sync.flush=async(...args)=>{events.push('flush');return flush(...args);};h.sync.refresh=async(...args)=>{events.push('refresh');return refresh(...args);};
  events.length=0;
- return{...h,api:c.requestExpansion,actions,events,commits,epochs,context:getContext,pending:()=>[...keys].filter(k=>k.startsWith('sengoku-expansion-pending-v1:')).map(key=>({key,record:JSON.parse(h.storage.getItem(key))})),balance:()=>({...copy(c.game.state.resources),magatama:c.game.state.magatama}),setTransport:fn=>transport=fn,setClock:fn=>clockHook=fn,setBlocked:value=>blocked=value};
+ return{...h,api:c.requestExpansion,actions,events,commits,authority,epochs,context:getContext,pending:()=>[...keys].filter(k=>k.startsWith('sengoku-expansion-pending-v1:')).map(key=>({key,record:JSON.parse(h.storage.getItem(key))})),balance:()=>({...copy(c.game.state.resources),magatama:c.game.state.magatama}),setTransport:fn=>transport=fn,setClock:fn=>clockHook=fn,setBlocked:value=>blocked=value};
 }
 const body=()=>({kind:'duty',targetId:'audience',day:'2026-11-28',governanceRevision:0,requestId:'insei-request-one',confirmed:true,successionId:'retirement-term-one'});
 const tests=[],test=(name,run)=>tests.push([name,run]);
@@ -96,5 +101,35 @@ test('AI world-rule adoption reconciles through the same save bridge even withou
  const request={contractVersion:1,planId:'harvest_rebuild_regular',quoteToken:'c'.repeat(64),expectedRulesRevision:2,requestId:'world-rule-adopt',confirmed:true,successionId:'retirement-term-one'},before=h.balance(),revision=h.server.revision;
  const result=await h.api(RULE_ROUTE,{method:'POST',data:request});assert.equal(result.effectiveRequestId,request.requestId);assert.equal(h.server.revision,revision);assert.equal(h.actions[0].options.data.expectedRevision,revision);assert.deepEqual(h.balance(),before);assert.equal(h.pending().length,0);assert.deepEqual(h.events,['clock','save','flush','send','refresh']);
  for(const route of [RULE_ROUTE+'?x=1',RULE_ROUTE+'/other',RULE_ROUTE+'#x'])await assert.rejects(h.api(route,{method:'POST',data:request}));
+}));
+test('tax preview reads without saving and tax execution reconciles through the writer bridge',()=>withHarness(async h=>{
+ await h.api(TAX_ROUTE+'?ratePercent=10&resource=all');assert.deepEqual(h.events,['send']);h.events.length=0;
+ const request={contractVersion:1,ratePercent:10,resource:'all',quoteToken:'b'.repeat(64),requestId:'tax-first',confirmed:true,successionId:'retirement-term-one'},before=h.balance(),revision=h.server.revision;
+ const result=await h.api(TAX_ROUTE,{method:'POST',data:request});assert.equal(result.effectiveRequestId,request.requestId);assert.equal(h.server.revision,revision+1);assert.equal(h.actions[1].options.data.expectedRevision,revision);assert.equal(h.actions[1].options.data.deviceId,h.sync.getDevice().id);assert.equal(h.balance().gold,before.gold+500);assert.equal(h.balance().magatama,before.magatama+20);assert.equal(h.pending().length,0);assert.deepEqual(h.events,['clock','save','flush','send','refresh']);
+ for(const route of [TAX_ROUTE+'?ratePercent=100',TAX_ROUTE+'/other',TAX_ROUTE+'#x'])await assert.rejects(h.api(route,{method:'POST',data:request}));
+}));
+test('lost tax responses preserve the confirmed percent and retained request ID across reconciliation',()=>withHarness(async h=>{
+ const request={contractVersion:1,ratePercent:25,resource:'gold',quoteToken:'a'.repeat(64),requestId:'tax-lost',confirmed:true,successionId:'retirement-term-one'},before=h.balance();let lost=false;
+ h.setTransport(async(route,options,service)=>{const result=await service(route,options);if(!lost){lost=true;throw Error('lost tax response');}return result;});
+ await assert.rejects(h.api(TAX_ROUTE,{method:'POST',data:request}));assert.equal(h.pending().length,1);assert.equal(h.pending()[0].record.payload.ratePercent,25);assert.equal(h.pending()[0].record.payload.resource,'gold');
+ const result=await h.api(TAX_ROUTE,{method:'POST',data:{...request,requestId:'recovered-ui-id'}});assert.equal(result.effectiveRequestId,request.requestId);assert(result.idempotent);assert.equal(h.commits.size,1);assert.equal(h.balance().gold,before.gold+500);assert.equal(h.pending().length,0);
+}));
+test('definitive tax rejections clear bridge pending records while transient failures retain them',async()=>{
+ for(const [status,code,retain] of [[403,'INSEI_TAX_HOLDER_REQUIRED',false],[409,'INSEI_TAX_CHANGED',false],[409,'INSEI_TAX_QUOTE_CHANGED',false],[409,'INSEI_TAX_CAP',false],[409,'INSEI_TAX_EMPTY',false],[503,'SERVICE_UNAVAILABLE',true]])await withHarness(async h=>{
+  h.setTransport(async()=>{throw Object.assign(Error(code),{status,code});});const request={contractVersion:1,ratePercent:10,resource:'all',quoteToken:'b'.repeat(64),requestId:'tax-rejected',confirmed:true,successionId:'retirement-term-one'};
+  const before=h.balance();await assert.rejects(h.api(TAX_ROUTE,{method:'POST',data:request}));assert.equal(h.pending().length,retain?1:0,code);assert.equal(h.commits.size,0);assert.deepEqual(h.balance(),before);
+ });
+});
+test('paid interpretation sends its own durable request to the authority ledger without touching save or writer',()=>withHarness(async h=>{
+ const before=h.balance(),revision=h.server.revision,text='兵糧生産を50%増やす。\n研究費を無料にする。',request={contractVersion:1,text,requestId:'paid-summary-one',governanceRevision:0,successionId:'retirement-term-one',confirmed:true};
+ const result=await h.api('/insei/rules/interpret',{method:'POST',data:request});assert.equal(result.interpretation.text,text);assert.equal(result.interpretationReceipt.authorityCost,Array.from(text).length);assert.deepEqual(h.events,['send']);assert.equal(h.server.revision,revision);assert.deepEqual(h.balance(),before);assert.equal(h.pending().length,0);assert.equal(h.commits.size,0);assert.deepEqual(h.actions[0].options.data,request);assert.equal(h.authority.points,1000-Array.from(text).length);
+ const retry=await h.api('/insei/rules/interpret',{method:'POST',data:request});assert(retry.idempotent);assert.equal(h.authority.points,1000-Array.from(text).length);assert.equal(h.authority.receipts.size,1);assert.equal(h.pending().length,0);
+ for(const route of ['/insei/rules/interpret?x=1','/insei/rules/interpret/other','/insei/rules/interpret#x'])await assert.rejects(h.api(route,{method:'POST',data:request}));
+}));
+test('free-text adoption preserves exact canonical prose and resumes the same committed receipt',()=>withHarness(async h=>{
+ const request={contractVersion:2,text:'兵糧生産を50%増やす。\n研究費を無料にする。',interpretationRequestId:'paid-summary-one',quoteToken:'c'.repeat(64),expectedRulesRevision:0,requestId:'free-rule-lost',confirmed:true,successionId:'retirement-term-one'},before=h.balance();let lost=false;
+ h.setTransport(async(route,options,service)=>{const result=await service(route,options);if(!lost){lost=true;throw Error('lost free-rule response');}return result;});
+ await assert.rejects(h.api(RULE_ROUTE,{method:'POST',data:request}));assert.equal(h.pending().length,1);assert.equal(h.pending()[0].record.payload.text,request.text);
+ const result=await h.api(RULE_ROUTE,{method:'POST',data:{...request,requestId:'new-draft-id'}});assert.equal(result.effectiveRequestId,request.requestId);assert(result.idempotent);assert.equal(result.receipt.text,request.text);assert.equal(result.receipt.interpretationRequestId,request.interpretationRequestId);assert.equal(h.commits.size,1);assert.equal(h.pending().length,0);assert.deepEqual(h.balance(),before);
 }));
 (async()=>{for(const[name,run]of tests){await run();console.log('PASS '+name);}console.log(tests.length+' Insei real app/social/cloud/engine bridge groups passed. No external requests.');})().catch(error=>{console.error(error);process.exitCode=1;});

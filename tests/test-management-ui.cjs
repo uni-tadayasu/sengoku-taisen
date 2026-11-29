@@ -187,10 +187,10 @@ test('Sento ledger starts all twelve own facilities at one while retaining earli
  const f=fixture(),{c,game,host}=f;for(const building of data.buildings)game.state.buildings[building.id]=32;
  const legacy=JSON.stringify(game.state.buildings);assert(game.setSentoAccess(true).ok);
  c.facilityLayout='list';f.mountFacilities();const entries=host.querySelectorAll('[data-facility-entry]');assert.equal(entries.length,12);assert.deepEqual(entries.map(node=>node.dataset.facilityEntry),game.buildingCatalog().map(row=>row.id));
- assert(entries.every(node=>node.querySelector('.facility-seal').textContent==='1/ 20'));assert(entries.every(node=>node.querySelector('[data-facility-status]').dataset.facilityStatus!=='complete'));assert.equal(JSON.stringify(game.state.buildings),legacy);assert.match(host.querySelector('.catalog-result-summary').textContent,/12.*12施設/);
+ assert(entries.every(node=>node.querySelector('.facility-seal').textContent==='1上限なし'));assert(entries.every(node=>node.querySelector('[data-facility-status]').dataset.facilityStatus!=='complete'));assert.equal(JSON.stringify(game.state.buildings),legacy);assert.match(host.querySelector('.catalog-result-summary').textContent,/12.*12施設/);
  c.heading=(title,subtitle,description)=>'<h1>'+title+'</h1><p>'+subtitle+'</p><p>'+description+'</p>';c.economyPanel=()=>'';c.staffBaseNotice=()=>'';c.governorAssignmentEntry=()=>'';
- vm.runInContext(fn('renderFacilities'),c);const markup=c.renderFacilities();assert.match(markup,/仙洞御所の普請帳/);assert.match(markup,/12種類の施設を、各20段階/);assert.match(markup,/全施設の上限はLv.20/);assert(!markup.includes('各32段階'));
- assert.match(markup,/Lv\.1からLv\.20/);assert.match(markup,/以前の拠点の育成記録/);assert.match(markup,/京都御所から継承する強化/);
+ vm.runInContext(fn('renderFacilities'),c);const markup=c.renderFacilities();assert.match(markup,/仙洞御所の普請帳/);assert.match(markup,/12種類の施設を、上限なく/);assert.match(markup,/12施設に強化上限はありません/);assert(!markup.includes('各32段階'));
+ assert.match(markup,/Lv\.1から、上限なく/);assert.match(markup,/以前の拠点の育成記録/);assert.match(markup,/京都御所から継承する強化/);
  assert(game.setSentoAccess(false).ok);assert.equal(JSON.stringify(game.state.buildings),legacy);assert.equal(game.buildingLevel('farm'),32);
 });
 
@@ -200,7 +200,7 @@ test('inherited Kyoto levels leave initial Sento facilities available and out of
  assert(game.setCourtEstateProjection({version:1,campaignId:game.state.walking.campaignId,revision:1,proof:'verified-initial-sento-ledger',asOfElapsedMs:0,accessWindows:[{fromElapsedMs:0,toElapsedMs:null}],enhancementWindows:[{fromElapsedMs:0,toElapsedMs:null}],base:{id:'kyoto_gosho',revision:1,createdElapsedMs:0,initial:{castleLevel:20,buildings:inherited},history:[],jobs:[]}}).ok);
  for(const key of ['gold','rice','wood','stone'])game.state.resources[key]=1000000;
  c.facilityLayout='list';f.mountFacilities();const farm=host.querySelector('[data-facility-entry="farm"]');
- assert.equal(game.effectiveBuildings().farm,32);assert.equal(game.buildingLevel('farm'),1);assert.equal(c.buildingTailLevel('farm'),1);assert.equal(farm.querySelector('.facility-seal').textContent,'1/ 20');assert.equal(farm.querySelector('[data-facility-status]').dataset.facilityStatus,'funded');assert.match(farm.querySelector('[data-action="building"]').textContent,/増築/);
+ assert.equal(game.effectiveBuildings().farm,32);assert.equal(game.buildingLevel('farm'),1);assert.equal(c.buildingTailLevel('farm'),1);assert.equal(farm.querySelector('.facility-seal').textContent,'1上限なし');assert.equal(farm.querySelector('[data-facility-status]').dataset.facilityStatus,'funded');assert.match(farm.querySelector('[data-action="building"]').textContent,/増築/);
  assert(host.querySelectorAll('[data-facility-status]').every(node=>node.dataset.facilityStatus==='funded'),'all twelve initial facilities can be developed without a hidden keep requirement');
  c.facilityState='complete';f.mountFacilities();assert.equal(host.querySelectorAll('[data-facility-entry]').length,0);assert.match(host.querySelector('.catalog-result-summary').textContent,/0.*12施設/);
 });
