@@ -80,7 +80,7 @@ function matchSelector(node,selector,scope){
 }
 function serialize(node){if(node.nodeType===3)return node.nodeValue;if(node.nodeType===8)return'<!--'+node.nodeValue+'-->';const opening='<'+node.localName+node.attributes.map(a=>' '+a.name+'="'+a.value+'"').join('')+'>';if(node.namespaceURI===HTML&&/^(?:area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/.test(node.localName))return opening;return opening+node.childNodes.map(serialize).join('')+'</'+node.localName+'>';}
 function parse(source,doc){
- const fragment=new Node(11,'#document-fragment',doc),stack=[fragment],voids=new Set(['input','img','br','hr','meta','link','source','area','wbr']);
+ const fragment=new Node(11,'#document-fragment',doc),stack=[fragment],voids=new Set(['input','img','br','hr','meta','link','source','track','area','wbr']);
  for(const token of source.match(/<!--[\s\S]*?-->|<[^>]+>|[^<]+/g)||[]){
   if(token.startsWith('<!--')){const n=doc.createComment(token.slice(4,-3));stack.at(-1).appendChild(n);continue;}
   if(token.startsWith('</')){stack.pop();continue;}
