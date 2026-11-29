@@ -25,20 +25,22 @@ const crownValid=n=>`(SELECT user_id FROM court_leader WHERE id=1) IS ${n}.emper
   AND NOT EXISTS(SELECT 1 FROM player_bans WHERE user_id=${n}.emperor_id AND active=1)))`;
 // No placeholders: notification delivery and the acceptance transaction use
 // precisely the same live proof, including a permanent invalidation marker.
-export const consentValidSql=n=>`${n}.invalidated_reason IS NULL
+// Keep each compound proof grouped. Notification queries embed this predicate
+// inside other access checks; a flat AND chain exceeds D1's expression depth.
+export const consentValidSql=n=>`(${n}.invalidated_reason IS NULL
  AND EXISTS(SELECT 1 FROM settings WHERE key='adminUserId' AND value=${n}.requester_id AND updated_at=${n}.requester_admin_stamp)
- AND ${accountValid(`${n}.requester_id`,`${n}.requester_moderation_epoch`,`${n}.requester_expulsion_epoch`)}
- AND ${accountValid(`${n}.target_id`,`${n}.target_moderation_epoch`,`${n}.target_expulsion_epoch`)}
- AND ${n}.target_id<>COALESCE((SELECT value FROM settings WHERE key='adminUserId'),'')
- AND EXISTS(SELECT 1 FROM court_retirement_holders rh WHERE rh.user_id=${n}.target_id
+ AND (${accountValid(`${n}.requester_id`,`${n}.requester_moderation_epoch`,`${n}.requester_expulsion_epoch`)})
+ AND (${accountValid(`${n}.target_id`,`${n}.target_moderation_epoch`,`${n}.target_expulsion_epoch`)})
+ AND ${n}.target_id<>COALESCE((SELECT value FROM settings WHERE key='adminUserId'),''))
+ AND (EXISTS(SELECT 1 FROM court_retirement_holders rh WHERE rh.user_id=${n}.target_id
   AND rh.succession_id=${n}.target_succession_id AND rh.kind=${n}.target_kind AND rh.source=${n}.target_retirement_source
   AND rh.retired_at=${n}.target_retired_at AND rh.ordained_at IS ${n}.target_ordained_at)
  AND ${staffTerm(`${n}.target_id`)} IS ${n}.target_staff_term
  AND ${retainedTerm(`${n}.target_id`)} IS ${n}.target_retained_term
  AND ${deputyTerm(`${n}.target_id`)} IS ${n}.target_deputy_term
  AND ${courtImperialAppointmentTermSql(`${n}.target_id`)}=${n}.target_accession_term
- AND ${courtImperialFamilySql(`${n}.target_id`)}
- AND ${crownValid(n)}
+ AND ${courtImperialFamilySql(`${n}.target_id`)})
+ AND (${crownValid(n)})
  AND ((${n}.source='appointment' AND NOT EXISTS(SELECT 1 FROM court_succession_nominations WHERE status='pending'))
   OR (${n}.source='succession' AND EXISTS(SELECT 1 FROM court_succession_nominations sn
    WHERE sn.id=${n}.nomination_id AND sn.revision=${n}.nomination_revision AND sn.status='pending'

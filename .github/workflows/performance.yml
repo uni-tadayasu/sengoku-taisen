@@ -115,6 +115,8 @@ jobs:
         run: node server/test-internal-diagnostics.mjs
       - name: Verify public messages against D1 compound SELECT limits
         run: node server/test-message-d1-limits.mjs
+      - name: Verify social notifications against D1 expression depth limits
+        run: node server/test-social-notification-d1-limits.mjs
       - name: Verify private message delivery, device retries and Web Push encryption
         run: |
           node server/test-notifications.mjs

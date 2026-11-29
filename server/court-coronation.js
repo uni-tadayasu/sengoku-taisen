@@ -12,7 +12,9 @@ export const courtSuccessionTargetValidSql=n=>`${courtImperialAppointmentCandida
  AND ${n}.successor_id<>COALESCE((SELECT value FROM settings WHERE key='adminUserId'),'')
  AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=${n}.successor_id AND b.active=1)
  AND COALESCE((SELECT revision FROM player_bans b WHERE b.user_id=${n}.successor_id),0)=${n}.target_moderation_epoch`;
-export const courtSuccessionValidSql=n=>`${n}.invalidated_reason IS NULL AND ${courtSuccessionSourceValidSql(n)} AND ${courtSuccessionTargetValidSql(n)}`;
+// Keep source and target proofs separate when nested inside a reaccession
+// notification, whose surrounding predicates also count toward D1's depth.
+export const courtSuccessionValidSql=n=>`${n}.invalidated_reason IS NULL AND (${courtSuccessionSourceValidSql(n)}) AND (${courtSuccessionTargetValidSql(n)})`;
 
 export function successionCoronationStatements(db,{row,actorId,requestId,nonce,now,clock,gate,args,completedDigest,admission=null}){
  const completed={retiredPlayerId:row.emperor_id,retiredPlayerName:row.emperor_name,successorPlayerId:row.successor_id,successorPlayerName:row.successor_name,retiredAt:now};
