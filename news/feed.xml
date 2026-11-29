@@ -9,6 +9,19 @@
     <ttl>60</ttl>
     <atom:link href="https://www.kasai-solutions-inc.com/news/feed.xml" rel="self" type="application/rss+xml"/>
     <item>
+      <title>Ver.5.41.0｜公家・皇族の所領占領と地域保護の案内</title>
+      <link>https://www.kasai-solutions-inc.com/news/#v5-41-0</link>
+      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-41-0</guid>
+      <dc:date>2026-11-29</dc:date>
+      <description>公家・皇族・天皇・上皇・法皇が、役職者の本拠以外の占領領地を占領戦で奪えるようにしました。統一した地域は攻撃を受けても占領されません。
+
+身分を持つ領主の占領戦：共通フィールドで他の領主の本拠以外の占領領地を選ぶと、現在の身分に応じて占領戦を利用できます。勝利すると選んだ城を自分の所領に加え、双方の本拠は維持します。任命官職だけを持つ武家は従来の合戦ルールを使います。
+
+本拠と統一地域の占領保護：役職で保護される本拠と、江戸城・京都御所・鹿児島城・仙洞御所の専用拠点は占領対象になりません。統一した地域も占領保護を維持し、画面に「攻撃可・占領不可」と案内します。
+
+到着時の身分と領地を再確認：出陣時と決着時に身分・本拠・地域保護を確認します。進軍中に身分を失っても権限のない占領は行わず、途中で公家になっただけでは出発済みの襲撃を占領戦へ切り替えません。</description>
+    </item>
+    <item>
       <title>Ver.5.40.0｜法皇・上皇の主従交渉</title>
       <link>https://www.kasai-solutions-inc.com/news/#v5-40-0</link>
       <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-40-0</guid>
@@ -486,17 +499,6 @@ iPhone・iPadの設定手順：iOS・iPadOS 16.4以降では、ホーム画面�
 ほかの領主にも同じ城の景観を表示：購入した領主が装備すると、共有地図や出陣先、公開プロフィールでもその領主の城に合わせた景観を表示します。公開プロフィールは、ログインしていない閲覧者にも見られます。家臣の城下町には現在の城主の景観を反映します。
 
 本拠を移しても継続して利用：購入した同じ領主で利用期限なく使用でき、本拠を移すと新しい城の景観へ切り替わります。外観の変更で、城や武将の能力は変わりません。</description>
-    </item>
-    <item>
-      <title>Ver.5.15.0｜京都御所の正式官職と任命官職の表示を区別</title>
-      <link>https://www.kasai-solutions-inc.com/news/#v5-15-0</link>
-      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-15-0</guid>
-      <dc:date>2026-11-28</dc:date>
-      <description>官職バッジに区分を添え、京都御所の正式官職と、一般拠点で任命された官職を見分けやすくしました。
-
-正式官職を明示：京都御所の参議・中納言・大納言・内大臣・右大臣・左大臣に「正式官職」を添え、一般拠点への任命には「任命官職」を表示します。役職の紋章は引き続き名前の近くに表示します。
-
-在任状況の反映を統一：役職の変更や拠点の移動に合わせて、地図・チャット・プロフィールなどの表示を更新します。同じ官職名のまま京都御所へ移った場合も、正式官職の表示へ切り替わります。</description>
     </item>
   </channel>
 </rss>
