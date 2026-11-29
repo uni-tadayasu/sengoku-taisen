@@ -421,7 +421,7 @@ test('search prioritizes visible destination names and discovers travel, repair 
   const s = fixture();
   assert.equal(filterEntries(s.api.getEntries(), '城下町')[0].key, 'view:town');
   assert.equal(filterEntries(s.api.getEntries(), '武将')[0].key, 'view:officers');
-  for (const term of ['帰還', '移動時間', '到着']) {
+  for (const term of ['帰還', '移動時間', '到着', '公家', 'くげ', '仙洞御所']) {
     const query = term === '移動時間' ? '移動 時間' : term;
     assert(filterEntries(s.api.getEntries(), query).some(entry => entry.key === 'view:covert'));
   }

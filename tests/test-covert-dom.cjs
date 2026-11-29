@@ -10,14 +10,14 @@ const clone=value=>JSON.parse(JSON.stringify(value)),tests=[],test=(name,run)=>t
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return{resolve,promise};};
 async function settle(){for(let i=0;i<20;i++)await Promise.resolve();}
 async function fixture(options={}){
- const {host,doc,$}=setup(),frames=[],loads=[],game=new E({isAdmin:true,seed:25}),paintCalls={decorate:0};
- game.state.covert.reserves.edo=80;game.state.castles.nijo.owner=game.state.clan;
+ const {host,doc,$}=setup(),frames=[],loads=[],game=new E({isAdmin:!options.sento,isSento:!!options.sento,seed:25}),paintCalls={decorate:0},sourceCastleId=options.sento?'sento_gosho':'edo',unitType=options.sento?'kuge':'ninja';
+ game.state.covert.reserves[sourceCastleId]=80;game.state.castles.nijo.owner=game.state.clan;
  let status={ownerId:'lord-a',linked:options.linked!==false,writable:true,readable:true,online:true,stamp:'one'},time=1000,readHook=null,reads=0;
  let value=game.covertStatus();
  const target=value.targets.find(t=>t.castleId==='odawara');
- value.reports=['a','b'].map(id=>({id:'report-'+id,sourceCastleId:'edo',target:{...target,name:'調査 '+id},observedElapsedMs:0,snapshot:{troops:40,resources:{gold:200}}}));
- value.stations=['a','b'].map(id=>({id:'station-'+id,sourceCastleId:'edo',unitType:'ninja',count:10,target:{...target,name:'常駐 '+id},createdElapsedMs:0}));
- value.incidents=['a','b'].map(id=>({id:'incident-'+id,sourceCastleId:'edo',kind:'field',occurredElapsedMs:0,available:true,expiresElapsedMs:null,stationIds:['station-a','station-b']}));
+ value.reports=['a','b'].map(id=>({id:'report-'+id,sourceCastleId,target:{...target,name:'調査 '+id},observedElapsedMs:0,snapshot:{troops:40,resources:{gold:200}}}));
+ value.stations=['a','b'].map(id=>({id:'station-'+id,sourceCastleId,unitType,count:10,target:{...target,name:'常駐 '+id},createdElapsedMs:0}));
+ value.incidents=['a','b'].map(id=>({id:'incident-'+id,sourceCastleId,kind:'field',occurredElapsedMs:0,available:true,expiresElapsedMs:null,stationIds:['station-a','station-b']}));
  game.covertStatus=()=>clone(value);
  const window={document:doc,SENGOKU_DATA,SengokuStableDOM:stable,matchMedia:()=>({matches:true})};
  class Image{set src(url){loads.push(url);this.onload?.();}}
@@ -34,6 +34,13 @@ async function fixture(options={}){
   dispose:()=>mounted.dispose()};
 }
 function observedPaint(nodes){return nodes.map(node=>({node,ready:node.getAttribute('data-art-ready'),busy:node.getAttribute('aria-busy'),classes:node.getAttribute('class'),surface:node.querySelector('.art-surface'),background:node.querySelector('.art-surface')?.style.backgroundImage,ghost:node.style.getPropertyValue('--item-art')}));}
+
+test('the mounted Sento panel keeps courtier choices, station labels and confirmed costs through refresh',async()=>{
+ const f=await fixture({sento:true}),{$,mounted}=f,select=$('#covert-source'),hire=$('#covert-hire-count');assert.equal(select.value,'sento_gosho');assert.match($('.covert-source').textContent,/公家を雇用・派遣/);assert.match($('.covert-station').textContent,/公家 10人/);assert($('.covert-source-art').classList.contains('art-ready'));
+ f.change('covert-source','nijo');assert.equal(select.value,'nijo');assert.match($('.covert-source').textContent,/足軽を雇用・派遣/);await mounted.controller.reload({background:true});assert.strictEqual($('#covert-source'),select);assert.equal(select.value,'nijo');
+ f.change('covert-source','sento_gosho');f.change('covert-hire-count','10');f.click('[data-covert-action="prepare-hire"]');assert.match($('.covert-confirm').textContent,/仙洞御所で公家を雇用/);assert.deepEqual(clone(mounted.controller.snapshot().confirmation.costs),{gold:10,rice:10,command:1});f.click('[data-covert-action="cancel"]');assert.strictEqual(f.doc.activeElement,$('[data-covert-action="prepare-hire"]'));
+ hire.focus();hire.value='12';hire.setSelectionRange(1,1);const station=$('.covert-station');for(let i=0;i<10;i++){f.game.state.resources.gold++;mounted.refresh();}assert.strictEqual($('#covert-hire-count'),hire);assert.equal(hire.value,'12');assert.strictEqual($('#covert-source'),select);assert.equal(select.value,'sento_gosho');assert.strictEqual($('.covert-station'),station);assert.match(station.textContent,/公家 10人/);f.dispose();
+});
 
 test('resource ticks keep real decorated artwork, metadata, controls, open reports and caret',async()=>{
  const f=await fixture({linked:false}),{doc,host,$,mounted}=f,help=$('.covert-help'),report=$('[data-covert-key="report-report-a"]'),input=$('#covert-search'),source=$('.covert-source-art'),svg=$('[data-covert-action="reload"]').querySelector('svg');

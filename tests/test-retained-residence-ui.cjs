@@ -37,9 +37,15 @@ function fixture(options={}){
  const start=source.indexOf("  document.addEventListener('click',async event=>"),end=source.indexOf("  document.addEventListener('input'",start);vm.runInContext(source.slice(start,end),c);
  for(const key of Object.keys(c.game.state.resources))c.game.state.resources[key]=1000000;c.game._cpuTurn=()=>[];
  const click=async(action,id,root=host)=>{const node=root.querySelectorAll('[data-action]').find(n=>n.dataset.action===action&&(id===undefined||n.dataset.id===id));assert(node,'Missing '+action+' '+id);await handlers.get('click')({target:node});};
- return{c,doc,host,modal,writes,notes,click,game:()=>c.game,setOwner:value=>{owner=value;},setPhase:value=>{phase=value;},setWritable:value=>{writable=value;},draw:()=>c.render()};
+ return{c,doc,host,modal,writes,notes,click,clickNode:node=>handlers.get('click')({target:node}),game:()=>c.game,setOwner:value=>{owner=value;},setPhase:value=>{phase=value;},setWritable:value=>{writable=value;},draw:()=>c.render()};
 }
 const stateJson=game=>JSON.stringify(game.state),tests=[],test=(name,run)=>tests.push([name,run]);
+test('Sento town opens the existing dispatch view without changing the campaign',async()=>{
+ const f=fixture(),before=stateJson(f.game());f.draw();const entry=f.host.querySelector('[data-stable-key="sento-covert-entry"]'),button=entry?.querySelector('[data-view="covert"]');assert(entry);assert(button);assert.match(button.textContent,/公家を派遣する/);
+ const views=[];f.c.go=view=>views.push(view);await f.clickNode(button);assert.deepEqual(views,['covert']);
+ assert.equal(stateJson(f.game()),before);assert.equal(f.writes.length,0);
+ const ordinary=fixture({isSento:false,isDeputy:false});assert.doesNotMatch(ordinary.c.townCourtShortcut(),/sento-covert-entry/);
+});
 test('both residence buttons display the real castle town and return without changing the campaign',async()=>{
  const f=fixture(),g=f.game(),before=stateJson(g);f.draw();assert.equal(f.host.querySelector('.town-scene').dataset.townCastle,'sento_gosho');
  await f.click('visit-retained-residence','kagoshima');assert.equal(f.c.currentView,'town');assert.equal(f.c.hash,'#town');assert.equal(f.modal.open,false);assert.equal(f.host.querySelector('.town-scene').dataset.townCastle,'kagoshima');assert.match(f.host.querySelector('.town-scene-image').getAttribute('src'),/kagoshima-town/);assert.match(f.host.querySelector('[data-town-caption-title]').textContent,/鹿児島城/);assert(f.host.querySelector('[data-branch-troop-panel="kagoshima"]'));assert.equal(f.writes.length,0);assert.equal(stateJson(g),before);
