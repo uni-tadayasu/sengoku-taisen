@@ -326,7 +326,9 @@
     ['従四位',45000],['正四位',50000],['従三位',60000],['正三位',70000],
     ['従二位',80000],['正二位',90000],['従一位',95000],['正一位',98000]
   ].map(([name,minScore],index)=>Object.freeze({id:`court-${index}`,name,index,minScore,riceBonusPercent:index*2})));
-  const COVERT_RULES=Object.freeze({minCount:1,maxCount:20000,commandCost:1,stationLimit:1024,historyLimit:40,reportLimit:50,capacityDivisor:4,hire:{ninja:{gold:3,rice:2},ashigaru:{gold:1,rice:1}},scout:{riceBase:20,ricePerUnit:.2},station:{riceBase:30,ricePerUnit:.3},retaliate:{riceBase:50,ricePerUnit:.4}});
+  const COVERT_SOURCE_IDS=Object.freeze([...MAJOR_CITY_IDS,RETIRED_BASE_ID]);
+  const COVERT_UNIT_NAMES={ninja:'忍者',ashigaru:'足軽',kuge:'公家'},covertUnitType=id=>id==='edo'?'ninja':id===RETIRED_BASE_ID?'kuge':'ashigaru';
+  const COVERT_RULES=Object.freeze({sourceCastleIds:COVERT_SOURCE_IDS,minCount:1,maxCount:20000,commandCost:1,stationLimit:1024,historyLimit:40,reportLimit:50,capacityDivisor:4,hire:{ninja:{gold:3,rice:2},ashigaru:{gold:1,rice:1},kuge:{gold:1,rice:1}},scout:{riceBase:20,ricePerUnit:.2},station:{riceBase:30,ricePerUnit:.3},retaliate:{riceBase:50,ricePerUnit:.4}});
   const COURT_ADMISSION=Object.freeze({rankId:'court-7',rankName:'従五位',minScore:35000});
   const BRANCH_RULES=Object.freeze({commandCost:1,parents:Object.freeze([{id:'edo',maxBranches:4,maxLevel:8,facilitySlots:6},{id:'nijo',maxBranches:2,maxLevel:24,facilitySlots:12},{id:'osaka',maxBranches:2,maxLevel:24,facilitySlots:12},{id:'nagoya',maxBranches:2,maxLevel:24,facilitySlots:12}].map(Object.freeze)),directions:Object.freeze([{id:'north',name:'北'},{id:'east',name:'東'},{id:'south',name:'南'},{id:'west',name:'西'}].map(Object.freeze))});
   // A branch has its own small, fixed catalogue. Completed levels belong to
@@ -754,7 +756,7 @@
   function normalizeCovertDispatch(raw,campaignId,sequence){
     const bad=()=>{throw new Error('派遣部隊の進軍情報が正しくありません。');},num=(v,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(v)&&v>=0&&v<=max;
     const phase=raw?.phase??'outbound',returning=phase==='returning';
-    if(!raw||typeof raw!=='object'||raw.version!==1||raw.kind!=='covert'||!['outbound','returning'].includes(phase)||raw.authority!==undefined&&!['local','server'].includes(raw.authority)||!walkingId(raw.id)||!walkingId(raw.requestId)||raw.campaignId!==campaignId||!num(raw.sequence,sequence-1)||!num(raw.cycle,Math.floor(MAX_TURN/672))||typeof raw.clan!=='string'||!raw.clan||raw.clan.length>80||!MAJOR_CITY_IDS.includes(raw.sourceCastleId)||!num(raw.count,COVERT_RULES.maxCount)||raw.count<1||raw.troops!==raw.count||!['scout','station'].includes(raw.mode)||!num(raw.foodCost,ASSET_CAP)||raw.commandCost!==(returning?0:1)||returning&&raw.foodCost!==0||returning&&raw.mode==='station'&&!walkingId(raw.stationId)||!num(raw.departedElapsedMs)||!num(raw.arrivesElapsedMs)||!num(raw.battleCursor??0)||!raw.travel)bad();
+    if(!raw||typeof raw!=='object'||raw.version!==1||raw.kind!=='covert'||!['outbound','returning'].includes(phase)||raw.authority!==undefined&&!['local','server'].includes(raw.authority)||!walkingId(raw.id)||!walkingId(raw.requestId)||raw.campaignId!==campaignId||!num(raw.sequence,sequence-1)||!num(raw.cycle,Math.floor(MAX_TURN/672))||typeof raw.clan!=='string'||!raw.clan||raw.clan.length>80||!COVERT_SOURCE_IDS.includes(raw.sourceCastleId)||!num(raw.count,COVERT_RULES.maxCount)||raw.count<1||raw.troops!==raw.count||!['scout','station'].includes(raw.mode)||!num(raw.foodCost,ASSET_CAP)||raw.commandCost!==(returning?0:1)||returning&&raw.foodCost!==0||returning&&raw.mode==='station'&&!walkingId(raw.stationId)||!num(raw.departedElapsedMs)||!num(raw.arrivesElapsedMs)||!num(raw.battleCursor??0)||!raw.travel)bad();
     const target=covertTarget(raw.target),travel=travelRules()?.plan(returning?{sourceCastleId:target.castleId,targetCastleId:raw.sourceCastleId}:{sourceCastleId:raw.sourceCastleId,targetCastleId:target.castleId});
     if(!travel||raw.targetCastleId!==target.castleId||travel.durationMs!==raw.travel.durationMs||travel.distanceKm!==raw.travel.distanceKm||raw.arrivesElapsedMs!==raw.departedElapsedMs+travel.durationMs)bad();
     return{version:1,kind:'covert',phase,...(raw.authority?{authority:raw.authority}:{}),id:raw.id,requestId:raw.requestId,campaignId,sequence:raw.sequence,cycle:raw.cycle,clan:raw.clan,sourceCastleId:raw.sourceCastleId,targetCastleId:target.castleId,troops:raw.count,count:raw.count,mode:raw.mode,target,...(returning&&raw.mode==='station'?{stationId:raw.stationId}:{}),foodCost:raw.foodCost,commandCost:raw.commandCost,departedElapsedMs:raw.departedElapsedMs,arrivesElapsedMs:raw.arrivesElapsedMs,travel,battleCursor:raw.battleCursor??0};
@@ -762,6 +764,8 @@
   function covertState(raw,campaignId){
     const invalid=()=>{throw new Error('派遣部隊の保存情報が正しくありません。');};
     const obj=value=>value&&typeof value==='object'&&!Array.isArray(value),num=(value,max=999999999)=>Number.isSafeInteger(value)&&value>=0&&value<=max;
+    // Keep the optional Sento reserve absent until used, so unchanged campaigns
+    // still load in browsers that only know the five original dispatch bases.
     if(raw===undefined)return{version:1,campaignId,sequence:0,reserves:Object.fromEntries(MAJOR_CITY_IDS.map(id=>[id,0])),stations:[],dispatches:[],reports:[],incidents:[],history:[]};
     if(obj(raw)&&obj(raw.reserves)&&Object.hasOwn(raw.reserves,'sunpu')){
       raw=copy(raw);const old=raw.reserves.sunpu,current=raw.reserves[STAFF_BASE_ID]??0;
@@ -770,27 +774,27 @@
       const move=value=>{if(!obj(value))return;if(value.sourceCastleId==='sunpu')value.sourceCastleId=STAFF_BASE_ID;if(value.report)move(value.report);};
       for(const key of ['stations','dispatches','reports','incidents','history'])if(Array.isArray(raw[key]))for(const value of raw[key])move(value);
     }
-    if(!obj(raw)||raw.version!==1||raw.campaignId!==campaignId||!num(raw.sequence,10000000)||!obj(raw.reserves)||Object.keys(raw.reserves).some(id=>!MAJOR_CITY_IDS.includes(id)))invalid();
-    const reserves=Object.fromEntries(MAJOR_CITY_IDS.map(id=>[id,raw.reserves[id]??0]));if(Object.values(reserves).some(value=>!num(value,COVERT_RULES.maxCount)))invalid();
+    if(!obj(raw)||raw.version!==1||raw.campaignId!==campaignId||!num(raw.sequence,10000000)||!obj(raw.reserves)||Object.keys(raw.reserves).some(id=>!COVERT_SOURCE_IDS.includes(id)))invalid();
+    const reserves=Object.fromEntries(COVERT_SOURCE_IDS.filter(id=>id!==RETIRED_BASE_ID||Object.hasOwn(raw.reserves,id)).map(id=>[id,raw.reserves[id]??0]));if(Object.values(reserves).some(value=>!num(value,COVERT_RULES.maxCount)))invalid();
     for(const [key,max] of [['stations',1024],['reports',50],['incidents',128],['history',40]])if(!Array.isArray(raw[key])||raw[key].length>max)invalid();
     if(raw.dispatches!==undefined&&(!Array.isArray(raw.dispatches)||raw.dispatches.length>COVERT_RULES.stationLimit))invalid();
     const dispatches=(raw.dispatches||[]).map(v=>normalizeCovertDispatch(v,campaignId,raw.sequence));
     const unique=(values,key)=>new Set(values.map(value=>value[key])).size===values.length;
-    const stations=raw.stations.map(v=>{if(!obj(v)||!walkingId(v.id)||!MAJOR_CITY_IDS.includes(v.sourceCastleId)||!num(v.count,COVERT_RULES.maxCount)||v.count<1||!num(v.createdElapsedMs,Number.MAX_SAFE_INTEGER)||!num(v.battleCursor??0,Number.MAX_SAFE_INTEGER)||!num(v.deploymentSequence??0,raw.sequence-1))invalid();return{id:v.id,sourceCastleId:v.sourceCastleId,unitType:v.sourceCastleId==='edo'?'ninja':'ashigaru',unitName:v.sourceCastleId==='edo'?'忍者':'足軽',count:v.count,target:covertTarget(v.target),createdElapsedMs:v.createdElapsedMs,battleCursor:v.battleCursor??0,deploymentSequence:v.deploymentSequence??0};});
-    if(MAJOR_CITY_IDS.some(id=>reserves[id]+stations.filter(v=>v.sourceCastleId===id).reduce((sum,v)=>sum+v.count,0)+dispatches.filter(v=>v.sourceCastleId===id).reduce((sum,v)=>sum+v.count,0)>COVERT_RULES.maxCount))invalid();
-    const reports=raw.reports.map(v=>{if(!obj(v)||!walkingId(v.id)||!MAJOR_CITY_IDS.includes(v.sourceCastleId)||!num(v.observedElapsedMs,Number.MAX_SAFE_INTEGER))invalid();return{id:v.id,sourceCastleId:v.sourceCastleId,target:covertTarget(v.target),observedElapsedMs:v.observedElapsedMs,snapshot:covertSnapshot(v.snapshot)};});
-    const incidents=raw.incidents.map(v=>{if(!obj(v)||!walkingId(v.id)||!MAJOR_CITY_IDS.includes(v.sourceCastleId)||!['cpu','field'].includes(v.kind)||!num(v.occurredElapsedMs,Number.MAX_SAFE_INTEGER)||typeof v.used!=='boolean'||!num(v.battleCursor??0,Number.MAX_SAFE_INTEGER)||!num(v.stationSequence??0,raw.sequence))invalid();return{id:v.id,sourceCastleId:v.sourceCastleId,kind:v.kind,occurredElapsedMs:v.occurredElapsedMs,used:v.used,battleCursor:v.battleCursor??0,stationSequence:v.stationSequence??0};});
+    const stations=raw.stations.map(v=>{if(!obj(v)||!walkingId(v.id)||!COVERT_SOURCE_IDS.includes(v.sourceCastleId)||!num(v.count,COVERT_RULES.maxCount)||v.count<1||!num(v.createdElapsedMs,Number.MAX_SAFE_INTEGER)||!num(v.battleCursor??0,Number.MAX_SAFE_INTEGER)||!num(v.deploymentSequence??0,raw.sequence-1))invalid();return{id:v.id,sourceCastleId:v.sourceCastleId,unitType:covertUnitType(v.sourceCastleId),unitName:COVERT_UNIT_NAMES[covertUnitType(v.sourceCastleId)],count:v.count,target:covertTarget(v.target),createdElapsedMs:v.createdElapsedMs,battleCursor:v.battleCursor??0,deploymentSequence:v.deploymentSequence??0};});
+    if(COVERT_SOURCE_IDS.some(id=>(reserves[id]||0)+stations.filter(v=>v.sourceCastleId===id).reduce((sum,v)=>sum+v.count,0)+dispatches.filter(v=>v.sourceCastleId===id).reduce((sum,v)=>sum+v.count,0)>COVERT_RULES.maxCount))invalid();
+    const reports=raw.reports.map(v=>{if(!obj(v)||!walkingId(v.id)||!COVERT_SOURCE_IDS.includes(v.sourceCastleId)||!num(v.observedElapsedMs,Number.MAX_SAFE_INTEGER))invalid();return{id:v.id,sourceCastleId:v.sourceCastleId,target:covertTarget(v.target),observedElapsedMs:v.observedElapsedMs,snapshot:covertSnapshot(v.snapshot)};});
+    const incidents=raw.incidents.map(v=>{if(!obj(v)||!walkingId(v.id)||!COVERT_SOURCE_IDS.includes(v.sourceCastleId)||!['cpu','field'].includes(v.kind)||!num(v.occurredElapsedMs,Number.MAX_SAFE_INTEGER)||typeof v.used!=='boolean'||!num(v.battleCursor??0,Number.MAX_SAFE_INTEGER)||!num(v.stationSequence??0,raw.sequence))invalid();return{id:v.id,sourceCastleId:v.sourceCastleId,kind:v.kind,occurredElapsedMs:v.occurredElapsedMs,used:v.used,battleCursor:v.battleCursor??0,stationSequence:v.stationSequence??0};});
     const history=raw.history.map(v=>{
       if(!obj(v)||!walkingId(v.requestId)||v.campaignId!==campaignId||!num(v.sequence,raw.sequence-1)||!['hire','dispatch','recall','retaliate'].includes(v.action))invalid();
       const result={requestId:v.requestId,campaignId,sequence:v.sequence,action:v.action};
-      for(const key of ['sourceCastleId','stationId','incidentId','dispatchId'])if(v[key]!==undefined){if(!walkingId(v[key])||key==='sourceCastleId'&&!MAJOR_CITY_IDS.includes(v[key]))invalid();result[key]=v[key];}
+      for(const key of ['sourceCastleId','stationId','incidentId','dispatchId'])if(v[key]!==undefined){if(!walkingId(v[key])||key==='sourceCastleId'&&!COVERT_SOURCE_IDS.includes(v[key]))invalid();result[key]=v[key];}
       if(v.mode!==undefined){if(!['scout','station'].includes(v.mode))invalid();result.mode=v.mode;}
       if(v.target!==undefined)result.target=covertTarget(v.target);
       for(const key of ['count','foodCost','commandCost','goldCost','createdElapsedMs','resolvedElapsedMs'])if(v[key]!==undefined){if(!num(v[key],Number.MAX_SAFE_INTEGER))invalid();result[key]=v[key];}
       if(v.accepted!==undefined){if(typeof v.accepted!=='boolean')invalid();result.accepted=v.accepted;}
       if(v.status!==undefined){if(!['marching','resolved','cancelled'].includes(v.status))invalid();result.status=v.status;}
       if(v.march!==undefined){result.march=normalizeCovertDispatch(v.march,campaignId,raw.sequence);if(result.march.requestId!==v.requestId||result.march.id!==v.dispatchId)invalid();}
-      if(v.report!==undefined){const r=v.report;if(!obj(r)||!walkingId(r.id)||!num(r.observedElapsedMs,Number.MAX_SAFE_INTEGER)||!MAJOR_CITY_IDS.includes(r.sourceCastleId))invalid();result.report={id:r.id,sourceCastleId:r.sourceCastleId,target:covertTarget(r.target),observedElapsedMs:r.observedElapsedMs,snapshot:covertSnapshot(r.snapshot)};}
+      if(v.report!==undefined){const r=v.report;if(!obj(r)||!walkingId(r.id)||!num(r.observedElapsedMs,Number.MAX_SAFE_INTEGER)||!COVERT_SOURCE_IDS.includes(r.sourceCastleId))invalid();result.report={id:r.id,sourceCastleId:r.sourceCastleId,target:covertTarget(r.target),observedElapsedMs:r.observedElapsedMs,snapshot:covertSnapshot(r.snapshot)};}
       if(v.battle!==undefined){const b=v.battle;if(!obj(b)||typeof b.won!=='boolean'||b.captured!==false||!['deployed','ourLost','survivors','attackPower','defensePower'].every(key=>num(b[key],1000000000000))||b.ourLost>b.deployed||b.survivors!==b.deployed-b.ourLost||!obj(b.defenderLost)||!num(b.defenderLost.troops)||!num(b.defenderLost.garrison))invalid();result.battle={won:b.won,captured:false,deployed:b.deployed,ourLost:b.ourLost,survivors:b.survivors,attackPower:b.attackPower,defensePower:b.defensePower,defenderLost:{troops:b.defenderLost.troops,garrison:b.defenderLost.garrison},...(b.durability!==undefined?{durability:normalizeDurabilityBattle(b.durability)}:{})};if(b.lootPolicy!==undefined){if(b.lootPolicy!=='half-resources-v1'||b.lootFraction!==.5||typeof b.lootCapacityLimited!=='boolean'||!obj(b.loot)||!['gold','rice','wood','stone'].every(key=>num(b.loot[key],50000000)))invalid();Object.assign(result.battle,{lootPolicy:b.lootPolicy,lootFraction:.5,lootCapacityLimited:b.lootCapacityLimited,loot:Object.fromEntries(['gold','rice','wood','stone'].map(key=>[key,b.loot[key]]))});}}
       return result;
     });
@@ -2108,10 +2112,10 @@
     scout(castleId){const g=this._guard();if(g)return g;const c=this.castle(castleId);if(!c||c.owner===this.state.clan)return fail('偵察する敵城を選んでください。');if(!this.adjacentTargets().some(t=>t.id===castleId))return fail('偵察できるのは自領に隣接する敵城です。');const cost=this.scoutCost(castleId);if(!this._canPay(cost))return fail(`偵察には金銭${cost.gold}が必要です。`);this._pay(cost);this.state.scouted[castleId]=this.state.turn+3;return this._action(`${c.name}を偵察。3か月間、この城への攻撃力が10%増加します。`,'scout');}
     armyStats(ids=this.state.army){const arr=ids.map(id=>this.officer(id)).filter(Boolean),health=projectOfficerHealth(this.state);if(!arr.length)return{lead:35,valor:35,intellect:35,politics:35,count:0};return{...Object.fromEntries(['lead','valor','intellect','politics'].map(key=>[key,Math.round(arr.reduce((sum,o)=>sum+o[key]*officerCombatFactor({officerHealth:health},o.id),0)/arr.length)])),count:arr.length};}
     _covertElapsed(){return Math.floor(this.state.turn*60000+this.state.realtime.elapsed*1000);}
-    _covertSourceAvailable(id){return MAJOR_CITY_IDS.includes(id)&&this.state.castles[id]?.owner===this.state.clan&&(id!=='edo'||this.isAdmin)&&(id!==STAFF_BASE_ID||this.isStaff)&&(id!==DEPUTY_BASE_ID||this.isDeputy)&&(id!==RETIRED_BASE_ID||this.isSento);}
+    _covertSourceAvailable(id){return COVERT_SOURCE_IDS.includes(id)&&this.state.castles[id]?.owner===this.state.clan&&(id!=='edo'||this.isAdmin)&&(id!==STAFF_BASE_ID||this.isStaff)&&(id!==DEPUTY_BASE_ID||this.isDeputy)&&(id!==RETIRED_BASE_ID||this.isSento);}
     covertStatus(){
       const s=this.state,c=s.covert||(s.covert=covertState(undefined,s.walking.campaignId)),capacity=Math.max(1,Math.min(COVERT_RULES.maxCount,Math.floor(this.troopCapacity()/COVERT_RULES.capacityDivisor)));
-      const sources=MAJOR_CITY_IDS.filter(id=>this._covertSourceAvailable(id)||c.reserves[id]||c.stations.some(v=>v.sourceCastleId===id)||c.dispatches.some(v=>v.sourceCastleId===id)).map(id=>{const unitType=id==='edo'?'ninja':'ashigaru';return{castleId:id,name:CASTLE_BY_ID[id].name,unitType,unitName:unitType==='ninja'?'忍者':'足軽',reserve:c.reserves[id],stationed:c.stations.filter(v=>v.sourceCastleId===id).reduce((sum,v)=>sum+v.count,0),inTransit:c.dispatches.filter(v=>v.sourceCastleId===id).reduce((sum,v)=>sum+v.count,0),capacity,hireCost:copy(COVERT_RULES.hire[unitType]),available:this._covertSourceAvailable(id)};});
+      const sources=COVERT_SOURCE_IDS.filter(id=>this._covertSourceAvailable(id)||c.reserves[id]||c.stations.some(v=>v.sourceCastleId===id)||c.dispatches.some(v=>v.sourceCastleId===id)).map(id=>{const unitType=covertUnitType(id);return{castleId:id,name:CASTLE_BY_ID[id].name,unitType,unitName:COVERT_UNIT_NAMES[unitType],reserve:c.reserves[id]||0,stationed:c.stations.filter(v=>v.sourceCastleId===id).reduce((sum,v)=>sum+v.count,0),inTransit:c.dispatches.filter(v=>v.sourceCastleId===id).reduce((sum,v)=>sum+v.count,0),capacity,hireCost:copy(COVERT_RULES.hire[unitType]),available:this._covertSourceAvailable(id)};});
       const eligible=(incident,station)=>station.sourceCastleId===incident.sourceCastleId&&station.createdElapsedMs<=incident.occurredElapsedMs&&(incident.kind==='field'?station.battleCursor<incident.battleCursor:station.deploymentSequence<incident.stationSequence);
       return{version:1,campaignId:c.campaignId,sequence:c.sequence,rules:{...copy(COVERT_RULES),canAttackEdoFromKyoto:this.canActForEmperor===true},sources,targets:CASTLES.filter(v=>v.id!==RETIRED_BASE_ID).map(v=>({kind:'castle',castleId:v.id,name:v.name})),stations:copy(c.stations),dispatches:c.dispatches.map(v=>({...copy(v),timeBasis:'world',remainingMs:Math.max(0,v.arrivesElapsedMs-this._covertElapsed())})),reports:copy(c.reports),incidents:c.incidents.filter(v=>!v.used).map(v=>({...copy(v),available:this._covertSourceAvailable(v.sourceCastleId)&&c.stations.some(st=>eligible(v,st)),stationIds:c.stations.filter(st=>eligible(v,st)).map(st=>st.id),expiresElapsedMs:null})),history:copy(c.history)};
     }
@@ -2136,11 +2140,11 @@
     hireCovert(sourceCastleId,count,options={}){
       const start=this._covertStart('hire',{sourceCastleId,count},options);if(!start.pending)return start;
       const source=this.covertStatus().sources.find(v=>v.castleId===sourceCastleId&&v.available);
-      if(!source)return covertError('COVERT_SOURCE_UNAVAILABLE','部隊を雇用できる大都市拠点を選んでください。');
+      if(!source)return covertError('COVERT_SOURCE_UNAVAILABLE','部隊を雇用できる拠点を選んでください。');
       if(!Number.isSafeInteger(count)||count<1||count>COVERT_RULES.maxCount)return covertError('INVALID_COUNT','雇用人数は1〜20,000人の整数で指定してください。');
       if(source.reserve+source.stationed+source.inTransit+count>source.capacity)return covertError('COVERT_CAPACITY','この拠点の派遣部隊上限を超えます。兵舎などを増築してください。');
       const cost={gold:count*source.hireCost.gold,rice:count*source.hireCost.rice};if(!this._canPay(cost))return covertError('INSUFFICIENT_RESOURCES','雇用に必要な金銭・兵糧が足りません。');
-      this._pay(cost);this.state.covert.reserves[sourceCastleId]+=count;
+      this._pay(cost);this.state.covert.reserves[sourceCastleId]=(this.state.covert.reserves[sourceCastleId]||0)+count;
       return this._covertCommit(start,{goldCost:cost.gold,foodCost:cost.rice,commandCost:1},source.name+'で'+source.unitName+count.toLocaleString()+'人を雇用しました。');
     }
     _covertTargetSnapshot(target,options){
@@ -2151,7 +2155,7 @@
       let dest;try{dest=covertTarget(options.canonicalTarget||target);}catch{return covertError('INVALID_TARGET','派遣先を選んでください。');}
       const start=this._covertStart('dispatch',{sourceCastleId,target:dest,count,mode},options);if(!start.pending)return start;
       const c=this.state.covert,source=this.covertStatus().sources.find(v=>v.castleId===sourceCastleId&&v.available);
-      if(!source)return covertError('COVERT_SOURCE_UNAVAILABLE','派遣できる大都市拠点を選んでください。');
+      if(!source)return covertError('COVERT_SOURCE_UNAVAILABLE','派遣できる拠点を選んでください。');
       if(!['scout','station'].includes(mode)||!Number.isSafeInteger(count)||count<1||count>COVERT_RULES.maxCount)return covertError('INVALID_INPUT','派遣方法と1〜20,000人の人数を指定してください。');
       if(count>source.reserve)return covertError('INSUFFICIENT_FORCE','拠点で待機している部隊が足りません。');
       if(mode==='station'&&c.stations.length>=COVERT_RULES.stationLimit)return covertError('COVERT_STATION_LIMIT','常駐部隊が上限です。先に帰還させてください。');
@@ -2168,7 +2172,7 @@
       let dest;try{dest=covertTarget(options.canonicalTarget||target);}catch{return covertError('INVALID_TARGET','派遣先を選んでください。');}
       const start=this._covertStart('dispatch',{sourceCastleId,target:dest,count,mode},options);if(!start.pending)return start;
       const c=this.state.covert,source=this.covertStatus().sources.find(v=>v.castleId===sourceCastleId&&v.available);
-      if(!source)return covertError('COVERT_SOURCE_UNAVAILABLE','派遣できる大都市拠点を選んでください。');
+      if(!source)return covertError('COVERT_SOURCE_UNAVAILABLE','派遣できる拠点を選んでください。');
       if(!['scout','station'].includes(mode)||!Number.isSafeInteger(count)||count<1||count>COVERT_RULES.maxCount)return covertError('INVALID_INPUT','派遣方法と1〜20,000人の人数を指定してください。');
       if(count>source.reserve)return covertError('INSUFFICIENT_FORCE','拠点で待機している部隊が足りません。');
       if(c.dispatches.length>=COVERT_RULES.stationLimit||mode==='station'&&c.stations.length+c.dispatches.filter(v=>v.mode==='station'&&v.phase!=='returning').length>=COVERT_RULES.stationLimit)return covertError('COVERT_STATION_LIMIT','派遣部隊が上限です。到着または帰還をお待ちください。');
@@ -2185,12 +2189,12 @@
       c.dispatches=c.dispatches.filter(v=>v.id!==dispatch.id);
       const result={...(previous?copy(previous):{}),requestId:dispatch.requestId,campaignId:c.campaignId,sequence:dispatch.sequence,action:returning&&dispatch.mode==='station'?'recall':'dispatch',sourceCastleId:dispatch.sourceCastleId,target:copy(dispatch.target),count:dispatch.count,mode:dispatch.mode,...(dispatch.stationId?{stationId:dispatch.stationId}:{}),foodCost:previous?.foodCost??dispatch.foodCost,commandCost:previous?.commandCost??dispatch.commandCost,createdElapsedMs:previous?.createdElapsedMs??dispatch.departedElapsedMs,accepted:false,dispatchId:dispatch.id,march:copy(dispatch),status:cancelMessage?'cancelled':'resolved',resolvedElapsedMs:elapsed};
       let message;
-      if(cancelMessage){c.reserves[dispatch.sourceCastleId]+=dispatch.count;s.resources.rice=Math.min(ASSET_CAP,s.resources.rice+dispatch.foodCost);s.command=Math.min(this.commandMax(),s.command+dispatch.commandCost);message=cancelMessage+(returning?' 帰還中の部隊を待機人数へ戻しました。':' 派遣人数と出陣費用を戻しました。');}
-      else if(returning){c.reserves[dispatch.sourceCastleId]+=dispatch.count;message=CASTLE_BY_ID[dispatch.sourceCastleId].name+'へ部隊'+dispatch.count.toLocaleString()+'人が帰還しました。再び派遣できます。';}
+      if(cancelMessage){c.reserves[dispatch.sourceCastleId]=(c.reserves[dispatch.sourceCastleId]||0)+dispatch.count;s.resources.rice=Math.min(ASSET_CAP,s.resources.rice+dispatch.foodCost);s.command=Math.min(this.commandMax(),s.command+dispatch.commandCost);message=cancelMessage+(returning?' 帰還中の部隊を待機人数へ戻しました。':' 派遣人数と出陣費用を戻しました。');}
+      else if(returning){c.reserves[dispatch.sourceCastleId]=(c.reserves[dispatch.sourceCastleId]||0)+dispatch.count;message=CASTLE_BY_ID[dispatch.sourceCastleId].name+'へ部隊'+dispatch.count.toLocaleString()+'人が帰還しました。再び派遣できます。';}
       else{
         const report={id:'cr_'+key,sourceCastleId:dispatch.sourceCastleId,target:copy(dispatch.target),observedElapsedMs:elapsed,snapshot:covertSnapshot(snapshot)};c.reports.unshift(report);c.reports=c.reports.slice(0,COVERT_RULES.reportLimit);result.report=copy(report);
         if(dispatch.mode==='station'){
-          const stationId='cs_'+key;result.stationId=stationId;c.stations.push({id:stationId,sourceCastleId:dispatch.sourceCastleId,unitType:dispatch.sourceCastleId==='edo'?'ninja':'ashigaru',unitName:dispatch.sourceCastleId==='edo'?'忍者':'足軽',count:dispatch.count,target:copy(dispatch.target),createdElapsedMs:elapsed,battleCursor:Number.isSafeInteger(battleCursor)?Math.max(0,battleCursor):dispatch.battleCursor,deploymentSequence:Math.max(0,c.sequence-1)});
+          const stationId='cs_'+key;result.stationId=stationId;c.stations.push({id:stationId,sourceCastleId:dispatch.sourceCastleId,unitType:covertUnitType(dispatch.sourceCastleId),unitName:COVERT_UNIT_NAMES[covertUnitType(dispatch.sourceCastleId)],count:dispatch.count,target:copy(dispatch.target),createdElapsedMs:elapsed,battleCursor:Number.isSafeInteger(battleCursor)?Math.max(0,battleCursor):dispatch.battleCursor,deploymentSequence:Math.max(0,c.sequence-1)});
           message=dispatch.target.name+'へ部隊が到着し、常駐を開始しました。到着時の状況を報告しました。';
         }else{
           if(dispatch.target.kind==='castle')s.scouted[dispatch.target.castleId]=s.turn+3;

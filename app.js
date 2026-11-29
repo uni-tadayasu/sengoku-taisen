@@ -475,7 +475,7 @@
     return Boolean(!startPending&&syncAccess.linked&&syncAccess.ready&&!syncAccess.rolePending&&!syncAccess.banned&&user?.courtMember===true);
   }
   function townCourtShortcut(){
-    if(game.isSento)return retainedResidenceMarkup('sento_gosho')+'<section class="town-court-entry" aria-label="院政庁への案内"><span class="town-court-seal" aria-hidden="true">'+icon('crown')+'</span><div><small>仙洞御所</small><strong>院政庁</strong><p>政務・施策・恒久事業・院政AIで天下令を決める</p></div><button type="button" class="button gold" data-action="insei">院政庁を開く</button></section>';
+    if(game.isSento)return retainedResidenceMarkup('sento_gosho')+'<section class="town-court-entry" aria-label="院政庁への案内"><span class="town-court-seal" aria-hidden="true">'+icon('crown')+'</span><div><small>仙洞御所</small><strong>院政庁</strong><p>政務・施策・恒久事業・院政AIで天下令を決める</p></div><button type="button" class="button gold" data-action="insei">院政庁を開く</button></section><section class="town-court-entry" data-stable-key="sento-covert-entry" aria-label="公家派遣への案内"><span class="town-court-seal" aria-hidden="true">'+icon('eye')+'</span><div><small>仙洞御所</small><strong>公家派遣</strong><p>公家を雇用し、各地の調査・常駐・反撃へ</p></div><button type="button" class="button gold" data-view="covert">公家を派遣する</button></section>';
     if(!formalCourtMember())return '';
     const lineage=window.SengokuPublicCourt?.lineage?.(window.SengokuSocial?.getUser?.()),house=lineage?.imperialHouseName||lineage?.houseName||'京都御所の正式所属';
     return `<section class="town-court-entry" aria-label="京都御所への移動"><span class="town-court-seal" aria-hidden="true">${icon('crown')}</span><div><small>${esc(house)}</small><strong>京都御所</strong><p>御所の案内・公家の勾玉交換へ</p></div><button type="button" class="button gold" data-action="town-court">京都御所へ移動</button></section>`;
@@ -605,7 +605,7 @@
     }catch(error){if(view===courtNoblesView&&courtNoblesCurrent()){view.pending=courtNoblesPending();view.error=error.message||'交換の結果を確認できませんでした。';if(!view.pending)view.confirmation=null;}return false;}
     finally{if(view===courtNoblesView){view.busy=false;if(activeModal==='court-nobles'&&courtNoblesCurrent())drawCourtNobles();}}
   }
-  function renderCovert(){return '<div id="covert-field" class="covert-field"><div class="notice" role="status">大都市拠点と派遣部隊を確認しています。</div></div>';}
+  function renderCovert(){return '<div id="covert-field" class="covert-field"><div class="notice" role="status">派遣元の拠点と部隊を確認しています。</div></div>';}
   function getCovertAccess(){
     const access=getRoamingAccess(),user=window.SengokuSocial?.getUser?.();
     return {...access,readable:!access.linked||Boolean(user&&syncAccess.ready&&!syncAccess.rolePending&&!syncAccess.banned),stamp:[access.ownerId,roleEpoch,state().walking?.campaignId||state().home,access.linked].join(':')};
@@ -953,7 +953,7 @@
     return `${resNames[key]}：毎月の差引（見込） ${economyNumber(income[key])}（生産 ${economyNumber(income.gross[key],'gross')}${key==='rice'&&income.rankRiceBonus?`［うち位階 ${income.rankRiceBonus.rankName} +${num(income.rankRiceBonus.percent)}%・${economyNumber(income.rankRiceBonus.amount,'gross')}］`:''}、兵の維持費 ${economyNumber(income.troopUpkeep[key],'troopUpkeep')}、施設・城の維持費 ${economyNumber(income.facilityUpkeep[key],'facilityUpkeep')}、奉行の給与 ${economyNumber(income.governorSalary[key],'governorSalary')}、余剰生産の調整 ${economyNumber(income.surplusAdjustment[key],'surplusAdjustment')}、拠点の修復費見込 ${economyNumber(income.repairUpkeep?.[key],'repairUpkeep')}）`;
   }
   function economyPanel(scope='ledger'){
-    const income=game.income(),troops=[['field','本隊'],['marching','出陣中'],['castleGarrisons','本拠・所領の守備兵'],['branchGarrisons','支拠点の配置兵'],['retreating','帰還待機'],['covert','忍者・足軽'],['external','外部に配置・預けている兵']],levels=[['townLevels','城下の施設'],['castleLevels','所有する城郭'],['branchLevels','稼働中の支拠点'],['branchFacilityLevels','支拠点の施設']];
+    const income=game.income(),troops=[['field','本隊'],['marching','出陣中'],['castleGarrisons','本拠・所領の守備兵'],['branchGarrisons','支拠点の配置兵'],['retreating','帰還待機'],['covert','忍者・足軽・公家'],['external','外部に配置・預けている兵']],levels=[['townLevels','城下の施設'],['castleLevels','所有する城郭'],['branchLevels','稼働中の支拠点'],['branchFacilityLevels','支拠点の施設']];
     const worldEffects=game.getWorldRuleEffects?.(),worldRevision=game.getCourtEstateStatus?.()?.worldRulesRevision||0;
     const ruleLabels=worldEffects?[...Object.entries(resNames).filter(([key])=>worldEffects.production[key]).map(([key,label])=>`${label}生産 ${worldEffects.production[key]>0?'+':''}${worldEffects.production[key]}%`),...(worldEffects.constructionCostPercent?[`普請・研究費 ${worldEffects.constructionCostPercent>0?'+':''}${worldEffects.constructionCostPercent}%`]:[]),...(worldEffects.recruitCostPercent?[`募兵費 ${worldEffects.recruitCostPercent>0?'+':''}${worldEffects.recruitCostPercent}%`]:[])]:[];
     const worldNotice=worldRevision?`<div class="notice economy-world-rules"><strong>院政の法令 · 自分の全拠点</strong><p>${esc(ruleLabels.join(' ／ ')||'現在、天下令による補正はありません。')}</p><button type="button" class="text-link" data-action="insei-rules">院政AIで法令を確認</button></div>`:'';

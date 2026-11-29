@@ -13,7 +13,7 @@ import {guardLordSupport,residencyTargetGuard,prepareResidencySuccession,prepare
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const rows=value=>value?.results||[];
 const gate='EXISTS(SELECT 1 FROM covert_requests WHERE actor_id=? AND request_id=? AND commit_token=?)';
-const cities=['edo','kyoto_gosho','nijo','osaka','nagoya'];
+const cities=globalThis.SENGOKU_DATA.covert.sourceCastleIds;
 const castles=globalThis.SENGOKU_DATA.castles;
 const castleMap=new Map(castles.map(c=>[c.id,c]));
 const cycleMs=672*60000;
@@ -42,7 +42,7 @@ export function covertIncidentStatements(db,userId,save,now,parentGate,parentArg
 async function incoming(ctx,state,requested=null){
  const {db,user}=ctx;
  const found=rows(await stmt(db,`SELECT b.rowid AS serial,b.id,b.occurred_elapsed_ms,${incidentCastle} AS castle_id
-  FROM field_battles b WHERE b.defender_id=? AND b.defender_campaign_id=? AND (${incidentCastle}) IN ('edo','kyoto_gosho','nijo','osaka','nagoya')
+  FROM field_battles b WHERE b.defender_id=? AND b.defender_campaign_id=? AND (${incidentCastle}) IN ('edo','kyoto_gosho','nijo','osaka','nagoya','sento_gosho')
   AND NOT EXISTS(SELECT 1 FROM covert_requests cr WHERE cr.actor_id=? AND cr.incident_id=b.id)
   ORDER BY CASE WHEN b.id=? THEN 0 ELSE 1 END,b.rowid DESC LIMIT 128`,user.id,state.campaignId,user.id,requested).all());
  const fields=found.filter(r=>state.stations.some(s=>s.sourceCastleId===r.castle_id&&s.battleCursor<Number(r.serial)&&s.createdElapsedMs<=Number(r.occurred_elapsed_ms))).map(r=>({id:r.id,sourceCastleId:r.castle_id,kind:'field',occurredElapsedMs:Number(r.occurred_elapsed_ms),used:false,battleCursor:Number(r.serial),stationSequence:0}));
@@ -85,7 +85,7 @@ function input(raw,action,h){
  const body={};for(const key of ['requestId','deviceId','campaignId']){body[key]=h.idField(raw[key],key);if(body[key].length>90)h.fail(400,'INVALID_INPUT','操作番号が長すぎます。');}
  for(const key of ['sequence','expectedRevision']){if(!Number.isSafeInteger(raw[key])||raw[key]<0||raw[key]>1000000000)h.fail(400,'INVALID_INPUT','保存の更新番号が正しくありません。');body[key]=raw[key];}
  for(const key of ['sourceCastleId','stationId','incidentId'])if(extra.includes(key))body[key]=h.idField(raw[key],key);
- if(extra.includes('sourceCastleId')&&!cities.includes(body.sourceCastleId))h.fail(400,'INVALID_SOURCE','派遣元の大都市拠点を選んでください。');
+ if(extra.includes('sourceCastleId')&&!cities.includes(body.sourceCastleId))h.fail(400,'INVALID_SOURCE','派遣元の拠点を選んでください。');
  if(extra.includes('count')){if(!Number.isSafeInteger(raw.count)||raw.count<1||raw.count>20000)h.fail(400,'INVALID_COUNT','人数は1〜20,000人の整数で指定してください。');body.count=raw.count;}
  if(action==='dispatch'){
   if(!['scout','station'].includes(raw.mode))h.fail(400,'INVALID_INPUT','偵察または常駐を選んでください。');body.mode=raw.mode;

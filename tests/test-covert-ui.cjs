@@ -12,7 +12,7 @@ async function until(condition){for(let i=0;i<80;i++){if(condition())return;awai
 function setup(extra={}){
  let game=extra.game||new E({isAdmin:true,seed:25}),status={ownerId:'lord-a',linked:false,online:true,writable:true,readable:true,stamp:'one',...extra.status},calls=0,id=0,resultCount=0;
  const store=extra.storage||storage(),requests=[];let hook,loadHook;
- const options={getGame:()=>game,getStatus:()=>status,storage:store,now:extra.now,onChange:extra.onChange,uuid:()=>`covert-ui-${++id}`,load:async cursor=>loadHook?loadHook(cursor):{ok:true,covert:game.covertStatus()},mutate:async(action,data)=>{
+ const options={getGame:()=>game,getStatus:()=>status,storage:store,now:extra.now,onChange:extra.onChange,uuid:()=>`${extra.requestPrefix||'covert-ui'}-${++id}`,load:async cursor=>loadHook?loadHook(cursor):{ok:true,covert:game.covertStatus()},mutate:async(action,data)=>{
   calls++;requests.push({action,data:clone(data)});assert([...store.values.values()].some(value=>JSON.parse(value).data.requestId===data.requestId),'intent is durable before sending');
   if(hook)return hook(action,data);
   return execute(action,data);
@@ -28,8 +28,28 @@ async function station(h,count=10){await hire(h,count);h.controller.update('targ
 
 test('owned major-city sources expose exact ninja costs and all 129 destinations',()=>{
  const h=setup(),s=h.controller.snapshot();assert.equal(s.source.castleId,'edo');assert.equal(s.source.unitName,'忍者');assert.deepEqual(s.hirePreview.costs,{gold:30,rice:20,command:1});assert.equal(s.totalTargets,129);assert.equal(s.targets.length,12);assert.equal(s.pages,11);
- const ordinary=setup({game:new E({seed:1})});assert.equal(ordinary.controller.snapshot().source,undefined);const html=markup(ordinary.controller.snapshot());assert.match(html,/大都市拠点の確保が必要/);assert.match(html,/data-view="map"/);assert.doesNotMatch(html,/data-covert-action="prepare-hire"/);assert.doesNotMatch(html,/運営|スタッフ|isAdmin|isStaff/);
+ const ordinary=setup({game:new E({seed:1})});assert.equal(ordinary.controller.snapshot().source,undefined);const html=markup(ordinary.controller.snapshot());assert.match(html,/派遣元となる拠点が必要/);assert.match(html,/data-view="map"/);assert.doesNotMatch(html,/data-covert-action="prepare-hire"/);assert.doesNotMatch(html,/運営|スタッフ|isAdmin|isStaff/);
  h.game.state.castles.nijo.owner=h.game.state.clan;h.controller.refresh();assert(h.controller.update('sourceId','nijo'));assert.equal(h.controller.snapshot().source.unitName,'足軽');assert.deepEqual(h.controller.snapshot().hirePreview.costs,{gold:10,rice:10,command:1});
+});
+
+test('Sento selects its courtier force, preserves another source choice and confirms unchanged costs',async()=>{
+ const game=new E({isSento:true,seed:25});game.state.castles.nijo.owner=game.state.clan;
+ const h=setup({game}),s=h.controller.snapshot();assert.equal(s.source.castleId,'sento_gosho');assert.equal(s.source.unitName,'公家');assert.deepEqual(s.hirePreview.costs,{gold:10,rice:10,command:1});
+ let html=markup(s);assert.match(html,/仙洞御所 · 公家/);assert.match(html,/公家を雇用・派遣/);assert.doesNotMatch(html,/covert-locked/);
+ assert(h.controller.update('sourceId','nijo'));h.controller.refresh();assert.equal(h.controller.snapshot().source.castleId,'nijo');assert.equal(h.controller.snapshot().source.unitName,'足軽');assert.deepEqual(h.controller.snapshot().hirePreview.costs,s.hirePreview.costs);
+ assert(h.controller.update('sourceId','sento_gosho'));assert(h.controller.prepare('hire'));assert.match(h.controller.snapshot().confirmation.label,/仙洞御所で公家を雇用/);assert.match(h.controller.snapshot().confirmation.description,/公家10人/);assert(await h.controller.submit());
+ h.controller.update('query','小田原');assert.equal(h.controller.snapshot().targetCount,1);h.controller.update('targetId',targetKey(h.controller.snapshot().targets[0]));assert(h.controller.prepare('dispatch'));const preview=h.controller.snapshot().confirmation;
+ assert.match(preview.description,/仙洞御所から公家10人/);assert.deepEqual(preview.costs,{gold:0,rice:22,command:1});assert.equal(preview.travel.sourceCastleId,'sento_gosho');assert.equal(preview.returnTravel.targetCastleId,'sento_gosho');assert.match(markup(h.controller.snapshot()),/往復合計/);
+ assert(await h.controller.submit());advanceDispatch(h);assert.equal(h.controller.snapshot().source.reserve,0);assert.equal(h.controller.snapshot().covert.reports.length,1);advanceDispatch(h);assert.equal(h.controller.snapshot().source.reserve,10);
+});
+
+test('saved courtier stations keep their names and free recall after the Sento entitlement ends',async()=>{
+ const h=setup({game:new E({isSento:true,seed:25})}),st=await station(h,8);assert.equal(st.unitName,'公家');assert.match(markup(h.controller.snapshot()),/公家 8人/);
+ const saved=h.game.exportSave(),restored=E.fromSave(saved,h.game.roster,{isSento:true});
+ const r=setup({game:restored,requestPrefix:'covert-restored'});assert.equal(r.controller.snapshot().source.unitName,'公家');assert.equal(r.controller.snapshot().stations[0].unitName,'公家');assert.equal(r.controller.snapshot().source.stationed,8);
+ r.game=E.fromSave(saved,h.game.roster,{isSento:false});r.status={...r.status,stamp:'sento-ended'};r.controller.refresh();const view=r.controller.snapshot();assert.equal(view.source,undefined);assert.equal(view.stations[0].unitName,'公家');assert.equal(r.controller.prepare('hire'),false);assert.equal(r.controller.prepare('retaliate',{stationId:st.id}),false);
+ r.game.state.command=0;r.controller.refresh();assert(r.controller.prepare('recall',{stationId:st.id}));const recall=r.controller.snapshot().confirmation;assert.match(recall.description,/公家8人/);assert.deepEqual(recall.costs,{gold:0,rice:0,command:0});assert.equal(recall.travel.targetCastleId,'sento_gosho');assert(await r.controller.submit(),r.controller.snapshot().error);
+ advanceDispatch(r);assert.equal(r.controller.snapshot().stations.length,0);assert.equal(r.controller.snapshot().covert.dispatches.length,0);assert.equal(r.game.state.covert.reserves.sento_gosho,8);
 });
 
 test('recruitment validates amounts, paid costs and capacity before a confirmed write',async()=>{
@@ -119,7 +139,7 @@ test('a Kyoto Regent without the Emperor role can prepare retaliation and loses 
 });
 
 test('a lost source disables new hire and dispatch while existing forces can return',async()=>{
- const h=setup(),st=await station(h,10);h.game.state.castles.edo.owner='他勢力';h.game.state.command=0;h.controller.refresh();const s=h.controller.snapshot();assert.equal(s.source,undefined);assert.match(markup(s),/大都市拠点の確保が必要/);assert.equal(h.controller.prepare('hire'),false);assert(h.controller.prepare('recall',{stationId:st.id}));assert(await h.controller.submit());assert.equal(h.game.state.covert.reserves.edo,0);advanceDispatch(h);assert.equal(h.game.state.covert.reserves.edo,10);
+ const h=setup(),st=await station(h,10);h.game.state.castles.edo.owner='他勢力';h.game.state.command=0;h.controller.refresh();const s=h.controller.snapshot();assert.equal(s.source,undefined);assert.match(markup(s),/派遣元となる拠点が必要/);assert.equal(h.controller.prepare('hire'),false);assert(h.controller.prepare('recall',{stationId:st.id}));assert(await h.controller.submit());assert.equal(h.game.state.covert.reserves.edo,0);advanceDispatch(h);assert.equal(h.game.state.covert.reserves.edo,10);
 });
 
 test('a changed sequence invalidates a prepared operation without a write',async()=>{
