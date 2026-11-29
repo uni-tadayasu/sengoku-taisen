@@ -7,6 +7,7 @@ const path = require('node:path');
 const renderSharePage = require('./share-page.cjs');
 const renderAboutContent = require('./about-content.cjs');
 const renderPressContent = require('./press-content.cjs');
+const { promotionStyleVersion } = require('./promotion-content.cjs');
 const { releases, releaseId, renderNewsContent, renderRss, validateReleases } = require('./news-content.cjs');
 const { pageSecurity } = require('./page-security.cjs');
 const renderPremiumPage = require('./premium-page.cjs');
@@ -995,7 +996,7 @@ function render(page) {
   <script type="application/ld+json">${jsonScript(jsonld)}</script>
   <link rel="stylesheet" href="${p.file('button-artwork.css')}?v=${release}">
   <link rel="stylesheet" href="${p.file('public-luxury.css')}?v=${release}">
-${['press','news'].includes(page.key) ? `  <link rel="stylesheet" href="${p.file('promotion.css')}?v=${release}">\n  <script defer src="${p.file('promotion-share.js')}?v=${release}"></script>\n` : ''}  <script defer src="${p.file('public-luxury.js')}?v=${release}"></script>
+${['press','news'].includes(page.key) ? `  <link rel="stylesheet" href="${p.file('promotion.css')}?v=${release}&amp;style=${promotionStyleVersion}">\n  <script defer src="${p.file('promotion-share.js')}?v=${release}"></script>\n` : ''}  <script defer src="${p.file('public-luxury.js')}?v=${release}"></script>
   <link rel="stylesheet" href="${p.file('cyber-wafu.css')}?v=${release}">
   <link rel="stylesheet" href="${p.file('typography-gyosho.css')}?v=${release}">
 </head>

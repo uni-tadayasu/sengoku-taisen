@@ -2,7 +2,7 @@
 
 // Public introduction only: the game and its saved progress remain at the root.
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const { trailer, firstSteps, jadeTrailer, jadePlayer, inviteTrailer, invitePlayer, renderScreenshots, videoSchema, invitationURL } = require('./promotion-content.cjs');
+const { promotionStyleVersion, trailer, firstSteps, jadeTrailer, jadePlayer, inviteTrailer, invitePlayer, renderScreenshots, videoSchema, invitationURL } = require('./promotion-content.cjs');
 const { releases, releaseId } = require('./news-content.cjs');
 
 function renderSharePage({ site, metadataHtml, jsonLd, iconHtml, header, footer, artwork }) {
@@ -48,7 +48,7 @@ function renderSharePage({ site, metadataHtml, jsonLd, iconHtml, header, footer,
   <link rel="stylesheet" href="${asset('button-artwork.css')}">
   <link rel="stylesheet" href="${asset('public-luxury.css')}">
   <link rel="stylesheet" href="${asset('brand-discovery.css')}">
-  <link rel="stylesheet" href="${asset('promotion.css')}">
+  <link rel="stylesheet" href="${asset('promotion.css')}&amp;style=${promotionStyleVersion}">
   <script defer src="${asset('promotion-share.js')}"></script>
   <script defer src="${asset('public-luxury.js')}"></script>
 </head>

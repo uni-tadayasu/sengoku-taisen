@@ -3,7 +3,7 @@
 // A separate English introduction to the Japanese game. No gameplay translation
 // is implied. Read common release/asset metadata so the page follows the build.
 const path = require('node:path');
-const {captureManifest, screenCaptures, trailer, firstSteps, jadeTrailer, jadePlayer, invitationURL} = require('./promotion-content.cjs');
+const {promotionStyleVersion, captureManifest, screenCaptures, trailer, firstSteps, jadeTrailer, jadePlayer, invitationURL} = require('./promotion-content.cjs');
 const root = path.resolve(__dirname, '..');
 const site = require('../site-metadata.json');
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
@@ -39,7 +39,7 @@ function renderEnglishPage({metadataHtml, jsonLd, iconHtml} = {}) {
   <link rel="stylesheet" href="../guide.css?v=${release}">
   <link rel="stylesheet" href="../public-luxury.css?v=${release}">
   <link rel="stylesheet" href="../english-introduction.css?v=${release}">
-  <link rel="stylesheet" href="../promotion.css?v=${release}">
+  <link rel="stylesheet" href="../promotion.css?v=${release}&amp;style=${promotionStyleVersion}">
   <script defer src="../promotion-share.js?v=${release}"></script>
   <script defer src="../public-luxury.js?v=${release}"></script>
   <link rel="stylesheet" href="../selection-lock.css?v=${release}">

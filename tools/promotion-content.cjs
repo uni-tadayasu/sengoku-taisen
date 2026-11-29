@@ -2,6 +2,10 @@
 
 // Public media only. YouTube delivery was verified on 2026-11-26;
 // this module never publishes, embeds a remote player, or contacts a tracker.
+const { createHash } = require('node:crypto');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const promotionStyleVersion = createHash('sha256').update(readFileSync(join(__dirname, '..', 'promotion.css'))).digest('hex').slice(0, 12);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const trailer = Object.freeze({
   url: 'https://www.youtube.com/watch?v=NWzewQEJyz0',
@@ -103,4 +107,4 @@ function invitationURL(site, page, source, medium = 'referral', content = 'socia
   return url.href;
 }
 
-module.exports = { captureManifest, screenCaptures, invitationURL, trailer, firstSteps, jadeTrailer, jadePlayer, inviteTrailer, invitePlayer, videoSchema, renderScreenshots };
+module.exports = { promotionStyleVersion, captureManifest, screenCaptures, invitationURL, trailer, firstSteps, jadeTrailer, jadePlayer, inviteTrailer, invitePlayer, videoSchema, renderScreenshots };
