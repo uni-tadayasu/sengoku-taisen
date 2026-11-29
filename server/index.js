@@ -33,6 +33,7 @@ import {courtReaccessionStatus,handleCourtReaccession} from './reaccession.js';
 import {handleInterimAbdication} from './interim-succession.js';
 import {handleInsei} from './insei.js';
 import {handleInseiTax} from './insei-tax.js';
+import {handleInseiOnmyoji} from './insei-onmyoji.js';
 import {handleInseiWorldRules,attachWorldRulesContext} from './insei-world-rules.js';
 import {courtAccessionStatus,handleCourtAccession} from './accession.js';
 import {assertSentoUpgradeTransition} from './sento-upgrades.js';
@@ -62,8 +63,8 @@ import {readMusicBroadcast,handleAdminMusic} from './admin-music.js';
 import {readCloisteredMusic} from './cloistered-music.js';
 import {lordSupportSql,guardLordSupport,ensureResidency,residencySnapshot,residencyDirectory,residencyStart,initialResidencyStatements,residencyTargetGuard,prepareResidencySuccession,prepareResidencyCpuLosses} from './residency.js';
 const API = '/api/v1';
-const API_VERSION = '5.38.1';
-const API_FEATURES = Object.freeze({trades:true,moderation:true,playerExpulsion:true,moderatedNameReuse:true,deputyOperator:true,deputyOperations:true,privateOperationsLabels:true,deputyOfficer:true,kagoshimaProtected:true,premium:true,timedEvents:true,troopTrades:true,roamingBattles:true,roamingDeployment:true,covertDispatch:true,privatePlayerRoles:true,guildIcons:true,court:true,kyotoGosho:true,branches:true,branchBattles:true,branchFacilities:true,audioCalls:true,progression:true,armyPresets:true,allianceStrategy:true,sharedConquest:true,newcomerProtection:true,webPush:true,messagePush:true,pushDeviceTest:true,battleAdviser:true,battleCatalog:true,eventBattleRewards:true,shogunate:true,shogunateGovernance:true,attackTravel:true,castleResidency:true,retainerCastleStats:true,residencyRelocation:true,maintenanceUpkeep:true,strongholdDurability:true,chatReplies:true,chatMentions:true,covertReturnTravel:true,allianceUnitTravel:true,legacySaveRecovery:true,displayNameVariants:true,courtOffices:true,serverSummons:true,loginRewards:true,paidRerolls:true,supporterChoices:true,premiumGrowthMetrics:true,adminMusicBroadcast:true,rankRiceProduction:true,shogunateApproval:true,imperialSuccession:true,retiredEmperor:true,regency:true,courtEventRoom:true,imperialSuccessionApproval:true,courtEstate:true,fieldTerritories:true,fieldOwnerProjection:true,courtEstateField:true,courtMembership:true,fieldTerritoryAttacks:true,unifiedTerritoryOwners:true,regionalInheritance:true,regionalProtection:true,communityNotifications:true,manualChatRead:true,courtLineage:true,imperialHouse:true,fieldRelease:true,courtNegotiations:true,courtNobles:true,imperialSuccessionEligibility:true,cloisteredEmperor:true,imperialRetirementSlots:true,retiredShogunateIndependence:true,sentoGosho:true,sentoFacilityUpgrades:true,sentoUnlimitedFacilities:true,imperialPalaceEnhancements:true,cloisteredReward:true,imperialSelfAccession:true,cloisteredEmperorCrest:true,insei:true,inseiTax:true,courtInterimAbdication:true,provisionalEmperorAI:true,regentMembershipRetention:true,cloisteredEmperorMusic:false,inseiDevelopment:true,inseiWorldRules:true,inseiFreeTextRules:true,inseiPlayerRules:true,sentoKugeDispatch:true,retainedKagoshimaDomestic:true,cloisteredEmperorAppointments:true,riceStockUpkeep:true,retiredReaccessionConsent:true,independentSentoBase:true});
+const API_VERSION = '5.39.0';
+const API_FEATURES = Object.freeze({trades:true,moderation:true,playerExpulsion:true,moderatedNameReuse:true,deputyOperator:true,deputyOperations:true,privateOperationsLabels:true,deputyOfficer:true,kagoshimaProtected:true,premium:true,timedEvents:true,troopTrades:true,roamingBattles:true,roamingDeployment:true,covertDispatch:true,privatePlayerRoles:true,guildIcons:true,court:true,kyotoGosho:true,branches:true,branchBattles:true,branchFacilities:true,audioCalls:true,progression:true,armyPresets:true,allianceStrategy:true,sharedConquest:true,newcomerProtection:true,webPush:true,messagePush:true,pushDeviceTest:true,battleAdviser:true,battleCatalog:true,eventBattleRewards:true,shogunate:true,shogunateGovernance:true,attackTravel:true,castleResidency:true,retainerCastleStats:true,residencyRelocation:true,maintenanceUpkeep:true,strongholdDurability:true,chatReplies:true,chatMentions:true,covertReturnTravel:true,allianceUnitTravel:true,legacySaveRecovery:true,displayNameVariants:true,courtOffices:true,serverSummons:true,loginRewards:true,paidRerolls:true,supporterChoices:true,premiumGrowthMetrics:true,adminMusicBroadcast:true,rankRiceProduction:true,shogunateApproval:true,imperialSuccession:true,retiredEmperor:true,regency:true,courtEventRoom:true,imperialSuccessionApproval:true,courtEstate:true,fieldTerritories:true,fieldOwnerProjection:true,courtEstateField:true,courtMembership:true,fieldTerritoryAttacks:true,unifiedTerritoryOwners:true,regionalInheritance:true,regionalProtection:true,communityNotifications:true,manualChatRead:true,courtLineage:true,imperialHouse:true,fieldRelease:true,courtNegotiations:true,courtNobles:true,imperialSuccessionEligibility:true,cloisteredEmperor:true,imperialRetirementSlots:true,retiredShogunateIndependence:true,sentoGosho:true,sentoFacilityUpgrades:true,sentoUnlimitedFacilities:true,imperialPalaceEnhancements:true,cloisteredReward:true,imperialSelfAccession:true,cloisteredEmperorCrest:true,insei:true,inseiTax:true,inseiOnmyoji:true,courtInterimAbdication:true,provisionalEmperorAI:true,regentMembershipRetention:true,cloisteredEmperorMusic:false,inseiDevelopment:true,inseiWorldRules:true,inseiFreeTextRules:true,inseiPlayerRules:true,sentoKugeDispatch:true,retainedKagoshimaDomestic:true,cloisteredEmperorAppointments:true,riceStockUpkeep:true,retiredReaccessionConsent:true,independentSentoBase:true});
 const MAX_BODY = 16 * 1024;
 const MAX_SAVE_BODY = 2 * 1024 * 1024;
 const MAX_AVATAR_BYTES = 48 * 1024;
@@ -94,6 +95,7 @@ const authenticatedRequests = new WeakMap();
 // The database tick and each settler's commit guards remain authoritative.
 const backgroundPolls = new WeakMap();
 const courtResponseGuards = new WeakMap();
+const committedOnmyojiRequests = new WeakSet();
 const courtEstateProjectionGuards = new WeakMap();
 const chatResponseGuards = new WeakMap();
 const eventDefenseResponseGuards = new WeakMap();
@@ -2387,6 +2389,34 @@ function mapFieldOwnerTargets(row,viewer,relationship,clock){
   const relation=viewer?.id===row.id?'self':fieldRelationStatus(relationship,viewer?.id,clock.elapsedMs);
   return ids.map(id=>({playerId:row.id,name:row.name,avatarVersion:row.avatar_version||null,homeCastleId:home,targetCastleId:id,relationship:relation,...(id!==home&&!MAJOR_CITIES.includes(id)?{holdingKind:'territory'}:{})}));
 }
+// The same ownership projection powers the map and the onmyoji directory. No
+// combat eligibility, capture immunity, alliance or cooldown enters this path.
+const ONMYOJI_VALID_SAVE=`CASE WHEN json_valid(s.save_json) THEN json_extract(s.save_json,'$.game')='sengoku-tento' AND json_extract(s.save_json,'$.version')=2 AND json_extract(s.save_json,'$.state.version')=2 AND ${['gold','rice','wood','stone'].map(key=>`json_type(s.save_json,'$.state.resources.${key}')='integer' AND json_extract(s.save_json,'$.state.resources.${key}') BETWEEN 0 AND ${GameEngine.ASSET_CAP}`).join(' AND ')} ELSE 0 END`;
+const ONMYOJI_OWNER_SELECT=FIELD_OWNER_SELECT.replace('/* compact-field-owners */ SELECT u.id,u.name,','/* onmyoji-owners */ SELECT u.id,u.name,u.name_key,s.revision AS save_revision,').replace('WHERE s.save_json IS NOT NULL AND NOT EXISTS',`WHERE s.save_json IS NOT NULL AND ${ONMYOJI_VALID_SAVE} AND NOT EXISTS`)+` AND NOT EXISTS(SELECT 1 FROM player_expulsions e WHERE e.user_id=u.id AND e.pending=1)`;
+const ONMYOJI_OWNER_FIELDS=['id','name','save_revision','is_admin','is_sento','is_staff','is_deputy','household_id','household_lord','personal_clan','personal_home','cycle_index','cycle_home','original_home','protected_regions_json','released_castles_json','service_base_id','imperial_return_home','game_clan','home_id','castles_json','holdings_json'];
+const onmyojiTargetDto=target=>({playerId:target.playerId,playerName:target.name,castleId:target.targetCastleId,castleName:CASTLE_BY_ID[target.targetCastleId].name});
+function readOnmyojiCursor(cursor){
+  if(!cursor)return['',''];
+  try{const values=JSON.parse(atob(cursor));if(!Array.isArray(values)||values.length!==2||typeof values[0]!=='string'||typeof values[1]!=='string'||values[1]!=='~'&&!CASTLE_BY_ID[values[1]])throw Error();idField(values[0],'対象拠点の続き');return values;}catch{fail(400,'INVALID_INPUT','対象拠点の一覧を更新してください。');}
+}
+async function onmyojiTargets(db,userId,clock,{q='',cursor=''}={}){
+  const [afterPlayer,afterCastle]=readOnmyojiCursor(cursor),cycle=Math.floor(clock.elapsedMs/WORLD_CYCLE_MS),query=q.normalize('NFKC').toLocaleLowerCase('ja-JP'),castleMatches=CASTLES.filter(c=>c.name.normalize('NFKC').toLocaleLowerCase('ja-JP').includes(query)).map(c=>c.id);
+  const search=query?` AND (instr(name_key,?)>0 OR EXISTS(SELECT 1 FROM json_each(?) m WHERE m.value=home_id OR m.value=personal_home OR m.value=imperial_return_home OR is_admin=1 AND m.value='edo' OR is_sento=1 AND m.value='sento_gosho' OR is_staff=1 AND m.value='kyoto_gosho' OR is_deputy=1 AND m.value='kagoshima' OR EXISTS(SELECT 1 FROM json_each(holdings_json) owned WHERE owned.value=m.value)))`:'';
+  const found=rows(await stmt(db,`SELECT * FROM (${ONMYOJI_OWNER_SELECT} AND u.id<>?) owners WHERE id>=?${search} ORDER BY id LIMIT 101`,cycle,userId,afterPlayer,...(query?[query,JSON.stringify(castleMatches)]:[])).all());
+  const targets=found.slice(0,100).flatMap(row=>mapFieldOwnerTargets(row,null,null,clock).map(onmyojiTargetDto).filter(target=>(row.id!==afterPlayer||target.castleId>afterCastle)&&(!query||target.playerName.normalize('NFKC').toLocaleLowerCase('ja-JP').includes(query)||target.castleName.normalize('NFKC').toLocaleLowerCase('ja-JP').includes(query))).sort((a,b)=>a.castleId<b.castleId?-1:a.castleId>b.castleId?1:0));
+  const page=targets.slice(0,100),last=page.at(-1),nextCursor=targets.length>100?btoa(JSON.stringify([last.playerId,last.castleId])):found.length>100?btoa(JSON.stringify([found[99].id,'~'])):null;
+  return{targets:page,nextCursor};
+}
+async function onmyojiTarget(db,userId,clock,targetId,castleId){
+  if(targetId===userId||!CASTLE_BY_ID[castleId])return null;
+  const cycle=Math.floor(clock.elapsedMs/WORLD_CYCLE_MS),select=ONMYOJI_OWNER_SELECT+' AND u.id=?',row=await stmt(db,select,cycle,targetId).first();
+  if(!row)return null;
+  const target=mapFieldOwnerTargets(row,null,null,clock).find(item=>item.targetCastleId===castleId);if(!target)return null;
+  // Bind every input to ownership, including household lordship and role/home
+  // transitions that can change without incrementing the save revision.
+  const guard={sql:`COALESCE((SELECT json_array(${ONMYOJI_OWNER_FIELDS.join(',')}) FROM (${select})),'')=?`,args:[cycle,targetId,JSON.stringify(ONMYOJI_OWNER_FIELDS.map(key=>row[key]??null))]};
+  return{target:onmyojiTargetDto(target),saveRevision:row.save_revision,guard};
+}
 async function appendViewerCourtEstate(db,viewer,url,now,clock,targets,found,request,{compact=false,estateAccess=null}={}){
   // Only the viewing player gets this additional display. Other ordinary-home
   // court participants are not published as a new Kyoto resident directory.
@@ -3042,6 +3072,7 @@ async function route(request, env, now) {
       await stmt(db,'SELECT (SELECT COUNT(*) FROM shogunate_governance_accounts) AS governance_accounts,(SELECT COUNT(*) FROM shogunate_governance_requests) AS governance_requests').first();
       await stmt(db,'SELECT (SELECT COUNT(*) FROM insei_accounts) AS insei_accounts,(SELECT COUNT(protocol_version) FROM insei_requests) AS insei_requests').first();
       await stmt(db,'SELECT succession_id,request_hash,result_json,commit_token,created_at FROM insei_tax_requests LIMIT 1').first();
+      await stmt(db,'SELECT succession_id,target_user_id,target_castle_id,request_hash,result_json,commit_token,created_at FROM insei_onmyoji_requests LIMIT 1').first();
       await stmt(db,'SELECT plan_id,plan_json,created_at FROM insei_world_rule_plans LIMIT 1').first();
       await stmt(db,'SELECT actor_id,request_id,result_json,plan_json,authority_cost,commit_token FROM insei_interpretation_requests LIMIT 1').first();
       await stmt(db,'SELECT (SELECT target_user_id FROM insei_player_rule_state LIMIT 1) AS player_rule,(SELECT target_user_id FROM insei_player_rule_events LIMIT 1) AS player_rule_event').first();
@@ -3196,6 +3227,7 @@ async function route(request, env, now) {
   if(path==='/court/reaccession'||path.startsWith('/court/reaccession/')||path==='/admin/court/reaccession'||path.startsWith('/admin/court/reaccession/'))return handleCourtReaccession(expansionContext);
   if(path==='/insei'||path==='/insei/action')return handleInsei(expansionContext);
   if(path==='/insei/tax')return handleInseiTax(expansionContext);
+  if(path==='/insei/onmyoji')return handleInseiOnmyoji({...expansionContext,helpers:{...expansionContext.helpers,onmyojiTargets,onmyojiTarget,markOnmyojiCommitted:()=>committedOnmyojiRequests.add(request)}});
   if(path==='/insei/rules'||path==='/insei/rules/adopt'||path==='/insei/rules/interpret')return handleInseiWorldRules(expansionContext);
     if(path==='/court/interim-abdication')return handleInterimAbdication(expansionContext);
   if(path==='/court/accession')return handleCourtAccession(expansionContext);
@@ -3797,6 +3829,10 @@ export default {
       return response(visible,200,origin);
     }catch(error){
       const authenticated=authenticatedRequests.get(request);if(authenticated)try{await requireAccountAccess(env.DB,authenticated);}catch(accessError){error=accessError;}
+      // A committed transfer must remain retryable with its original request
+      // ID even if a later snapshot, decoration or access guard changed. Do not
+      // release stale private data or misreport a completed debit as rejected.
+      if(committedOnmyojiRequests.has(request))return response({ok:false,error:{code:'INSEI_ONMYOJI_RESULT_PENDING',message:'命令の受理記録があります。結果を確認できるまで、同じ命令の確認を再試行してください。二重に奪取されることはありません。'}},503,origin);
       if(error instanceof ApiError){const e={code:error.code,message:error.message};if(error.retryAfter)e.retryAfter=error.retryAfter;return response({ok:false,error:e},error.status,origin,error.retryAfter);}
       reportInternalFailure(error,request,stage);
       return response({ok:false,error:{code:'INTERNAL_ERROR',message:'通信処理に失敗しました。少し時間をおいて再度お試しください。'}},500,origin);

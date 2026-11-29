@@ -53,6 +53,11 @@ export function inseiTaxAchievement(receipt){
  return event('insei-tax:'+receipt.id,'insei-tax',BASE,BASE_NAME,receipt.ratePercent,`${BASE_NAME}で全国徴税を実施`,`税率${receipt.ratePercent}%、対象資産：${ASSET_NAMES[receipt.resource]}。`);
 }
 
+export function inseiOnmyojiAchievement(receipt){
+ if(receipt.kind!=='onmyoji'||!receipt.target?.castleId||!receipt.target?.castleName)throw Error('Invalid committed onmyoji transfer');
+ return event('insei-onmyoji:'+receipt.id,'insei-onmyoji',BASE,BASE_NAME,1,`${BASE_NAME}から陰陽師に資源奪取を命令`,`${receipt.target.castleName}への命令を完了しました。`);
+}
+
 export function inseiWorldRuleAchievement(receipt){
  // Adopted summaries/effect labels are server-generated public rule data. The
  // private draft, interpretation receipt, sources and costs are not selected.

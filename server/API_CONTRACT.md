@@ -2822,3 +2822,81 @@ For `POST /api/v1/branches/auto-assign-officers`, `domesticBaseId` is an optiona
 Kagoshima facilities continue to use `state.buildings` / building jobs in `state.jobs` (64 facilities, cap 32); Sento uses `state.sentoDevelopment` (12 uncapped facilities). Selection is a runtime view preference, never an authority field in a save. Canonical `home` remains `sento_gosho`. For verified retained Kagoshima holders, command/construction capacity uses the greater completed keep level, both construction ledgers consume that shared capacity, and effective facility levels use the maximum of Kagoshima, Sento and verified Kyoto inheritance.
 
 The Sento transition guard permits new personal facility work only for the current authorized retained Kagoshima holder, with ownership in the previous and next same-campaign saves. Completed personal levels and unfinished paid queues cannot be discarded (`409 PERSONAL_DEVELOPMENT_CHANGED`). Existing Sento authority and paid-work validation remains in effect. No database migration is required.
+
+
+## v5.39.0: 仙洞御所の陰陽師による資源奪取
+
+`GET /api/v1/insei/onmyoji` authenticates the caller. Only the current, non-banned,
+non-expelled retired or cloistered Emperor receives an actionable directory.
+Other authenticated players receive `available:false` with no resource balances,
+target list or private history. Query parameters are limited to `q` (up to 80
+UTF-16 code units, castle/owner name) and `cursor` (opaque, up to 200 characters).
+Duplicate or unknown parameters are rejected. Pages return at most 100 bases.
+
+The `onmyoji` envelope contains `version:1`, `available`, `reason`, `holder`,
+`serverNow`, the caller's `resources` and `capacity` for `gold`, `rice`, `wood`,
+`stone`, `targets`, `nextCursor`, and the last 30 receipt objects in `history`.
+Each target is `{playerId, playerName, castleId, castleName}`. A castle selects its
+current authoritative owner; resources are shared across that player's bases.
+No opponent balance or private operational role is returned.
+
+`POST /api/v1/insei/onmyoji` accepts only:
+
+```json
+{
+  "contractVersion": 1,
+  "targetPlayerId": "<selected player ID>",
+  "targetCastleId": "<selected castle ID>",
+  "amounts": {"gold": 1000, "rice": 2000, "wood": 0, "stone": 0},
+  "successionId": "<current holder succession ID>",
+  "requestId": "<durable unique request ID>",
+  "deviceId": "<writer device ID>",
+  "expectedRevision": 1,
+  "confirmed": true
+}
+```
+
+All four amount keys are required; each value is an integer from 0 to 100000000,
+and at least one must be positive. Magatama, troops, costs, odds, percentages and
+arbitrary extra keys are rejected. A target must be another eligible player's
+currently owned base. Occupation immunity does not exempt its resources. Empty
+or abandoned bases cannot provide resources.
+
+The server rejects the entire command if any requested resource is insufficient
+or exceeds the receiver's per-resource cap. There is no partial transfer, cost,
+cooldown, per-day quota or random failure. Existing request transport rate limits
+continue to apply. The actor's writer lease/revision, current retirement holder,
+target ownership projection (including role/household homes), target save and
+world-clock revision are checked atomically with the receipt insert.
+
+The transaction credits the actor, patches only target resource balances,
+private log/save timestamps and target revision, writes a target report and a
+public achievement without amounts, and stores the immutable receipt. The target
+may be offline or have an active writer lease; their next stale upload conflicts
+instead of restoring seized resources. Other target progress is unchanged.
+
+A success returns the authoritative actor sync snapshot, `onmyoji`, `idempotent`
+and `receipt`. Receipt shape:
+
+```text
+{contractVersion:1, id:<requestId>, kind:"onmyoji", name:"陰陽師の資源奪取",
+ at:<server milliseconds>, successionId,
+ target:{playerId,playerName,castleId,castleName},
+ amounts:{gold,rice,wood,stone}}
+```
+
+The receipt binds the exact target, quantities and succession record. The same
+actor/request ID and semantic body recover the original result without a second
+transfer, including after retirement privileges end. Reuse with a different body
+returns `REQUEST_ID_REUSED`. Changing device/current expected revision on replay
+does not change the command. The client stores the command before sending it,
+checks receipt identity and all quantities, and adopts the authoritative sync
+revision before clearing its bridge pending entry.
+
+Definitive validation failures include `INSEI_ONMYOJI_HOLDER_REQUIRED` (403),
+`INSEI_ONMYOJI_CHANGED`, `INSEI_ONMYOJI_TARGET_CHANGED`,
+`INSEI_ONMYOJI_SHORTAGE`, `INSEI_ONMYOJI_CAP` (409), and `INVALID_INPUT` (400).
+Network errors, server failures and uncertain reconciliation preserve the durable
+request ID. A role guard for a GET is not applied after a committed POST, so a
+subsequent role change cannot report an uncommitted failure for a completed
+transfer. Migration `0077_insei_onmyoji` and health readiness gate the ledger.
