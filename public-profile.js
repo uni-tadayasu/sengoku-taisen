@@ -73,8 +73,8 @@ function ensureDialog(){
 function negotiationOwner(person){
   const social=global.SengokuSocial,self=social?.getUser?.(),context=social?.getCourtContext?.(),court=global.SengokuPublicCourt;
   if(!global.SengokuBridge?.openCourtNegotiations||!validId(self?.id)||!validId(person?.id)||self.id===person.id||!context?.user||context.user.id!==self.id||context.playerId!==self.id||context.pending||context.banned||self.isBanned||self.nameReleased)return '';
-  const lineage=court?.lineage?.(self),own=court?.relations?.(self),target=court?.relations?.(person);
-  if(!lineage?.houseId||lineage.needsHouseSelection||own?.suzerain||own?.vassals.some(row=>row.id===person.id)||person.courtLineage!=null||person.isAdmin===true||person.isStaff===true||person.isDeputy===true||['edo','kyoto_gosho','kagoshima','sento_gosho'].includes(person.homeCastleId)||person.homeCastleOwnerId&&person.homeCastleOwnerId!==person.id||person.courtRelations?.suzerain||target?.suzerain||target?.vassalCount)return '';
+  const lineage=court?.lineage?.(self),own=court?.relations?.(self),target=court?.relations?.(person),retired=self.isSento===true&&context.user.isSento===true;
+  if(!retired&&(!lineage?.houseId||lineage.needsHouseSelection)||own?.suzerain||own?.vassals.some(row=>row.id===person.id)||person.courtLineage!=null||person.isAdmin===true||person.isStaff===true||person.isDeputy===true||['edo','kyoto_gosho','kagoshima','sento_gosho'].includes(person.homeCastleId)||person.homeCastleOwnerId&&person.homeCastleOwnerId!==person.id||person.courtRelations?.suzerain||target?.suzerain||target?.vassalCount)return '';
   return self.id;
 }
 function detail(person){
@@ -88,7 +88,7 @@ function detail(person){
   // fall back to the profile visitor or the retainer's personal purchases.
   const scenery=castle?global.SengokuArt?.castlePanorama?.(castle.id,'lord-public-castle-art',phase,person.homeCastleAppearance||null)||'':'';
   const castleSection=castle?`<section class="lord-public-castle"><h3>本拠 · ${esc(castle.name)}</h3>${scenery}</section>`:'';
-  const actor=negotiationOwner(person),negotiation=actor?`<div class="social-actions"><button type="button" class="social-button" data-profile-negotiation="${esc(person.id)}" data-profile-negotiator="${esc(actor)}" aria-label="${esc(person.name)}への主従交渉を開く">武家との交渉</button></div>`:'';
+  const actor=negotiationOwner(person),negotiation=actor?`<div class="social-actions"><button type="button" class="social-button" data-profile-negotiation="${esc(person.id)}" data-profile-negotiator="${esc(actor)}" aria-label="${esc(person.name)}への主従交渉を開く">支配下入りを交渉</button></div>`:'';
   return `<div class="lord-public-identity">${avatar}<div><h3 class="lord-public-name">${global.SengokuCityHonors?.slot?.(person.id)||''}<span class="player-evaluation-name" data-premium-player="${esc(person.id)}" data-premium-player-name="${esc(person.name)}">${name}</span></h3><p>${esc(lineage||clanName(person.clan))}${guild}</p>${lineage?`<p class="lord-public-origin">出身家：${esc(origin||'記録なし')}</p>`:''}<div class="lord-public-badges">${office}${evaluation}</div></div></div>${global.SengokuPublicCourt?.relationsMarkup?.(person)||''}${negotiation}${castleSection}<div data-public-commander>${commanderCard(person.commander)}</div>`;
 }
 function status(text,retry=false){

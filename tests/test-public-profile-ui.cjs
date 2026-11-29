@@ -80,7 +80,7 @@ async function main(){
  assert.match(body.textContent,/主従関係/);assert.match(body.textContent,/主君：近衛の公家 · 近衛家/);assert.equal(body.querySelector('[data-public-profile="u_kuge"]').textContent,'近衛の公家');assert(!body.textContent.includes('支払'));
  const relationNode=body.querySelector('.lord-public-relations');close.focus();body.scrollTop=27;await refresh();assert.equal(body.querySelector('.lord-public-relations'),relationNode);assert.equal(body.scrollTop,27);assert.equal(doc.activeElement,close);
  request=id=>({player:{...player(id,'公家の領主',null),courtRelations:{suzerain:null,vassals:[{id:'u_samurai',name:'武家<甲>',clan:'島津家'}],vassalCount:1}}});await refresh();
- assert.match(body.textContent,/支配下の武家：1人/);assert.match(body.textContent,/武家<甲> · 島津家/);assert.equal(body.querySelector('甲'),null);assert.equal(body.querySelector('[data-public-profile="u_samurai"]').textContent,'武家<甲>');
+ assert.match(body.textContent,/支配下の領主：1人/);assert.match(body.textContent,/武家<甲> · 島津家/);assert.equal(body.querySelector('甲'),null);assert.equal(body.querySelector('[data-public-profile="u_samurai"]').textContent,'武家<甲>');
  request=id=>({player:player(id,'鬼<王>',null)});await refresh();
  assert.match(body.textContent,/未編成/);assert.equal(body.querySelector('[data-art-url]'),null);assert.equal(body.querySelector('.lord-public-relations'),null);
  await emit('click',dialog.querySelector('[data-profile-copy]'));await settle();
@@ -98,11 +98,22 @@ async function main(){
  const warrior=()=>({...player('u_warrior','島津<武家>',null),isAdmin:false,isStaff:false,isDeputy:false,courtLineage:null,courtRelations:noRelations(),homeCastleId:'kiyosu',homeCastleOwnerId:'u_warrior'});
  let viewer=noble(),opponent=warrior(),auth={},negotiationReads=0;const openedNegotiations=[];
  context.SengokuSocial.getUser=()=>viewer;
- context.SengokuSocial.getCourtContext=()=>({playerId:viewer?.id||'',user:viewer?{id:viewer.id}:null,pending:false,banned:false,...auth});
+ context.SengokuSocial.getCourtContext=()=>({playerId:viewer?.id||'',user:viewer?{id:viewer.id,isSento:viewer.isSento===true}:null,pending:false,banned:false,...auth});
  context.SengokuBridge.openCourtNegotiations=id=>{assert.equal(dialog.open,false,'public profile closes before the court navigation');openedNegotiations.push(id);return true;};
  request=()=>{negotiationReads++;return{player:opponent};};
- await ui.open(opponent.id,opener);let negotiate=body.querySelector('[data-profile-negotiation]');assert(negotiate);assert.equal(negotiate.textContent,'武家との交渉');assert.equal(negotiate.dataset.profileNegotiation,'u_warrior');assert.equal(negotiate.getAttribute('aria-label'),'島津<武家>への主従交渉を開く');assert.equal(body.querySelector('武家'),null);assert.equal(openedNegotiations.length,0);
+ await ui.open(opponent.id,opener);let negotiate=body.querySelector('[data-profile-negotiation]');assert(negotiate);assert.equal(negotiate.textContent,'支配下入りを交渉');assert.equal(negotiate.dataset.profileNegotiation,'u_warrior');assert.equal(negotiate.getAttribute('aria-label'),'島津<武家>への主従交渉を開く');assert.equal(body.querySelector('武家'),null);assert.equal(openedNegotiations.length,0);
  viewer.courtLineage={class:'imperial',houseId:'konoe',imperialHouseName:'桜宮'};await ui.open(opponent.id,opener);assert(body.querySelector('[data-profile-negotiation]'),'a registered imperial family can select a warrior too');
+
+ // Both current Sento titles can start negotiations without a noble lineage.
+ for(const [kind,title] of [['retired-emperor','上皇'],['cloistered-emperor','法皇']]){
+   viewer={id:'u_retired',name:'試験'+title,isSento:true,courtLineage:null,courtRelations:noRelations(),courtOffice:{kind,title}};opponent=warrior();auth={};
+   await ui.open(opponent.id,opener);let entry=body.querySelector('[data-profile-negotiation]');assert(entry,title+' has a no-lineage entry');assert.equal(entry.dataset.profileNegotiator,viewer.id);
+   const before=openedNegotiations.length;await emit('click',entry);assert.equal(openedNegotiations.length,before+1);assert.equal(openedNegotiations.at(-1),opponent.id);assert.equal(dialog.open,false);
+   await ui.open(opponent.id,opener);entry=body.querySelector('[data-profile-negotiation]');viewer.isSento=false;await emit('click',entry);assert.equal(openedNegotiations.length,before+1,'loss of current Sento authority invalidates the existing entry');assert(dialog.open);
+   await ui.open(opponent.id,opener);assert.equal(body.querySelector('[data-profile-negotiation]'),null,'the public title alone cannot display an actionable entry');
+   viewer.isSento=true;auth={user:{id:viewer.id,isSento:false}};await ui.open(opponent.id,opener);assert.equal(body.querySelector('[data-profile-negotiation]'),null,'authenticated current context must agree with self Sento status');
+ }
+ openedNegotiations.length=0;
  for(const change of [()=>viewer=null,()=>viewer.courtLineage=null,()=>viewer.courtLineage={class:'kuge',houseId:null},()=>viewer.courtLineage={class:'kuge',houseId:'invalid'},()=>viewer.id=opponent.id,()=>auth.pending=true,()=>auth.banned=true,()=>auth.playerId='u_other',()=>viewer.courtRelations.suzerain={id:'u_other',name:'主君'},()=>viewer.courtRelations.vassals=[{id:opponent.id,name:opponent.name,clan:'島津家'}],()=>opponent.courtLineage={class:'kuge',houseId:'kujo'},()=>opponent.courtLineage={class:'kuge',houseId:null},()=>opponent.courtLineage={class:'imperial',houseId:'kujo',imperialHouseName:'葵宮'},()=>opponent.courtRelations.suzerain={id:'u_other',name:'既存の主君'},()=>opponent.courtRelations.vassalCount=1,()=>opponent.homeCastleOwnerId='u_other',()=>opponent.homeCastleId='kyoto_gosho',()=>opponent.isDeputy=true]){
    viewer=noble();opponent=warrior();auth={};change();await ui.open(opponent.id,opener);assert.equal(body.querySelector('[data-profile-negotiation]'),null,'unqualified, same-player and existing-relation profiles have no proposal entry');
  }

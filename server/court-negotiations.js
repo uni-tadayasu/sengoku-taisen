@@ -14,24 +14,30 @@ const GATE='EXISTS(SELECT 1 FROM court_negotiation_requests WHERE actor_id=? AND
 const active=id=>`NOT EXISTS(SELECT 1 FROM player_bans nb WHERE nb.user_id=${id} AND nb.active=1)`;
 const saved=id=>`EXISTS(SELECT 1 FROM player_saves ns WHERE ns.user_id=${id} AND ns.save_json IS NOT NULL)`;
 const unexpelled=id=>`NOT EXISTS(SELECT 1 FROM player_expulsions ne WHERE ne.user_id=${id} AND ne.pending=1)`;
-const lordEligible=id=>`EXISTS(SELECT 1 FROM court_lineages nl WHERE nl.user_id=${id}) AND ${active(id)} AND ${saved(id)} AND ${unexpelled(id)} AND NOT EXISTS(SELECT 1 FROM court_vassals nv WHERE nv.vassal_id=${id})`;
+// The retirement view proves a completed succession/ordination, including
+// holders who never selected a noble house. Neither a client title nor the
+// Sento home alone grants negotiation authority. Only server time is inlined.
+const sqlTime=now=>{if(!Number.isSafeInteger(now)||now<0)throw Error('Invalid negotiation time');return String(now);};
+const retiredLordEligible=(id,at)=>`EXISTS(SELECT 1 FROM court_retirement_holders nr WHERE nr.user_id=${id} AND nr.kind IN ('retired-emperor','cloistered-emperor') AND nr.retired_at<=${at} AND (nr.ordained_at IS NULL OR nr.ordained_at<=${at}))`;
+const lordEligible=(id,at)=>`(EXISTS(SELECT 1 FROM court_lineages nl WHERE nl.user_id=${id}) OR ${retiredLordEligible(id,at)}) AND ${active(id)} AND ${saved(id)} AND ${unexpelled(id)} AND NOT EXISTS(SELECT 1 FROM court_vassals nv WHERE nv.vassal_id=${id})`;
 const warriorEligible=id=>`${active(id)} AND ${unexpelled(id)}
  AND NOT EXISTS(SELECT 1 FROM court_lineages nl WHERE nl.user_id=${id})
  AND NOT EXISTS(SELECT 1 FROM court_retained_memberships nm WHERE nm.user_id=${id})
+ AND NOT EXISTS(SELECT 1 FROM court_retirement_holders nh WHERE nh.user_id=${id})
  AND NOT EXISTS(SELECT 1 FROM staff_members nm WHERE nm.user_id=${id})
  AND NOT EXISTS(SELECT 1 FROM deputy_operator_state nd WHERE nd.user_id=${id})
  AND ${id}<>COALESCE((SELECT value FROM settings WHERE key='adminUserId'),'')
  AND NOT EXISTS(SELECT 1 FROM court_vassals nv WHERE nv.vassal_id=${id} OR nv.lord_id=${id})
- AND EXISTS(SELECT 1 FROM player_saves ns WHERE ns.user_id=${id} AND ns.save_json IS NOT NULL AND COALESCE(json_extract(ns.save_json,'$.state.gameOver'),0)=0 AND json_extract(ns.save_json,'$.state.home') NOT IN ('edo','kyoto_gosho','kagoshima'))
+ AND EXISTS(SELECT 1 FROM player_saves ns WHERE ns.user_id=${id} AND ns.save_json IS NOT NULL AND COALESCE(json_extract(ns.save_json,'$.state.gameOver'),0)=0 AND json_extract(ns.save_json,'$.state.home') NOT IN ('edo','kyoto_gosho','kagoshima','sento_gosho'))
  AND NOT EXISTS(SELECT 1 FROM castle_residents nr JOIN castle_seats nc ON nc.castle_id=nr.castle_id WHERE nr.user_id=${id} AND nc.lord_user_id IS NOT NULL AND nc.lord_user_id<>${id})`;
-const SELECT=`SELECT n.*,nl.name AS lord_name,nw.name AS warrior_name,nw.clan AS warrior_clan,cl.house_id,cl.imperial_house_name,
- (${lordEligible('n.lord_id')}) AS lord_eligible,(${warriorEligible('n.warrior_id')} AND ${shogunateServiceAllowedSql('n.lord_id','n.warrior_id')}) AS warrior_eligible
+const selectSql=now=>`SELECT n.*,nl.name AS lord_name,nw.name AS warrior_name,nw.clan AS warrior_clan,cl.house_id,cl.imperial_house_name,
+ (${lordEligible('n.lord_id',sqlTime(now))}) AS lord_eligible,(${warriorEligible('n.warrior_id')} AND ${shogunateServiceAllowedSql('n.lord_id','n.warrior_id')}) AS warrior_eligible
  FROM court_negotiations n JOIN users nl ON nl.id=n.lord_id JOIN users nw ON nw.id=n.warrior_id LEFT JOIN court_lineages cl ON cl.user_id=n.lord_id`;
 
 // One bounded projection per already-selected identity, with no negotiation
 // amounts, request IDs, saved states or campaign metadata in the public DTO.
 export function courtRelationsSql(id){
- return `json_object('suzerain',json((SELECT json_object('id',cr_person.id,'name',cr_person.name,'houseId',cl.house_id,'imperialHouseName',cl.imperial_house_name) FROM court_vassals v JOIN users cr_person ON cr_person.id=v.lord_id JOIN court_lineages cl ON cl.user_id=cr_person.id WHERE v.vassal_id=${id} AND ${active('cr_person.id')} AND ${shogunateServiceAllowedSql('v.lord_id','v.vassal_id')})),
+ return `json_object('suzerain',json((SELECT json_object('id',cr_person.id,'name',cr_person.name,'houseId',cl.house_id,'imperialHouseName',cl.imperial_house_name) FROM court_vassals v JOIN users cr_person ON cr_person.id=v.lord_id LEFT JOIN court_lineages cl ON cl.user_id=cr_person.id WHERE v.vassal_id=${id} AND ${active('cr_person.id')} AND ${shogunateServiceAllowedSql('v.lord_id','v.vassal_id')})),
  'vassals',json(COALESCE((SELECT json_group_array(json(p.person)) FROM (SELECT json_object('id',cr_person.id,'name',cr_person.name,'clan',cr_person.clan) AS person FROM court_vassals v JOIN users cr_person ON cr_person.id=v.vassal_id WHERE v.lord_id=${id} AND ${active('cr_person.id')} AND ${shogunateServiceAllowedSql('v.lord_id','v.vassal_id')} ORDER BY v.created_at,v.vassal_id LIMIT 50) p),'[]')),
  'vassalCount',(SELECT COUNT(*) FROM court_vassals v JOIN users cr_person ON cr_person.id=v.vassal_id WHERE v.lord_id=${id} AND ${active('cr_person.id')} AND ${shogunateServiceAllowedSql('v.lord_id','v.vassal_id')}))`;
 }
@@ -45,9 +51,9 @@ function dto(row,viewer){
   lord:{id:row.lord_id,name:row.lord_name,houseName:HOUSES[row.house_id]||null,imperialHouseName:row.imperial_house_name||null},
   warrior:{id:row.warrior_id,name:row.warrior_name,clan:row.warrior_clan},offer:JSON.parse(row.offer_json),offeredBy:row.offered_by,
   createdAt:Number(row.created_at),updatedAt:Number(row.updated_at),canAccept:pending&&opponent&&eligible,canCounter:pending&&opponent&&eligible,
-  canReject:pending&&opponent,canCancel:pending&&!opponent,reason:pending&&!eligible?'家柄・所属・本拠の状態が変わったため、この条件では成立できません。':''};
+  canReject:pending&&opponent,canCancel:pending&&!opponent,reason:pending&&!eligible?'身分・所属・本拠の状態が変わったため、この条件では成立できません。':''};
 }
-async function find(ctx,id){return S(ctx.db,SELECT+' WHERE n.id=? AND (n.lord_id=? OR n.warrior_id=?)',id,ctx.user.id,ctx.user.id).first();}
+async function find(ctx,id){return S(ctx.db,selectSql(ctx.now)+' WHERE n.id=? AND (n.lord_id=? OR n.warrior_id=?)',id,ctx.user.id,ctx.user.id).first();}
 async function requireRow(ctx,id){const row=await find(ctx,id);if(!row)ctx.helpers.fail(404,'COURT_NEGOTIATION_NOT_FOUND','この交渉は見つからないか、閲覧できません。');return row;}
 function readId(value,h){if(typeof value!=='string'||!/^cn_[a-f0-9]{32}$/.test(value))h.fail(404,'COURT_NEGOTIATION_NOT_FOUND','この交渉は見つからないか、閲覧できません。');return value;}
 function bundle(raw,h){
@@ -67,16 +73,16 @@ function bodyFor(raw,action,h){
  return body;
 }
 async function eligibility(ctx,lordId,warriorId=null){
- const r=await S(ctx.db,`SELECT EXISTS(SELECT 1 FROM users nq WHERE nq.id=? AND ${lordEligible('nq.id')}) AS lord,
+ const r=await S(ctx.db,`SELECT EXISTS(SELECT 1 FROM users nq WHERE nq.id=? AND ${lordEligible('nq.id',sqlTime(ctx.now))}) AS lord,
   EXISTS(SELECT 1 FROM users nq JOIN users nl ON nl.id=? WHERE nq.id=? AND ${warriorEligible('nq.id')} AND ${shogunateServiceAllowedSql('nl.id','nq.id')}) AS warrior`,lordId,lordId,warriorId||'').first();
  return {lord:!!r.lord,warrior:!!r.warrior};
 }
-async function requireEligible(ctx,lordId,warriorId){const result=await eligibility(ctx,lordId,warriorId);if(lordId===warriorId||!result.lord||!result.warrior)ctx.helpers.fail(409,'COURT_NEGOTIATION_INELIGIBLE','家柄選択済みの公家・皇族と、ほかの主君に仕えていない武家の間で交渉できます。');}
+async function requireEligible(ctx,lordId,warriorId){const result=await eligibility(ctx,lordId,warriorId);if(lordId===warriorId||!result.lord||!result.warrior)ctx.helpers.fail(409,'COURT_NEGOTIATION_INELIGIBLE','現在の上皇・法皇、または家柄選択済みの公家・皇族から、ほかの主君に仕えていない他拠点の武家へ交渉できます。');}
 async function list(ctx){
  const {db,user,url,helpers:h}=ctx,box=url.searchParams.get('box')||'active',limitText=url.searchParams.get('limit')||'20',cursor=url.searchParams.get('cursor');
  if([...url.searchParams.keys()].some(k=>!['box','limit','cursor'].includes(k))||!['active','history'].includes(box)||!/^\d{1,2}$/.test(limitText)||+limitText<1||+limitText>50)h.fail(400,'INVALID_INPUT','交渉一覧の種類と件数（1〜50）を確認してください。');
  let point=null;if(cursor){try{if(!/^[A-Za-z0-9_-]{1,512}$/.test(cursor))throw Error();point=JSON.parse(atob(cursor.replaceAll('-','+').replaceAll('_','/')));}catch{h.fail(400,'INVALID_CURSOR','交渉一覧の続きが正しくありません。');}if(!Array.isArray(point)||point.length!==3||point[0]!==box||!Number.isSafeInteger(point[1])||point[1]<0||!/^cn_[a-f0-9]{32}$/.test(point[2]))h.fail(400,'INVALID_CURSOR','交渉一覧の続きが正しくありません。');}
- const found=R(await S(db,SELECT+` WHERE (n.lord_id=? OR n.warrior_id=?) AND n.status${box==='active'?'=':'<>'}'pending'${point?' AND (n.created_at<? OR (n.created_at=? AND n.id<?))':''} ORDER BY n.created_at DESC,n.id DESC LIMIT ?`,user.id,user.id,...(point?[point[1],point[1],point[2]]:[]),+limitText+1).all()),page=found.slice(0,+limitText),last=page.at(-1),access=await eligibility(ctx,user.id);
+ const found=R(await S(db,selectSql(ctx.now)+` WHERE (n.lord_id=? OR n.warrior_id=?) AND n.status${box==='active'?'=':'<>'}'pending'${point?' AND (n.created_at<? OR (n.created_at=? AND n.id<?))':''} ORDER BY n.created_at DESC,n.id DESC LIMIT ?`,user.id,user.id,...(point?[point[1],point[1],point[2]]:[]),+limitText+1).all()),page=found.slice(0,+limitText),last=page.at(-1),access=await eligibility(ctx,user.id);
  return{ok:true,negotiations:page.map(r=>dto(r,user.id)),nextCursor:found.length>+limitText?btoa(JSON.stringify([box,+last.created_at,last.id])).replaceAll('+','-').replaceAll('/','_').replaceAll('=',''):null,canPropose:access.lord,rules:RULES};
 }
 async function recipient(ctx){
@@ -84,7 +90,7 @@ async function recipient(ctx){
  if([...url.searchParams.keys()].some(k=>k!=='playerId'))h.fail(400,'INVALID_INPUT','相手の領主を指定してください。');
  const target=await h.getUser(db,id);if(!target||target.ban_active)h.fail(404,'PLAYER_NOT_FOUND','相手の領主が見つかりません。');
  const access=await eligibility(ctx,user.id,id),eligible=id!==user.id&&access.lord&&access.warrior;
- return{ok:true,player:{id:target.id,name:target.name,clan:target.clan},eligible,reason:eligible?'':'家柄選択済みの公家・皇族から、ほかの主君に仕えていない武家へ提案できます。'};
+ return{ok:true,player:{id:target.id,name:target.name,clan:target.clan},eligible,reason:eligible?'':'現在の上皇・法皇、または家柄選択済みの公家・皇族から、ほかの主君に仕えていない他拠点の武家へ提案できます。'};
 }
 function authorize(ctx,row,body,action){
  const h=ctx.helpers;if(row.status!=='pending')h.fail(409,'COURT_NEGOTIATION_NOT_PENDING','この交渉はすでに終了しています。');
@@ -104,7 +110,7 @@ async function paymentActor(ctx,user,saved,clock){
 }
 async function paymentStatements(ctx,actor,gateArgs,body,lordId){
  const {db,now,helpers:h}=ctx,{user,save,clock}=actor;
- save.state.log.unshift({turn:save.state.turn,text:user.id===lordId?'交渉が成立し、合意した対価を支払って武家を支配下へ迎えました。':'交渉が成立し、合意した対価を受け取り公家・皇族の主君に仕えました。',kind:'trade'});save.state.log=save.state.log.slice(0,200);save.savedAt=new Date(now).toISOString();
+ save.state.log.unshift({turn:save.state.turn,text:user.id===lordId?'交渉が成立し、合意した対価を支払って領主を支配下へ迎えました。':'交渉が成立し、合意した対価を受け取り主君の支配下へ入りました。',kind:'trade'});save.state.log=save.state.log.slice(0,200);save.savedAt=new Date(now).toISOString();
  const next=h.normalizeGameSave(save,user,now,{clock}),statements=[S(db,`UPDATE player_saves SET save_json=?,revision=revision+1,updated_at=?${user.id===ctx.user.id?',lease_expires_at=?':''} WHERE user_id=? AND ${GATE}`,JSON.stringify(next),now,...(user.id===ctx.user.id?[now+h.syncLease]:[]),user.id,...gateArgs),
   ...h.branchProgressStatements(db,user.id,next,now,GATE,gateArgs,{resolvedElapsedMs:actor.journey.resolvedElapsedMs}),...h.covertIncidentStatements(db,user.id,next,now,GATE,gateArgs),...actor.cpu.statements(GATE,gateArgs)];
  const personal=await h.staffPersonalProgressStatement(db,user,next,now,GATE,gateArgs,actor.journey.game.getStaffPersonalProgress?.());if(personal)statements.push(personal);
@@ -124,7 +130,7 @@ async function commit(ctx,body,digest,id,action){
   guards=[h.roleCommitGuard(user)],payments=[];
  let clock=null;
  if(propose||action==='counter'||action==='accept'){
-  const other=user.id===lordId?warrior:lord;guards.push(h.roleCommitGuard(other),{sql:`EXISTS(SELECT 1 FROM users nq WHERE nq.id=? AND ${lordEligible('nq.id')}) AND EXISTS(SELECT 1 FROM users nq JOIN users nl ON nl.id=? WHERE nq.id=? AND ${warriorEligible('nq.id')} AND ${shogunateServiceAllowedSql('nl.id','nq.id')})`,args:[lordId,lordId,warriorId]});
+  const other=user.id===lordId?warrior:lord;guards.push(h.roleCommitGuard(other),{sql:`EXISTS(SELECT 1 FROM users nq WHERE nq.id=? AND ${lordEligible('nq.id',sqlTime(now))}) AND EXISTS(SELECT 1 FROM users nq JOIN users nl ON nl.id=? WHERE nq.id=? AND ${warriorEligible('nq.id')} AND ${shogunateServiceAllowedSql('nl.id','nq.id')})`,args:[lordId,lordId,warriorId]});
  }
  if(action==='accept'){
   const own=await h.settleWriterCycle(db,user,body.deviceId,body.expectedRevision,now);clock=await h.getWorldClock(db,now);
@@ -135,8 +141,8 @@ async function commit(ctx,body,digest,id,action){
   if(!ownSave.state.worldClock||clock.elapsedMs-ownSave.state.worldClock.elapsedMs>15000)h.fail(409,'CLOCK_STALE','共通時計と本拠を同期してから承諾してください。');
   for(const [person,savedRow]of [[user,own],[other,otherRow]])payments.push(await paymentActor(ctx,person,savedRow,clock));
   const paying=payments.find(p=>p.user.id===lordId),receiving=payments.find(p=>p.user.id===warriorId);
-  if(receiving.save.state.gameOver||receiving.cpu.succession)h.fail(409,'COURT_NEGOTIATION_INELIGIBLE','武家の本拠・所属が変わりました。先に本拠を同期してから条件を確認してください。');
-  for(const key of RESOURCES){const debit=paying.save.state.resources[key],credit=receiving.save.state.resources[key];if(debit<offer[key])h.fail(409,'INSUFFICIENT_ASSETS','公家・皇族の所持資源が、合意した対価に足りません。');if(credit+offer[key]>RULES.balanceLimit)h.fail(409,'ASSET_LIMIT','武家の所持上限を超えるため対価を全額受け取れません。資源を使ってから再度承諾してください。');paying.save.state.resources[key]=debit-offer[key];receiving.save.state.resources[key]=credit+offer[key];}
+  if(receiving.save.state.gameOver||receiving.cpu.succession)h.fail(409,'COURT_NEGOTIATION_INELIGIBLE','相手の領主の本拠・所属が変わりました。先に本拠を同期してから条件を確認してください。');
+  for(const key of RESOURCES){const debit=paying.save.state.resources[key],credit=receiving.save.state.resources[key];if(debit<offer[key])h.fail(409,'INSUFFICIENT_ASSETS','主君となる領主の所持資源が、合意した対価に足りません。');if(credit+offer[key]>RULES.balanceLimit)h.fail(409,'ASSET_LIMIT','相手の領主の所持上限を超えるため対価を全額受け取れません。資源を使ってから再度承諾してください。');paying.save.state.resources[key]=debit-offer[key];receiving.save.state.resources[key]=credit+offer[key];}
   for(const payment of payments)guards.push(payment.journey.branches.guard,payment.cpu.guard,{sql:`EXISTS(SELECT 1 FROM player_saves np WHERE np.user_id=? AND np.revision=? AND json_extract(np.save_json,'$.state.walking.campaignId')=?)`,args:[payment.user.id,payment.row.revision,JSON.parse(payment.row.save_json).state.walking.campaignId]});
   guards.push({sql:'EXISTS(SELECT 1 FROM player_saves np WHERE np.user_id=? AND np.writer_device_id=? AND np.lease_expires_at>?) AND EXISTS(SELECT 1 FROM world_clock WHERE id=? AND revision=? AND running=1)',args:[user.id,body.deviceId,Date.now(),h.worldClockId,clock.revision]});
  }

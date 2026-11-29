@@ -351,6 +351,7 @@
   const taxRate = () => /^\d{1,3}$/.test(taxRateDraft) && num(Number(taxRateDraft), 1, 100) ? Number(taxRateDraft) : null;
   const canTaxAct = () => Boolean(writable(context()) && isTaxHolder() && taxData?.available && taxData.canCollect && taxData.holder?.id === ownerId && taxData.holder.successionId === data.holder.successionId && taxRate() === taxData.ratePercent && taxResource === taxData.resource && !busy && !loading && !rulesLoading && !rulesInterpreting && !taxLoading && !onmyojiLoading && !hasPending());
   const isOnmyojiHolder = () => Boolean(data?.available && data.holder?.id === ownerId && ['retired-emperor', 'cloistered-emperor'].includes(data.holder.kind));
+  const canOpenNegotiations = () => Boolean(allowed(context()) && isOnmyojiHolder() && !busy && !rulesInterpreting && !hasPending());
   const onmyojiRequested = () => ONMYOJI_RESOURCES.every(key => /^\d{1,9}$/.test(onmyojiDraft[key]) && num(Number(onmyojiDraft[key]), 0, ASSET_CAP)) ? Object.fromEntries(ONMYOJI_RESOURCES.map(key => [key, Number(onmyojiDraft[key])])) : null;
   const onmyojiHasCapacity = amounts => Boolean(amounts && onmyojiData && ONMYOJI_RESOURCES.every(key => amounts[key] <= onmyojiData.capacity[key]));
   const canOnmyojiAct = () => Boolean(writable(context()) && isOnmyojiHolder() && onmyojiData?.available && onmyojiData.holder?.id === ownerId && onmyojiData.holder.successionId === data.holder.successionId && onmyojiTarget && onmyojiTarget.playerId !== ownerId && onmyojiRequested() && Object.values(onmyojiRequested()).some(Boolean) && onmyojiHasCapacity(onmyojiRequested()) && !busy && !loading && !rulesLoading && !rulesInterpreting && !taxLoading && !onmyojiLoading && !hasPending());
@@ -579,6 +580,7 @@
         content += `<section class="insei-hero"><div class="insei-heading"><span class="insei-seal" aria-hidden="true">院</span><div><small>仙洞御所・${esc(data.holder.title)}</small><h3>${esc(data.holder.name)}</h3><p>院政Lv.${format(r.level)}・${esc(r.name)}</p></div></div><div class="insei-authority"><div><span>現在の院威</span><strong>${format(r.points)}</strong></div><progress value="${progress}" max="100" aria-label="院威の進行"></progress><small>${r.nextLevelAt == null ? '政務と事業の成果を積み重ねられます。' : '次の段階まで ' + format(r.nextLevelAt - r.points)}</small></div></section>${synergyMarkup()}`;
       } else content += '<div class="insei-empty"><h3>仙洞御所の院政庁</h3><p>上皇・法皇が施策を定め、政務・事業投資・院宣の発布を行う場所です。</p></div>';
       if (data.available) content += `<details class="insei-balance" data-insei-detail="balance"${detail('balance')}><summary>現在の所持資源を確認</summary>${assetsMarkup(data.resources)}</details>`;
+      if (isOnmyojiHolder()) content += `<section class="insei-negotiation-entry" data-stable-key="insei-negotiation-entry"><div><h3>他拠点の領主との主従交渉</h3><p>法皇・上皇から対価を示し、支配下入りを提案できます。相手は承諾・条件の再提示・辞退を選べます。</p></div><button type="button" class="button gold" data-insei="negotiations" ${!canOpenNegotiations() ? 'disabled' : ''}>主従交渉を開く</button></section>`;
       const tabs = TABS.filter(([key]) => (key !== 'history' || data.available) && (key !== 'tax' || isTaxHolder()) && (key !== 'onmyoji' || isOnmyojiHolder()));
       if (!tabs.some(([key]) => key === tab)) tab = 'decrees';
       content += `<nav class="insei-tabs" aria-label="院政庁の項目">${tabs.map(([key, name]) => `<button id="insei-tab-${key}" class="button ${tab === key ? 'is-active' : ''}" data-insei="tab" data-tab="${key}" aria-current="${tab === key ? 'page' : 'false'}">${name}</button>`).join('')}</nav>${confirmMarkup()}<section class="insei-tab-content" aria-label="${tabs.find(i => i[0] === tab)?.[1] || ''}">${tabContent()}</section><p class="insei-footnote">日ごとの回数や院威の段階による利用制限はありません。施策・院威・事業・履歴は、上皇から法皇になっても引き継ぎます。</p>`;
@@ -1021,6 +1023,7 @@
       switch (b.getAttribute('data-insei')) {
         case 'close': close(); break;
         case 'reload': void refreshCurrent(); break;
+        case 'negotiations': if (canOpenNegotiations()) { close(); global.SengokuBridge?.openCourtNegotiations?.(); } break;
         case 'tab': if (TABS.some(t => t[0] === b.getAttribute('data-tab'))) { tab = b.getAttribute('data-tab'); confirmation = null; render(); dialog?.querySelector('#insei-tab-' + tab)?.focus?.({ preventScroll: true }); if (tab === 'rules' && (!worldRules || worldRules.goal !== rulesGoal)) void loadRules(); if (tab === 'tax' && !taxData) void loadTax(); if (tab === 'onmyoji' && !onmyojiData) void loadOnmyoji(); } break;
         case 'prepare': prepare(b.getAttribute('data-kind'), b.getAttribute('data-target')); break;
         case 'cancel': cancelConfirmation(); break;
