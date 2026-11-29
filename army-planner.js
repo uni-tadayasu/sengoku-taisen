@@ -28,7 +28,7 @@
       if(includeGovernors&&assigned.length&&game._facilityEffect){const after={...s.governors};for(const id of assigned)delete after[id];militaryLoss=military-1-game._facilityEffect('military',undefined,after);}
       return {...officer,health:condition,governors:assigned,militaryLoss,mask:SKILL_BITS[officer.skill]||0,effective:Object.fromEntries(STAT_KEYS.map(key=>[key,officer[key]*factor]))};
     });
-    return {rows,military,byId:new Map(rows.map(row=>[row.id,row])),eligible:rows.filter(row=>!stationed.has(row.id)&&(includeGovernors||!governors.has(row.id))),stationed,governors};
+    return {rows,military,byId:new Map(rows.map(row=>[row.id,row])),eligible:rows.filter(row=>!row.health.marching&&!stationed.has(row.id)&&(includeGovernors||!governors.has(row.id))),stationed,governors};
   }
   function stats(rows){
     if(!rows.length)return {lead:35,valor:35,intellect:35,politics:35,count:0};
@@ -38,6 +38,7 @@
     if(!Array.isArray(ids)||!ids.length||ids.length>3||new Set(ids).size!==ids.length)return {ok:false,message:'家臣から重複なく1〜3名を選び直してください。'};
     const s=game.state,owned=new Set(s.officers),stationed=new Set((s.branches||[]).flatMap(row=>row.commanders||[]));
     if(ids.some(id=>!owned.has(id)))return {ok:false,message:'所持武将が変わりました。提案を更新してください。'};
+    if(game.armyHealth(ids)?.officers?.some(row=>row.marching))return {ok:false,message:'提案の武将が進軍中です。待機中の武将で提案を更新してください。'};
     if(ids.some(id=>stationed.has(id)))return {ok:false,message:'提案の武将が支拠点へ配置されています。提案を更新してください。'};
     if(!includeGovernors&&Object.values(s.governors||{}).some(id=>ids.includes(id)))return {ok:false,message:'提案の武将が奉行へ異動しています。提案を更新してください。'};
     return {ok:true};
@@ -71,7 +72,7 @@
     if(!TACTICS.includes(tactic))tactic='balanced';
     const ctx=context(game,includeGovernors),currentIds=[...game.state.army],currentRows=currentIds.map(id=>ctx.byId.get(id)).filter(Boolean),currentStats=stats(currentRows),currentMask=currentRows.reduce((mask,row)=>mask|row.mask,0);
     const base={tactic,includeGovernors,locked:[...new Set(Array.isArray(locked)?locked:[])].slice(0,3),candidateCount:ctx.eligible.length,current:{ids:currentIds,rows:currentRows,stats:currentStats,strength:strength(currentStats,currentMask,tactic)*ctx.military}};
-    if(!ctx.eligible.length)return {...base,ok:false,message:'候補になる家臣がいません。奉行や支拠点の任命状況を確認してください。'};
+    if(!ctx.eligible.length)return {...base,ok:false,message:'候補になる待機中の家臣がいません。進軍・奉行・支拠点の配置を確認してください。'};
     const byId=new Map(ctx.eligible.map(row=>[row.id,row]));
     if(base.locked.some(id=>!byId.has(id)))return {...base,ok:false,message:'固定した武将の任命状況が変わりました。固定を解除して、もう一度提案してください。'};
     const fixed=base.locked.map(id=>byId.get(id)),candidates=ctx.eligible.filter(row=>!base.locked.includes(row.id)),size=Math.min(3,ctx.eligible.length),need=size-fixed.length,currentSet=new Set(currentIds);
@@ -98,3 +99,4 @@
   if(typeof module==='object'&&module.exports)module.exports=api;
   if(global)global.SengokuArmyPlanner=api;
 })(typeof window==='object'?window:globalThis);
+

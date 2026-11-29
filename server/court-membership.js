@@ -59,7 +59,7 @@ function clearTerritories(save,{retainedHome=null}={}){
  // entitlement that can recreate the ordinary holdings surrendered here.
  if(s.cycle){s.cycle.retainedRegions=[];s.cycle.protectedRegions=[];s.cycle.releasedCastles=[];}
  if(retained.length){if(!retainedIds.has(s.home))s.home=retained[0];if(s.cycle&&!retainedIds.has(s.cycle.home))s.cycle.home=s.home;}
- delete s.retainerSupport;s.march=null;s.marchHistory=[];
+ delete s.retainerSupport;GameEngine.setActiveMarches(s,[]);s.marchHistory=[];
  s.walking={...s.walking,campaignId:crypto.randomUUID(),localSession:null};
  s.roaming=GameEngine.normalizeRoamingState(undefined,s.walking.campaignId);
  s.covert=GameEngine.normalizeCovertState(undefined,s.walking.campaignId);

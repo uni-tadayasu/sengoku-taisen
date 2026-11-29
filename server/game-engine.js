@@ -6,6 +6,7 @@
   'use strict';
   const RESOURCES = ['gold', 'rice', 'wood', 'stone'];
   const ASSET_CAP = 100000000;
+  const MAX_CONCURRENT_MARCHES = 3;
   const ECONOMY_RULES=Object.freeze({surplusThresholds:Object.freeze({gold:5000,rice:9000,wood:3000,stone:2500}),surplusMarginalRetention:.25,upgradeMultiplierCap:16,recruitReserveMonths:2,recruitReserveMinimum:Object.freeze({gold:500,rice:1000})});
   function balanceSurplus(rawNet){
     const net={},surplusAdjustment={},retention=ECONOMY_RULES.surplusMarginalRetention;
@@ -434,7 +435,7 @@
     if(changed){state.branches=branches;state.jobs=jobs;}
     return changed;
   }
-  const DATA = {version:2,assetCap:ASSET_CAP,maintenance:MAINTENANCE_RULES,durability:DURABILITY_RULES,staffBaseId:STAFF_BASE_ID,deputyBaseId:DEPUTY_BASE_ID,retiredBaseId:RETIRED_BASE_ID,sentoBuildings:SENTO_BUILDINGS,sentoBuildingLimit:SENTO_BUILDING_LIMIT,sentoRules:Object.freeze({facilityIds:SENTO_BUILDING_IDS,limit:SENTO_BUILDING_LIMIT}),deputyAssets:DEPUTY_ASSETS,courtAdmission:COURT_ADMISSION,branchRules:BRANCH_RULES,branchFacilities:BRANCH_FACILITIES,gacha:GACHA,rankBonuses:RANK_BONUSES,adminAssets:ADMIN_ASSETS,adminClan:ADMIN_CLAN,staffClan:STAFF_CLAN,majorCityIds:MAJOR_CITY_IDS,worldCalendar:WORLD_CALENDAR,regionConquest:REGION_CONQUEST,secondsPerMonth:60,secondsPerCommand:20,buildingLimit:32,ranks:RANKS,evaluationRanks:EVALUATION_RANKS,evaluationMax:EVALUATION_MAX,categories:CATEGORY_LABELS,clans:CLANS,buildings:BUILDINGS,techs:TECHS,castles:CASTLES,tactics:TACTICS,quests:QUESTS,resources:RESOURCES,covert:COVERT_RULES,roaming:{commandCost:1,minTroops:300,historyLimit:20,encounters:ROAMING_ENCOUNTERS,tactics:ROAMING_TACTICS}};
+  const DATA = {version:2,assetCap:ASSET_CAP,maxConcurrentMarches:MAX_CONCURRENT_MARCHES,maintenance:MAINTENANCE_RULES,durability:DURABILITY_RULES,staffBaseId:STAFF_BASE_ID,deputyBaseId:DEPUTY_BASE_ID,retiredBaseId:RETIRED_BASE_ID,sentoBuildings:SENTO_BUILDINGS,sentoBuildingLimit:SENTO_BUILDING_LIMIT,sentoRules:Object.freeze({facilityIds:SENTO_BUILDING_IDS,limit:SENTO_BUILDING_LIMIT}),deputyAssets:DEPUTY_ASSETS,courtAdmission:COURT_ADMISSION,branchRules:BRANCH_RULES,branchFacilities:BRANCH_FACILITIES,gacha:GACHA,rankBonuses:RANK_BONUSES,adminAssets:ADMIN_ASSETS,adminClan:ADMIN_CLAN,staffClan:STAFF_CLAN,majorCityIds:MAJOR_CITY_IDS,worldCalendar:WORLD_CALENDAR,regionConquest:REGION_CONQUEST,secondsPerMonth:60,secondsPerCommand:20,buildingLimit:32,ranks:RANKS,evaluationRanks:EVALUATION_RANKS,evaluationMax:EVALUATION_MAX,categories:CATEGORY_LABELS,clans:CLANS,buildings:BUILDINGS,techs:TECHS,castles:CASTLES,tactics:TACTICS,quests:QUESTS,resources:RESOURCES,covert:COVERT_RULES,roaming:{commandCost:1,minTroops:300,historyLimit:20,encounters:ROAMING_ENCOUNTERS,tactics:ROAMING_TACTICS}};
   DATA.officerHealth=OFFICER_HEALTH_RULES;
   DATA.courtNobles=(root.SENGOKU_OFFICERS||[]).filter(officer=>officer.courtNoble===true);
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -455,20 +456,24 @@
     if(!object(raw)||raw.version!==1||!Number.isSafeInteger(raw.asOfElapsedMs)||raw.asOfElapsedMs<0||raw.asOfElapsedMs>MAX_TURN*60000+59999||!object(raw.values)||Object.keys(raw.values).some(id=>!ownedIds.has(id))||Object.values(raw.values).some(value=>typeof value!=='number'||!Number.isFinite(value)||value<0||value>OFFICER_HEALTH_RULES.max))return null;
     return{version:1,asOfElapsedMs:raw.asOfElapsedMs,values:Object.fromEntries(owned.map(id=>[id,Object.hasOwn(raw.values,id)?Math.round(raw.values[id]*HEALTH_UNITS)/HEALTH_UNITS:OFFICER_HEALTH_RULES.max]))};
   }
-  function officerMarchArmy(state,march=state.march){
-    const ids=march?.profile?.army??march?.army;
-    return Array.isArray(ids)?[...new Set(ids)].filter(id=>state.officers.includes(id)):[];
+  function activeMarches(state){return[state?.march,...(Array.isArray(state?.marchQueue)?state.marchQueue:[])].filter(Boolean);}
+  function setActiveMarches(state,marches){
+    if(!Array.isArray(marches)||marches.length>MAX_CONCURRENT_MARCHES||marches.some(m=>!m||typeof m!=='object'||!walkingId(m.id))||new Set(marches.map(m=>m.id)).size!==marches.length)throw new Error('進軍の保存情報が正しくありません。');
+    state.march=marches[0]||null;state.marchQueue=marches.slice(1);return state;
+  }
+  function officerMarchArmy(state,march){
+    const marches=arguments.length>1?(march?[march]:[]):activeMarches(state),ids=marches.flatMap(m=>m?.profile?.army??m?.army??[]);
+    return[...new Set(ids)].filter(id=>state.officers.includes(id));
   }
   function projectOfficerHealth(state,elapsedMs=officerHealthElapsed(state),options={}){
     const health=normalizeOfficerHealth(state.officerHealth,state);
     if(!health||!Number.isSafeInteger(elapsedMs)||elapsedMs<0||elapsedMs>MAX_TURN*60000+59999)return null;
     const target=Math.max(health.asOfElapsedMs,elapsedMs),from=health.asOfElapsedMs,delta=target-from;
     if(!delta)return health;
-    const march=Object.hasOwn(options,'march')?options.march:state.march,busy=new Set(officerMarchArmy(state,march));
-    const departed=Number.isSafeInteger(march?.departedElapsedMs)?march.departedElapsedMs:from;
-    const busyElapsed=march?Math.max(0,target-Math.max(from,departed)):0;
+    const marches=Object.hasOwn(options,'march')?(options.march?[options.march]:[]):activeMarches(state),busySince=new Map();
+    for(const march of marches){const departed=Number.isSafeInteger(march?.departedElapsedMs)?march.departedElapsedMs:from;for(const id of officerMarchArmy(state,march))busySince.set(id,Math.min(busySince.get(id)??Infinity,departed));}
     for(const id of state.officers){
-      const recovered=delta-(busy.has(id)?busyElapsed:0);
+      const recovered=delta-(busySince.has(id)?Math.max(0,target-Math.max(from,busySince.get(id))):0);
       health.values[id]=Math.min(OFFICER_HEALTH_RULES.max*HEALTH_UNITS,Math.round(health.values[id]*HEALTH_UNITS)+recovered)/HEALTH_UNITS;
     }
     health.asOfElapsedMs=target;
@@ -732,10 +737,10 @@
       ids.add(b.requestId);seqs.add(b.sequence);
       for(const key of ['deployed','ourLost','survivors','enemyTroops','enemyLost','foodCost','commandBefore','commandAfter','prestigeGain','turn'])if(!num(b[key]))invalid();
       if(b.deployed<300||b.deployed>1000000||b.ourLost>b.deployed||b.survivors!==b.deployed-b.ourLost||b.enemyTroops<1||b.enemyLost>b.enemyTroops||b.commandCost!==1||b.commandBefore<1||b.commandBefore>7||b.commandAfter!==b.commandBefore-1||b.prestigeGain>encounter.prestige||!num(b.attackPower,1000000000000)||!num(b.enemyPower,1000000000000)||!obj(b.rewards)||Object.keys(b.rewards).length!==5||!GIFT_FIELDS.every(k=>num(b.rewards[k],encounter.rewards[k])&&(b.won||b.rewards[k]===0)))invalid();
-      let placement={};
+      let placement={};if(b.departureSequence!==undefined){if(!num(b.departureSequence,b.sequence))invalid();placement.departureSequence=b.departureSequence;}
       if(b.unitId!==undefined||b.castleId!==undefined||b.deploymentRevision!==undefined){
         if(!walkingId(b.unitId)||b.unitId.length>90||!CASTLE_BY_ID[b.castleId]||!num(b.deploymentRevision,1000000000)||b.deploymentRevision<1||!new RegExp('^wild_'+b.deploymentRevision+'_'+b.castleId+'_(?:[0-9]|[12][0-9]|3[01])$').test(b.unitId))invalid();
-        placement={unitId:b.unitId,castleId:b.castleId,deploymentRevision:b.deploymentRevision};
+        placement={...placement,unitId:b.unitId,castleId:b.castleId,deploymentRevision:b.deploymentRevision};
         if(b.respawnAt!==undefined){if(b.respawnAt!==null&&!num(b.respawnAt,Number.MAX_SAFE_INTEGER))invalid();placement.respawnAt=b.respawnAt;}
       }
       return {requestId:b.requestId,campaignId,sequence:b.sequence,encounterId:encounter.id,encounterName:encounter.name,tactic:tactic.id,tacticName:tactic.name,won:b.won,deployed:b.deployed,ourLost:b.ourLost,survivors:b.deployed-b.ourLost,enemyTroops:b.enemyTroops,enemyLost:b.enemyLost,attackPower:b.attackPower,enemyPower:b.enemyPower,foodCost:b.foodCost,commandCost:1,commandBefore:b.commandBefore,commandAfter:b.commandAfter,rewards:copy(b.rewards),prestigeGain:b.prestigeGain,turn:b.turn,...placement};
@@ -848,6 +853,11 @@
       return out;
     });
   }
+  function normalizeMarchesState(state){
+    if(state.marchQueue!==undefined&&(!Array.isArray(state.marchQueue)||state.marchQueue.length>=MAX_CONCURRENT_MARCHES||state.marchQueue.some(m=>!m)))throw new Error('進軍の保存情報が正しくありません。');
+    const marches=[normalizeMarch(state.march,state),...(state.marchQueue||[]).map(m=>normalizeMarch(m,state))].filter(Boolean);
+    return setActiveMarches(state,marches);
+  }
   class SengokuEngine {
     constructor(options={}) {
       ADMIN_ACCESS.set(this,options.isAdmin===true);STAFF_ACCESS.set(this,options.isStaff===true);DEPUTY_ACCESS.set(this,options.isDeputy===true);SENTO_ACCESS.set(this,options.isSento===true);COURT_PROTECTION.set(this,options.isCourtProtected===true);COURT_ACCESS.set(this,options.isCourtEmperor===true&&options.isStaff===true&&options.isAdmin!==true);REGENT_ACCESS.set(this,options.isCourtRegent===true&&options.isAdmin!==true&&!this.isCourtEmperor);
@@ -874,7 +884,7 @@
         tech:Object.fromEntries(TECHS.map(t=>[t.id,0])),
         castles:Object.fromEntries(CASTLES.map(c=>[c.id,{owner:c.id===home?clan.name:c.clan===clan.name?'在地衆':c.clan,troops:c.id===home?INITIAL_CASTLE.garrison:Math.round(c.initialTroops*scale),wall:c.id===home?1:c.wall,level:1}])),
         treaties:{},scouted:{},log:[],claimedQuests:[],giftReceipts:[],walking:walkingState(undefined,newWalkingCampaign()),seed:((options.seed??Date.now())>>>0)||123456789,
-        lastBattle:null,march:null,marchHistory:[],stats:{battles:0,wins:0,upgrades:0,recruited:0,researches:0,gachaDraws:0,gachaDuplicates:0,castleUpgrades:0},won:false,gameOver:false
+        lastBattle:null,march:null,marchQueue:[],marchHistory:[],stats:{battles:0,wins:0,upgrades:0,recruited:0,researches:0,gachaDraws:0,gachaDuplicates:0,castleUpgrades:0},won:false,gameOver:false
       };
       if(this.isSento)this.state.sentoDevelopment=newSentoDevelopment();
       this.state.roaming=roamingState(undefined,this.state.walking.campaignId);
@@ -1093,7 +1103,7 @@
     canReleaseCastle(id){return Boolean(CASTLE_BY_ID[id])&&this.state.castles[id]?.owner===this.state.clan&&id!==this.state.home&&!['edo',STAFF_BASE_ID,DEPUTY_BASE_ID,RETIRED_BASE_ID].includes(id);}
     releaseCastle(id){
       if(!this.canReleaseCastle(id))return{...fail('自分の本拠と江戸城・京都御所・鹿児島城を除く、占領中の城を選んでください。'),code:'CASTLE_RELEASE_UNAVAILABLE'};
-      const s=this.state,covert=s.covert;if((covert?.stations||[]).some(unit=>unit.sourceCastleId===id)||(covert?.dispatches||[]).some(unit=>unit.sourceCastleId===id)||s.march?.sourceCastleId===id)return{...fail('この城に関係する配置・派遣部隊を帰還させてから手放してください。'),code:'CASTLE_RELEASE_UNITS_PENDING'};
+      const s=this.state,covert=s.covert;if((covert?.stations||[]).some(unit=>unit.sourceCastleId===id)||(covert?.dispatches||[]).some(unit=>unit.sourceCastleId===id)||activeMarches(s).some(m=>m.sourceCastleId===id))return{...fail('この城に関係する配置・派遣部隊を帰還させてから手放してください。'),code:'CASTLE_RELEASE_UNITS_PENDING'};
       const original=CASTLE_BY_ID[id],castle=s.castles[id],branches=s.branches.filter(branch=>branch.parentCastleId===id),branchIds=new Set(branches.map(branch=>branch.id)),removed=job=>job.kind==='castle'&&job.id===id||job.kind==='branch'&&branchIds.has(job.id),summary={castleId:id,castleName:original.name,removedBranchCount:branches.length,removedJobCount:s.jobs.filter(removed).length,lostGarrisonTroops:castle.troops,lostBranchTroops:branches.reduce((total,branch)=>total+(branch.stationedTroops||0),0),lostReserveTroops:Number(covert?.reserves?.[id]||0)};
       s.castles[id]={owner:original.clan===s.clan?'在地衆':original.clan,troops:Math.round(original.initialTroops*({easy:.8,normal:1,hard:1.2}[s.difficulty]||1)),wall:original.wall,level:1};
       s.branches=s.branches.filter(branch=>!branchIds.has(branch.id));s.jobs=s.jobs.filter(job=>!removed(job));
@@ -1494,7 +1504,7 @@
       const describe=id=>{const officer=this.officer(id);return{id,name:officer?.name||id,rank:officer?.rank||officer?.rarity||''};};
       const assigned=branch?.commanders||[],candidates=s.officers.map(id=>{
         const other=s.branches.find(row=>(row.commanders||[]).includes(id)),governor=Object.entries(s.governors).find(([,officer])=>officer===id);
-        const blocked=reason||(other?(other.id===branchId?'この支拠点に配置済みです。':`${BRANCH_BY_ID[other.id].name}に配置されています。`):s.army.includes(id)?'出陣軍団に編成されています。':assigned.length>=limit?`この支拠点には武将を${limit}名まで配置できます。`:'');
+        const blocked=reason||(officerMarchArmy(s).includes(id)?'進軍中の武将は到着まで配置できません。':other?(other.id===branchId?'この支拠点に配置済みです。':`${BRANCH_BY_ID[other.id].name}に配置されています。`):s.army.includes(id)?'出陣軍団に編成されています。':assigned.length>=limit?`この支拠点には武将を${limit}名まで配置できます。`:'');
         return{...describe(id),available:!blocked,reason:blocked,...(governor?{fromBuildingId:governor[0],fromBuildingName:BUILDINGS.find(row=>row.id===governor[0]).name}: {})};
       });
       return{branchId,limit,available:!reason,reason,commanders:assigned.map(describe),candidates};
@@ -1506,7 +1516,7 @@
       if(!all&&targets[0].reason)return{ok:false,code:'BRANCH_COMMANDER_UNAVAILABLE',message:targets[0].reason,assignments:[],formations:[]};
       const branches=targets.filter(row=>!row.reason).map(({branch})=>({branchId:branch.id,branchName:BRANCH_BY_ID[branch.id].name,limit:branch.parentCastleId==='edo'?1:2,previousCommanders:[...(branch.commanders||[])]}));
       if(!branches.length)return{ok:false,code:'BRANCH_COMMANDER_NO_SLOTS',message:'配置を見直せる、自分の稼働中の支拠点がありません。',assignments:[],formations:[]};
-      const targetIds=new Set(branches.map(branch=>branch.branchId)),reserved=new Set([...s.army,...reservedOfficerIds]),previousBranch=new Map(),governors=new Map();
+      const targetIds=new Set(branches.map(branch=>branch.branchId)),reserved=new Set([...s.army,...officerMarchArmy(s),...reservedOfficerIds]),previousBranch=new Map(),governors=new Map();
       for(const branch of s.branches)for(const id of branch.commanders||[])if(targetIds.has(branch.id))previousBranch.set(id,branch.id);else reserved.add(id);
       for(const [buildingId,id]of Object.entries(s.governors))governors.set(id,{fromBuildingId:buildingId,fromBuildingName:BUILDINGS.find(row=>row.id===buildingId)?.name||buildingId});
       // Inspect the current formation as well as available officers. Another
@@ -2036,6 +2046,7 @@
     searchOfficers(){return this.roster.filter(o=>!this.state.officers.includes(o.id));}
     assignArmy(ids){
       if(!Array.isArray(ids)||ids.length>3||new Set(ids).size!==ids.length||ids.some(id=>!this.state.officers.includes(id)))return fail('家臣から最大3名を重複なく選んでください。');
+      const marching=new Set(officerMarchArmy(this.state));if(ids.some(id=>marching.has(id)&&!this.state.army.includes(id)))return{...fail('進軍中の武将は到着まで別の軍団に編成できません。待機中の武将を選んでください。'),code:'OFFICER_MARCHING'};
       const stationed=this.state.branches.find(branch=>(branch.commanders||[]).some(id=>ids.includes(id)));if(stationed)return fail(`${BRANCH_BY_ID[stationed.id].name}に配置中の武将は、支拠点の配置を解除してから編成してください。`);
       this.state.army=[...ids];for(const key of Object.keys(this.state.governors))if(ids.includes(this.state.governors[key]))delete this.state.governors[key];
       this.log('出陣軍団の編成を更新しました。','army');return{ok:true,message:'軍団編成を更新しました。'};
@@ -2044,6 +2055,7 @@
       if(!BUILDINGS.some(b=>b.id===buildingId))return fail('施設が見つかりません。');
       if(officerId===null||officerId===''){delete this.state.governors[buildingId];return{ok:true,message:'奉行の任命を解除しました。'};}
       if(!this.state.officers.includes(officerId))return fail('家臣から奉行を選んでください。');
+      if(officerMarchArmy(this.state).includes(officerId))return{...fail('進軍中の武将は到着まで奉行に任命できません。'),code:'OFFICER_MARCHING'};
       const stationed=this.state.branches.find(branch=>(branch.commanders||[]).includes(officerId));if(stationed)return fail(`${BRANCH_BY_ID[stationed.id].name}に配置中の武将は、支拠点の配置を解除してから任命してください。`);
       if(!this.buildingCatalog().some(building=>building.id===buildingId))return fail('仙洞御所の12種類の施設から任命先を選んでください。');
       if(this.buildingLevel(buildingId)<1)return fail('先にこの施設を建設してください。');
@@ -2058,7 +2070,7 @@
       // active Kagoshima facilities. Keep them out of both automatic matchers;
       // shared facility IDs remain part of the selected town's existing posts.
       const preserved=this.canManageRetainedDomestic()&&this.isSentoDomestic()?Object.fromEntries(Object.entries(s.governors).filter(([id])=>!SENTO_BUILDING_SET.has(id)&&s.buildings[id]>0)):{},reservedOfficerIds=Object.values(preserved);
-      const branchPlan=this.branchCommanderAutoPlan('all',{reservedOfficerIds}),branchAssignments=branchPlan.ok?branchPlan.assignments:[],branchFormations=branchPlan.ok?branchPlan.formations:[],branchAssignedCount=branchAssignments.length,branchChangedCount=branchPlan.changedCount||0,branchReplacedCount=branchPlan.replacedCount||0,branchRetainedCount=branchPlan.retainedCount||0,branchReleasedCount=branchPlan.releasedCount||0,formations=new Map(branchFormations.map(formation=>[formation.branchId,formation.commanders])),army=new Set([...s.army,...s.branches.flatMap(branch=>formations.get(branch.id)||branch.commanders||[]),...reservedOfficerIds]);
+      const branchPlan=this.branchCommanderAutoPlan('all',{reservedOfficerIds}),branchAssignments=branchPlan.ok?branchPlan.assignments:[],branchFormations=branchPlan.ok?branchPlan.formations:[],branchAssignedCount=branchAssignments.length,branchChangedCount=branchPlan.changedCount||0,branchReplacedCount=branchPlan.replacedCount||0,branchRetainedCount=branchPlan.retainedCount||0,branchReleasedCount=branchPlan.releasedCount||0,formations=new Map(branchFormations.map(formation=>[formation.branchId,formation.commanders])),army=new Set([...s.army,...officerMarchArmy(s),...s.branches.flatMap(branch=>formations.get(branch.id)||branch.commanders||[]),...reservedOfficerIds]);
       const officers=this.officerViews([...new Set(s.officers)].filter(id=>!army.has(id)).sort()).filter(Boolean);
       const facilityCount=facilities.length,candidateCount=officers.length,columnCount=Math.max(facilityCount,candidateCount),bonuses=facilities.map(b=>officers.map(o=>governorBonusForCategory(b.category,o)));
       // One point of actual suitability outweighs every possible retention
@@ -2323,11 +2335,11 @@
       const attackPower=ctx?.attackPower??Math.max(1,Math.round(power)),ratio=attackPower/e.enemyPower,won=attackPower>=e.enemyPower;
       const rate=won?clamp(.045+.13/Math.max(1,ratio),.045,.175):clamp(.2+.14/Math.max(.25,ratio),.22,.65);
       const ourLost=Math.min(troops,Math.max(1,Math.ceil(troops*rate*t.loss*((ctx?ctx.medic:skills.includes('medic'))?.85:1))));
-      const guard=this._marchBusy()||this._guard();let reason=guard?.message||'';
+      const guard=this._marchBusy()||this._marchArmyBusy()||this._guard();let reason=guard?.message||'';
       if(!reason&&!(ctx?ctx.army.length:a.count))reason='軍団に武将を1名以上編成してください。';
       if(!reason&&!ctx&&s.resources.rice<foodCost)reason='出陣に必要な兵糧が足りません。';
       if(!reason&&s.roaming.sequence>=10000000)reason='野良兵戦の記録上限に達しました。';
-      return{ok:!reason,message:reason||'出陣できます。',encounter:e,tactic:t.id,tacticName:t.name,troops,maxTroops,commandCost:1,foodCost,attackPower,enemyPower:e.enemyPower,enemyTroops:e.enemyTroops,predictedWin:won,expectedLoss:ourLost,ratio,rewards:won?copy(e.rewards):Object.fromEntries(GIFT_FIELDS.map(k=>[k,0])),tactics:copy(ROAMING_TACTICS),travel:this._attackTravel('roaming',encounterId,options)};
+      return{ok:!reason,...(guard?.code?{code:guard.code}:{}),message:reason||'出陣できます。',encounter:e,tactic:t.id,tacticName:t.name,troops,maxTroops,commandCost:1,foodCost,attackPower,enemyPower:e.enemyPower,enemyTroops:e.enemyTroops,predictedWin:won,expectedLoss:ourLost,ratio,rewards:won?copy(e.rewards):Object.fromEntries(GIFT_FIELDS.map(k=>[k,0])),tactics:copy(ROAMING_TACTICS),travel:this._attackTravel('roaming',encounterId,options)};
     }
     _marchElapsed(){return Math.round(this.state.turn*60000+this.state.realtime.elapsed*1000);}
     _attackTravel(kind,targetId,options={}){
@@ -2337,19 +2349,22 @@
       const sources=this.ownedCastles().filter(c=>c.neighbors.includes(targetCastleId)).map(c=>c.id);
       return rules.nearest(sources,targetCastleId,branch?{branchDirection:branch.direction}:{});
     }
-    reservedTroops(){const m=this.state.march;return m&&m.kind!=='rally'?m.troops:0;}
+    reservedTroops(){return activeMarches(this.state).reduce((total,m)=>total+(m.kind==='rally'?0:m.troops),0);}
     availableTroopCapacity(){return Math.max(0,this.troopCapacity()-this.reservedTroops());}
     // Imported and recalled soldiers use the ownership ceiling; reserve room
     // for the main army already travelling so its return cannot discard troops.
     troopTransportCapacity(){return Math.max(0,ASSET_CAP-this.reservedTroops());}
-    getMarchStatus(){const m=this.state.march;if(!m)return null;return{...copy(m),status:'marching',timeBasis:'world',...(m.options?.requestId?{requestId:m.options.requestId}:{}),remainingMs:Math.max(0,m.arrivesElapsedMs-this._marchElapsed())};}
-    _marchBusy(){return this.state.march&&!MARCH_CONTEXT.has(this)?{ok:false,code:'MARCH_ACTIVE',message:'出陣中の軍団が到着するまで、次の出陣をお待ちください。',march:this.getMarchStatus()}:null;}
+    getMarchStatuses(){return activeMarches(this.state).map(m=>({...copy(m),status:'marching',timeBasis:'world',...(m.options?.requestId?{requestId:m.options.requestId}:{}),remainingMs:Math.max(0,m.arrivesElapsedMs-this._marchElapsed())}));}
+    getMarchStatus(id){return this.getMarchStatuses().find(m=>id===undefined||m.id===id)||null;}
+    _marchBusy(){return activeMarches(this.state).length>=MAX_CONCURRENT_MARCHES&&!MARCH_CONTEXT.has(this)?{ok:false,code:'MARCH_ACTIVE',message:'進軍は同時に3件までです。部隊の到着後に次の出陣ができます。',march:this.getMarchStatus(),marches:this.getMarchStatuses(),limit:MAX_CONCURRENT_MARCHES}:null;}
+    _marchArmyBusy(){const busy=new Set(officerMarchArmy(this.state));return !MARCH_CONTEXT.has(this)&&this.state.army.some(id=>busy.has(id))?{ok:false,code:'OFFICER_MARCHING',message:'軍団に進軍中の武将が含まれています。別の武将で軍団を編成してから出陣してください。'}:null;}
     _departMarch(kind,targetId,tactic,troops,options={}){
-      const s=this.state,old=s.march;
+      const s=this.state,active=activeMarches(s);
       const matches=m=>m.kind===kind&&(kind==='roaming'?m.encounterId===targetId&&(m.options?.deploymentUnit?.unitId||null)===(options.deploymentUnit?.unitId||options.unitId||null)&&(m.options?.requestId||null)===(options.requestId||null)&&m.options?.campaignId===options.campaignId&&m.options?.sequence===options.sequence&&(m.options?.deploymentUnit?.castleId||null)===(options.deploymentUnit?.castleId||options.castleId||null)&&(m.options?.deploymentUnit?.deploymentRevision||null)===(options.deploymentUnit?.deploymentRevision||options.deploymentRevision||null):kind==='branch'?m.targetBranchId===targetId:m.targetCastleId===targetId)&&m.tactic===tactic&&m.troops===troops;
       const cancelled=kind==='roaming'?s.marchHistory.find(m=>m.kind==='roaming'&&m.status==='cancelled'&&m.options?.requestId===options.requestId):null;
       if(cancelled){if(!matches(cancelled))return{ok:false,code:'REQUEST_ID_REUSED',message:'この操作番号は別の出陣に使われています。'};return{ok:true,accepted:false,marching:false,cancelled:true,idempotent:true,march:{...copy(cancelled),requestId:cancelled.options.requestId,timeBasis:'world',remainingMs:0},message:cancelled.message};}
-      if(old){if(old.authority==='local'&&kind==='roaming'&&old.options?.requestId===options.requestId&&!matches(old))return{ok:false,code:'REQUEST_ID_REUSED',message:'この操作番号は別の出陣に使われています。'};if(old.authority==='local'&&matches(old))return{ok:true,accepted:true,marching:true,idempotent:true,march:this.getMarchStatus(),message:'この部隊はすでに進軍中です。'};return this._marchBusy();}
+      const old=active.find(m=>m.authority==='local'&&(kind==='roaming'&&m.options?.requestId===options.requestId||matches(m)));
+      if(old){if(!matches(old))return{ok:false,code:'REQUEST_ID_REUSED',message:'この操作番号は別の出陣に使われています。'};return{ok:true,accepted:true,marching:true,idempotent:true,march:this.getMarchStatus(old.id),message:'この部隊はすでに進軍中です。'};}
       if(!Number.isSafeInteger(troops))return fail('出陣兵数は整数で指定してください。');
       if(kind==='roaming'){
         const r=s.roaming,{requestId,campaignId,sequence}=options;
@@ -2358,6 +2373,7 @@
         if(sequence!==r.sequence)return{ok:false,code:'ROAMING_SEQUENCE_CHANGED',message:'出陣記録が更新されています。最新の内容を確認してください。'};
         if((options.unitId!==undefined||options.castleId!==undefined||options.deploymentRevision!==undefined)&&(!validRoamingUnit(options.deploymentUnit,targetId)||options.unitId!==options.deploymentUnit.unitId||options.castleId!==options.deploymentUnit.castleId||options.deploymentRevision!==options.deploymentUnit.deploymentRevision))return{ok:false,code:'ROAMING_MAP_REQUIRED',message:'地図の配置部隊を選び直してください。'};
       }
+      const busy=this._marchBusy()||this._marchArmyBusy();if(busy)return busy;
       const p=kind==='castle'?this.previewBattle(targetId,tactic,troops):kind==='branch'?this.previewBranchBattle(targetId,tactic,troops):this.previewRoamingBattle(targetId,tactic,troops,options);
       if(!p.ok)return{ok:false,code:p.code,message:p.message};
       const travel=this._attackTravel(kind,targetId,options);if(!travel)return fail('出陣元と目的地の距離を確認できません。');
@@ -2368,35 +2384,39 @@
         march.encounterId=targetId;march.options={requestId:options.requestId,campaignId:options.campaignId,sequence:options.sequence};if(Number.isSafeInteger(options.respawnSeconds)&&options.respawnSeconds>=60&&options.respawnSeconds<=3600)march.options.respawnSeconds=options.respawnSeconds;
         if(options.deploymentUnit){march.options.deploymentUnit=Object.fromEntries(['unitId','castleId','encounterId','deploymentRevision','slot','troops'].map(k=>[k,options.deploymentUnit[k]]));march.options.deploymentUnit.available=true;for(const key of ['unitId','castleId','deploymentRevision'])march.options[key]=options.deploymentUnit[key];}
       }else march.targetOwner=s.castles[travel.targetCastleId].owner;
-      this._pay({rice:p.foodCost});s.command--;s.troops-=troops;s.march=march;
+      this._pay({rice:p.foodCost});s.command--;s.troops-=troops;setActiveMarches(s,[...active,march]);
       const destination=kind==='branch'?p.castleName:kind==='roaming'?p.encounter.name:travel.targetName,message=`${travel.sourceName}から${destination}へ${troops.toLocaleString()}人が出陣しました。到着まで${travelRules().formatDuration(travel.durationMs)}（1倍速）。`;
-      this.log(message,'march');return{ok:true,accepted:true,marching:true,idempotent:false,march:this.getMarchStatus(),message};
+      this.log(message,'march');return{ok:true,accepted:true,marching:true,idempotent:false,march:this.getMarchStatus(march.id),message};
     }
     departAttack(castleId,tactic='balanced',troops=this.state.troops){return this._departMarch('castle',castleId,tactic,troops);}
     departBranchAttack(branchId,tactic='balanced',troops=this.state.troops){return this._departMarch('branch',branchId,tactic,troops);}
     departRoamingBattle(encounterId,tactic='balanced',troops=Math.min(this.state.troops,this.troopCapacity()),options={}){return this._departMarch('roaming',encounterId,tactic,troops,options);}
     _finishMarch(march,status,message,battle){const record={...copy(march),status,resolvedElapsedMs:this._marchElapsed(),message,...(battle?{battle:copy(battle)}:{})};this.state.marchHistory.unshift(record);this.state.marchHistory=this.state.marchHistory.slice(0,20);return copy(record);}
-    _cancelMarch(message){const m=this.state.march;if(!m||m.authority!=='local')return null;this.state.officerHealth=projectOfficerHealth(this.state);this.state.march=null;this.state.troops=Math.min(ASSET_CAP,this.state.troops+m.troops);this.state.resources.rice=Math.min(ASSET_CAP,this.state.resources.rice+m.foodCost);this.state.command=Math.min(this.commandMax(),this.state.command+m.commandCost);this.log(message,'march');return this._finishMarch(m,'cancelled',message);}
+    _cancelMarch(message,id=this.state.march?.id){const active=activeMarches(this.state),m=active.find(v=>v.id===id);if(!m||m.authority!=='local')return null;this.state.officerHealth=projectOfficerHealth(this.state);setActiveMarches(this.state,active.filter(v=>v.id!==m.id));this.state.troops=Math.min(ASSET_CAP,this.state.troops+m.troops);this.state.resources.rice=Math.min(ASSET_CAP,this.state.resources.rice+m.foodCost);this.state.command=Math.min(this.commandMax(),this.state.command+m.commandCost);this.log(message,'march');return this._finishMarch(m,'cancelled',message);}
     resolveDueMarches(){
-      const s=this.state,m=s.march;if(!m||m.authority!=='local'||MARCH_CONTEXT.has(this))return[];
-      const cancel=message=>[this._cancelMarch(message)];
+      if(MARCH_CONTEXT.has(this))return[];
+      const results=[];for(const m of activeMarches(this.state).filter(m=>m.authority==='local').sort((a,b)=>a.arrivesElapsedMs-b.arrivesElapsedMs||a.departedElapsedMs-b.departedElapsedMs||a.id.localeCompare(b.id))){const result=this._resolveMarch(m.id);if(result)results.push(result);}return results;
+    }
+    _resolveMarch(id){
+      const s=this.state,m=activeMarches(s).find(m=>m.id===id);if(!m||m.authority!=='local'||MARCH_CONTEXT.has(this))return null;
+      const cancel=message=>this._cancelMarch(message,m.id);
       if(m.campaignId!==s.walking.campaignId||m.cycle!==s.cycle.index||m.clan!==s.clan)return cancel('物語・周回・所属の変更により出陣を中止し、兵と出陣費用を戻しました。');
       if(s.gameOver||s.castles[m.sourceCastleId]?.owner!==s.clan)return cancel('出陣元を失ったため、部隊は帰還しました。兵と出陣費用を戻しました。');
-      if(this._marchElapsed()<m.arrivesElapsedMs)return[];
+      if(this._marchElapsed()<m.arrivesElapsedMs)return null;
       if(m.kind!=='roaming'&&s.castles[m.targetCastleId]?.owner!==m.targetOwner)return cancel('到着前に攻撃先の領主が変わったため、部隊は帰還しました。兵と出陣費用を戻しました。');
-      const snapshot=copy(s);s.march=null;s.troops+=m.troops;MARCH_CONTEXT.set(this,{...copy(m.profile),seed:m.seed,commandBefore:m.commandBefore});
+      const snapshot=copy(s);s.officerHealth=projectOfficerHealth(s);setActiveMarches(s,activeMarches(s).filter(v=>v.id!==m.id));s.troops+=m.troops;MARCH_CONTEXT.set(this,{...copy(m.profile),seed:m.seed,commandBefore:m.commandBefore,departureSequence:m.options?.sequence});
       let result;
-      try{result=m.kind==='castle'?this.attack(m.targetCastleId,m.tactic,m.troops):m.kind==='branch'?this.attackBranch(m.targetBranchId,m.tactic,m.troops):this.battleRoaming(m.encounterId,m.tactic,m.troops,m.options);}
+      try{result=m.kind==='castle'?this.attack(m.targetCastleId,m.tactic,m.troops):m.kind==='branch'?this.attackBranch(m.targetBranchId,m.tactic,m.troops):this.battleRoaming(m.encounterId,m.tactic,m.troops,{...m.options,sequence:s.roaming.sequence});}
       catch(error){for(const key of Object.keys(s))delete s[key];Object.assign(s,snapshot);throw error;}
       finally{MARCH_CONTEXT.delete(this);}
       if(!result.ok){for(const key of Object.keys(s))delete s[key];Object.assign(s,snapshot);return cancel(`出陣を中止しました。${result.message} 兵と出陣費用を戻しました。`);}
-      s.troops=Math.min(ASSET_CAP,s.troops);return[this._finishMarch(m,'resolved',result.message,result.battle)];
+      s.troops=Math.min(ASSET_CAP,s.troops);return this._finishMarch(m,'resolved',result.message,result.battle);
     }
     battleRoaming(encounterId,tactic,troops,options={}){
       const s=this.state,r=s.roaming,{requestId,campaignId,sequence}=options;
       if(!walkingId(requestId)||requestId.length>90||campaignId!==s.walking.campaignId||campaignId!==r.campaignId||!Number.isSafeInteger(sequence)||sequence<0)return{ok:false,code:'ROAMING_SCOPE_CHANGED',message:'物語と出陣の操作番号を確認してください。'};
       const prior=r.history.find(b=>b.requestId===requestId);
-      if(prior){if(prior.encounterId!==encounterId||prior.tactic!==tactic||prior.deployed!==troops||prior.sequence!==sequence||(prior.unitId||null)!==(options.deploymentUnit?.unitId||options.unitId||null)||(prior.castleId||null)!==(options.deploymentUnit?.castleId||options.castleId||null)||(prior.deploymentRevision||null)!==(options.deploymentUnit?.deploymentRevision||options.deploymentRevision||null))return{ok:false,code:'REQUEST_ID_REUSED',message:'この操作番号は別の出陣に使われています。'};return{ok:true,idempotent:true,battle:copy(prior),message:'記録済みの戦果を表示しました。'};}
+      if(prior){if(prior.encounterId!==encounterId||prior.tactic!==tactic||prior.deployed!==troops||(prior.departureSequence??prior.sequence)!==sequence||(prior.unitId||null)!==(options.deploymentUnit?.unitId||options.unitId||null)||(prior.castleId||null)!==(options.deploymentUnit?.castleId||options.castleId||null)||(prior.deploymentRevision||null)!==(options.deploymentUnit?.deploymentRevision||options.deploymentRevision||null))return{ok:false,code:'REQUEST_ID_REUSED',message:'この操作番号は別の出陣に使われています。'};return{ok:true,idempotent:true,battle:copy(prior),message:'記録済みの戦果を表示しました。'};}
       if(sequence!==r.sequence)return{ok:false,code:'ROAMING_SEQUENCE_CHANGED',message:'出陣記録が更新されています。最新の内容を確認してください。'};
       if((options.unitId!==undefined||options.castleId!==undefined||options.deploymentRevision!==undefined)&&(!validRoamingUnit(options.deploymentUnit,encounterId)||options.unitId!==options.deploymentUnit.unitId||options.castleId!==options.deploymentUnit.castleId||options.deploymentRevision!==options.deploymentUnit.deploymentRevision))return{ok:false,code:'ROAMING_MAP_REQUIRED',message:'地図の配置部隊を選び直してください。'};
       const p=this.previewRoamingBattle(encounterId,tactic,troops,options);if(!p.ok)return fail(p.message);
@@ -2405,6 +2425,7 @@
       const paid={...s.resources,magatama:s.magatama};if(won){this._gain(e.rewards);s.prestige=Math.min(ASSET_CAP,s.prestige+e.prestige);r.wins++;}
       const rewards=Object.fromEntries(GIFT_FIELDS.map(k=>[k,(k==='magatama'?s.magatama:s.resources[k])-paid[k]]));
       const battle={requestId,campaignId,sequence,encounterId:e.id,encounterName:e.name,tactic,tacticName:p.tacticName,won,deployed:troops,ourLost:p.expectedLoss,survivors:troops-p.expectedLoss,enemyTroops:p.enemyTroops,enemyLost:won?p.enemyTroops:Math.min(p.enemyTroops-1,Math.floor(p.enemyTroops*clamp(p.ratio*.5,.05,.8))),attackPower:p.attackPower,enemyPower:p.enemyPower,foodCost:p.foodCost,commandCost:1,commandBefore,commandAfter:commandBefore-1,rewards,prestigeGain:s.prestige-prestigeBefore,turn:s.turn};
+      const departureSequence=MARCH_CONTEXT.get(this)?.departureSequence;if(Number.isSafeInteger(departureSequence)&&departureSequence!==sequence)battle.departureSequence=departureSequence;
       if(e.unitId){
         Object.assign(battle,{unitId:e.unitId,castleId:e.castleId,deploymentRevision:e.deploymentRevision});
         // The respawn window opens when the arrival settles, in wall time even when the world clock is catching up.
@@ -2436,13 +2457,13 @@
       const condition=c.durability.fortificationFactor,defensePower=(c.troops*(1+c.wall*.11*wallFactor*condition)+c.wall*130*wallFactor*condition)*(s.difficulty==='hard'?1.1:s.difficulty==='easy'?.9:1)*(1+(c.level-1)*.04*condition);
       const ratio=attackPower/Math.max(1,defensePower);
       const chance=ratio>=2.2?.99:ratio<=.45?.02:clamp(.5+Math.log(ratio)*.65,.05,.97);
-      const court=this.courtAttackPermission(s.home,castleId),branchGate=this.parentAttackPermission(castleId);let reason='';if(this._marchBusy())reason=this._marchBusy().message;else if(s.gameOver)reason='本拠を失っています。';else if(!court.ok)reason=court.message;else if(c.owner===s.clan)reason='この城はすでに自領です。';else if(!branchGate.ok)reason=branchGate.message;else if(!this.canOwnCastle(castleId)&&castleId!==DEPUTY_BASE_ID)reason=castleId===STAFF_BASE_ID?'京都御所はスタッフ専用のため出陣できません。':'この城への出陣条件を満たしていません。';else if(!this.adjacentTargets().some(a=>a.id===castleId))reason='自領に隣接する城へ出陣できます。';else if((s.treaties[c.owner]||0)>s.turn)reason='同盟期間中の勢力には出陣できません。';else if(!Number.isSafeInteger(troops)||n<300||n>s.troops)reason='出陣兵数は300人以上、現在の兵数以下の整数で指定してください。';else if(!ctx&&s.command<1)reason='指示の回復をお待ちください（1倍速で20秒に1回）。';else if(!ctx&&s.resources.rice<foodCost)reason='出陣に必要な兵糧が足りません。';
-      return{ok:!reason,...(!court.ok?{code:court.code}:!branchGate.ok&&reason===branchGate.message?{code:branchGate.code,branchIds:branchGate.branchIds}:{}),message:reason||'出陣できます。',castleId,castleName:c.name,durability:c.durability,tactic,troops:n,enemyTroops:c.troops,attackPower:Math.round(attackPower),defensePower:Math.round(defensePower),winChance:Math.round(chance*100),foodCost,scouted:(s.scouted[castleId]||0)>s.turn,ratio,tactics:TACTICS,travel:this._attackTravel('castle',castleId)};
+      const court=this.courtAttackPermission(s.home,castleId),branchGate=this.parentAttackPermission(castleId),marchGuard=this._marchBusy()||this._marchArmyBusy();let reason='';if(marchGuard)reason=marchGuard.message;else if(s.gameOver)reason='本拠を失っています。';else if(!court.ok)reason=court.message;else if(c.owner===s.clan)reason='この城はすでに自領です。';else if(!branchGate.ok)reason=branchGate.message;else if(!this.canOwnCastle(castleId)&&castleId!==DEPUTY_BASE_ID)reason=castleId===STAFF_BASE_ID?'京都御所はスタッフ専用のため出陣できません。':'この城への出陣条件を満たしていません。';else if(!this.adjacentTargets().some(a=>a.id===castleId))reason='自領に隣接する城へ出陣できます。';else if((s.treaties[c.owner]||0)>s.turn)reason='同盟期間中の勢力には出陣できません。';else if(!Number.isSafeInteger(troops)||n<300||n>s.troops)reason='出陣兵数は300人以上、現在の兵数以下の整数で指定してください。';else if(!ctx&&s.command<1)reason='指示の回復をお待ちください（1倍速で20秒に1回）。';else if(!ctx&&s.resources.rice<foodCost)reason='出陣に必要な兵糧が足りません。';
+      return{ok:!reason,...(marchGuard?{code:marchGuard.code}:!court.ok?{code:court.code}:!branchGate.ok&&reason===branchGate.message?{code:branchGate.code,branchIds:branchGate.branchIds}:{}),message:reason||'出陣できます。',castleId,castleName:c.name,durability:c.durability,tactic,troops:n,enemyTroops:c.troops,attackPower:Math.round(attackPower),defensePower:Math.round(defensePower),winChance:Math.round(chance*100),foodCost,scouted:(s.scouted[castleId]||0)>s.turn,ratio,tactics:TACTICS,travel:this._attackTravel('castle',castleId)};
     }
     previewBranchBattle(branchId,tactic='balanced',troops=this.state.troops){
       const branch=this.branch(branchId),s=this.state;if(!branch)return{ok:false,code:'BRANCH_NOT_FOUND',message:'攻撃する支拠点が見つかりません。'};
-      const parent=this.castle(branch.parentCastleId),base=this.previewBattle(branch.parentCastleId,tactic,troops),defense=this.branchDefense(branchId,tactic,MARCH_CONTEXT.get(this)?.siege??s.tech.siege),court=this.courtAttackPermission(s.home,branch.parentCastleId),guard=this._marchBusy()||this._guard(),t=TACTICS.find(row=>row.id===tactic);let reason='',code;
-      if(!court.ok){reason=court.message;code=court.code;}else if(!t)reason='戦法を選んでください。';else if(guard)reason=guard.message;else if(branch.level<1){reason='建設中の支拠点には攻撃できません。';code='BRANCH_UNBUILT';}else if(branch.fallen){reason='この支拠点はすでに陥落しています。';code='BRANCH_FALLEN';}else if(parent.owner===s.clan)reason='自分の支拠点には攻撃できません。';else if(!this.ownedCastles().some(castle=>castle.neighbors.includes(branch.parentCastleId)))reason='自領に隣接する大都市の支拠点へ出陣できます。';else if((s.treaties[parent.owner]||0)>s.turn)reason='同盟期間中の勢力には出陣できません。';else if(!Number.isSafeInteger(troops)||troops<300||troops>s.troops)reason='出陣兵数は300人以上、現在の兵数以下の整数で指定してください。';else if(!MARCH_CONTEXT.has(this)&&s.resources.rice<base.foodCost)reason='出陣に必要な兵糧が足りません。';
+      const parent=this.castle(branch.parentCastleId),base=this.previewBattle(branch.parentCastleId,tactic,troops),defense=this.branchDefense(branchId,tactic,MARCH_CONTEXT.get(this)?.siege??s.tech.siege),court=this.courtAttackPermission(s.home,branch.parentCastleId),guard=this._marchBusy()||this._marchArmyBusy()||this._guard(),t=TACTICS.find(row=>row.id===tactic);let reason='',code;
+      if(!court.ok){reason=court.message;code=court.code;}else if(!t)reason='戦法を選んでください。';else if(guard){reason=guard.message;code=guard.code;}else if(branch.level<1){reason='建設中の支拠点には攻撃できません。';code='BRANCH_UNBUILT';}else if(branch.fallen){reason='この支拠点はすでに陥落しています。';code='BRANCH_FALLEN';}else if(parent.owner===s.clan)reason='自分の支拠点には攻撃できません。';else if(!this.ownedCastles().some(castle=>castle.neighbors.includes(branch.parentCastleId)))reason='自領に隣接する大都市の支拠点へ出陣できます。';else if((s.treaties[parent.owner]||0)>s.turn)reason='同盟期間中の勢力には出陣できません。';else if(!Number.isSafeInteger(troops)||troops<300||troops>s.troops)reason='出陣兵数は300人以上、現在の兵数以下の整数で指定してください。';else if(!MARCH_CONTEXT.has(this)&&s.resources.rice<base.foodCost)reason='出陣に必要な兵糧が足りません。';
       const ratio=(base.attackPower||0)/Math.max(1,defense?.power||1),chance=ratio>=2.2?.99:ratio<=.45?.02:clamp(.5+Math.log(ratio)*.65,.05,.97);
       return{...base,ok:!reason,code,message:reason||'支拠点へ出陣できます。',branchId,parentCastleId:branch.parentCastleId,castleId:branch.parentCastleId,castleName:branch.name,durability:branch.durability,branchLevel:branch.level,enemyTroops:defense?.force||0,defensePower:defense?.power||0,ratio,winChance:Math.round(chance*100),captured:false,travel:this._attackTravel('branch',branchId)};
     }
@@ -2549,12 +2570,13 @@
     }
     planStrategy(policy){
       if(!validStrategy(policy))return{ok:false,action:'stop',code:'INVALID_STRATEGY',reason:'作戦の設定を読み取り直してください。'};
-      const s=this.state,anchor=strategyAnchor(this),battles=s.stats.battles-policy.anchor.startBattles,progress={battles:Math.max(0,battles),maxBattles:policy.maxBattles,remaining:Math.max(0,policy.maxBattles-Math.max(0,battles))};
+      const s=this.state,anchor=strategyAnchor(this),active=activeMarches(s),pending=active.filter(m=>['castle','branch'].includes(m.kind)).length,battles=s.stats.battles-policy.anchor.startBattles,progress={battles:Math.max(0,battles),pending,maxBattles:policy.maxBattles,remaining:Math.max(0,policy.maxBattles-Math.max(0,battles)-pending)};
       const result=(action,code,reason,extra={})=>({ok:true,action,code,reason,progress,alternatives:[],...extra});
       if(Object.keys(anchor).some(k=>k!=='startBattles'&&anchor[k]!==policy.anchor[k])||battles<0)return result('stop','STRATEGY_SCOPE_CHANGED','物語・周回・本拠・役職が変わったため、作戦を開始し直してください。');
-      if(s.march)return result('wait','STRATEGY_MARCHING','出陣中の軍団の到着と戦果を待っています。',{march:this.getMarchStatus()});
       if(policy.hold||policy.maxBattles===0)return result('stop','STRATEGY_HOLD','攻撃せず待機する作戦です。');
       if(battles>=policy.maxBattles||s.stats.battles>=BATTLE_COUNTER_MAX)return result('stop','STRATEGY_LIMIT','設定した出陣回数に達しました。');
+      if(active.length>=MAX_CONCURRENT_MARCHES||battles+pending>=policy.maxBattles||s.stats.battles+pending>=BATTLE_COUNTER_MAX)return result('wait','STRATEGY_MARCHING',active.length>=MAX_CONCURRENT_MARCHES?'同時進軍3件の到着と戦果を待っています。':'設定した出陣回数の部隊が進軍中です。到着と戦果を待っています。',{march:this.getMarchStatus(),marches:this.getMarchStatuses()});
+      if(this._marchArmyBusy())return result('wait','STRATEGY_OFFICERS','現在の軍団の武将は進軍中です。追加出陣するには別の武将で軍団を編成してください。');
       if(s.gameOver)return result('stop','STRATEGY_DEFEATED','本拠を失ったため作戦を停止しました。');
       const goals=policy.targetCastleId?[CASTLE_BY_ID[policy.targetCastleId]]:policy.targetRegion?CASTLES.filter(c=>c.region===policy.targetRegion&&!['edo',STAFF_BASE_ID,DEPUTY_BASE_ID,RETIRED_BASE_ID].includes(c.id)):null;
       if(goals?.every(c=>s.castles[c.id].owner===s.clan))return result('stop','STRATEGY_TARGET_REACHED','指定した目標を制圧しました。');
@@ -2562,7 +2584,7 @@
       if(!s.realtime.running)return result('wait','STRATEGY_PAUSED','共通時間の再開を待っています。');
       if(s.command<1)return result('wait','STRATEGY_COMMAND','出陣に必要な指示の回復を待っています。');
       const blocked=c=>['edo',STAFF_BASE_ID,DEPUTY_BASE_ID,RETIRED_BASE_ID].includes(c.id)||!this.canOwnCastle(c.id)||policy.excludeCastleIds.includes(c.id)||policy.excludeRegions.includes(c.region)||policy.excludeClans.includes(s.castles[c.id].owner)||(s.treaties[s.castles[c.id].owner]||0)>s.turn;
-      let targets=this.adjacentTargets().filter(c=>!blocked(c));
+      let targets=this.adjacentTargets().filter(c=>!blocked(c)&&!active.some(m=>m.kind==='castle'&&m.targetCastleId===c.id));
       let distances=null;
       if(goals){
         distances=new Map();const queue=goals.filter(c=>s.castles[c.id].owner!==s.clan&&!blocked(c)).map(c=>c.id);for(const id of queue)distances.set(id,0);
@@ -2703,7 +2725,7 @@
       rt.running=clock.running&&!s.gameOver;rt.speed=clock.speed;
       if(!anchor||anchor.id!==clock.id){
         const health=projectOfficerHealth(s,officerHealthElapsed(s));
-        const delta=clock.elapsedMs-this._marchElapsed();for(const march of [s.march,...(s.covert.dispatches||[])])if(march&&march.authority!=='server'){march.departedElapsedMs=Math.max(0,march.departedElapsedMs+delta);march.arrivesElapsedMs=march.departedElapsedMs+march.travel.durationMs;}
+        const delta=clock.elapsedMs-this._marchElapsed();for(const march of [...activeMarches(s),...(s.covert.dispatches||[])])if(march&&march.authority!=='server'){march.departedElapsedMs=Math.max(0,march.departedElapsedMs+delta);march.arrivesElapsedMs=march.departedElapsedMs+march.travel.durationMs;}
         health.asOfElapsedMs=clamp(Math.round(health.asOfElapsedMs+delta),0,MAX_TURN*60000+59999);s.officerHealth=health;
         // Linking a campaign to a different clock changes the time origin; it
         // must not treat that offset as elapsed repair time.
@@ -2746,7 +2768,7 @@
     }
     _settleCycle(index){
       const s=this.state;if(index<=s.cycle.index)return null;
-      this._cancelMarch('周回の切り替えにより出陣を中止し、兵と出陣費用を戻しました。');if(this._cancelCovertDispatches)this._cancelCovertDispatches('周回の切り替えにより派遣部隊が帰還しました。');
+      for(const march of activeMarches(s))this._cancelMarch('周回の切り替えにより出陣を中止し、兵と出陣費用を戻しました。',march.id);if(this._cancelCovertDispatches)this._cancelCovertDispatches('周回の切り替えにより派遣部隊が帰還しました。');
       this._rememberStaffPersonalProgress();
       const view=this.isStaff?STAFF_VIEW.get(this):null,beforeAppointment=view&&s.turn*60000+s.realtime.elapsed*1000<(view.base.accessSinceElapsedMs||0);
       const releasedCastles=this.releasedCastles(),released=new Set(releasedCastles),cycleHome=released.has(s.cycle.home)?s.home:s.cycle.home;
@@ -2794,7 +2816,7 @@
           if(start>elapsed+.00001)nextBranchStart=Math.min(nextBranchStart,start);
           else activeJobs.add(job);
         }
-        const nextMarch=s.march?.authority==='local'?s.march.arrivesElapsedMs:Infinity,nextCovert=Math.min(Infinity,...(s.covert.dispatches||[]).filter(v=>v.authority!=='server'&&(v.target.kind==='castle'||v.phase==='returning')&&v.arrivesElapsedMs>elapsed).map(v=>v.arrivesElapsedMs));
+        const nextMarch=Math.min(Infinity,...activeMarches(s).filter(m=>m.authority==='local').map(m=>m.arrivesElapsedMs)),nextCovert=Math.min(Infinity,...(s.covert.dispatches||[]).filter(v=>v.authority!=='server'&&(v.target.kind==='castle'||v.phase==='returning')&&v.arrivesElapsedMs>elapsed).map(v=>v.arrivesElapsedMs));
         // A defender can receive a server-completed facility while its normal
         // checkpoint is still older. Its recorded completion boundary prevents
         // retroactive resource production during later clock catch-up.
@@ -2994,7 +3016,7 @@
       s.walking=walkingState(s.walking);
       s.roaming=roamingState(s.roaming,s.walking.campaignId);
       s.covert=covertState(s.covert,s.walking.campaignId);
-      s.march=normalizeMarch(s.march,s);s.marchHistory=normalizeMarchHistory(s.marchHistory,s);
+      normalizeMarchesState(s);s.marchHistory=normalizeMarchHistory(s.marchHistory,s);
       s.progress=normalizePlayerProgress(s.progress,s);
       if(s.magatama===undefined)s.magatama=GACHA.initial;if(!num(s.magatama))invalid();
       if(s.captureRewards===undefined)s.captureRewards=CASTLES.filter(c=>s.castles[c.id].owner===s.clan).map(c=>c.id);
@@ -3012,7 +3034,7 @@
       if(!Array.isArray(s.log)||s.log.length>200||s.log.some(l=>!isObj(l)||!num(l.turn,0,MAX_TURN)||typeof l.text!=='string'||l.text.length>2000||typeof l.kind!=='string'||l.kind.length>30))invalid();
       // Only retain known, validated fields; do not merge arbitrary imported object keys.
       if(s.imperialResidence!==undefined&&(!isObj(s.imperialResidence)||Object.keys(s.imperialResidence).some(key=>key!=='returnHome')||!CASTLE_BY_ID[s.imperialResidence.returnHome]||['edo',STAFF_BASE_ID,DEPUTY_BASE_ID,RETIRED_BASE_ID].includes(s.imperialResidence.returnHome)))invalid();
-      const n=g.state;for(const k of ['clan','home','turn','difficulty','upkeep','repair','resources','troops','troopTransferSequence','morale','prestige','command','buildings','jobs','branches','officers','officerVariants','officerHealth','army','governors','tech','castles','treaties','scouted','log','claimedQuests','giftReceipts','walking','roaming','covert','progress','magatama','captureRewards','gachaHistory','seed','stats','realtime','march','marchHistory'])n[k]=copy(s[k]);
+      const n=g.state;for(const k of ['clan','home','turn','difficulty','upkeep','repair','resources','troops','troopTransferSequence','morale','prestige','command','buildings','jobs','branches','officers','officerVariants','officerHealth','army','governors','tech','castles','treaties','scouted','log','claimedQuests','giftReceipts','walking','roaming','covert','progress','magatama','captureRewards','gachaHistory','seed','stats','realtime','march','marchQueue','marchHistory'])n[k]=copy(s[k]);
       if(s.imperialResidence!==undefined)n.imperialResidence={returnHome:s.imperialResidence.returnHome};
       if(s.sentoDevelopment!==undefined)n.sentoDevelopment=s.sentoDevelopment;
       n.jobs=n.jobs.map(j=>({...Object.fromEntries(['kind','id','remaining','total','remainingSeconds','totalSeconds','targetLevel'].map(k=>[k,j[k]])),...(j.kind==='branch'&&j.repair===true?{repair:true}:{}),...(j.kind==='branch'&&j.facilityId!==undefined?{facilityId:j.facilityId}:{}),...(j.kind==='branch'&&j.completesElapsedMs!==undefined?{completesElapsedMs:j.completesElapsedMs}:{})}));
@@ -3072,6 +3094,11 @@
     if(!obj(raw.best)||!num(raw.best.captured)||!num(raw.best.wins))bad();out.best={captured:raw.best.captured,wins:raw.best.wins};
     if(!Array.isArray(raw.recentKeys)||raw.recentKeys.length>60||raw.recentKeys.some(k=>typeof k!=='string'||k.length>150))bad();out.recentKeys=[...new Set(raw.recentKeys)];return out;
   }
+  SengokuEngine.maxConcurrentMarches=MAX_CONCURRENT_MARCHES;
+  SengokuEngine.activeMarches=activeMarches;
+  SengokuEngine.setActiveMarches=setActiveMarches;
+  SengokuEngine.normalizeMarchesState=normalizeMarchesState;
+  SengokuEngine.marchingOfficerIds=officerMarchArmy;
   SengokuEngine.normalizePlayerProgress=normalizePlayerProgress;
   SengokuEngine.conqueredRegions=conqueredRegions;
   SengokuEngine.officerHealthRules=OFFICER_HEALTH_RULES;
@@ -3150,3 +3177,4 @@
   root.SENGOKU_DATA=DATA;root.SengokuEngine=SengokuEngine;
   if(typeof module!=='undefined'&&module.exports)module.exports={SengokuEngine,SENGOKU_DATA:DATA};
 })(typeof window!=='undefined'?window:globalThis);
+

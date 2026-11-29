@@ -74,27 +74,25 @@ function castleTimeline(state,castleId,target,at){
 // An imported local journey can legitimately restore a breached castle when
 // it arrives. Replay the already trusted departure, never a newly uploaded
 // owner flag or battle receipt. Online journeys are settled by their ledger.
-function replayLocalCapture(before,state,admitted){
- const prior=before.state,march=prior.march;
- if(march?.authority!=='local'||march.kind!=='castle'||march.arrivesElapsedMs>admitted||state.castles[march.targetCastleId]?.owner!==state.clan||prior.castles[march.targetCastleId]?.owner===prior.clan)return null;
+function replayLocalCaptures(before,state,admitted){
+ const prior=before.state,marches=GameEngine.activeMarches(prior).filter(m=>m.authority==='local'&&m.kind==='castle'&&m.arrivesElapsedMs<=admitted&&state.castles[m.targetCastleId]?.owner===state.clan&&prior.castles[m.targetCastleId]?.owner!==prior.clan);
+ if(!marches.length)return [];
  try{
   const game=GameEngine.fromSave(before,GAME_OFFICERS,{isAdmin:prior.clan==='德川家'&&prior.home==='edo',isStaff:prior.home==='kyoto_gosho',isSento:prior.home==='sento_gosho',isDeputy:prior.home==='kagoshima'});
-  const start=durabilityElapsed(prior),seconds=Math.max(0,march.arrivesElapsedMs-start)/1000;
-  if(seconds>86400)return null;
+  const start=durabilityElapsed(prior),seconds=Math.max(0,...marches.map(m=>m.arrivesElapsedMs-start))/1000;
+  if(seconds>86400)return [];
   game._advanceRealtime(seconds,{rebalanceTroops:false});game.resolveDueMarches();
-  const result=game.state.marchHistory.find(row=>row.id===march.id);
-  if(result?.status!=='resolved'||!result.battle?.won||!result.battle.durability?.captured)return null;
   if(game.state.worldClock)game.state.worldClock.elapsedMs=game.state.turn*60000+Math.round(game.state.realtime.elapsed*1000);
-  return{castleId:march.targetCastleId,state:game.state};
- }catch{return null;}
+  return marches.filter(m=>{const result=game.state.marchHistory.find(row=>row.id===m.id);return result?.status==='resolved'&&result.battle?.won&&result.battle.durability?.captured;}).map(m=>({castleId:m.targetCastleId,state:game.state}));
+ }catch{return [];}
 }
 
 export function reconcileCastleDurability(save,before,clock,{trustedStates=[]}={}){
  const state=save.state,prior=before?.state;
  if(!prior||state.walking?.campaignId!==prior.walking?.campaignId)return;
- const admitted=Math.min(clock.elapsedMs,durabilityElapsed(state)),local=replayLocalCapture(before,state,admitted),provenStates=trustedStates.filter(value=>value?.walking?.campaignId===state.walking.campaignId);
+ const admitted=Math.min(clock.elapsedMs,durabilityElapsed(state)),localCaptures=replayLocalCaptures(before,state,admitted),provenStates=trustedStates.filter(value=>value?.walking?.campaignId===state.walking.campaignId);
  for(const [id,row] of Object.entries(state.castles)){
-  const old=prior.castles?.[id];if(!old||!old.durability&&!row.durability&&!provenStates.some(value=>value.castles?.[id]?.durability)&&local?.castleId!==id)continue;
+  const local=localCaptures.find(capture=>capture.castleId===id),old=prior.castles?.[id];if(!old||!old.durability&&!row.durability&&!provenStates.some(value=>value.castles?.[id]?.durability)&&local?.castleId!==id)continue;
   // A battle may be newer than the defender's economic checkpoint. Its
   // damage anchor is a lower bound, never a source of backwards recovery.
   let at=Math.max(admitted,Number(old.durability?.updatedElapsedMs||0)),authority=null;

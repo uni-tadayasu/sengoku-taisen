@@ -38,6 +38,14 @@ test('stationed and unauthorized governor candidates stay excluded, and validity
  assert.equal(Planner.build(g,{locked:['lead']}).ok,false);assert.equal(Planner.build(g,{locked:['unknown']}).ok,false);
  const selected=p.ids[0];g.state.officers=g.state.officers.filter(id=>id!==selected);assert.equal(Planner.validity(g,p.ids).ok,false);
 });
+test('new formations exclude every marching army and stale adoption detects a new departure',()=>{
+ const g=fixture(),realHealth=g.armyHealth.bind(g),traveling=new Set(['lead','cavalry','ranged','intellect']);
+ g.armyHealth=ids=>{const health=realHealth(ids);return {...health,officers:health.officers.map(row=>({...row,marching:traveling.has(row.id)}))};};
+ const before=JSON.stringify(g.state),p=Planner.build(g);assert(p.ok);assert(p.ids.every(id=>!traveling.has(id)));assert.equal(p.candidateCount,roster.length-traveling.size);
+ assert.equal(Planner.build(g,{locked:['lead']}).ok,false);assert.equal(Planner.validity(g,['lead']).ok,false);assert.equal(Planner.validity(g,p.ids).ok,true);
+ traveling.add(p.ids[0]);assert.equal(Planner.validity(g,p.ids).ok,false);assert.equal(JSON.stringify(g.state),before);
+ for(const row of roster)traveling.add(row.id);assert.equal(Planner.build(g).ok,false);assert.match(Planner.build(g).message,/待機中/);
+});
 test('empty and small rosters remain usable; ties favor a medic then retained officers and preserve slots',()=>{
  assert.equal(Planner.build(fixture([])).ok,false);for(const count of [1,2]){const g=fixture(roster.slice(0,count)),p=Planner.build(g);assert(p.ok);assert.equal(p.ids.length,count);assert.equal(p.unchanged,true);}
  const list=['a','b','c','d'].map(id=>officer(id,70,70,70));list.push(officer('medic',70,70,70,'medic'));const g=fixture(list),p=Planner.build(g);
@@ -70,3 +78,4 @@ test('adopting an explicitly reviewed governor transfer clears only that appoint
  if(!plan.ids.includes('reserve'))assert.equal(g.state.governors.farm,'reserve');assert.deepEqual(g.state.resources,before.resources);assert.equal(g.state.command,before.command);assert.deepEqual(g.state.army,[...plan.ids]);
 });
 console.log(`${checks} army planner and real adoption-handler checks passed.`);
+

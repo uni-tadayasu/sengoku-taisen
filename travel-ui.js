@@ -78,12 +78,13 @@ function summarize(data={},clock={}){
  const active=Array.isArray(data.active)?data.active:[],history=Array.isArray(data.history)?data.history:[];
  return{active:active.length,outbound:active.filter(m=>m.phase!=='returning').length,returning:active.filter(m=>m.phase==='returning').length,awaiting:active.filter(m=>remainingMs(m,clock)===0).length,troops:active.reduce((total,m)=>total+(finite(m.troops)?m.troops:0),0),history:history.length,wins:history.filter(m=>m.status==='resolved'&&m.battle?.won===true).length,losses:history.filter(m=>m.status==='resolved'&&m.battle?.won===false).length};
 }
+function mainArmyCapacity(rows=[]){const maximum=global.SengokuEngine?.maxConcurrentMarches||3,active=(Array.isArray(rows)?rows:[]).filter(m=>m.status==='marching'&&['castle','branch','field','roaming','rally'].includes(m.kind)).length;return{active,maximum,available:Math.max(0,maximum-active)};}
 function boardMarkup(data,filters={},clock={}){
- const f=cleanFilters(filters),active=filterMarches(data.active,f,clock),history=filterMarches(data.history,f,clock),filtered=f.query.trim()||f.kind!=='all'||f.stage!=='all';
+ const capacity=mainArmyCapacity(data.active),f=cleanFilters(filters),active=filterMarches(data.active,f,clock),history=filterMarches(data.history,f,clock),filtered=f.query.trim()||f.kind!=='all'||f.stage!=='all';
  const card=m=>`<li data-stable-key="march-${esc(m.id)}"><div class="travel-card-heading"><span class="travel-kind">${esc(m.phase==='returning'?'部隊の帰還':kinds[m.kind])}</span><span class="travel-clock-tag">${m.timeBasis==='real'?'実時間':'共通時間'}</span></div><h4>${esc(m.sourceName)} → ${esc(m.targetName)}</h4><p>${m.distanceKm.toLocaleString('ja-JP',{maximumFractionDigits:1})} km · ${m.troops.toLocaleString('ja-JP')}人</p><strong data-travel-countdown="${esc(m.id)}">${esc(countdown(m,clock))}</strong><progress max="100" value="${progress(m,clock)}" data-travel-progress="${esc(m.id)}" aria-label="${esc(m.targetName)}への移動進捗"></progress><small data-travel-wait="${esc(m.id)}">${esc(waitingLabel(m,clock))}</small></li>`;
  const report=m=>`<li data-stable-key="report-${esc(m.id)}"><div class="travel-card-heading"><span class="travel-kind">${esc(kinds[m.kind])}</span><span class="travel-result-tag${m.status==='resolved'&&m.battle?m.battle.won?' is-victory':' is-retreat':''}">${esc(m.status==='cancelled'?'取消':m.battle?m.battle.won?'勝利':'撤退':m.phase==='returning'?'帰還':'到着')}</span></div><h4>${esc(m.targetName)}</h4><p>${esc(m.sourceName)}から · ${m.troops.toLocaleString('ja-JP')}人</p><button class="button small" data-travel-report="${esc(m.id)}">${m.status==='cancelled'?'詳細を確認':m.battle?'戦果を確認':'結果を確認'}</button></li>`;
  const empty=!active.length&&!history.length?`<p class="travel-empty">${filtered?'条件に合う部隊はありません。城名や絞り込みを変更してください。':'進軍中の部隊はありません。'}</p>`:'';
- return `<p class="travel-explainer">出陣済みの部隊は軍師AIを停止しても進みます。共通時間の停止・速度は、共通時間で移動する部隊に反映されます。</p><p class="travel-result-count" data-travel-result-count role="status">${active.length}隊が移動中 · 到着記録 ${history.length}件${filtered?'（絞り込み中）':''}</p>${active.length?`<h3>進軍中の部隊</h3><ul class="travel-list">${active.map(card).join('')}</ul>`:''}${history.length?`<h3>到着した部隊 <small>保管中の最新${data.history.length}件から表示</small></h3><ul class="travel-list travel-history">${history.map(report).join('')}</ul>`:''}${empty}`;
+ return `<p class="travel-capacity" data-travel-main-capacity>本隊の進軍中 ${capacity.active} / ${capacity.maximum}部隊 · ${capacity.available?'あと'+capacity.available+'部隊を出陣できます。':'いずれかの部隊の到着と戦果の確定をお待ちください。'}</p><p class="travel-explainer">進軍中の兵と武将は別部隊に使えません。出陣済みの部隊は軍師AIを停止しても進みます。共通時間の停止・速度は、共通時間で移動する部隊に反映されます。</p><p class="travel-result-count" data-travel-result-count role="status">${active.length}隊が移動中 · 到着記録 ${history.length}件${filtered?'（絞り込み中）':''}</p>${active.length?`<h3>進軍中の部隊</h3><ul class="travel-list">${active.map(card).join('')}</ul>`:''}${history.length?`<h3>到着した部隊 <small>保管中の最新${data.history.length}件から表示</small></h3><ul class="travel-list travel-history">${history.map(report).join('')}</ul>`:''}${empty}`;
 }
 function preview(value,{timeBasis='world',compact=false,purpose='battle'}={}){
  const travel=cleanTravel(value);if(!travel)return '';
@@ -108,7 +109,7 @@ function createStore(){
  };
 }
 const headlessStore=createStore();
-const api={cleanTravel,cleanMarch,acceptedMarch,completedMarch,commandMarch,formatDuration,remainingMs,arrivalDelay,countdown,countdownMarkup,preview,createStore,cleanFilters,filterMarches,progress,waitingLabel,summarize,boardMarkup,accept:(result,requestId)=>headlessStore.accept(result,requestId),record:value=>headlessStore.record(value),ingest:(payload,options)=>headlessStore.ingest(payload?.marches||payload,options),snapshot:clock=>headlessStore.snapshot(clock),refresh(){},open(){},subscribe(listener){if(typeof listener==='function')listener(headlessStore.snapshot(),{});return()=>{};}};
+const api={cleanTravel,cleanMarch,acceptedMarch,completedMarch,commandMarch,formatDuration,remainingMs,arrivalDelay,countdown,countdownMarkup,preview,createStore,cleanFilters,filterMarches,progress,waitingLabel,summarize,mainArmyCapacity,boardMarkup,accept:(result,requestId)=>headlessStore.accept(result,requestId),record:value=>headlessStore.record(value),ingest:(payload,options)=>headlessStore.ingest(payload?.marches||payload,options),snapshot:clock=>headlessStore.snapshot(clock),refresh(){},open(){},subscribe(listener){if(typeof listener==='function')listener(headlessStore.snapshot(),{});return()=>{};}};
 global.SengokuTravelUI=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(!global.document?.createElement)return;
 const doc=global.document,subscribers=new Set(),countdownNodes=new Set();
@@ -206,7 +207,8 @@ function renderSummary(data,clock){
 function render(frame){
  ensure();if(doc.hidden)return;
  const {current,data,clock}=frame;launcher.hidden=current.started===false||global.SENGOKU_AT_TITLE===true||!data.active.length&&!data.history.length;
- if(!launcher.hidden)text(launcher,data.active.length?`進軍中 ${data.active.length}隊 · ${countdown(data.active[0],clock)}`:'到着した部隊の結果を確認');
+ const capacity=mainArmyCapacity(data.active),other=data.active.length-capacity.active;
+ if(!launcher.hidden)text(launcher,data.active.length?`${capacity.active?'進軍中 '+capacity.active+' / '+capacity.maximum+'部隊'+(other?' · ほか'+other+'隊':''):'移動中 '+other+'隊'} · ${countdown(data.active[0],clock)}`:'到着した部隊の結果を確認');
  const active=updateCountdowns(data,clock);
  if(!dialog.open)return;
  const body=dialog.querySelector('.travel-body');if(selectedReport)selectedReport=data.history.find(m=>m.id===selectedReport.id)||selectedReport;
@@ -254,3 +256,4 @@ Object.assign(api,{
 // guarded/stopped simulation still updates travel without two permanent timers.
 doc.addEventListener?.('visibilitychange',()=>{if(doc.hidden){previousActive.clear();scheduleRefresh();}else if(options.getContext)refresh();});
 })(typeof window!=='undefined'?window:globalThis);
+

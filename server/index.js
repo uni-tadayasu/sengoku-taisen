@@ -18,7 +18,7 @@ import {applyFieldVictoryLoot,FIELD_LOOT_POLICY} from './field-loot.js';
 import {recordPlayerActivity} from './premium-metrics.js';
 import {handleEvents} from './events.js';
 import {handleRoaming,reconcileRoamingProgress,settleRoamingMarch} from './roaming.js';
-import {marchDto,findMarch,activeMarch,battleMarches,serverMarchMarker,restoreServerMarch,marchRecord,insertMarch,finishMarchStatement,cancelBattleMarch,replayMarch,advanceReservedMarch,MARCH_GATE} from './marches.js';
+import {marchDto,findMarch,activeMarches,battleMarches,serverMarchMarker,restoreServerMarch,marchRecord,insertMarch,finishMarchStatement,cancelBattleMarch,replayMarch,advanceReservedMarch,MARCH_GATE,MAX_ACTIVE_MARCHES} from './marches.js';
 import {handleRoamingDeployment} from './roaming-deployment.js';
 import {handleCovert,reconcileCovertProgress,covertIncidentStatements,settleCovertDispatches,covertMarches} from './covert.js';
 import {handleCourt} from './court.js';
@@ -65,8 +65,8 @@ import {readMusicBroadcast,handleAdminMusic} from './admin-music.js';
 import {readCloisteredMusic} from './cloistered-music.js';
 import {lordSupportSql,guardLordSupport,ensureResidency,residencySnapshot,residencyDirectory,residencyStart,initialResidencyStatements,residencyTargetGuard,prepareResidencySuccession,prepareResidencyCpuLosses} from './residency.js';
 const API = '/api/v1';
-const API_VERSION = '5.43.0';
-const API_FEATURES = Object.freeze({trades:true,moderation:true,playerExpulsion:true,moderatedNameReuse:true,deputyOperator:true,deputyOperations:true,privateOperationsLabels:true,deputyOfficer:true,kagoshimaProtected:true,premium:true,timedEvents:true,troopTrades:true,roamingBattles:true,roamingDeployment:true,covertDispatch:true,privatePlayerRoles:true,guildIcons:true,court:true,kyotoGosho:true,branches:true,branchBattles:true,branchFacilities:true,audioCalls:true,progression:true,armyPresets:true,allianceStrategy:true,sharedConquest:true,newcomerProtection:true,webPush:true,messagePush:true,pushDeviceTest:true,battleAdviser:true,battleCatalog:true,eventBattleRewards:true,shogunate:true,shogunateGovernance:true,attackTravel:true,castleResidency:true,retainerCastleStats:true,residencyRelocation:true,maintenanceUpkeep:true,strongholdDurability:true,chatReplies:true,chatMentions:true,covertReturnTravel:true,allianceUnitTravel:true,legacySaveRecovery:true,displayNameVariants:true,courtOffices:true,serverSummons:true,loginRewards:true,paidRerolls:true,supporterChoices:true,premiumGrowthMetrics:true,adminMusicBroadcast:true,rankRiceProduction:true,shogunateApproval:true,imperialSuccession:true,retiredEmperor:true,regency:true,courtEventRoom:true,imperialSuccessionApproval:true,courtEstate:true,fieldTerritories:true,fieldOwnerProjection:true,courtEstateField:true,courtMembership:true,fieldTerritoryAttacks:true,unifiedTerritoryOwners:true,regionalInheritance:true,regionalProtection:true,communityNotifications:true,manualChatRead:true,courtLineage:true,imperialHouse:true,fieldRelease:true,courtNegotiations:true,inseiNegotiations:true,courtNobles:true,imperialSuccessionEligibility:true,cloisteredEmperor:true,imperialRetirementSlots:true,retiredShogunateIndependence:true,sentoGosho:true,sentoFacilityUpgrades:true,sentoUnlimitedFacilities:true,imperialPalaceEnhancements:true,cloisteredReward:true,imperialSelfAccession:true,cloisteredEmperorCrest:true,insei:true,inseiTax:true,inseiOnmyoji:true,courtInterimAbdication:true,provisionalEmperorAI:true,regentMembershipRetention:true,cloisteredEmperorMusic:false,inseiDevelopment:true,inseiWorldRules:true,inseiFreeTextRules:true,inseiPlayerRules:true,sentoKugeDispatch:true,retainedKagoshimaDomestic:true,cloisteredEmperorAppointments:true,riceStockUpkeep:true,retiredReaccessionConsent:true,independentSentoBase:true,nobleTerritoryCapture:true,nobleUnifiedRegionCapture:true,fullArmyFieldAttacks:true});
+const API_VERSION = '5.44.0';
+const API_FEATURES = Object.freeze({trades:true,moderation:true,playerExpulsion:true,moderatedNameReuse:true,deputyOperator:true,deputyOperations:true,privateOperationsLabels:true,deputyOfficer:true,kagoshimaProtected:true,premium:true,timedEvents:true,troopTrades:true,roamingBattles:true,roamingDeployment:true,covertDispatch:true,privatePlayerRoles:true,guildIcons:true,court:true,kyotoGosho:true,branches:true,branchBattles:true,branchFacilities:true,audioCalls:true,progression:true,armyPresets:true,allianceStrategy:true,sharedConquest:true,newcomerProtection:true,webPush:true,messagePush:true,pushDeviceTest:true,battleAdviser:true,battleCatalog:true,eventBattleRewards:true,shogunate:true,shogunateGovernance:true,attackTravel:true,concurrentMarches:true,maxConcurrentMarches:3,castleResidency:true,retainerCastleStats:true,residencyRelocation:true,maintenanceUpkeep:true,strongholdDurability:true,chatReplies:true,chatMentions:true,covertReturnTravel:true,allianceUnitTravel:true,legacySaveRecovery:true,displayNameVariants:true,courtOffices:true,serverSummons:true,loginRewards:true,paidRerolls:true,supporterChoices:true,premiumGrowthMetrics:true,adminMusicBroadcast:true,rankRiceProduction:true,shogunateApproval:true,imperialSuccession:true,retiredEmperor:true,regency:true,courtEventRoom:true,imperialSuccessionApproval:true,courtEstate:true,fieldTerritories:true,fieldOwnerProjection:true,courtEstateField:true,courtMembership:true,fieldTerritoryAttacks:true,unifiedTerritoryOwners:true,regionalInheritance:true,regionalProtection:true,communityNotifications:true,manualChatRead:true,courtLineage:true,imperialHouse:true,fieldRelease:true,courtNegotiations:true,inseiNegotiations:true,courtNobles:true,imperialSuccessionEligibility:true,cloisteredEmperor:true,imperialRetirementSlots:true,retiredShogunateIndependence:true,sentoGosho:true,sentoFacilityUpgrades:true,sentoUnlimitedFacilities:true,imperialPalaceEnhancements:true,cloisteredReward:true,imperialSelfAccession:true,cloisteredEmperorCrest:true,insei:true,inseiTax:true,inseiOnmyoji:true,courtInterimAbdication:true,provisionalEmperorAI:true,regentMembershipRetention:true,cloisteredEmperorMusic:false,inseiDevelopment:true,inseiWorldRules:true,inseiFreeTextRules:true,inseiPlayerRules:true,sentoKugeDispatch:true,retainedKagoshimaDomestic:true,cloisteredEmperorAppointments:true,riceStockUpkeep:true,retiredReaccessionConsent:true,independentSentoBase:true,nobleTerritoryCapture:true,nobleUnifiedRegionCapture:true,fullArmyFieldAttacks:true});
 const MAX_BODY = 16 * 1024;
 const MAX_SAVE_BODY = 2 * 1024 * 1024;
 const MAX_AVATAR_BYTES = 48 * 1024;
@@ -1412,7 +1412,7 @@ function normalizeGameSave(raw, user, now, {reading=false,clock=null}={}) {
   if(s.giftReceipts===undefined)s.giftReceipts=[];
   if(!Array.isArray(s.giftReceipts)||s.giftReceipts.length>2000||new Set(s.giftReceipts).size!==s.giftReceipts.length||s.giftReceipts.some(id=>typeof id!=='string'||id.length<1||id.length>128))invalid();
   try{s.walking=GameEngine.normalizeWalkingState(s.walking);}catch{invalid();}
-  try{s.roaming=GameEngine.normalizeRoamingState(s.roaming,s.walking.campaignId);s.covert=GameEngine.normalizeCovertState(s.covert,s.walking.campaignId);s.march=GameEngine.normalizeMarchState(s.march,s);s.marchHistory=GameEngine.normalizeMarchHistory(s.marchHistory,s);}catch{invalid();}
+  try{s.roaming=GameEngine.normalizeRoamingState(s.roaming,s.walking.campaignId);s.covert=GameEngine.normalizeCovertState(s.covert,s.walking.campaignId);GameEngine.normalizeMarchesState(s);s.marchHistory=GameEngine.normalizeMarchHistory(s.marchHistory,s);}catch{invalid();}
   if(s.magatama===undefined)s.magatama=GACHA.initial;if(!num(s.magatama))invalid();
   if(s.captureRewards===undefined)s.captureRewards=CASTLES.filter(c=>s.castles[c.id].owner===s.clan).map(c=>c.id);
   if(!Array.isArray(s.captureRewards)||s.captureRewards.length>CASTLES.length||new Set(s.captureRewards).size!==s.captureRewards.length||s.captureRewards.some(id=>typeof id!=='string'||!CASTLE_BY_ID[id]))invalid();
@@ -1430,7 +1430,7 @@ function normalizeGameSave(raw, user, now, {reading=false,clock=null}={}) {
   if(!num(s.stats.researches??0,0,10000000))invalid();s.stats.researches=s.stats.researches??Object.values(s.tech).reduce((a,b)=>a+b,0);
   if(!Array.isArray(s.log)||s.log.length>200||s.log.some(l=>!isObj(l)||!num(l.turn,0,MAX_TURN)||typeof l.text!=='string'||l.text.length>2000||typeof l.kind!=='string'||l.kind.length>30))invalid();
   // Only retain known, validated fields; do not merge arbitrary imported object keys.
-  const n=g.state;for(const k of ['clan','home','turn','difficulty','resources','troops','troopTransferSequence','morale','prestige','command','buildings','jobs','branches','officers','officerVariants','army','governors','tech','castles','treaties','scouted','log','claimedQuests','giftReceipts','walking','roaming','covert','magatama','captureRewards','gachaHistory','seed','stats','realtime','march','marchHistory'])n[k]=copy(s[k]);
+  const n=g.state;for(const k of ['clan','home','turn','difficulty','resources','troops','troopTransferSequence','morale','prestige','command','buildings','jobs','branches','officers','officerVariants','army','governors','tech','castles','treaties','scouted','log','claimedQuests','giftReceipts','walking','roaming','covert','magatama','captureRewards','gachaHistory','seed','stats','realtime','march','marchQueue','marchHistory'])n[k]=copy(s[k]);
   if(s.sentoDevelopment!==undefined)n.sentoDevelopment=copy(s.sentoDevelopment);
   if(s.imperialResidence!==undefined){if(!isObj(s.imperialResidence)||Object.keys(s.imperialResidence).some(key=>key!=='returnHome')||!CASTLE_BY_ID[s.imperialResidence.returnHome]||['edo','kyoto_gosho','kagoshima','sento_gosho'].includes(s.imperialResidence.returnHome))invalid();n.imperialResidence={returnHome:s.imperialResidence.returnHome};}
   applyLordSupport(n,user);
@@ -2177,7 +2177,7 @@ async function syncSnapshot(db,row,user,deviceId,now,{settle=false}={}) {
     entitlements:{sentoGosho:!!user.is_sento,courtProtected:!!user.is_court_protected,courtEstate:!user.expulsion_pending&&(!!user.is_court_protected||!!user.is_staff),edo:!!user.is_admin,ieyasuU:!!user.is_admin,kagoshima:!!user.is_deputy,shimazuU:!!user.is_deputy&&!user.is_admin&&(!user.is_staff||!!user.is_sento)}};
 }
 
-const FIELD_RULES=Object.freeze({minTroops:300,maxTroops:GameEngine.ASSET_CAP,fullArmyAttacks:true,commandCost:1,foodBase:150,foodPerTroop:.3,attackCooldownMs:60000,defenderProtectionMs:60000,proposalLifetimeMs:600000,allianceDurationMs:360000,maxLootPerResource:50000000,maxLootFraction:FIELD_LOOT_POLICY.fraction,lootFraction:FIELD_LOOT_POLICY.fraction,lootPolicy:FIELD_LOOT_POLICY.id,maxDefenderLossFraction:.1,operatorProtected:false,staffProtected:false,targetCastles:true,specialBaseBattles:true,occupiedTerritoryBattles:true,nobleTerritoryCapture:true,nobleUnifiedRegionCapture:true,branchBattles:true,captureCastles:FIELD_CAPTURE_CASTLES,uncapturableCastles:['edo','kyoto_gosho','kagoshima','sento_gosho'],victoryRewards:{gold:0,rice:0,wood:0,stone:0},
+const FIELD_RULES=Object.freeze({minTroops:300,maxTroops:GameEngine.ASSET_CAP,fullArmyAttacks:true,maxMarches:MAX_ACTIVE_MARCHES,commandCost:1,foodBase:150,foodPerTroop:.3,attackCooldownMs:60000,defenderProtectionMs:60000,proposalLifetimeMs:600000,allianceDurationMs:360000,maxLootPerResource:50000000,maxLootFraction:FIELD_LOOT_POLICY.fraction,lootFraction:FIELD_LOOT_POLICY.fraction,lootPolicy:FIELD_LOOT_POLICY.id,maxDefenderLossFraction:.1,operatorProtected:false,staffProtected:false,targetCastles:true,specialBaseBattles:true,occupiedTerritoryBattles:true,nobleTerritoryCapture:true,nobleUnifiedRegionCapture:true,branchBattles:true,captureCastles:FIELD_CAPTURE_CASTLES,uncapturableCastles:['edo','kyoto_gosho','kagoshima','sento_gosho'],victoryRewards:{gold:0,rice:0,wood:0,stone:0},
   tactics:[{id:'balanced',name:'正攻法',food:1,modifier:1,loss:1},{id:'assault',name:'総攻撃',food:1.25,modifier:1.18,loss:1.35},{id:'siege',name:'包囲戦',food:1.65,modifier:.97,loss:.8},{id:'ambush',name:'伏兵',food:1.1,modifier:1.06,loss:.95}]});
 // A new fixed home takes effect when the role changes, even while the stored save retains its former castle.
 const FIELD_FIXED_HOME_SQL="(EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=u.id) OR u.id=(SELECT value FROM settings WHERE key='adminUserId') OR EXISTS(SELECT 1 FROM staff_members sm WHERE sm.user_id=u.id) OR EXISTS(SELECT 1 FROM deputy_operator_state ds WHERE ds.user_id=u.id))";
@@ -2217,7 +2217,7 @@ const FIELD_SELECT=`SELECT u.id,u.name,u.clan,u.last_seen,${courtProtectionSql('
   json_extract(s.save_json,'$.state.officers') AS officers_json,json_extract(s.save_json,'$.state.officerHealth') AS officer_health_json,
   json_extract(s.save_json,'$.state.turn') AS game_turn,json_extract(s.save_json,'$.state.realtime') AS realtime_json,
   json_type(s.save_json,'$.state.repair') AS repair_type,
-  json_extract(s.save_json,'$.state.march') AS march_json
+  json_extract(s.save_json,'$.state.march') AS march_json,json_extract(s.save_json,'$.state.marchQueue') AS march_queue_json
   FROM users u JOIN player_saves s ON s.user_id=u.id
   WHERE s.save_json IS NOT NULL AND NOT EXISTS(SELECT 1 FROM player_bans pb WHERE pb.user_id=u.id AND pb.active=1) AND (COALESCE(json_extract(s.save_json,'$.state.gameOver'),0)=0 OR ${FIELD_FIXED_HOME_SQL} OR ${EFFECTIVE_CYCLE_SQL}<?)`;
 function fieldArmy(army,variants,state) {
@@ -2293,7 +2293,7 @@ function fieldPlayerIdentity(row,clock,{withCastles=false}={}){
 }
 function fieldPlayerProjection(row,clock){
   const identity=fieldPlayerIdentity(row,clock,{withCastles:true});
-  const combat={army:JSON.parse(row.army_json||'[]'),officerVariants:JSON.parse(row.variants_json||'[]'),officers:JSON.parse(row.officers_json||'[]'),officerHealth:JSON.parse(row.officer_health_json||'null')||undefined,turn:Number(row.game_turn)||0,realtime:JSON.parse(row.realtime_json||'null')||{elapsed:0},march:JSON.parse(row.march_json||'null')};
+  const combat={army:JSON.parse(row.army_json||'[]'),officerVariants:JSON.parse(row.variants_json||'[]'),officers:JSON.parse(row.officers_json||'[]'),officerHealth:JSON.parse(row.officer_health_json||'null')||undefined,turn:Number(row.game_turn)||0,realtime:JSON.parse(row.realtime_json||'null')||{elapsed:0},march:JSON.parse(row.march_json||'null'),marchQueue:JSON.parse(row.march_queue_json||'[]')};
   if(row.imperial_enhancement_token&&row.imperial_enhancement_save&&row.imperial_enhancement_base){
     const save=JSON.parse(row.imperial_enhancement_save),base=JSON.parse(row.imperial_enhancement_base),fromElapsedMs=clock.elapsedMs;
     const projection={version:1,campaignId:save.state.walking.campaignId,revision:0,proof:'verified-public-imperial-palace',asOfElapsedMs:clock.elapsedMs,accessWindows:[{fromElapsedMs,toElapsedMs:null}],enhancementWindows:[{fromElapsedMs,toElapsedMs:null}],base:{...base,id:'kyoto_gosho',revision:Number(row.imperial_enhancement_base_revision||0)}};
@@ -2649,10 +2649,10 @@ async function fieldMe(db,user,url,now,request) {
   const save=row?.save_json?normalizeGameSave(JSON.parse(row.save_json),user,now,{reading:true,clock}):null,s=save?.state;
   const emperor=await courtImperialAuthority(db,user);if(emperor.canActForEmperor)courtResponseGuards.set(request,emperor.guard);
   const cooldownUntil=base?.last_attack_ms!==null&&base?.last_attack_ms!==undefined?Number(base.last_attack_ms)+FIELD_RULES.attackCooldownMs:0;
-  let reason=!s?'先に本拠をクラウドへ保存してください。':s.march?'本隊が進軍中です。到着後に次の出陣を選べます。':s.gameOver?'本拠を復元してください。':Number(row.cycle_index)<Math.floor(clock.elapsedMs/WORLD_CYCLE_MS)?'領地の精算を同期しています。':!s.worldClock?'共通時計へ同期してください。':!clock.running?'世界の共通時間が停止中です。':row.lease_expires_at<=now||deviceId&&row.writer_device_id!==deviceId?'この端末を操作端末にしてください。':cooldownUntil>clock.elapsedMs?'次の出陣までお待ちください。':s.command<1?'指示の回復をお待ちください。':s.troops<FIELD_RULES.minTroops?'出陣できる兵が足りません。':s.resources.rice<240?'兵糧が足りません。':'';
+  let reason=!s?'先に本拠をクラウドへ保存してください。':GameEngine.activeMarches(s).length>=MAX_ACTIVE_MARCHES?'進軍は同時に3部隊までです。いずれかの到着後に出陣できます。':s.gameOver?'本拠を復元してください。':Number(row.cycle_index)<Math.floor(clock.elapsedMs/WORLD_CYCLE_MS)?'領地の精算を同期しています。':!s.worldClock?'共通時計へ同期してください。':!clock.running?'世界の共通時間が停止中です。':row.lease_expires_at<=now||deviceId&&row.writer_device_id!==deviceId?'この端末を操作端末にしてください。':cooldownUntil>clock.elapsedMs?'次の出陣までお待ちください。':s.command<1?'指示の回復をお待ちください。':s.troops<FIELD_RULES.minTroops?'出陣できる兵が足りません。':s.resources.rice<240?'兵糧が足りません。':'';
   if(!reason&&clock.elapsedMs-s.worldClock.elapsedMs>15000)reason='共通時計と本拠を同期してください。';
   const relations=await fieldOwnRelations(db,user.id,clock.elapsedMs),battles=rows(await stmt(db,'SELECT result_json FROM field_battles WHERE attacker_id=? OR defender_id=? ORDER BY occurred_elapsed_ms DESC,id DESC LIMIT 20',user.id,user.id).all()).map(b=>publicBattle(JSON.parse(b.result_json)));
-  return {ok:true,...await residencySnapshot(db,user.id,now,evaluationRef),protection:await protectionStatus(db,user.id,now),self:base?mapFieldPlayer(base,user,null,clock,now):null,revision:row?Number(row.revision):null,clock,rules:FIELD_RULES,attack:{ready:!reason,reason,canCaptureOccupiedTerritories:nobleTerritoryCaptureEligible(user),canAttackEdoFromKyoto:emperor.canActForEmperor,availableTroops:s?.troops||0,minTroops:FIELD_RULES.minTroops,maxTroops:Math.min(s?.troops||0,FIELD_RULES.maxTroops),command:s?.command||0,rice:s?.resources.rice||0,cooldownUntilElapsedMs:cooldownUntil,remainingCooldownMs:Math.max(0,cooldownUntil-clock.elapsedMs)},relationships:relations.map(r=>mapFieldRelationship(r,user.id,clock.elapsedMs,r.target_name)),battles};
+  return {ok:true,...await residencySnapshot(db,user.id,now,evaluationRef),protection:await protectionStatus(db,user.id,now),self:base?mapFieldPlayer(base,user,null,clock,now):null,revision:row?Number(row.revision):null,clock,rules:FIELD_RULES,attack:{ready:!reason,reason,activeMarches:s?GameEngine.activeMarches(s).length:0,maxMarches:MAX_ACTIVE_MARCHES,canCaptureOccupiedTerritories:nobleTerritoryCaptureEligible(user),canAttackEdoFromKyoto:emperor.canActForEmperor,availableTroops:s?.troops||0,minTroops:FIELD_RULES.minTroops,maxTroops:Math.min(s?.troops||0,FIELD_RULES.maxTroops),command:s?.command||0,rice:s?.resources.rice||0,cooldownUntilElapsedMs:cooldownUntil,remainingCooldownMs:Math.max(0,cooldownUntil-clock.elapsedMs)},relationships:relations.map(r=>mapFieldRelationship(r,user.id,clock.elapsedMs,r.target_name)),battles};
 }
 async function fieldReplayAttack(db,user,body,prior,now) {return {...await syncSnapshot(db,await getSyncRow(db,user.id),user,body.deviceId,now),battle:publicBattle(JSON.parse(prior.result_json)),idempotent:true};}
 async function fieldCommitFailure(db,user,body,kind,digest,clock,now) {
@@ -2723,12 +2723,13 @@ async function departFieldMarch({db,user,target,body,now,clock,attacker,attacker
   const travel=globalThis.SengokuTravel.plan({sourceCastleId:rally?.stagingCastleId||a.home,targetCastleId:castleId,...(site?{branchDirection:site.direction}:{} )});
   if(!travel)fail(409,'MARCH_ROUTE_UNAVAILABLE','この拠点への進軍経路を確認できません。');
   const attackGame=GameEngine.fromSave(attacker,GAME_OFFICERS,{isSento:!!user.is_sento,isAdmin:!!user.is_admin,isStaff:!!user.is_staff,isDeputy:!!user.is_deputy,courtEstateProjection:attackerEstate.projection});
+  if(a.army.some(id=>GameEngine.marchingOfficerIds(a).includes(id)))fail(409,'OFFICER_MARCHING','進軍中の武将が軍団に含まれています。待機中の武将に編成し直してください。');
   const palaceCombatEffects=attackGame.courtEstateCombatEffects(clock.elapsedMs);
   const record=marchRecord({user,requestId:body.requestId,kind:rally?'rally':'field',save:attacker,travel,targetPlayerId:target.id,targetCampaignId:defender.state.walking.campaignId,targetName:target.name+'・'+(site?.name||CASTLE_BY_ID[castleId].name),troops:body.troops,tactic:body.tactic,foodCost,clock,now,digest,payload:{body:{...body},nobleTerritoryCapture:nobleCaptureApproved,residencyTerm:residencyGuard.term,attackProfile:copy({morale:a.morale,tech:a.tech,army:a.army,officerVariants:a.officerVariants,officerHealth:GameEngine.projectOfficerHealth(a,clock.elapsedMs),...(palaceCombatEffects?{palaceCombatEffects}:{})}),roll:crypto.getRandomValues(new Uint32Array(1))[0]/4294967296,rally:rally?.snapshot||null}});
   if(rally){const payload=JSON.parse(record.payload_json);payload.rally.marchId=record.id;record.payload_json=JSON.stringify(payload);}
   // Rally troops already live in contributor escrow; undo the temporary force
   // added by validation. Ordinary attacks escrow the full outgoing army.
-  a.troops-=body.troops;a.resources.rice-=foodCost;a.command-=1;a.march=serverMarchMarker(record);
+  a.troops-=body.troops;a.resources.rice-=foodCost;a.command-=1;GameEngine.setActiveMarches(a,[...GameEngine.activeMarches(a),serverMarchMarker(record)]);
   const next=normalizeGameSave(attacker,user,now,{clock}),role=withCourtEstateGuard(roleCommitGuard(user),attackerEstate),otherRole=withCourtEstateGuard(roleCommitGuard(target),defenderEstate),[first,second]=pair(user.id,target.id);
   const guards=[role,otherRole,courtGuard,sharedGuard,residencyGuard,attackerBranches.guard,defenderBranches.guard,protection.guard,support.guard,...(rally?[rally.guard]:[])];
   const guard=allSql([
@@ -2753,7 +2754,7 @@ async function departCampaignMarch(ctx,raw){
   body.expectedRevision=raw.expectedRevision;body.troops=raw.troops;
   const digest=await hash(JSON.stringify([body.kind,body.targetId,body.tactic,body.troops,body.campaignId])),old=await findMarch(db,user.id,body.requestId);
   if(old){if(old.request_hash!==digest)fail(409,'REQUEST_ID_REUSED','この操作番号は別の出陣に使用されています。');return replayMarch(ctx,old,body.deviceId);}
-  if(await activeMarch(db,user.id))fail(409,'ARMY_MARCHING','本隊が進軍中です。到着後に次の出陣を選べます。');
+  if((await activeMarches(db,user.id)).length>=MAX_ACTIVE_MARCHES)fail(409,'ARMY_MARCHING','進軍は同時に3部隊までです。いずれかの到着後に出陣できます。');
   const saved=await settleWriterCycle(db,user,body.deviceId,body.expectedRevision,now),clock=await getWorldClock(db,now);
   if(!clock.running)fail(409,'WORLD_PAUSED','共通時間が停止中です。');
   const save=normalizeGameSave(JSON.parse(saved.save_json),user,now,{reading:true,clock});
@@ -2769,9 +2770,9 @@ async function departCampaignMarch(ctx,raw){
   const advanced=game.applyWorldClock(clock,{maxSeconds:86400,deferCycleSettlement:true});if(!advanced.ok||advanced.pending||advanced.courtEstatePending||advanced.settlementRequired)fail(409,'CLOCK_STALE','共通時計と本拠を同期してください。');
   const result=body.kind==='branch'?game.departBranchAttack(body.targetId,body.tactic,body.troops):game.departAttack(body.targetId,body.tactic,body.troops);
   if(!result.ok)fail(409,result.code||'MARCH_UNAVAILABLE',result.message);
-  const native=copy(game.state.march),record=marchRecord({user,requestId:body.requestId,kind:body.kind,save,travel:native.travel,targetName:body.kind==='branch'?branchSite(body.targetId).name:CASTLE_BY_ID[targetId].name,troops:body.troops,tactic:body.tactic,foodCost:native.foodCost,clock,now,digest,payload:{body,nativeMarch:native}});
+  const native=copy(result.march),nativeId=native.id,record=marchRecord({user,requestId:body.requestId,kind:body.kind,save,travel:native.travel,targetName:body.kind==='branch'?branchSite(body.targetId).name:CASTLE_BY_ID[targetId].name,troops:body.troops,tactic:body.tactic,foodCost:native.foodCost,clock,now,digest,payload:{body,nativeMarch:native}});
   native.id=record.id;native.departedElapsedMs=record.departed_ms;native.arrivesElapsedMs=record.arrives_ms;
-  const payload=JSON.parse(record.payload_json);payload.nativeMarch=native;record.payload_json=JSON.stringify(payload);game.state.march=serverMarchMarker(record);
+  const payload=JSON.parse(record.payload_json);payload.nativeMarch=native;record.payload_json=JSON.stringify(payload);GameEngine.setActiveMarches(game.state,GameEngine.activeMarches(game.state).map(m=>m.id===nativeId?serverMarchMarker(record):m));
   const next=normalizeGameSave(JSON.parse(game.exportSave()),user,now,{clock}),role=guardLordSupport(roleCommitGuard(user),user),sharedGuard=shared?{sql:"EXISTS(SELECT 1 FROM staff_base WHERE id='kyoto_gosho' AND revision=?)",args:[shared.revision]}:{sql:'1=1',args:[]},cpuLosses=await prepareResidencyCpuLosses(db,{userId:user.id,events:game.takeHomeDefenseLosses?.()||[],now,state:next.state}),guards=[role,estateEconomy.guard,court,branchAccess.guard,sharedGuard,cpuLosses.guard],args=[record.id,record.commit_token];
   const guard=`EXISTS(SELECT 1 FROM player_saves WHERE user_id=? AND revision=? AND writer_device_id=? AND lease_expires_at>?) AND EXISTS(SELECT 1 FROM world_clock WHERE id=? AND revision=? AND running=1) AND ${guards.map(g=>'('+g.sql+')').join(' AND ')}`;
   const personal=await staffPersonalProgressStatement(db,user,next,now,MARCH_GATE,args,game.getStaffPersonalProgress?.());
@@ -2784,7 +2785,7 @@ async function settleCampaignMarch(ctx,march){
   if(save.state.walking.campaignId!==march.campaign_id||save.state.clan!==payload.marker.clan||Math.floor(clock.elapsedMs/WORLD_CYCLE_MS)!==payload.marker.cycle)fail(409,'MARCH_SCOPE_CHANGED','物語・所属・年月が変わったため、進軍を取りやめて帰還しました。');
   const branches=await branchStateGuard(db,user.id,march.campaign_id);await reconcileBranchProgress(db,user.id,save,clock);await reconcileCovertProgress(db,user.id,save);
   const court=await courtAttackAuthority(db,user,march.source_castle_id,march.target_castle_id),emperor=await courtImperialAuthority(db,user),shared=user.is_staff&&!user.is_admin?await staffBaseDto(db,user,clock,now):null;
-  save.state.march=payload.nativeMarch;
+  await restoreServerMarch(db,user.id,save);GameEngine.setActiveMarches(save.state,GameEngine.activeMarches(save.state).map(m=>m.id===march.id?payload.nativeMarch:m));
   const maintenanceAuthority=protectMaintenance(branches,await maintenanceContext(db,user.id,save,clock));
   if(maintenanceAuthority.hasMore||maintenanceAuthority.asOfElapsedMs>clock.elapsedMs)fail(409,'MARCH_RETRY','維持費の時間経過を同期しています。');
   const estateEconomy=await courtEstateContext(db,user,save,clock,now);
@@ -2829,18 +2830,32 @@ async function anchorImportedSave(db,user,save,clock,now){
   // income/upkeep. World maintenance authority is checked after that move.
   const shared=user.is_staff&&!user.is_admin?await staffBaseDto(db,user,clock,now):null,game=GameEngine.fromSave(save,GAME_OFFICERS,{isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase:shared});
   const migrated=game.applyWorldClock(clock);if(!migrated.ok||migrated.pending)fail(409,'CLOCK_ANCHOR_REQUIRED','共通時計を確認してから保存を同期してください。');
-  game.state.cycle.latestReward=null;if(game.state.march?.authority==='local')game.state.march.cycle=game.state.cycle.index;
+  game.state.cycle.latestReward=null;for(const march of GameEngine.activeMarches(game.state))if(march.authority==='local')march.cycle=game.state.cycle.index;
   Object.assign(save,JSON.parse(game.exportSave()));
 }
-async function promoteImportedMarch(db,user,save,clock,now){
-  let native=save.state.march;if(!native||native.authority!=='local')return null;
-  if(native.troops>1000000)fail(409,'MARCH_FORCE_LIMIT','オンラインの進軍は1,000,000人以内の部隊で行ってください。');
-  if(!save.state.worldClock){await anchorImportedSave(db,user,save,clock,now);native=save.state.march;}
-  const requestId=native.kind==='roaming'?native.options.requestId:'import_'+native.id;
-  const prior=await findMarch(db,user.id,requestId);if(prior)fail(409,'MARCH_ALREADY_RECORDED','この保存の進軍はすでに登録または完了しています。最新の本拠へ同期してください。');
-  const body=native.kind==='roaming'?{...native.options,encounterId:native.encounterId,troops:native.troops,tactic:native.tactic,deviceId:'imported-march',expectedRevision:0}:{kind:native.kind,targetId:native.targetBranchId||native.targetCastleId,tactic:native.tactic,troops:native.troops,campaignId:native.campaignId,deviceId:'imported-march',expectedRevision:0};
-  const record=marchRecord({user,requestId,kind:native.kind,save,travel:native.travel,targetName:native.travel.targetName,troops:native.troops,tactic:native.tactic,foodCost:native.foodCost,commandCost:native.commandCost,clock:{...clock,elapsedMs:native.departedElapsedMs},now,digest:await hash(JSON.stringify(native.kind==='roaming'?[body.campaignId,body.sequence,body.encounterId,body.tactic,body.troops,...(body.unitId?[body.unitId,body.castleId,body.deploymentRevision]:[])]:['imported-march',native.id])),payload:{body,nativeMarch:{...native},imported:true,...(native.kind==='roaming'?{deploymentRevision:native.options.deploymentRevision,unit:native.options.deploymentUnit}:{} )}});
-  const payload=JSON.parse(record.payload_json);payload.nativeMarch.id=record.id;record.payload_json=JSON.stringify(payload);save.state.march=serverMarchMarker(record);return record;
+async function promoteImportedMarches(db,user,save,clock,now){
+  if(!GameEngine.activeMarches(save.state).some(m=>m.authority==='local'))return [];
+  if(!save.state.worldClock)await anchorImportedSave(db,user,save,clock,now);
+  // Server markers have already been restored from the reservation ledger.
+  // Imported profiles must not duplicate a commander across the retained and
+  // newly promoted armies, even if the upload alters a server marker's army.
+  const departingOfficers=new Set();
+  for(const march of GameEngine.activeMarches(save.state))for(const officerId of march.profile?.army??march.army??[]){
+    if(departingOfficers.has(officerId))fail(409,'OFFICER_MARCHING','進軍中の武将を複数部隊に配置することはできません。軍団を確認してください。');
+    departingOfficers.add(officerId);
+  }
+  const records=[],markers=[],requestIds=new Set();
+  for(const native of GameEngine.activeMarches(save.state)){
+    if(native.authority!=='local'){markers.push(native);continue;}
+    if(native.troops>1000000)fail(409,'MARCH_FORCE_LIMIT','オンラインの進軍は1,000,000人以内の部隊で行ってください。');
+    const requestId=native.kind==='roaming'?native.options.requestId:'import_'+native.id;
+    if(requestIds.has(requestId))fail(409,'REQUEST_ID_REUSED','同じ操作番号で複数の進軍は登録できません。');requestIds.add(requestId);
+    const prior=await findMarch(db,user.id,requestId);if(prior)fail(409,'MARCH_ALREADY_RECORDED','この保存の進軍はすでに登録または完了しています。最新の本拠へ同期してください。');
+    const body=native.kind==='roaming'?{...native.options,encounterId:native.encounterId,troops:native.troops,tactic:native.tactic,deviceId:'imported-march',expectedRevision:0}:{kind:native.kind,targetId:native.targetBranchId||native.targetCastleId,tactic:native.tactic,troops:native.troops,campaignId:native.campaignId,deviceId:'imported-march',expectedRevision:0};
+    const record=marchRecord({user,requestId,kind:native.kind,save,travel:native.travel,targetName:native.travel.targetName,troops:native.troops,tactic:native.tactic,foodCost:native.foodCost,commandCost:native.commandCost,clock:{...clock,elapsedMs:native.departedElapsedMs},now,digest:await hash(JSON.stringify(native.kind==='roaming'?[body.campaignId,body.sequence,body.encounterId,body.tactic,body.troops,...(body.unitId?[body.unitId,body.castleId,body.deploymentRevision]:[])]:['imported-march',native.id])),payload:{body,nativeMarch:{...native},imported:true,...(native.kind==='roaming'?{deploymentRevision:native.options.deploymentRevision,unit:native.options.deploymentUnit}:{})}});
+    const payload=JSON.parse(record.payload_json);payload.nativeMarch.id=record.id;record.payload_json=JSON.stringify(payload);records.push(record);markers.push(serverMarchMarker(record));
+  }
+  GameEngine.setActiveMarches(save.state,markers);return records;
 }
 async function backgroundMarchSweep(env,now){
   // One bounded sweep per real second across all requests. Cron can also call
@@ -2856,7 +2871,7 @@ async function marchStatus(ctx,url){
   const covertCtx=marchContext(ctx.db,ctx.user,ctx.now,ctx.env);await settleCovertDispatches(covertCtx,{actorId:ctx.user.id,limit:1});
   const covert=await covertMarches(covertCtx);
   const clock=await getWorldClock(ctx.db,ctx.now),normal=await battleMarches(ctx.db,ctx.user.id,clock,ctx.now),conquest=await conquestMarches(ctx),snapshot=await syncSnapshot(ctx.db,await getSyncRow(ctx.db,ctx.user.id),ctx.user,url.searchParams.get('deviceId'),ctx.now);
-  return {...snapshot,ok:true,serverNow:iso(ctx.now),clock,active:[...normal.active,...(conquest?.active||[]),...covert.active],history:[...normal.history,...(conquest?.history||[]),...covert.history].sort((a,b)=>b.arrivesAtMs-a.arrivesAtMs).slice(0,30)};
+  return {...snapshot,ok:true,serverNow:iso(ctx.now),clock,marchLimit:MAX_ACTIVE_MARCHES,active:[...normal.active,...(conquest?.active||[]),...covert.active],history:[...normal.history,...(conquest?.history||[]),...covert.history].sort((a,b)=>b.arrivesAtMs-a.arrivesAtMs).slice(0,30)};
 }
 
 async function fieldAttack(db,user,raw,now,internal={}) {
@@ -2870,7 +2885,7 @@ async function fieldAttack(db,user,raw,now,internal={}) {
   if(existingMarch&&existingMarch.request_hash!==digest)fail(409,'REQUEST_ID_REUSED','この操作番号は別の出陣に使用されています。');
   if(!flight&&existingMarch)return replayMarch(marchContext(db,user,now),existingMarch,body.deviceId);
   if(flight&&(!existingMarch||existingMarch.id!==flight.id||existingMarch.status!=='marching'||existingMarch.revision!==flight.revision))return existingMarch?replayMarch(marchContext(db,user,now),existingMarch,body.deviceId):null;
-  if(!flight&&(await activeMarch(db,user.id)))fail(409,'ARMY_MARCHING','本隊が進軍中です。到着後に次の出陣を選べます。');
+  if(!flight&&(await activeMarches(db,user.id)).length>=MAX_ACTIVE_MARCHES)fail(409,'ARMY_MARCHING','進軍は同時に3部隊までです。いずれかの到着後に出陣できます。');
   const rally=internal.rallyId?await prepareRallyAttack(db,user,internal.rallyId,now,{fail,idField,accountCommitGuard,roleCommitGuard,requireAccountAccess},flightPayload?.rally||null):null;
   if(rally&&(rally.targetPlayerId!==body.targetPlayerId||rally.targetCastleId!==body.targetCastleId||rally.targetBranchId!==body.targetBranchId||rally.tactic!==body.tactic||rally.troops!==body.troops))fail(409,'RALLY_CHANGED','作戦の目標と集結兵数を確認してください。');
   if(body.targetPlayerId===user.id)fail(400,'INVALID_TARGET','自分の城には出陣できません。');
@@ -2888,7 +2903,7 @@ async function fieldAttack(db,user,raw,now,internal={}) {
   const attacker=journey?.save||normalizeGameSave(JSON.parse(attackerRow.save_json),user,now,{reading:true,clock}),defender=defenderJourney?.save||normalizeGameSave(JSON.parse(defenderRow.save_json),target,now,{reading:true,clock}),a=attacker.state,d=defender.state;
   const attackerEstate=await courtEstateContext(db,user,attacker,clock,now),defenderEstate=await courtEstateContext(db,target,defender,clock,now);
   if(flight&&(clock.elapsedMs<flight.arrives_ms||a.walking.campaignId!==flight.campaign_id||d.walking.campaignId!==flight.target_campaign_id||Math.floor(clock.elapsedMs/WORLD_CYCLE_MS)!==flightPayload.marker.cycle||a.clan!==flightPayload.marker.clan||a.castles[rally?a.home:flight.source_castle_id]?.owner!==a.clan))fail(409,'MARCH_TARGET_CHANGED','進軍中に物語・拠点・年月が変わったため帰還しました。');
-  if(flight)a.march=null;
+  if(flight)GameEngine.setActiveMarches(a,GameEngine.activeMarches(a).filter(m=>m.id!==flight.id));
   const attackerBranches=journey?.branches||await branchStateGuard(db,user.id,a.walking.campaignId),defenderBranches=defenderJourney?.branches||await branchStateGuard(db,target.id,d.walking.campaignId);
   if(!journey)await reconcileBranchProgress(db,user.id,attacker,clock);if(!defenderJourney)await reconcileBranchProgress(db,target.id,defender,clock,{projectToClock:true});
   const nobleAccess=nobleTerritoryCaptureAuthority(user),nobleCapture=nobleAccess.eligible&&(!flight||flightPayload.nobleTerritoryCapture===true);
@@ -2908,7 +2923,7 @@ async function fieldAttack(db,user,raw,now,internal={}) {
   if(!flight&&clock.elapsedMs-a.worldClock.elapsedMs>15000)fail(409,'CLOCK_STALE','共通時計と本拠を同期してから出陣してください。');
   const relation=await fieldRelation(db,user.id,target.id);if(fieldRelationStatus(relation,user.id,clock.elapsedMs)==='allied')fail(409,'ALLIED_TARGET','同盟期間中の相手には出陣できません。');
   const cooldown=await stmt(db,'SELECT MAX(occurred_elapsed_ms) AS last FROM field_battles WHERE attacker_id=?',user.id).first();
-  if(cooldown.last!==null&&Number(cooldown.last)+FIELD_RULES.attackCooldownMs>clock.elapsedMs)fail(409,'ATTACK_COOLDOWN','次の出陣まで共通時間で60秒お待ちください。');
+  if(!flight&&cooldown.last!==null&&Number(cooldown.last)+FIELD_RULES.attackCooldownMs>clock.elapsedMs)fail(409,'ATTACK_COOLDOWN','次の出陣まで共通時間で60秒お待ちください。');
   const sharedShield=battleMode==='reward'&&castleId==='kyoto_gosho';
   const shield=await stmt(db,"SELECT MAX(occurred_elapsed_ms) AS last FROM field_battles WHERE defender_id=? OR (?=1 AND json_extract(result_json,'$.castleId')='kyoto_gosho')",target.id,sharedShield?1:0).first();
   if(shield.last!==null&&Number(shield.last)+FIELD_RULES.defenderProtectionMs>clock.elapsedMs)fail(409,'TARGET_PROTECTED','相手は襲撃後の保護期間です。');
@@ -2971,7 +2986,6 @@ async function fieldAttack(db,user,raw,now,internal={}) {
     'd.save_json IS NOT NULL',roleGuard.sql,targetRoleGuard.sql,sharedGuard.sql,courtGuard.sql,residencyGuard.sql,succession.guard.sql,cpuLosses.guard.sql,attackerBranches.guard.sql,defenderBranches.guard.sql,protection.guard.sql,support.guard.sql,rally?.guard.sql||'1=1',
     'EXISTS(SELECT 1 FROM world_clock WHERE id=? AND revision=? AND running=1)',
     "NOT EXISTS(SELECT 1 FROM field_relations WHERE user_a=? AND user_b=? AND status='allied' AND expires_elapsed_ms>? AND updated_elapsed_ms>=?)",
-    'NOT EXISTS(SELECT 1 FROM field_battles WHERE attacker_id=? AND occurred_elapsed_ms>?)',
     "NOT EXISTS(SELECT 1 FROM field_battles WHERE (defender_id=? OR (?=1 AND json_extract(result_json,'$.castleId')='kyoto_gosho')) AND occurred_elapsed_ms>?)",
     "NOT EXISTS(SELECT 1 FROM covert_battles WHERE (defender_id=? OR (?=1 AND json_extract(result_json,'$.castleId')='kyoto_gosho')) AND occurred_elapsed_ms>?)"
   ]);
@@ -2979,7 +2993,7 @@ async function fieldAttack(db,user,raw,now,internal={}) {
     stmt(db,`INSERT INTO field_requests(actor_id,request_id,kind,request_hash,commit_token,result_json,created_at)
       SELECT ?,?,'attack',?,?,?,? FROM player_saves a JOIN player_saves d ON d.user_id=?
       WHERE ${battleGuard}
-      ON CONFLICT(actor_id,request_id) DO NOTHING RETURNING request_id`,user.id,body.requestId,digest,nonce,resultJson,now,target.id,user.id,body.expectedRevision,flight?1:0,body.deviceId,now,defenderRow.revision,flight.id,flight.revision,clock.elapsedMs,...roleGuard.args,...targetRoleGuard.args,...sharedGuard.args,...courtGuard.args,...residencyGuard.args,...succession.guard.args,...cpuLosses.guard.args,...attackerBranches.guard.args,...defenderBranches.guard.args,...protection.guard.args,...support.guard.args,...(rally?.guard.args||[]),WORLD_CLOCK_ID,clock.revision,first,second,clock.elapsedMs,Math.floor(clock.elapsedMs/WORLD_CYCLE_MS)*WORLD_CYCLE_MS,user.id,clock.elapsedMs-FIELD_RULES.attackCooldownMs,target.id,sharedShield?1:0,clock.elapsedMs-FIELD_RULES.defenderProtectionMs,target.id,sharedShield?1:0,clock.elapsedMs-FIELD_RULES.defenderProtectionMs),
+      ON CONFLICT(actor_id,request_id) DO NOTHING RETURNING request_id`,user.id,body.requestId,digest,nonce,resultJson,now,target.id,user.id,body.expectedRevision,flight?1:0,body.deviceId,now,defenderRow.revision,flight.id,flight.revision,clock.elapsedMs,...roleGuard.args,...targetRoleGuard.args,...sharedGuard.args,...courtGuard.args,...residencyGuard.args,...succession.guard.args,...cpuLosses.guard.args,...attackerBranches.guard.args,...defenderBranches.guard.args,...protection.guard.args,...support.guard.args,...(rally?.guard.args||[]),WORLD_CLOCK_ID,clock.revision,first,second,clock.elapsedMs,Math.floor(clock.elapsedMs/WORLD_CYCLE_MS)*WORLD_CYCLE_MS,target.id,sharedShield?1:0,clock.elapsedMs-FIELD_RULES.defenderProtectionMs,target.id,sharedShield?1:0,clock.elapsedMs-FIELD_RULES.defenderProtectionMs),
     stmt(db,`UPDATE player_saves SET save_json=?,revision=revision+1,updated_at=?,cycle_home=? WHERE user_id=? AND ${gate}`,attackerJson,now,attackerNext.state.cycle?.home||attackerNext.state.home,user.id,...gateArgs)
   ];
   statements.push(...succession.statements(gate,gateArgs),...cpuLosses.statements(gate,gateArgs),...defenderCpuLosses.statements(gate,gateArgs));
@@ -3150,6 +3164,8 @@ async function route(request, env, now) {
       if(Number(inseiNegotiationSchema?.n)!==1)throw Error('Insei negotiation migration incomplete');
       const fullArmySchema=await stmt(db,"SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='battle_marches' AND instr(sql,'field_full_army_troops')>0 AND instr(sql,'100000000')>0").first();
       if(Number(fullArmySchema?.n)!==1)throw Error('Field full-army migration incomplete');
+      const marchLimitSchema=await stmt(db,"SELECT COUNT(*) AS n FROM sqlite_master WHERE type='trigger' AND name IN ('battle_marches_limit_insert','battle_marches_limit_update')").first();
+      if(Number(marchLimitSchema?.n)!==2)throw Error('Concurrent march migration incomplete');
       await stmt(db,'SELECT (SELECT started_at FROM player_activity_program WHERE id=1) AS activity_started,(SELECT first_day FROM player_activity_cohorts LIMIT 1) AS cohort,(SELECT day FROM player_activity_days LIMIT 1) AS activity_day,(SELECT started_at FROM premium_metrics_program WHERE id=1) AS payment_started,(SELECT confirmed_at FROM premium_payment_observations LIMIT 1) AS payment_confirmed').first();
       await stmt(db,'SELECT (SELECT COUNT(*) FROM progress_accounts) AS progression,(SELECT COUNT(*) FROM alliance_operations) AS alliance,(SELECT COUNT(*) FROM conquest_seasons) AS conquest,(SELECT COUNT(*) FROM pvp_protection) AS protection,(SELECT COUNT(*) FROM notification_outbox) AS notifications,(SELECT COUNT(*) FROM shogunate_rights) AS shogunate,(SELECT COUNT(*) FROM shogunate_requests) AS shogunate_requests,(SELECT COUNT(*) FROM battle_marches) AS battle_marches,(SELECT COUNT(*) FROM conquest_marches) AS conquest_marches,(SELECT COUNT(*) FROM player_expulsions) AS player_expulsions,(SELECT COUNT(*) FROM expulsion_requests) AS expulsion_requests,(SELECT COUNT(*) FROM expelled_campaigns) AS expelled_campaigns,(SELECT COUNT(*) FROM castle_seats) AS castle_residency,(SELECT COUNT(*) FROM castle_successions) AS castle_successions,(SELECT 1 FROM castle_retired_campaigns LIMIT 1) AS retired_campaign,(SELECT campaign_retired FROM alliance_units LIMIT 1) AS retired_unit,(SELECT COUNT(*) FROM external_troop_accounts) AS maintenance_accounts,(SELECT COUNT(*) FROM external_troop_snapshots) AS maintenance_snapshots').first();
     } catch { fail(503, 'SERVICE_UNAVAILABLE', '通信サービスの準備中です。'); }
@@ -3450,10 +3466,16 @@ async function route(request, env, now) {
     if(before?.state.walking.campaignId!==save.state.walking.campaignId&&await stmt(db,'SELECT 1 FROM castle_retired_campaigns WHERE actor_id=? AND campaign_id=? UNION ALL SELECT 1 FROM expelled_campaigns WHERE user_id=? AND campaign_id=? UNION ALL SELECT 1 FROM court_membership_requests WHERE actor_id=? AND source_campaign_id=?',user.id,save.state.walking.campaignId,user.id,save.state.walking.campaignId,user.id,save.state.walking.campaignId).first())
       fail(409,'CAMPAIGN_RELOCATED','この戦役は本拠移転で終了しています。現在の本拠へ同期してください。');
     const covertPending=before?.state.walking.campaignId!==save.state.walking.campaignId?await stmt(db,"SELECT 1 AS pending FROM covert_states WHERE actor_id=? AND campaign_id=? AND json_array_length(state_json,'$.dispatches')>0",user.id,before?.state.walking.campaignId||'').first():null;if(covertPending)fail(409,'ARMY_MARCHING','派遣部隊が進軍中です。到着後に物語を切り替えてください。');
-    const pendingArmy=await activeMarch(db,user.id);
-    if(pendingArmy){if(body.save?.state?.march?.id!==pendingArmy.id||save.state.walking.campaignId!==pendingArmy.campaign_id)fail(409,'ARMY_MARCHING','進軍中の兵は別の保存に戻せません。最新の本拠へ同期してください。');save.state.march=serverMarchMarker(pendingArmy);if(before)before.state.march=copy(save.state.march);}
-    else if(save.state.march?.authority==='server')save.state.march=null;
-    const importedMarch=!pendingArmy?await promoteImportedMarch(db,user,save,clock,now):null;
+    const pendingArmies=await activeMarches(db,user.id),submittedMarches=GameEngine.activeMarches(save.state),localMarches=submittedMarches.filter(m=>m.authority==='local');
+    if(pendingArmies.length){
+      const submittedIds=new Set(submittedMarches.filter(m=>m.authority==='server').map(m=>m.id));
+      if(submittedIds.size!==pendingArmies.length||pendingArmies.some(m=>!submittedIds.has(m.id)||save.state.walking.campaignId!==m.campaign_id))fail(409,'ARMY_MARCHING','進軍中の全ての部隊を保持する必要があります。最新版で最新の本拠へ同期してください。');
+      await restoreServerMarch(db,user.id,save);if(before)GameEngine.setActiveMarches(before.state,copy(GameEngine.activeMarches(save.state)));
+      // A disconnected writer may have used the remaining slots locally. Keep
+      // the durable reservations and promote only these already-paid additions.
+      GameEngine.setActiveMarches(save.state,[...GameEngine.activeMarches(save.state),...localMarches]);
+    }else GameEngine.setActiveMarches(save.state,localMarches);
+    const importedMarches=await promoteImportedMarches(db,user,save,clock,now);
     if(!previous||previous.writer_device_id!==deviceId||Number(previous.lease_expires_at)<=now)fail(409,'LEASE_REQUIRED','プレイ端末の同期権限が切れました。');
     if(Number(previous.revision)!==body.revision)fail(409,'REVISION_CONFLICT','最新の保存へ同期してください。');
     if(before?.state.worldClock&&!save.state.worldClock)fail(409,'CLOCK_ANCHOR_REQUIRED','この領主は共通時計へ移行済みです。共通時計に対応した最新版から保存してください。');
@@ -3511,12 +3533,12 @@ async function route(request, env, now) {
     const serialized=JSON.stringify(save),nonce=crypto.randomUUID(),roleGuard=guardLordSupport(roleCommitGuard(user),user);
     const statements=[stmt(db,`UPDATE player_saves SET save_json=?,revision=revision+1,updated_at=?,lease_expires_at=?,cycle_index=?,cycle_home=?,cycle_commit=?
       WHERE user_id=? AND revision=? AND writer_device_id=? AND lease_expires_at>?
-      AND (?=1 OR json_type(save_json,'$.state.worldClock') IS NULL) AND (?=0 OR NOT EXISTS(SELECT 1 FROM battle_marches WHERE actor_id=? AND status='marching')) AND ${roleGuard.sql} AND ${branchAccess.guard.sql} AND ${branchProgress.guard.sql} AND ${residencyProgress.guard.sql} AND ${maintenance.guard.sql} AND ${sharedGuard.sql} AND ${estateEconomy.guard.sql} RETURNING *`,serialized,now,now+SYNC_LEASE,cycleIndex,cycleHome,nonce,user.id,body.revision,deviceId,now,save.state.worldClock?1:0,importedMarch?1:0,user.id,...roleGuard.args,...branchAccess.guard.args,...branchProgress.guard.args,...residencyProgress.guard.args,...maintenance.guard.args,...sharedGuard.args,...estateEconomy.guard.args)];
+      AND (?=1 OR json_type(save_json,'$.state.worldClock') IS NULL) AND (?=0 OR (SELECT COUNT(*) FROM battle_marches WHERE actor_id=? AND status='marching')=?) AND ${roleGuard.sql} AND ${branchAccess.guard.sql} AND ${branchProgress.guard.sql} AND ${residencyProgress.guard.sql} AND ${maintenance.guard.sql} AND ${sharedGuard.sql} AND ${estateEconomy.guard.sql} RETURNING *`,serialized,now,now+SYNC_LEASE,cycleIndex,cycleHome,nonce,user.id,body.revision,deviceId,now,save.state.worldClock?1:0,importedMarches.length?1:0,user.id,pendingArmies.length,...roleGuard.args,...branchAccess.guard.args,...branchProgress.guard.args,...residencyProgress.guard.args,...maintenance.guard.args,...sharedGuard.args,...estateEconomy.guard.args)];
     const gate='EXISTS(SELECT 1 FROM player_saves WHERE user_id=? AND cycle_commit=?)';
     statements.push(...rewardArchiveStatements(db,user.id,rewardArchive,now,gate,[user.id,nonce]));
     statements.push(...residencyProgress.statements(gate,[user.id,nonce]));
     statements.push(...await initialResidencyStatements(db,{user,save,now,gateSql:gate,gateArgs:[user.id,nonce]}));
-    if(importedMarch)statements.push(insertMarch(db,importedMarch,gate,[user.id,nonce]));
+    for(const importedMarch of importedMarches)statements.push(insertMarch(db,importedMarch,gate,[user.id,nonce]));
     statements.push(...branchProgressStatements(db,user.id,save,now,gate,[user.id,nonce],{resolvedElapsedMs:branchProgress.resolvedElapsedMs}));
     if(branchProgress.replayed)statements.push(...covertIncidentStatements(db,user.id,branchProgress.replayed,now,gate,[user.id,nonce]));
     const personal=await staffPersonalProgressStatement(db,user,save,now,gate,[user.id,nonce],balanced.getStaffPersonalProgress?.());if(personal)statements.push(personal);

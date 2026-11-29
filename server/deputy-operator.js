@@ -32,7 +32,7 @@ async function change(ctx){
   const clock=await h.getWorldClock(db,now),row=appoint?await h.ensureStaffCampaign(db,target,now,clock):await h.getSyncRow(db,targetId);if(!row?.save_json)h.fail(409,'DEPUTY_SAVE_REQUIRED','ゲームを開始し、進行を同期済みの領主を選んでください。');
   const raw=JSON.parse(row.save_json);
   const busy=await S(db,"SELECT 1 AS found FROM battle_marches WHERE actor_id=? AND status='marching' UNION ALL SELECT 1 FROM covert_states WHERE actor_id=? AND json_array_length(state_json,'$.dispatches')>0 LIMIT 1",targetId,targetId).first();
-  if(busy||raw.state?.march)h.fail(409,'ARMY_MARCHING','対象の領主の進軍・派遣部隊が帰還してから、任命・解雇してください。');
+  if(busy||GameEngine.activeMarches(raw.state||{}).length)h.fail(409,'ARMY_MARCHING','対象の領主の進軍・派遣部隊が帰還してから、任命・解雇してください。');
   await h.budget(db,'deputy-role:'+user.id,30,60000,now);
   const backup=await S(db,'SELECT * FROM deputy_campaign_backups WHERE user_id=?',targetId).first();
   const member=await S(db,'SELECT * FROM castle_residents WHERE user_id=?',targetId).first();

@@ -50,7 +50,7 @@ for(const troops of [100001,1234567,100000000])await scope('all '+troops+' troop
  assert(replay.idempotent);assert.equal(replay.march.id,accepted.march.id);assert.deepEqual(replay.save.state,accepted.save.state);
  const whileMarching=(await h.api('/field/me?deviceId='+a.deviceId,{token:a.token})).data;
  assert.equal(whileMarching.attack.ready,false);assert.equal(whileMarching.attack.availableTroops,0);assert.equal(whileMarching.attack.maxTroops,0);
- assert.equal((await depart(h,a,body(h,a,d,{troops}),{expected:409})).error.code,'ARMY_MARCHING');
+ assert.equal((await depart(h,a,body(h,a,d,{troops}),{expected:409})).error.code,'INSUFFICIENT_FORCE');
  const arrived=await arrive(h,a,accepted.march),battle=arrived.history.find(v=>v.id===accepted.march.id).battle;
  assert(battle.won);assert.equal(battle.troops,troops);assert.equal(battle.capture.captured,false);
  assert.equal(arrived.save.state.troops,troops-battle.attackerLost);

@@ -31,7 +31,7 @@ test('departure escrows every soldier and cost without battle, capture, reward o
   assert.equal(g.state.troops,before.troops-1500);assert.equal(g.state.resources.rice,before.resources.rice-preview.foodCost);assert.equal(g.state.command,before.command-1);
   assert.equal(g.state.castles[id].owner,before.castles[id].owner);assert.deepEqual(g.state.stats,before.stats);assert.equal(g.state.lastBattle,null);assert.equal(g.state.marchHistory.length,0);
   assert.deepEqual(g.state.progress,before.progress);assert.equal(g.income().upkeep,beforeUpkeep);
-  const after=stableSave(g),again=g.departAttack(id,'balanced',1500);assert(again.idempotent);assert.equal(stableSave(g),after);assert.equal(g.departAttack(id,'assault',1500).code,'MARCH_ACTIVE');assert.equal(g.attack(id,'balanced',300).ok,false);
+  const after=stableSave(g),again=g.departAttack(id,'balanced',1500);assert(again.idempotent);assert.equal(stableSave(g),after);assert.equal(g.departAttack(id,'assault',1500).code,'OFFICER_MARCHING');assert.equal(g.attack(id,'balanced',300).ok,false);
 });
 
 test('arrival occurs on the exact simulated boundary once and returns survivors',()=>{
@@ -82,7 +82,7 @@ test('a cycle boundary cancels native marches and refunds before territory reset
 
 test('all server march kinds survive load and clock or cycle progression without local settlement/refund',()=>{
   for(const kind of ['castle','branch','roaming','field','rally']){
-    const g=game(),m=pending(g);g.state.march={...g.state.march,authority:'server',kind};delete g.state.march.profile;delete g.state.march.seed;delete g.state.march.commandBefore;const h=load(g),troops=h.state.troops;advance(h,120,5);assert.equal(h.state.march.id,m.id);assert.equal(h.state.marchHistory.length,0);assert.equal(h.state.troops,troops);assert.equal(h.departAttack(m.targetCastleId,'balanced',300).code,'MARCH_ACTIVE');h._settleCycle(1);assert.equal(h.state.march.id,m.id);assert.equal(h.state.troops,troops);assert.equal(h.reservedTroops(),kind==='rally'?0:m.troops);
+    const g=game(),m=pending(g);g.state.march={...g.state.march,authority:'server',kind};delete g.state.march.profile;delete g.state.march.seed;delete g.state.march.commandBefore;const h=load(g),troops=h.state.troops;advance(h,120,5);assert.equal(h.state.march.id,m.id);assert.equal(h.state.marchHistory.length,0);assert.equal(h.state.troops,troops);assert.equal(h._marchBusy(),null,'one authoritative march leaves two slots available');h._settleCycle(1);assert.equal(h.state.march.id,m.id);assert.equal(h.state.troops,troops);assert.equal(h.reservedTroops(),kind==='rally'?0:m.troops);
   }
 });
 
@@ -134,3 +134,4 @@ test('covert hiring includes traveling parties and cycle cancellation returns al
 });
 
 console.log(`Travel engine: ${tests} tests passed.`);
+
