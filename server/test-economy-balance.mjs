@@ -16,11 +16,11 @@ const put=async(h,p,value,{legacy=false}={})=>{
  const outgoing=clone(value);if(legacy)delete outgoing.state.upkeep;
  return(await h.api('/sync',{method:'PUT',token:p.token,body:{deviceId:p.deviceId,revision:row(h,p).revision,save:outgoing,...(legacy?{}:{maintenanceRulesVersion:GameEngine.maintenanceRulesVersion})}})).data;
 };
-function rich(h,p,{troops=0}={}){
+function rich(h,p,{troops=0,rice=1000000}={}){
  updateSave(h,p,state=>{
   for(const key of Object.keys(state.buildings))state.buildings[key]=32;
   for(const key of Object.keys(state.tech))state.tech[key]=5;
-  state.resources=Object.fromEntries(resources.map(key=>[key,1000000]));state.magatama=1000000;state.troops=troops;state.command=7;
+  state.resources=Object.fromEntries(resources.map(key=>[key,key==='rice'?rice:1000000]));state.magatama=1000000;state.troops=troops;state.command=7;
   for(const castle of Object.values(state.castles))if(castle.owner===state.clan)castle.troops=0;
  });
 }
@@ -97,8 +97,12 @@ try{
   const committed=clone(row(h,p)),repeated=(await h.api('/branches/build',post(p,body))).data;assert(repeated.idempotent);assert.deepEqual(clone(row(h,p)),committed);
  });
 
- for(const troops of [300000,2000000])await scope('monthly server settlement '+(troops===300000?'keeps a funded army despite surplus moderation':'removes only an unaffordable army once'),async h=>{
-  const p=await fixture(h,'月ごとの資産調整'+troops,{holdings:['nijo']});rich(h,p,{troops});
+ for(const {troops,rice,label} of [
+  {troops:300000,rice:1000000,label:'keeps a funded army despite surplus moderation'},
+  {troops:2000000,rice:1000000,label:'applies only the gold limit while held food covers a rice deficit'},
+  {troops:2000000,rice:0,label:'also applies the food limit after food reserves are exhausted'}
+ ])await scope('monthly server settlement '+label,async h=>{
+  const p=await fixture(h,'月ごとの資産調整'+troops,{holdings:['nijo']});rich(h,p,{troops,rice});
   h.now+=59000;const loaded=await renew(h,p),game=engine(loaded);assert(game.applyWorldClock(loaded.clock).ok);
   const near=await put(h,p,JSON.parse(game.exportSave())),beforeGame=engine(near),fixed=clone(beforeGame.maintenance().facilityUpkeep);
   assert.equal(near.save.state.troops,troops);assert.equal(near.save.state.upkeep.settledTurn,0);
@@ -107,9 +111,19 @@ try{
   const result=(await h.api('/branches/build',post(p,branchBody(h,p,{parentCastleId:'nijo',direction:'north'})))).data;
   for(const key of resources)assert.equal(result.save.state.resources[key],control.state.resources[key]-(quote.cost[key]||0),key);
   assert.equal(result.save.state.upkeep.settledTurn,1);assert.equal(result.save.state.troops,control.state.troops);assert.deepEqual(engine(result).maintenance().facilityUpkeep,fixed);
-  const funded=engine(result);assert(funded.income().gold>=0&&funded.income().rice>=0);
-  if(troops===300000)assert.equal(result.save.state.troops,troops,'moderation applies after upkeep and does not invent a troop deficit');
-  else{assert(result.save.state.troops<troops);funded.state.troops++;assert(funded.income().gold<0||funded.income().rice<0,'one more soldier would still be unaffordable');}
+  const funded=engine(result),income=funded.income();assert(income.gold>=0);
+  if(troops===300000){assert(income.rice>=0);assert.equal(result.save.state.troops,troops,'moderation applies after upkeep and does not invent a troop deficit');}
+  else{
+   assert(result.save.state.troops<troops);
+   if(rice>0){
+    assert(result.save.state.resources.rice>0,'held food still pays the negative rice balance');assert(income.rice<0,'a rice deficit alone imposes no troop limit while reserves remain');
+    assert.equal(income.totalTroops,(income.gross.gold-income.facilityUpkeep.gold-income.governorSalary.gold)*25,'only the unchanged gold budget limits this force');
+    funded.state.troops++;assert(funded.income().gold<0,'one more soldier exceeds the active gold budget');
+   }else{
+    assert.equal(result.save.state.resources.rice,0);assert(income.rice>=0,'empty food activates the rice limit');
+    funded.state.troops++;assert(funded.income().gold<0||funded.income().rice<0,'one more soldier exceeds an active resource budget');
+   }
+  }
   const repeated=await put(h,p,result.save);assert.equal(repeated.save.state.troops,result.save.state.troops);assert.deepEqual(repeated.save.state.resources,result.save.state.resources);assert.deepEqual(repeated.save.state.upkeep,result.save.state.upkeep);
  });
 

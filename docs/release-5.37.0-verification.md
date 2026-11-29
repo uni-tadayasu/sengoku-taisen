@@ -115,6 +115,7 @@ suite totals.
 | Existing engine / economy balance | 60 / 9 scenarios passed |
 | Cloud upkeep coordinator / maintenance engine | 21 scenarios / 14 groups passed |
 | Food-stock Worker integration, `test-upkeep-balance.mjs` | 23 scenarios, 227 local API calls; maximum 43 bound parameters |
+| Server economic integration after the food-stock rule | 17 scenarios, 148 local API calls passed |
 | Maintenance timeline Worker integration | 13 scenarios, 144 local API calls passed |
 | Court attack cancellation and escrow Worker integration | 9 scenarios, 191 local API calls passed |
 | Resource ledger UI / command briefing | 12 / 10 scenarios passed |
@@ -132,6 +133,15 @@ reports 156 / 156 before the food-stock request. The affected upkeep,
 maintenance, and court-attack API suites above were rerun after that request;
 this record does not describe them as a second complete local server run.
 GitHub runs the complete suites again on the exact pull-request commit.
+The first GitHub frontend run also passed 309 / 309, with the same optional
+skip. Its server economy check exposed an outdated assertion that both rates
+must be nonnegative even with rice reserves. The corrected test verifies the
+exact gold-funded limit with positive rice and negative rice flow, and adds a
+separate exhausted-food case that requires both rates to be nonnegative.
+Adding one soldier must exceed an active budget in each case; the former
+assertion was not simply removed. All 17 economic integration scenarios passed
+in the focused rerun. This follow-up changed tests and this record only, with
+no runtime or deployment-artifact changes.
 
 The isolated Worker tests make no production API requests. The reported
 maximum statement sizes, 58 and 62 bound parameters, are below the existing
