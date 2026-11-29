@@ -181,12 +181,33 @@ test('ordinary occupied castles use only the server-authorized capture contract 
     assert.equal(result.ok,true);assert.equal(result.battleMode,'raid','A public or local title cannot grant the new capture mode');
   }
 });
-test('regional protection permits only an explicit authoritative reward battle and explains that occupation cannot change',()=>{
+test('regional protection without the new capture capability permits only an authoritative reward battle',()=>{
   for(const castle of ['kiyosu','odawara','nijo','osaka','nagoya']){
     const p=target('other','kiyosu',castle,{regionProtected:true,protectedRegion:'東海',battleMode:'reward',capturable:false}),context={...ready(),rules:modernRules,player:p},policy=F.battlePolicy(p,modernRules);
     assert.equal(policy.mode,'reward');assert.match(policy.tag,/地域保護.*攻撃可・占領不可/);assert.match(policy.description,/出陣条件を満たせば攻撃できます/);assert.match(policy.description,/占領は移りません/);assert.equal(F.attackValidation(context).ok,true);assert.equal(F.attackValidation(context).battleMode,'reward');assert.equal(F.attackValidation(context).payload.targetCastleId,castle);assert.match(F.publicRow(p,{rules:modernRules}),/東海の地域保護/);
     for(const change of [{rules:{}},{rules:{targetCastles:true}},{player:{...p,regionProtected:undefined}},{player:{...p,regionProtected:'true'}},{player:{...p,regionProtected:false}},{player:{...p,battleMode:undefined}},{player:{...p,battleMode:'capture',capturable:true}},{player:{...p,battleMode:'raid'}},{player:{...p,capturable:undefined}},{player:{...p,capturable:true}}])assert.equal(F.attackValidation({...context,...change}).ok,false,castle+' '+JSON.stringify(change));
     for(const change of [{player:{...p,attackable:false}},{player:{...p,playerId:'me'}},{access:{writable:false}},{access:{writable:true,fieldPending:true}},{me:{...context.me,relationships:[{targetPlayerId:'other',status:'allied'}]}}])assert.equal(F.attackValidation({...context,...change}).ok,false);
+  }
+});
+test('unified-region capture requires the new server capability and the exact nonhome capture contract',()=>{
+  const rules={...modernRules,occupiedTerritoryBattles:true,nobleUnifiedRegionCapture:true};
+  for(const castle of ['inuyama','odawara','nijo','osaka','nagoya']){
+    const p=target('official','kiyosu',castle,{holdingKind:'territory',regionProtected:true,protectedRegion:'東海',battleMode:'capture',capturable:true}),context={...ready(),rules,player:p};
+    const normalized=F.normalizePlayers([p])[0],policy=F.battlePolicy(normalized,rules),result=F.attackValidation({...context,player:normalized});
+    assert.equal(policy.mode,'capture');assert.equal(policy.tag,'統一地域への占領戦');assert.match(policy.description,/統一地域ですが、勝利すると占領できます/);assert.match(policy.description,/双方の本拠は変わりません/);assert.doesNotMatch(policy.description,/占領は移りません/);
+    assert.equal(result.ok,true);assert.equal(result.battleMode,'capture');assert.equal(result.payload.targetPlayerId,'official');assert.equal(result.payload.targetCastleId,castle);
+    const row=F.publicRow(normalized,{rules});assert.match(row,/東海の統一地域 · 占領可/);assert.doesNotMatch(row,/占領不可/);
+    for(const change of [{rules:{...rules,targetCastles:false}},{rules:{...rules,occupiedTerritoryBattles:false}},{player:{...p,displayOnly:true}},{player:{...p,homeCastleId:castle}},{player:{...p,battleMode:undefined}},{player:{...p,battleMode:'raid',capturable:false}},{player:{...p,capturable:false}},{player:{...p,capturable:undefined}},{player:{...p,attackable:false}},{player:{...p,playerId:'me'}},{access:{writable:false}},{me:{...context.me,relationships:[{targetPlayerId:'official',status:'allied'}]}}])assert.equal(F.attackValidation({...context,...change}).ok,false,castle+' '+JSON.stringify(change));
+    for(const flag of [undefined,null,false,0,1,'true'])assert.equal(F.attackValidation({...context,rules:{...rules,nobleUnifiedRegionCapture:flag}}).ok,false,'The capability must be explicitly true');
+    for(const title of ['公家','皇族','天皇','上皇','法皇']){
+      const unchanged=F.attackValidation({...context,state:{...context.state,title},me:{...context.me,title},player:{...p,battleMode:'reward',capturable:false}});
+      assert.equal(unchanged.ok,true);assert.equal(unchanged.battleMode,'reward','A local or public title cannot override server protection');
+    }
+    const escaped=F.publicRow({...p,protectedRegion:'<script>東海</script>'},{rules});assert.match(escaped,/&lt;script&gt;東海&lt;\/script&gt;/);assert(!escaped.includes('<script>'));
+  }
+  for(const castle of ['edo','kyoto_gosho','sento_gosho','kagoshima']){
+    const p=target('other','kiyosu',castle,{holdingKind:'territory',regionProtected:true,battleMode:'capture',capturable:true});
+    assert.equal(F.attackValidation({...ready(),rules,player:p}).ok,false,'Dedicated bases never inherit the new regional capture exception');
   }
 });
 test('regional protection normalization is strict, labels are escaped, and branch battles retain their separate outcome',()=>{

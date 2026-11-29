@@ -14,6 +14,8 @@ export function inheritedStateCastles(state){
  return new Set([...protectedStateCastles(state)].filter(id=>state.castles[id]?.owner===state.clan));
 }
 export function releasedCastleIds(state){const stored=state?.cycle?.releasedCastles;return castles.filter(c=>Array.isArray(stored)&&stored.includes(c.id)).map(c=>c.id);}
+// Canonical ownership exclusions cover voluntary releases and confirmed PvP
+// losses inside a protected region. Recapture clears only that castle's entry.
 export function recordCastleRelease(state,castleId){
  if(!castles.some(c=>c.id===castleId)||['edo','kyoto_gosho','kagoshima'].includes(castleId))throw Error('Invalid released castle');
  if(!state.cycle)state.cycle={index:Math.floor(state.turn/globalThis.SENGOKU_DATA.worldCalendar.monthsPerCycle),home:state.home,latestReward:null,retainedRegions:[],protectedRegions:protectedRegionNames(state)};
@@ -51,7 +53,8 @@ export function inheritedCastleCountSql(homeSql){
 
 // Keep the boundary history distinct from the permanent ownership entitlement.
 // Only a settlement replaces this history; protectedRegions records conquest
-// immediately and is retained independently through later cycles.
+// immediately and is retained independently through later cycles. A lost or
+// released castle is excluded separately without erasing the region's history.
 export function reconcileRegionInheritance(save,before,fail){
  const sameCampaign=before?.state.walking.campaignId===save.state.walking.campaignId;
  const retained=sameCampaign?(before.state.cycle?.retainedRegions||[]):[];
@@ -77,6 +80,6 @@ export function reconcileRegionProtection(save,before,fail){
 export function reconcileReleasedCastles(save,before,fail){
  const sameCampaign=before?.state.walking.campaignId===save.state.walking.campaignId,incoming=releasedCastleIds(save.state),canonical=sameCampaign?releasedCastleIds(before.state):incoming;
  if(JSON.stringify(incoming)!==JSON.stringify(canonical)||canonical.some(id=>save.state.castles[id]?.owner===save.state.clan||sameCampaign&&before.state.captureRewards.includes(id)&&!save.state.captureRewards.includes(id)))
-  fail(409,'REGION_INHERITANCE_REQUIRED','手放した城の記録が更新されています。最新の領地へ同期してから再開してください。');
+  fail(409,'REGION_INHERITANCE_REQUIRED','手放した城・失った城の記録が更新されています。最新の領地へ同期してから再開してください。');
  return[...canonical];
 }
