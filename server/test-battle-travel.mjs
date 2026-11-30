@@ -49,6 +49,29 @@ await scope('online CPU castle battle uses authoritative saved reservation and r
  const done=await arrive(h,p,accepted.march);assert.equal(done.active.length,0);assert.equal(done.history[0].status,'resolved');assert(done.history[0].battle);assert.equal(done.save.state.stats.battles,before.stats.battles+1);assert.doesNotThrow(()=>GameEngine.fromSave(done.save,GAME_OFFICERS));
  const again=(await h.api('/marches/campaign',post(p,body))).data;assert(again.idempotent);assert.equal(again.battle.won,done.history[0].battle.won);assert.equal(state(h,p).stats.battles,before.stats.battles+1);
 });
+await scope('a nonadjacent CPU castle more than 500 km away accepts one reservation and resolves at its exact deadline',async h=>{
+ const p=await player(h,'全国へ出陣'),initial=JSON.parse(row(h,p).save_json),game=GameEngine.fromSave(initial,GAME_OFFICERS),targetId='uchijo';
+ assert(!game.adjacentTargets().some(c=>c.id===targetId));assert(game.attackTargets().some(c=>c.id===targetId));
+ const preview=game.previewBattle(targetId,'balanced',1000),body={kind:'castle',targetId,tactic:'balanced',troops:1000,campaignId:initial.state.walking.campaignId,requestId:crypto.randomUUID(),deviceId:p.deviceId,expectedRevision:row(h,p).revision};
+ assert(preview.ok);assert(preview.travel.distanceKm>500);
+ const accepted=(await h.api('/marches/campaign',post(p,body))).data,m=accepted.march;
+ assert(accepted.accepted&&accepted.marching);assert.equal(m.sourceCastleId,'kiyosu');assert.equal(m.targetCastleId,targetId);
+ assert.equal(m.distanceKm,preview.travel.distanceKm);assert.equal(m.durationMs,preview.travel.durationMs);
+ assert.equal(accepted.save.state.troops,initial.state.troops-1000);assert.equal(accepted.save.state.resources.rice,initial.state.resources.rice-preview.foodCost);assert.equal(accepted.save.state.command,initial.state.command-1);
+ assert.equal(accepted.save.state.stats.battles,initial.state.stats.battles);assert.equal(accepted.save.state.march.authority,'server');
+ const repeat=(await h.api('/marches/campaign',post(p,body))).data;assert(repeat.idempotent);assert.equal(repeat.march.id,m.id);assert.equal(count(h,'battle_marches'),1);
+ const obsolete=(await h.api('/sync',{method:'PUT',token:p.token,body:{deviceId:p.deviceId,revision:row(h,p).revision,save:initial},expected:409})).data;
+ assert.equal(obsolete.error.code,'ARMY_MARCHING');assert.equal(state(h,p).troops,initial.state.troops-1000);
+ h.now+=m.remainingMs-1;
+ const beforeArrival=await status(h,p);assert.equal(beforeArrival.active.length,1);assert.equal(beforeArrival.active[0].id,m.id);assert.equal(beforeArrival.active[0].remainingMs,1);assert.equal(beforeArrival.history.length,0);assert.equal(beforeArrival.save.state.stats.battles,initial.state.stats.battles);
+ const reloaded=GameEngine.fromSave(beforeArrival.save,GAME_OFFICERS);assert.equal(reloaded.getMarchStatus().id,m.id);assert.equal(reloaded.state.march.arrivesElapsedMs,m.arrivesAtMs);assert.equal(reloaded.state.march.authority,'server');
+ assert(reloaded.applyWorldClock(beforeArrival.clock,{maxSeconds:86400,deferCycleSettlement:true}).ok);assert.equal(reloaded.getMarchStatus().remainingMs,1);assert.equal(reloaded.state.stats.battles,initial.state.stats.battles);
+ h.sql.prepare('UPDATE player_saves SET lease_expires_at=0 WHERE user_id=?').run(p.user.id);h.now+=1;
+ const done=await status(h,p),receipt=done.history.find(x=>x.id===m.id);
+ assert.equal(done.active.length,0);assert.equal(receipt.status,'resolved');assert.equal(receipt.battle.castleId,targetId);assert.equal(done.save.state.stats.battles,initial.state.stats.battles+1);assert.equal(done.save.state.march,null);assert.equal(done.save.state.worldClock.elapsedMs,m.arrivesAtMs);assert.doesNotThrow(()=>GameEngine.fromSave(done.save,GAME_OFFICERS));
+ const final=row(h,p).save_json,again=(await h.api('/marches/campaign',post(p,body))).data;
+ assert(again.idempotent);assert.deepEqual(again.battle,receipt.battle);assert.equal(count(h,'battle_marches'),1);assert.equal(row(h,p).save_json,final);assert.equal(row(h,p).lease_expires_at,0);
+});
 await scope('roaming pending produces no loot or respawn before arrival and reserves its commanders',async h=>{
  const p=await player(h,'野良進軍'),t=await enemy(h,'別の攻撃先'),d=GameEngine.roamingDeploymentDefaults(),unit=GameEngine.roamingDeploymentSummary(d).castles.flatMap(c=>GameEngine.roamingDeploymentUnits(d,c.castleId)).find(u=>u.encounterId==='road_scouts'),s=state(h,p),body={encounterId:unit.encounterId,unitId:unit.unitId,castleId:unit.castleId,deploymentRevision:d.revision,tactic:'balanced',troops:1000,campaignId:s.walking.campaignId,sequence:0,requestId:crypto.randomUUID(),deviceId:p.deviceId,expectedRevision:row(h,p).revision};
  const accepted=(await h.api('/roaming/battle',post(p,body))).data;assert(accepted.marching);assert.equal(count(h,'roaming_battles'),0);assert.equal(count(h,'roaming_unit_cooldowns'),0);assert.equal(state(h,p).roaming.sequence,0);

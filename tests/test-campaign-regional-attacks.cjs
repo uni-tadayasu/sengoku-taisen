@@ -52,6 +52,7 @@ function fixture() {
     state, isAdmin:false, isStaff:false, isSento:false,
     castle(id) { const row = castles.find(castle => castle.id === id); return row ? {...row, ...state.castles[id]} : null; },
     adjacentTargets() { return castles.filter(row => adjacent.has(row.id)).map(row => this.castle(row.id)); },
+    attackTargets() { return castles.map(row => this.castle(row.id)).filter(row => row.owner !== state.clan && !restricted.has(row.id)); },
     activeBranches(id) { return state.branches.filter(row => row.parentCastleId === id && row.level > 0 && !row.fallen && !row.retreating); },
     branchDefense(id) { return {force:state.branches.find(row => row.id === id)?.troops || 0}; },
     canOwnCastle:id => !restricted.has(id),
@@ -152,13 +153,25 @@ test('surviving support bases are individually selectable while their parent cas
 test('blocked destinations remain visible with the current ownership, access or treaty reason', () => {
   const f = fixture();
   f.courtDenied.set('tokai', '現在の朝廷権限では出陣できません。'); f.open();
-  for (const [id, reason] of [['home', '自領'], ['far', '隣接'], ['ally', '同盟'], ['edo', '共通フィールド'], ['kyoto_gosho', '共通フィールド'], ['sento_gosho', '共通フィールド'], ['kagoshima', '共通フィールド'], ['tokai', '朝廷権限']]) {
+  for (const [id, reason] of [['home', '自領'], ['ally', '同盟'], ['edo', '共通フィールド'], ['kyoto_gosho', '共通フィールド'], ['sento_gosho', '共通フィールド'], ['kagoshima', '共通フィールド'], ['tokai', '朝廷権限']]) {
     const target = row(f, id); assert.equal(target.selectable, false, id); assert(target.reason.includes(reason), id);
     const button = buttons(f).find(item => item.dataset.id === id && !item.dataset.branchId);
     assert(button); assert.equal(button.disabled, true, id); assert(button.textContent.includes(target.reason), id);
   }
   f.state.gameOver = true;
   assert(f.rows().every(target => !target.selectable && target.reason.includes('本拠を失')));
+});
+
+test('distant castles and support bases remain selectable without an adjacent territory', () => {
+  const f = fixture(), before = JSON.stringify(f.state);
+  f.adjacent.clear(); f.open();
+  for (const [id, branchId] of [['far', ''], ['shikoku', ''], ['parent', 'parent_north'], ['parent', 'parent_east']]) {
+    assert.equal(row(f, id, branchId).selectable, true, id + ':' + branchId);
+    const button = buttons(f).find(item => item.dataset.id === id && item.dataset.branchId === branchId);
+    assert(button); assert.equal(button.disabled, false);
+  }
+  f.select('far'); assert.deepEqual(f.battles, [{id:'far', preserve:false, branchId:''}]);
+  assert.equal(JSON.stringify(f.state), before, 'Selecting a distant target does not spend resources or launch a battle');
 });
 
 test('resources and deployed armies do not hide destinations before the existing army dialog', () => {
@@ -179,10 +192,10 @@ test('same-name castles and support bases open the exact selected target', () =>
   }
 });
 
-test('selection rechecks ownership, adjacency, alliances, court access and branch survival', () => {
+test('selection rechecks ownership, castle eligibility, alliances, court access and branch survival', () => {
   const cases = [
     ['ownership', f => { f.state.castles.tokai.owner = f.state.clan; }, 'tokai', ''],
-    ['adjacency', f => f.adjacent.delete('tokai'), 'tokai', ''],
+    ['castle eligibility', f => f.restricted.add('tokai'), 'tokai', ''],
     ['alliance', f => { f.state.treaties['徳川家'] = 50; }, 'tokai', ''],
     ['court access', f => f.courtDenied.set('tokai', '新しい権限では出陣できません。'), 'tokai', ''],
     ['fallen support base', f => { f.state.branches[0].fallen = true; }, 'parent', 'parent_north'],

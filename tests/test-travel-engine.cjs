@@ -54,9 +54,9 @@ test('arrival uses departure strength, formation and random seed despite later t
   advance(g,m.travel.durationMs/1000);advance(h,m.travel.durationMs/1000);assert.deepEqual(g.state.marchHistory[0].battle,h.state.marchHistory[0].battle);for(const id of m.profile.army)assert.equal(g.state.progress.officers[id].sorties,1);
 });
 
-test('nearest owned adjacent castle is the real origin and branches retain geographic direction',()=>{
+test('nearest owned castle is the real origin and branches retain geographic direction',()=>{
   const g=game(),dest=D.castles.find(c=>c.neighbors.length>=3&&!['edo','kyoto_gosho'].includes(c.id));for(const id of dest.neighbors)g.state.castles[id].owner=g.state.clan;g.state.castles[dest.id].owner='在地衆';
-  const expected=Travel.nearest(dest.neighbors,dest.id),p=g.previewBattle(dest.id,'balanced',300);assert.equal(p.travel.sourceCastleId,expected.sourceCastleId);
+  const expected=Travel.nearest(g.ownedCastleIds(),dest.id),p=g.previewBattle(dest.id,'balanced',300);assert.equal(p.travel.sourceCastleId,expected.sourceCastleId);
   const b={id:'osaka_north',parentCastleId:'osaka',direction:'north'};g.state.branches.push({id:b.id,parentCastleId:'osaka',direction:b.direction,level:1,fallen:false});for(const id of D.castles.find(v=>v.id==='osaka').neighbors)g.state.castles[id].owner=g.state.clan;
   const branch=g.previewBranchBattle(b.id,'balanced',300);assert(branch.ok,branch.message);assert.equal(branch.travel.branchDirection,b.direction);assert(g.departBranchAttack(b.id,'balanced',300).accepted);advance(g,300,5);assert.equal(g.state.marchHistory[0].kind,'branch');assert.equal(g.state.marchHistory[0].status,'cancelled');assert.equal(load(g).state.marchHistory[0].targetBranchId,b.id);
 });

@@ -1716,6 +1716,7 @@
     upgradeCostMultiplier(){return upgradeCostMultiplier(this.upgradeCastleCount());}
     scaleUpgradeCost(cost,kind='construction'){const scaled=scaleUpgradeCost(cost,this.upgradeCastleCount());if(scaled===null)return null;const effects=this.getWorldRuleEffects(),percent=kind==='research'?(effects.researchCostPercent??effects.constructionCostPercent):effects.constructionCostPercent;if(percent)for(const key of RESOURCES)if(Object.hasOwn(scaled,key))scaled[key]=Math.ceil(scaled[key]*(100+percent)/100);return scaled;}
     adjacentTargets(){const ids=new Set();for(const ownId of this.ownedCastleIds())for(const id of CASTLE_BY_ID[ownId].neighbors)if((this.canOwnCastle(id)||id===DEPUTY_BASE_ID)&&this.state.castles[id].owner!==this.state.clan)ids.add(id);return [...ids].map(id=>this.castle(id));}
+    attackTargets(){return this.ownedCastleIds().length?CASTLES.filter(c=>(this.canOwnCastle(c.id)||c.id===DEPUTY_BASE_ID)&&this.state.castles[c.id].owner!==this.state.clan).map(c=>this.castle(c.id)):[];}
     canManageRetainedDomestic(){return Boolean(this.isSento&&this.isDeputy&&this.state.home===RETIRED_BASE_ID&&[RETIRED_BASE_ID,DEPUTY_BASE_ID].every(id=>this.state.castles[id]?.owner===this.state.clan));}
     domesticBaseId(){
       const selected=DOMESTIC_BASE.get(this),home=this.isSento?RETIRED_BASE_ID:this.state.home;
@@ -2346,7 +2347,7 @@
       const rules=travelRules();if(!rules)return null;
       if(kind==='roaming')return rules.plan({sourceCastleId:this.state.home,targetCastleId:options.deploymentUnit?.castleId||this.state.home,localOffsetKm:2});
       const branch=kind==='branch'?this.branch(targetId):null,targetCastleId=branch?.parentCastleId||targetId;
-      const sources=this.ownedCastles().filter(c=>c.neighbors.includes(targetCastleId)).map(c=>c.id);
+      const sources=this.ownedCastleIds();
       return rules.nearest(sources,targetCastleId,branch?{branchDirection:branch.direction}:{});
     }
     reservedTroops(){return activeMarches(this.state).reduce((total,m)=>total+(m.kind==='rally'?0:m.troops),0);}
@@ -2457,13 +2458,13 @@
       const condition=c.durability.fortificationFactor,defensePower=(c.troops*(1+c.wall*.11*wallFactor*condition)+c.wall*130*wallFactor*condition)*(s.difficulty==='hard'?1.1:s.difficulty==='easy'?.9:1)*(1+(c.level-1)*.04*condition);
       const ratio=attackPower/Math.max(1,defensePower);
       const chance=ratio>=2.2?.99:ratio<=.45?.02:clamp(.5+Math.log(ratio)*.65,.05,.97);
-      const court=this.courtAttackPermission(s.home,castleId),branchGate=this.parentAttackPermission(castleId),marchGuard=this._marchBusy()||this._marchArmyBusy();let reason='';if(marchGuard)reason=marchGuard.message;else if(s.gameOver)reason='本拠を失っています。';else if(!court.ok)reason=court.message;else if(c.owner===s.clan)reason='この城はすでに自領です。';else if(!branchGate.ok)reason=branchGate.message;else if(!this.canOwnCastle(castleId)&&castleId!==DEPUTY_BASE_ID)reason=castleId===STAFF_BASE_ID?'京都御所はスタッフ専用のため出陣できません。':'この城への出陣条件を満たしていません。';else if(!this.adjacentTargets().some(a=>a.id===castleId))reason='自領に隣接する城へ出陣できます。';else if((s.treaties[c.owner]||0)>s.turn)reason='同盟期間中の勢力には出陣できません。';else if(!Number.isSafeInteger(troops)||n<300||n>s.troops)reason='出陣兵数は300人以上、現在の兵数以下の整数で指定してください。';else if(!ctx&&s.command<1)reason='指示の回復をお待ちください（1倍速で20秒に1回）。';else if(!ctx&&s.resources.rice<foodCost)reason='出陣に必要な兵糧が足りません。';
+      const court=this.courtAttackPermission(s.home,castleId),branchGate=this.parentAttackPermission(castleId),marchGuard=this._marchBusy()||this._marchArmyBusy();let reason='';if(marchGuard)reason=marchGuard.message;else if(s.gameOver)reason='本拠を失っています。';else if(!court.ok)reason=court.message;else if(c.owner===s.clan)reason='この城はすでに自領です。';else if(!branchGate.ok)reason=branchGate.message;else if(!this.canOwnCastle(castleId)&&castleId!==DEPUTY_BASE_ID)reason=castleId===STAFF_BASE_ID?'京都御所はスタッフ専用のため出陣できません。':'この城への出陣条件を満たしていません。';else if((s.treaties[c.owner]||0)>s.turn)reason='同盟期間中の勢力には出陣できません。';else if(!Number.isSafeInteger(troops)||n<300||n>s.troops)reason='出陣兵数は300人以上、現在の兵数以下の整数で指定してください。';else if(!ctx&&s.command<1)reason='指示の回復をお待ちください（1倍速で20秒に1回）。';else if(!ctx&&s.resources.rice<foodCost)reason='出陣に必要な兵糧が足りません。';
       return{ok:!reason,...(marchGuard?{code:marchGuard.code}:!court.ok?{code:court.code}:!branchGate.ok&&reason===branchGate.message?{code:branchGate.code,branchIds:branchGate.branchIds}:{}),message:reason||'出陣できます。',castleId,castleName:c.name,durability:c.durability,tactic,troops:n,enemyTroops:c.troops,attackPower:Math.round(attackPower),defensePower:Math.round(defensePower),winChance:Math.round(chance*100),foodCost,scouted:(s.scouted[castleId]||0)>s.turn,ratio,tactics:TACTICS,travel:this._attackTravel('castle',castleId)};
     }
     previewBranchBattle(branchId,tactic='balanced',troops=this.state.troops){
       const branch=this.branch(branchId),s=this.state;if(!branch)return{ok:false,code:'BRANCH_NOT_FOUND',message:'攻撃する支拠点が見つかりません。'};
       const parent=this.castle(branch.parentCastleId),base=this.previewBattle(branch.parentCastleId,tactic,troops),defense=this.branchDefense(branchId,tactic,MARCH_CONTEXT.get(this)?.siege??s.tech.siege),court=this.courtAttackPermission(s.home,branch.parentCastleId),guard=this._marchBusy()||this._marchArmyBusy()||this._guard(),t=TACTICS.find(row=>row.id===tactic);let reason='',code;
-      if(!court.ok){reason=court.message;code=court.code;}else if(!t)reason='戦法を選んでください。';else if(guard){reason=guard.message;code=guard.code;}else if(branch.level<1){reason='建設中の支拠点には攻撃できません。';code='BRANCH_UNBUILT';}else if(branch.fallen){reason='この支拠点はすでに陥落しています。';code='BRANCH_FALLEN';}else if(parent.owner===s.clan)reason='自分の支拠点には攻撃できません。';else if(!this.ownedCastles().some(castle=>castle.neighbors.includes(branch.parentCastleId)))reason='自領に隣接する大都市の支拠点へ出陣できます。';else if((s.treaties[parent.owner]||0)>s.turn)reason='同盟期間中の勢力には出陣できません。';else if(!Number.isSafeInteger(troops)||troops<300||troops>s.troops)reason='出陣兵数は300人以上、現在の兵数以下の整数で指定してください。';else if(!MARCH_CONTEXT.has(this)&&s.resources.rice<base.foodCost)reason='出陣に必要な兵糧が足りません。';
+      if(!court.ok){reason=court.message;code=court.code;}else if(!t)reason='戦法を選んでください。';else if(guard){reason=guard.message;code=guard.code;}else if(branch.level<1){reason='建設中の支拠点には攻撃できません。';code='BRANCH_UNBUILT';}else if(branch.fallen){reason='この支拠点はすでに陥落しています。';code='BRANCH_FALLEN';}else if(parent.owner===s.clan)reason='自分の支拠点には攻撃できません。';else if((s.treaties[parent.owner]||0)>s.turn)reason='同盟期間中の勢力には出陣できません。';else if(!Number.isSafeInteger(troops)||troops<300||troops>s.troops)reason='出陣兵数は300人以上、現在の兵数以下の整数で指定してください。';else if(!MARCH_CONTEXT.has(this)&&s.resources.rice<base.foodCost)reason='出陣に必要な兵糧が足りません。';
       const ratio=(base.attackPower||0)/Math.max(1,defense?.power||1),chance=ratio>=2.2?.99:ratio<=.45?.02:clamp(.5+Math.log(ratio)*.65,.05,.97);
       return{...base,ok:!reason,code,message:reason||'支拠点へ出陣できます。',branchId,parentCastleId:branch.parentCastleId,castleId:branch.parentCastleId,castleName:branch.name,durability:branch.durability,branchLevel:branch.level,enemyTroops:defense?.force||0,defensePower:defense?.power||0,ratio,winChance:Math.round(chance*100),captured:false,travel:this._attackTravel('branch',branchId)};
     }
@@ -2533,7 +2534,7 @@
         let known=false;const castles=strategyCastles(clause),places=STRATEGY_REGIONS.filter(r=>clause.includes(r)),families=STRATEGY_CLANS.filter(c=>clause.includes(c));
         const attackProhibited=/攻め(?:ない|ず|ぬ|ません|るな|て(?:は)?(?:いけない|いけません|駄目|だめ))|(?:攻撃|出陣|攻略|侵攻)\s*(?:を|は)?\s*(?:しない|せず|しません|禁止|するな|して(?:は)?(?:いけない|いけません|駄目|だめ)|(?:し|することを)?(?:避ける|やめる))|戦わない/.test(clause),noAttack=attackProhibited||/避け|除外|対象外|以外|行かない|狙わない/.test(clause);
         if(/(?:^|[^\p{Script=Han}])[東西南北](?:に|へ|は|を|側|方面)/u.test(clause)&&!places.length)return bad('東西南北だけの指定は読み取れません。地方名か城名で指定してください。');
-        if(/他(?:の)?プレイヤ|対人|PVP|PvP|自動募兵|徴兵|武将.{0,5}編成|自動増築|外交|偵察/.test(clause)&&!noAttack&&!/しない|不要|禁止|せず/.test(clause))return bad('この作戦AIが実行するのは天下地図の隣接城への攻撃です。そのほかの操作は作戦から分けてください。');
+        if(/他(?:の)?プレイヤ|対人|PVP|PvP|自動募兵|徴兵|武将.{0,5}編成|自動増築|外交|偵察/.test(clause)&&!noAttack&&!/しない|不要|禁止|せず/.test(clause))return bad('この作戦AIが実行するのは天下地図の城への攻撃です。そのほかの操作は作戦から分けてください。');
         if(noAttack&&(castles.length||places.length)){
           for(const c of castles)excluded.add(c.id);for(const r of places)excludeRegions.add(r);known=true;recognized.add('指定した城・地方を除外');
           if((castles.length+places.length)>1&&/目指|狙う|攻める|攻略する/.test(clause))return bad('攻めない対象と目指す対象は、句点で分けて指定してください。');
@@ -2554,7 +2555,7 @@
         for(const [kind,pattern] of [['rice',/兵糧\s*(?:を|は)?\s*(-?\d+(?:\.\d+)?(?:万|千)?)\s*(?:以上|だけ|ほど)?\s*(?:を|は)?\s*(?:残す|残して|残し|確保|温存)/],['troops',/兵(?:力|士|数)?\s*(?:を|は)?\s*(-?\d+(?:\.\d+)?(?:万|千)?)\s*(?:人|以上|だけ|ほど)?\s*(?:を|は)?\s*(?:残す|残して|残し|確保|温存)/]]){
           const m=clause.match(pattern);if(!m)continue;const n=strategyNumber(m[1]),max=kind==='rice'?999999999:1000000;if(!Number.isSafeInteger(n)||n<0||n>max)return bad('残す兵数または兵糧の数値を確認してください。');if(kind==='rice')explicitRice=Math.max(explicitRice??0,n);else explicitTroops=Math.max(explicitTroops??0,n);known=true;recognized.add(kind==='rice'?'残す兵糧':'残す兵数');
         }
-        if(/攻め|攻撃|攻略|出陣|自動|任せ|おまかせ|周辺|隣接|近く|近隣|目指/.test(clause)){known=true;recognized.add('周辺の城を攻略');}
+        if(/攻め|攻撃|攻略|出陣|自動|任せ|おまかせ|周辺|隣接|近く|近隣|目指/.test(clause)){known=true;recognized.add('全国の城を攻略');}
         if(!known&&!/^(?:お願いします|よろしくお願いします|よろしく|してください)$/.test(clause))warnings.push(`読み取れなかった指示: ${clause}`);
       }
       if(warnings.length||!recognized.size)return bad('作戦を読み取れませんでした。「兵を温存して弱い城から攻める」のように、方針・城・地方・回数を指定してください。');
@@ -2584,16 +2585,13 @@
       if(!s.realtime.running)return result('wait','STRATEGY_PAUSED','共通時間の再開を待っています。');
       if(s.command<1)return result('wait','STRATEGY_COMMAND','出陣に必要な指示の回復を待っています。');
       const blocked=c=>['edo',STAFF_BASE_ID,DEPUTY_BASE_ID,RETIRED_BASE_ID].includes(c.id)||!this.canOwnCastle(c.id)||policy.excludeCastleIds.includes(c.id)||policy.excludeRegions.includes(c.region)||policy.excludeClans.includes(s.castles[c.id].owner)||(s.treaties[s.castles[c.id].owner]||0)>s.turn;
-      let targets=this.adjacentTargets().filter(c=>!blocked(c)&&!active.some(m=>m.kind==='castle'&&m.targetCastleId===c.id));
-      let distances=null;
+      let targets=this.attackTargets().filter(c=>!blocked(c)&&!active.some(m=>m.kind==='castle'&&m.targetCastleId===c.id));
       if(goals){
-        distances=new Map();const queue=goals.filter(c=>s.castles[c.id].owner!==s.clan&&!blocked(c)).map(c=>c.id);for(const id of queue)distances.set(id,0);
-        for(let i=0;i<queue.length;i++)for(const id of CASTLE_BY_ID[queue[i]].neighbors){const c=CASTLE_BY_ID[id];if(distances.has(id)||s.castles[id].owner!==s.clan&&blocked(c))continue;distances.set(id,distances.get(queue[i])+1);queue.push(id);}
-        const distance=Math.min(...this.ownedCastles().map(c=>distances.get(c.id)??Infinity));
-        targets=targets.filter(c=>(distances.get(c.id)??Infinity)<distance);
-        if(!Number.isFinite(distance)||!targets.length)return result('wait','STRATEGY_ROUTE_BLOCKED','出陣条件・同盟・除外対象を考慮すると、目標へ進める経路がありません。');
+        const goalIds=new Set(goals.map(c=>c.id));
+        targets=targets.filter(c=>goalIds.has(c.id));
+        if(!targets.length)return result('wait','STRATEGY_ROUTE_BLOCKED','出陣条件・同盟・除外対象を考慮すると、目標へ出陣できません。');
       }
-      if(!targets.length)return result(s.won?'stop':'wait',s.won?'STRATEGY_UNIFIED':'STRATEGY_NO_TARGET','条件を満たす隣接城がありません。');
+      if(!targets.length)return result(s.won?'stop':'wait',s.won?'STRATEGY_UNIFIED':'STRATEGY_NO_TARGET','条件を満たす攻撃先がありません。');
       const maxDeploy=s.troops-policy.reserveTroops;
       if(maxDeploy<300)return result('wait','STRATEGY_TROOPS','残す兵を確保すると出陣兵数が不足します。');
       if(s.resources.rice-policy.reserveRice<240)return result('wait','STRATEGY_RICE','残す兵糧と出陣費用を確保できるまで待機します。');
@@ -2607,11 +2605,11 @@
           const p=this.previewBattle(c.id,tactic.id,troops);if(!p.ok||p.winChance<policy.minWinChance||s.resources.rice-p.foodCost<policy.reserveRice)continue;
           const winLoss=clamp(.08+.19/Math.max(.5,p.ratio),.08,.32),loseLoss=clamp(.27+.13/Math.max(.4,p.ratio),.27,.65),estimatedLoss=Math.round(troops*(winLoss*p.winChance/100+loseLoss*(1-p.winChance/100))*tactic.loss*medic),newEdges=c.neighbors.filter(id=>s.castles[id].owner!==s.clan&&!blocked(CASTLE_BY_ID[id])).length;
           const score=policy.style==='conserve'?-estimatedLoss-p.foodCost*.08+p.winChance:policy.style==='rapid'?p.winChance*30+(policy.priority==='expand'?newEdges*40:0)-estimatedLoss*.1-p.foodCost*.015:p.winChance*12-estimatedLoss*.35-p.foodCost*.035+(policy.priority==='expand'?newEdges*30:0);
-          candidates.push({castleId:c.id,castleName:c.name,tactic:tactic.id,tacticName:tactic.name,troops,foodCost:p.foodCost,winChance:p.winChance,estimatedLoss,reserveAfter:{troops:s.troops-troops,rice:s.resources.rice-p.foodCost},score:Math.round(score*100)/100,defensePower:p.defensePower,castleDefense:this.previewBattle(c.id,'balanced',300).defensePower,travel:p.travel,distance:distances?.get(c.id)??0});
+          candidates.push({castleId:c.id,castleName:c.name,tactic:tactic.id,tacticName:tactic.name,troops,foodCost:p.foodCost,winChance:p.winChance,estimatedLoss,reserveAfter:{troops:s.troops-troops,rice:s.resources.rice-p.foodCost},score:Math.round(score*100)/100,defensePower:p.defensePower,castleDefense:this.previewBattle(c.id,'balanced',300).defensePower,travel:p.travel,distance:p.travel?.distanceKm??0});
         }
       }
       if(!candidates.length)return result('wait','STRATEGY_NO_SAFE_ATTACK',`勝率${policy.minWinChance}%と兵・兵糧の温存条件を満たす出陣がありません。`);
-      candidates.sort((a,b)=>a.distance-b.distance||(policy.priority==='weakest'?a.castleDefense-b.castleDefense:0)||b.score-a.score||a.foodCost-b.foodCost||a.troops-b.troops||a.castleId.localeCompare(b.castleId)||a.tactic.localeCompare(b.tactic));
+      candidates.sort((a,b)=>(policy.priority==='weakest'?a.castleDefense-b.castleDefense:0)||b.score-a.score||a.distance-b.distance||a.foodCost-b.foodCost||a.troops-b.troops||a.castleId.localeCompare(b.castleId)||a.tactic.localeCompare(b.tactic));
       const chosen=candidates[0],alternatives=[];for(const c of candidates)if(!alternatives.some(v=>v.castleId===c.castleId)){alternatives.push(c);if(alternatives.length===3)break;}
       // A complete local fingerprint avoids hash collisions and any stale-plan
       // reuse. It is never sent to a service, persisted, or shown as game text.

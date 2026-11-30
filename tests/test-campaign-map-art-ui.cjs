@@ -54,7 +54,7 @@ test('campaign mount supplies all castles, castle levels, home badges and access
   assert(home.html.includes('data-castle-level="1"'));assert(home.html.includes('data-castle-expanded="false"'));assert(home.html.includes('campaign-map-home-mark'));
   for(const text of [h.c.game.castle(s.home).name,'城郭 Lv.1',s.clan,'本拠'])assert(home.label.includes(text));
   const target=h.c.game.adjacentTargets()[0],point=batch.points.find(p=>p.id===target.id),enemy=h.appearance(target.id);
-  assert(enemy.label.includes('進軍可能'));assert(!enemy.html.includes('campaign-map-home-mark'));
+  assert(enemy.label.includes('進軍候補'));assert(!enemy.html.includes('campaign-map-home-mark'));
   assert.equal(enemy.tooltip.title,target.name);assert(enemy.tooltip.description.includes('城郭 Lv.'+target.level));
   assert(enemy.tooltip.detail.includes(target.troops.toLocaleString('ja-JP')+'兵'));
   assert(enemy.tooltip.detail.includes(point.lat.toFixed(4)+'°N '+point.lon.toFixed(4)+'°E'));

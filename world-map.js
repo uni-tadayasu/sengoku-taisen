@@ -210,7 +210,7 @@ function mountWatchlist(container,listen,points,selectedId,visit){
       rows.length?'この端末に登録した城 '+rows.length+'件':'地図で城を選び、ここから登録できます。';
     if(status.textContent!==message)status.textContent=message;
     const html=rows.map(point=>{
-      const relation=point.disabled?(point.restrictedLabel||'選択不可'):point.home?'本拠':point.own?'自領':point.ally?'同盟':point.reachable?'自領に隣接':'他勢力';
+      const relation=point.disabled?(point.restrictedLabel||'選択不可'):point.home?'本拠':point.own?'自領':point.ally?'同盟':point.reachable?'進軍候補':'他勢力';
       return `<li data-stable-key="${esc(point.id)}"><button type="button" data-watch-visit="${esc(point.id)}" aria-label="${esc(point.name)}を地図で表示"${point.disabled?' disabled':''}><b>${esc(point.name)}</b><small>${esc([point.region,point.owner,relation].filter(Boolean).join(' · '))} · ${Number(point.troops||0).toLocaleString('ja-JP')}兵</small></button><button type="button" data-watch-remove="${esc(point.id)}" aria-label="${esc(point.name)}を注目城から解除">解除</button></li>`;
     }).join('');
     if(html!==lastRows){
