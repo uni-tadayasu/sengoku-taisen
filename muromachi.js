@@ -18,7 +18,7 @@ function cleanAmounts(v){if(!v||Object.keys(v).sort().join(',')!=='gold,rice,sto
 function createController(options={}){
  const context=options.getContext||(()=>global.SengokuSocial?.getExpansionContext?.()||{}),request=options.request||((route,o)=>global.SengokuSocial.muromachiRequest(route,o)),uuid=options.uuid||(()=>global.crypto.randomUUID()),now=options.now||(()=>Date.now()),onChange=options.onChange||(()=>{});
  let storage=options.storage;try{storage||=global.localStorage;}catch{}
- let generation=0,sequence=0,stamp='',disposed=false;
+ let generation=0,sequence=0,stamp='',emittedStamp='',disposed=false;
  const empty=()=>({ownerId:'',authorized:false,signedIn:false,view:null,loading:false,sending:false,query:'',error:'',status:'',confirmation:null,pending:null,receivedAt:0,amounts:{gold:'',rice:'',wood:'',stone:''},ninjaTarget:''});let state=empty();
  const auth=()=>{const c=context(),owner=String(c.playerId||c.user?.id||''),signedIn=!!owner&&String(c.user?.id||'')===owner&&!c.pending&&!c.banned&&c.user.isBanned!==true;return{owner,signedIn,authorized:signedIn&&c.user.isSecondaryOperator===true,stamp:JSON.stringify([owner,c.epoch,c.privilegeEpoch,c.accountEpoch,c.user?.isSecondaryOperator===true,c.pending,c.banned,c.user?.isBanned===true])};};
  const key=id=>STORE+encodeURIComponent(id);
@@ -29,7 +29,7 @@ function createController(options={}){
  function identity(){const c=auth();if(c.stamp!==stamp){stamp=c.stamp;generation++;sequence++;state={...empty(),ownerId:c.owner,signedIn:c.signedIn,authorized:c.authorized,pending:c.authorized?saved(c.owner):null};}return c;}
  const current=(g,k)=>!disposed&&generation===g&&stamp===k&&auth().stamp===k;
  function snapshot(){identity();return copy(state);}
- function emit(){if(!disposed)onChange(snapshot());}
+ function emit(){if(!disposed){const value=snapshot();emittedStamp=stamp;onChange(value);}}
  function adopt(value){const view=clean(value);if(!view)throw Error('室町殿の在位者・能力・施設情報を確認できませんでした。');if(view.available&&(!state.authorized||view.holder?.id!==state.ownerId))throw Error('室町殿の在位者と接続中の領主が一致しません。');state.view=view;state.receivedAt=now();}
  async function refresh(){const c=identity();if(disposed||!c.signedIn||state.loading||state.sending)return false;const g=generation,k=stamp,seq=++sequence;state.loading=true;state.error='';emit();try{const value=await request(API+(state.query.trim()?'?q='+encodeURIComponent(state.query.trim()):''),{method:'GET'});if(!current(g,k)||seq!==sequence){identity();return false;}adopt(value);return true;}catch(e){if(current(g,k)&&seq===sequence)state.error=e.message||'室町殿を確認できませんでした。';return false;}finally{if(current(g,k)&&seq===sequence){state.loading=false;emit();}}}
  function setQuery(v){identity();if(state.sending||state.pending||state.confirmation)return false;state.query=String(v||'').slice(0,80);return true;}
@@ -59,7 +59,7 @@ function createController(options={}){
   const record={ownerId:state.ownerId,target:review.target,body:{action:review.action,requestId,termId:review.termId,confirmed:true,...(review.target?{targetPlayerId:review.target.id}:{}),...(review.amounts?{amounts:review.amounts}:{})}};
   if(!persist(record)){state.error='再確認に必要な情報を保存できませんでした。ブラウザの保存設定を確認してください。';emit();return false;}state.pending=record;state.confirmation=null;return retry();
  }
- return{refresh,setQuery,setAmount,setNinjaTarget,prepare,cancel,confirm,retry,snapshot,getState:snapshot,estimatedNow,refreshAccess(){identity();emit();},dispose(){disposed=true;generation++;sequence++;state=empty();}};
+ return{refresh,setQuery,setAmount,setNinjaTarget,prepare,cancel,confirm,retry,snapshot,getState:snapshot,estimatedNow,refreshAccess(){identity();if(stamp!==emittedStamp)emit();},dispose(){disposed=true;generation++;sequence++;state=empty();}};
 }
 const personMarkup=p=>'<span class="muromachi-person">'+(global.SengokuAvatar?.markup?.(p,'inline')||'')+(global.SengokuCityHonors?.slot?.(p.id)||'')+'<strong>'+esc(p.name)+'</strong><small>'+esc(p.id)+'</small></span>';
 const remaining=(until,now)=>{const sec=Math.max(0,Math.ceil(((Number(until)||0)-now)/1000));return Math.floor(sec/60)+'分'+Math.ceil(sec%60)+'秒';};
@@ -82,13 +82,27 @@ function markup(s,now=s.view?.serverNow||0){
  return html;
 }
 function pendingMarkup(s){return '<section class="muromachi-pending"><h3>操作の受付結果を確認</h3><p>'+esc(ACTIONS[s.pending.body.action])+'の受付番号を保持しています。同じ操作を重複させず、結果を確認します。</p><button type="button" class="button gold" data-muromachi="retry"'+(s.sending?' disabled':'')+'>同じ操作の結果を確認</button></section>';}
-let controller=null,dialog=null,content=null,focus=null,timer=null,lastHTML='';
+let controller=null,dialog=null,content=null,focus=null,timer=null,lastHTML='',lastScope='',lastControls=new Map();
 function current(){return controller||(controller=createController({onChange:render}));}
+const renderScope=s=>JSON.stringify([s.ownerId,s.signedIn,s.authorized,s.view?.available===true,s.view?.termId||null]);
 function render(s=current().snapshot()){
- if(!content)return;const html=markup(s,current().estimatedNow());if(html===lastHTML)return;const active=global.document.activeElement,inside=content.contains?.(active),id=inside?active.id:null,selection=id?{start:active.selectionStart,end:active.selectionEnd}:null;content.innerHTML=html;lastHTML=html;
- if(id){const node=content.querySelector('#'+id);node?.focus?.({preventScroll:true});try{node?.setSelectionRange?.(selection.start,selection.end);}catch{}}
+ if(!content)return;const host=dialog,body=content,scope=renderScope(s),scopeChanged=scope!==lastScope;
+ // Let native choices and text composition finish, then draw the latest state.
+ // Revocation, account changes and a new term always remove old controls now.
+ if(global.SengokuInteractionGuard?.defer?.(host,()=>render(),{force:scopeChanged,current:()=>dialog===host&&content===body&&renderScope(current().snapshot())===scope}))return;
+ const html=markup(s,current().estimatedNow());if(html===lastHTML&&!scopeChanged)return;
+ const active=global.document.activeElement,inside=body.contains?.(active),id=inside&&!scopeChanged?active.id:null,selection=id?{start:active.selectionStart,end:active.selectionEnd}:null,scroll=body.scrollTop;
+ // Keep the select itself mounted: replacing it closes the browser's popup,
+ // even if focus is immediately restored to a newly created select.
+ if(global.SengokuStableDOM?.patch)global.SengokuStableDOM.patch(body,html,{key:['muromachi',scope]});
+ else body.innerHTML=html;
+ const controls=new Map([['muromachi-search',s.query],['muromachi-ninja-target',s.ninjaTarget],...Object.keys(RES).map(key=>['muromachi-'+key,s.amounts[key]])]);
+ for(const [name,value]of controls)if(scopeChanged||lastControls.get(name)!==value){const node=body.querySelector('#'+name);if(node&&node.value!==String(value??''))node.value=String(value??'');}
+ lastHTML=html;lastScope=scope;lastControls=controls;
+ if(!scopeChanged&&body.scrollTop!==scroll)body.scrollTop=scroll;
+ if(id){const node=body.querySelector('#'+id);if(node&&!node.disabled&&global.document.activeElement!==node){node.focus?.({preventScroll:true});try{node.setSelectionRange?.(selection.start,selection.end);}catch{}}}
 }
-function close(){if(timer!==null){global.clearInterval?.(timer);timer=null;}if(!dialog)return;const old=dialog,target=focus;dialog=null;content=null;focus=null;lastHTML='';old.close?.();old.remove?.();if(target?.isConnected)target.focus?.({preventScroll:true});}
+function close(){if(timer!==null){global.clearInterval?.(timer);timer=null;}if(!dialog)return;const old=dialog,target=focus;global.SengokuInteractionGuard?.cancel?.(old);global.SengokuStableDOM?.forget?.(content);dialog=null;content=null;focus=null;lastHTML='';lastScope='';lastControls=new Map();old.close?.();old.remove?.();if(target?.isConnected)target.focus?.({preventScroll:true});}
 function open(){const c=current(),s=c.snapshot();if(!s.signedIn){global.SengokuBridge?.toast?.('交流で領主を登録・接続すると室町殿を確認できます。',true);return Promise.resolve(false);}if(dialog){render();return c.refresh();}
  focus=global.document.activeElement;dialog=global.document.createElement('dialog');dialog.className='muromachi-dialog';dialog.setAttribute('aria-labelledby','muromachi-title');dialog.innerHTML='<header class="muromachi-header"><div><span class="muromachi-eyebrow">九条家・正一位・上皇</span><h2 id="muromachi-title">室町殿の院政</h2></div><button type="button" class="button" data-muromachi="close">閉じる</button></header><div class="muromachi-content"></div><footer class="muromachi-footer"><span>上皇専用の院政と御座所</span><button type="button" class="button" data-muromachi="refresh">最新の状態を確認</button></footer>';content=dialog.querySelector('.muromachi-content');
  dialog.addEventListener('cancel',event=>{event.preventDefault();close();});dialog.addEventListener('click',event=>{const b=event.target?.closest?.('[data-muromachi]');if(!b||b.disabled||!dialog?.contains(b))return;event.preventDefault();event.stopPropagation();const action=b.getAttribute('data-muromachi');if(action==='close')close();else if(action==='refresh')void c.refresh();else if(action==='confirm')void c.confirm();else if(action==='retry')void c.retry();else if(action==='cancel')c.cancel();else if(action==='prepare'||action==='subjugate'||action==='ninja'){if(c.prepare(action==='prepare'?b.getAttribute('data-action-kind'):action,b.getAttribute('data-player-id'))){dialog?.querySelector('.muromachi-confirm')?.scrollIntoView?.({block:'nearest'});dialog?.querySelector('#muromachi-confirm-title')?.focus?.({preventScroll:true});}}else if(action==='town'||action==='army'){close();if(action==='army')global.SengokuBridge?.openMuromachiArmy?.();else global.SengokuBridge?.openMuromachiTown?.();}});

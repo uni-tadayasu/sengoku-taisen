@@ -265,7 +265,7 @@ function regionalAttackTargets(players,castles=global.SENGOKU_DATA?.castles||[])
 function makeCache(){return{players:[],total:0,nextCursor:null,loadedPages:0,me:null,rules:rulesFor(),clock:null,lastFetched:0,loading:false,promise:null,readGeneration:0,busy:false,error:'',selectedId:'',selectedBranchId:'',castleFilter:'',query:'',filter:'all',page:1,regionalOpen:false,attackRegion:'all',attackQuery:'',attackPage:1,tab:'base',relationshipPage:1,battlePage:1,troops:'',tactic:'balanced',sourceCastleId:'',advisorStyle:'balanced',confirm:null,lastBattle:null,watchers:new Set()};}
 function mount(container,options={}){
   if(!container?.querySelector)return null;if(mounted.has(container)){const existing=mounted.get(container);existing.update(options);return existing;}
-  let opts={stateKey:'shared-field',...options},key='',cache=null,map=null,destroyed=false,timer=null,detailHost=null,detailMarkup=null,detailArmySignature=null,homeSelectionPending=true;
+  let opts={stateKey:'shared-field',...options},key='',cache=null,map=null,destroyed=false,timer=null,detailHost=null,detailMarkup=null,detailArmySignature=null,homeSelectionPending=true,lastPaintScope='',pendingPaint=null;
   let marches=[],marchClock={},marchUnsubscribe=null,marchGeneration=0,marchFocus=null,marchSignature='';
   const listeners=[],doc=container.ownerDocument||global.document;
   const getKey=()=>opts.stateKey+':'+(opts.identity?.id||'guest');
@@ -458,8 +458,15 @@ function mount(container,options={}){
       onSelect(option){cache.query=option.value;cache.page=1;render({mapChanged:false,detailChanged:false});}
     });
   }
+  function paintScope(){const gate=access();return JSON.stringify([key,state().walking?.campaignId||'',opts.identity?.isAdmin===true,opts.identity?.isStaff===true,opts.identity?.isDeputy===true,opts.identity?.isSecondaryOperator===true,gate.linked===true,gate.ready===true,gate.writable===true,gate.fieldPending===true,gate.banned===true,gate.rolePending===true,cache.me?.attack?.ready===true]);}
   function render({mapChanged=true,detailChanged=true}={}){
-    if(destroyed)return;if(!container.querySelector('.sengoku-field'))structure();
+    if(destroyed)return;const scope=paintScope(),scopeChanged=scope!==lastPaintScope,queued=pendingPaint?.scope===scope?pendingPaint:null;
+    // Coalesce notifications before building rows or touching the map. Keep
+    // every requested region when a later notification only changes a list.
+    mapChanged=scopeChanged||mapChanged||queued?.mapChanged||false;detailChanged=scopeChanged||detailChanged||queued?.detailChanged||false;
+    pendingPaint={scope,mapChanged,detailChanged};
+    if(global.SengokuInteractionGuard?.defer?.(container,()=>render({mapChanged:false,detailChanged:false}),{force:scopeChanged,current:()=>!destroyed&&paintScope()===scope}))return;
+    pendingPaint=null;lastPaintScope=scope;if(!container.querySelector('.sengoku-field'))structure();
     // Entering the field starts at this lord's home. A mounted field keeps its
     // current target through later syncs, including a selection outside page one.
     if(homeSelectionPending){const home=homeId(),own=cache.players.find(p=>p.playerId===opts.identity?.id&&isHomeTarget(p)&&(!home||p.homeCastleId===home));cache.selectedId=own?targetKey(own):opts.identity?.id&&home?opts.identity.id+':'+home:'';if(own||!opts.identity?.id)homeSelectionPending=false;}
@@ -595,7 +602,7 @@ function mount(container,options={}){
     else if(kind==='troops'||kind==='tactic'){cache[kind]=event.target.value;cache.confirm=null;const cost=container.querySelector('[data-field-food]');if(cost)cost.textContent=num(foodCost(cache.troops,cache.tactic,cache.rules));const check=validation(),reason=container.querySelector('[data-field-attack-reason]');if(reason)reason.textContent=check.ok?'兵数と戦法を確認して出陣します。':check.message;const confirm=container.querySelector('[data-field-action="confirm-attack"]');if(confirm)confirm.disabled=!check.ok||cache.busy;renderDetail();}
   }
   bindCache();structure();marchFocus=container.querySelector('[data-field-action="marches"]');bindMarches();listen(container,'click',click);listen(container,'input',input);listen(container,'change',event=>{if(event.target.tagName==='SELECT')input(event);});listen(doc,'visibilitychange',()=>{if(!doc.hidden)refresh();schedule();});
-  const controller={refresh,applyAdvice,openRegionalAttacks,update(next={}){if(destroyed)return;const old=key;opts={...opts,...next};bindCache();if(old!==key){map?.destroy();map=null;bindMarches();}render();if(old!==key||Date.now()-cache.lastFetched>15000)refresh({background:old===key});},destroy(){if(destroyed)return;destroyed=true;++marchGeneration;marchUnsubscribe?.();marchUnsubscribe=null;if(timer!==null)global.clearTimeout(timer);timer=null;map?.destroy();cache.watchers.delete(render);for(const remove of listeners)remove();mounted.delete(container);}};
+  const controller={refresh,applyAdvice,openRegionalAttacks,update(next={}){if(destroyed)return;const old=key;opts={...opts,...next};bindCache();if(old!==key){map?.destroy();map=null;bindMarches();}render();if(old!==key||Date.now()-cache.lastFetched>15000)refresh({background:old===key});},destroy(){if(destroyed)return;destroyed=true;global.SengokuInteractionGuard?.cancel?.(container);pendingPaint=null;++marchGeneration;marchUnsubscribe?.();marchUnsubscribe=null;if(timer!==null)global.clearTimeout(timer);timer=null;map?.destroy();cache.watchers.delete(render);for(const remove of listeners)remove();mounted.delete(container);}};
   mounted.set(container,controller);render();if(Date.now()-cache.lastFetched>15000||!cache.lastFetched)refresh();schedule();return controller;
 }
 const api={mount,normalizePlayers,normalizeBranches,branchTarget,groupBases,targetKey,targetCastleId,targetCastleName,isHomeTarget,isCourtEstate,holdingLabel,battlePolicy,battleSummary,battleReportHtml,keepLevelInfo,castleAppearance,markerAppearance,foodCost,remainingLabel,relationshipFor,ownershipFor,ownershipBanner,attackTroopBounds,attackValidation,targetMarchStatus,attackSourceCastles,estimateBattle,battleAdvice,publicRow,regionalAttackRegions,regionalAttackTargets};global.SengokuField=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;

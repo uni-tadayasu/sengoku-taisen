@@ -34,7 +34,11 @@ function socialRig() {
     SengokuCloudSync:{start(){},stop(){}},
     fetch:async(url,options)=>{requests.push({url,options});const state=context.__chatTest?.s,result=new URL(url).pathname.endsWith('/me')?{ok:true,user:state.user,friends:state.friends,requests:[]}:await handler(url,options);return {ok:!result.__status,status:result.__status||200,json:async()=>result};}
   };
-  context.window=context;vm.createContext(context);vm.runInContext(chatSource,context);
+  context.window=context;
+  // The page loads its interaction guard before social mounts and records its
+  // initial access state; hold events are enabled only by scenarios below.
+  const interaction=require('./helpers/interaction-clock.cjs').attach(doc,context);
+  vm.createContext(context);vm.runInContext(chatSource,context);
   vm.runInContext(source.replace('global.SengokuSocial={open','global.__chatTest={s,init,render,renderMessages,deferSocialRefresh,renderSyncStatus,markAccountBanned,submit,loadConfig,clearPrivate,clearGuildData,clearAdminData,chatEnhancements,acceptUser,installIdentity};global.SengokuSocial={open'),context);
   const t=context.__chatTest;t.init();
   t.s.identity={id:'actor',token:'a'.repeat(64)};t.s.user={id:'actor',name:'本人',isAdmin:false,guildId:'g1',guildName:'一門'};t.s.open=true;t.s.tab='world';t.s.config.features={chatReplies:true,chatMentions:true};t.s.configLoaded=true;
@@ -46,7 +50,7 @@ function socialRig() {
   async function send() {const form=$('#social-chat-form');await t.submit({target:form,submitter:form.querySelector('[type="submit"]'),preventDefault(){}});}
   function key(key,extra={}) {const event={type:'keydown',key,...extra};$('#social-chat-input').dispatchEvent(event);return event;}
   function switchTo(tab,target) {t.s.tab=tab;if(target)t.s.friendId=target;t.render();}
-  return {t,context,doc,host,dialog,$,requests,feedback,sounds,timers,type,click,send,key,switchTo,attachGuard:()=>require('./helpers/interaction-clock.cjs').attach(doc,context),setHandler:fn=>handler=fn,setCoarse:value=>coarse=value};
+  return {t,context,doc,host,dialog,$,requests,feedback,sounds,timers,type,click,send,key,switchTo,attachGuard:()=>interaction,setHandler:fn=>handler=fn,setCoarse:value=>coarse=value};
 }
 let count=0;async function test(name,run) {await run();count++;console.log('PASS '+name);}
 (async()=>{
