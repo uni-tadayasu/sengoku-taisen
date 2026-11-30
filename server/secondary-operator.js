@@ -1,7 +1,7 @@
 import {GameEngine,GAME_OFFICERS} from './game-runtime.js';
-import {withCourtEstateGuard} from './court-estate-guard.js';
 import {ensureResidency,initialResidencyStatements,prepareResidencyCpuLosses} from './residency.js';
 import {advanceReservedMarch} from './marches.js';
+import {allSql} from './sql-conditions.js';
 const S=(db,sql,...args)=>db.prepare(sql).bind(...args),R=result=>result?.results||[];
 const BASE='muromachi_dono',ADMIN="EXISTS(SELECT 1 FROM settings WHERE key='adminUserId' AND value=?)";
 const GATE='EXISTS(SELECT 1 FROM secondary_role_requests WHERE actor_id=? AND request_id=? AND commit_token=?)';
@@ -46,17 +46,25 @@ async function change(ctx){
   // home; an appointment cannot claim past Muromachi income or lose paid buffs.
   const journey=await advanceReservedMarch({...ctx,user:target},row,clock),normalized=journey.save;
   const cpuLosses=await prepareResidencyCpuLosses(db,{userId:targetId,events:journey.game.takeHomeDefenseLosses?.()||[],now,state:normalized.state});
-  Object.assign(targetRole,withCourtEstateGuard(targetRole,{guard:{sql:'('+journey.branches.guard.sql+') AND ('+cpuLosses.guard.sql+") AND EXISTS(SELECT 1 FROM world_clock WHERE id='world-v1' AND revision=?)",args:[...journey.branches.guard.args,...cpuLosses.guard.args,clock.revision]}}));
   const engine=GameEngine.fromSave(normalized,GAME_OFFICERS,{isSento:!!target.is_sento,isSecondaryOperator:appoint,secondaryReturnHome:originalHome});
   if(!appoint&&backup){const old=JSON.parse(backup.save_json).state.castles[engine.state.home],home=engine.state.castles[engine.state.home];if(old)for(const key of ['wall','level'])home[key]=Math.min(key==='level'?engine.castleLevelLimit(engine.state.home):32,Math.max(home[key],old[key]));}
   const save=h.normalizeGameSave(JSON.parse(engine.exportSave()),future,now,{reading:true,clock});save.savedAt=iso(now);save.state.realtime.running=clock.running&&!save.state.gameOver;
   const receipt={targetPlayerId:targetId,action:body.action,revision:body.expectedRevision+1,homeCastleId:save.state.home,createdAt:iso(now)};
   const gateArgs=[user.id,requestId,nonce],targetEligibility=appoint?"NOT EXISTS(SELECT 1 FROM court_retirement_holders WHERE kind='retired-emperor') AND NOT EXISTS(SELECT 1 FROM deputy_operator_state WHERE user_id=?) AND NOT EXISTS(SELECT 1 FROM staff_members WHERE user_id=?) AND NOT EXISTS(SELECT 1 FROM player_bans WHERE user_id=? AND active=1) AND NOT EXISTS(SELECT 1 FROM player_expulsions WHERE user_id=? AND pending=1)":"1=1";
+  // Court/estate proofs expand nested views. The journey proof is already
+  // packed; wrapping it in a second scalar SELECT exceeds D1's depth limit.
+  // Keep all proofs alongside each other in one balanced atomic fence.
+  const commitGuard=allSql([
+    'ds.id=1','ds.revision=?',"COALESCE(ds.user_id,'')=?",'ps.revision=?','ps.save_json IS NOT NULL',
+    actorRole.sql,targetRole.sql,journey.branches.guard.sql,cpuLosses.guard.sql,
+    "EXISTS(SELECT 1 FROM world_clock WHERE id='world-v1' AND revision=?)",targetEligibility,
+    "NOT EXISTS(SELECT 1 FROM battle_marches WHERE actor_id=? AND status='marching')",
+    "NOT EXISTS(SELECT 1 FROM covert_states WHERE actor_id=? AND json_array_length(state_json,'$.dispatches')>0)"
+  ]);
   const statements=[S(db,`INSERT INTO secondary_role_requests(actor_id,request_id,target_id,action,request_hash,commit_token,result_json,created_at)
     SELECT ?,?,?,?,?,?,?,? FROM secondary_operator_state ds JOIN player_saves ps ON ps.user_id=?
-    WHERE ds.id=1 AND ds.revision=? AND COALESCE(ds.user_id,'')=? AND ps.revision=? AND ps.save_json IS NOT NULL AND ${actorRole.sql} AND ${targetRole.sql} AND ${targetEligibility}
-    AND NOT EXISTS(SELECT 1 FROM battle_marches WHERE actor_id=? AND status='marching') AND NOT EXISTS(SELECT 1 FROM covert_states WHERE actor_id=? AND json_array_length(state_json,'$.dispatches')>0)
-    ON CONFLICT(actor_id,request_id) DO NOTHING RETURNING request_id`,user.id,requestId,targetId,body.action,digest,nonce,JSON.stringify(receipt),now,targetId,body.expectedRevision,state.user_id||'',row.revision,...actorRole.args,...targetRole.args,...(appoint?[targetId,targetId,targetId,targetId]:[]),targetId,targetId),
+    WHERE ${commitGuard}
+    ON CONFLICT(actor_id,request_id) DO NOTHING RETURNING request_id`,user.id,requestId,targetId,body.action,digest,nonce,JSON.stringify(receipt),now,targetId,body.expectedRevision,state.user_id||'',row.revision,...actorRole.args,...targetRole.args,...journey.branches.guard.args,...cpuLosses.guard.args,clock.revision,...(appoint?[targetId,targetId,targetId,targetId]:[]),targetId,targetId),
     ...cpuLosses.statements(GATE,gateArgs),
     S(db,`UPDATE secondary_operator_state SET user_id=?,term_id=?,revision=revision+1,appointed_by=?,appointed_at=?,updated_at=? WHERE id=1 AND ${GATE}`,appoint?targetId:null,appoint?nonce:null,appoint?user.id:null,appoint?now:null,now,...gateArgs),
     ...(appoint?[S(db,`INSERT INTO secondary_campaign_backups(user_id,term_id,original_home,save_json,active,updated_at) SELECT ?,?,?,?,1,? WHERE ${GATE} ON CONFLICT(user_id) DO UPDATE SET term_id=excluded.term_id,original_home=excluded.original_home,save_json=excluded.save_json,active=1,updated_at=excluded.updated_at`,targetId,nonce,originalHome,JSON.stringify(normalized),now,...gateArgs)]:[S(db,`UPDATE secondary_campaign_backups SET active=0,updated_at=? WHERE user_id=? AND ${GATE}`,now,targetId,...gateArgs)]),

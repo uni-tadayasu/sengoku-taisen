@@ -9,6 +9,17 @@
     <ttl>60</ttl>
     <atom:link href="https://www.kasai-solutions-inc.com/news/feed.xml" rel="self" type="application/rss+xml"/>
     <item>
+      <title>Ver.5.57.0｜管理操作の通信不具合を修正・アカウント管理を改善</title>
+      <link>https://www.kasai-solutions-inc.com/news/#v5-57-0</link>
+      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-57-0</guid>
+      <dc:date>2026-12-01</dc:date>
+      <description>役職の任命時に通信結果を確認できなくなる不具合を修正し、BAN済みアカウントを整理する管理機能を追加しました。
+
+任命操作の安定性を改善：任命条件を確認する処理を見直しました。通信が中断した場合も、同じ操作の結果を確認して再試行できます。
+
+BAN済みアカウントの完全削除：管理者がBAN済みアカウントを個別に確認し、対象の公開IDを入力して完全削除する手順を追加しました。削除後は同じアカウントの復帰やBAN解除はできません。</description>
+    </item>
+    <item>
       <title>Ver.5.56.0｜上皇専用の室町殿・院政能力と豪華紋章を追加</title>
       <link>https://www.kasai-solutions-inc.com/news/#v5-56-0</link>
       <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-56-0</guid>
@@ -440,21 +451,6 @@ PC・スマートフォン・タブレットで仙洞御所を操作：城下町
 保持拠点を失わない身分変更：仙洞御所への移行後も、継続利用の資格がある鹿児島城の所有・城郭・守備兵を保持します。再接続・同期・周回でも同じ拠点を引き継ぎます。
 
 仙洞御所と鹿児島城を往復：両拠点を領有する場合、仙洞御所の城下町に「鹿児島城へ移動」を表示します。鹿児島城の管理画面から「仙洞御所へ戻る」で戻れます。天下地図と共通フィールドにも保持拠点を反映します。</description>
-    </item>
-    <item>
-      <title>Ver.5.31.0｜法皇の活動に連動する全体BGM「法皇院政」</title>
-      <link>https://www.kasai-solutions-inc.com/news/#v5-31-0</link>
-      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-31-0</guid>
-      <dc:date>2026-11-29</dc:date>
-      <description>この専用BGMはVer.5.33.1で廃止しました。以下は導入当時の記録です。法皇がゲーム内で活動している間、全プレイヤーに共通のBGM「法皇院政」が流れます。活動が終わると、各プレイヤーが選んでいた曲や通常のBGMに戻ります。院政庁・摂政への譲位・仮のAI天皇・法皇の丸いバッジも合わせて公開しました。
-
-法皇の活動中は「法皇院政」を再生：現在の法皇のオンライン状態に合わせ、専用曲を自動でループ再生します。途中から参加したプレイヤーも同じ曲の進行位置から聴くことができます。
-
-活動終了後は元の曲へ：法皇が活動を終えるか、法皇の身分ではなくなると、通常のBGMや選択していた曲に戻ります。全体BGMが別に配信されている場合は、その配信へ戻ります。
-
-音量と停止の設定を維持：各端末の音量・停止設定は引き続き使えます。ブラウザーの自動再生制限で音が出ない場合は、音量欄の再生ボタンを押してください。
-
-院政とAI天皇を含む更新を公開：院政庁、摂政に政務を託す譲位、仮のAI天皇の幕府審査、正式加入後の摂政継続、法皇の丸いバッジを反映しました。</description>
     </item>
   </channel>
 </rss>

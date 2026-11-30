@@ -184,7 +184,7 @@
     "letters.js",
     "trade.js",
     "troop-garrisons.js",
-    "moderation.js",
+    "moderation-loader.js",
     "deputy-operator.js",
     "secondary-operator.js",
     "social-viewport.js",

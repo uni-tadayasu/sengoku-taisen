@@ -3,6 +3,7 @@
 'use strict';
 const ASSETS={gold:'金銭',rice:'兵糧',wood:'木材',stone:'石材',magatama:'勾玉',troops:'兵士（輸出入）'};
 const PLAYER=/^[A-Za-z0-9_-]{1,90}$/,TRADE=/^tr_[a-f0-9]{32}$/,REQUEST=/^[A-Za-z0-9_-]{1,90}$/;
+const DELETED_PLAYER=/^system:deleted-player:[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const STORE='sengoku-trade-ui-pending-v1:',MAX_AMOUNT=1000000,BALANCE_LIMIT=999999999,TROOP_BALANCE_LIMIT=100000000;
 const clone=value=>JSON.parse(JSON.stringify(value));
 const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -31,12 +32,13 @@ function publicEvaluation(value){
   if(!value||value.version!==1||!Number.isSafeInteger(value.score)||value.score<0||value.score>100000||value.maxScore!==100000||!Number.isSafeInteger(value.rankIndex)||value.rankIndex<0||value.rankIndex>=17||typeof value.rankId!=='string'||!value.rankId||value.rankId.length>64||typeof value.rankName!=='string'||!value.rankName.trim()||value.rankName.length>32)return null;
   return{version:1,score:value.score,maxScore:100000,rankIndex:value.rankIndex,rankId:value.rankId,rankName:value.rankName};
 }
-function person(value){
+function person(value,history=false){
   const id=String(value?.playerId??value?.id??'');
+  if(history===true&&DELETED_PLAYER.test(id))return{playerId:id,name:'削除済みの領主',clan:'',avatarVersion:null,evaluation:null,appearance:null};
   return PLAYER.test(id)&&typeof value?.name==='string'?{playerId:id,name:value.name.slice(0,80),clan:String(value.clan||'').slice(0,60),avatarVersion:typeof value.avatarVersion==='string'&&/^[a-f0-9]{64}$/.test(value.avatarVersion)?value.avatarVersion:null,evaluation:publicEvaluation(value.evaluation),appearance:global.SengokuPremiumRuntime?.cleanAppearance?.(value.appearance)||null}:null;
 }
 function cleanTrade(value){
-  const sender=person(value?.sender),recipient=person(value?.recipient),offer=assets(value?.offer),want=assets(value?.want);
+  const sender=person(value?.sender,true),recipient=person(value?.recipient,true),offer=assets(value?.offer),want=assets(value?.want);
   if(!TRADE.test(String(value?.id||''))||!sender||!recipient||!nonempty(offer)||!want||!['pending','accepted','cancelled','rejected'].includes(value.status))return null;
   let delivery=null;
   if(value.delivery){const contents=assets(value.delivery.assets);if(!contents||!['proceeds','refund'].includes(value.delivery.kind)||!PLAYER.test(String(value.delivery.recipientPlayerId||'')))return null;delivery={kind:value.delivery.kind,recipientPlayerId:String(value.delivery.recipientPlayerId),assets:contents,claimedAt:value.delivery.claimedAt||null};}

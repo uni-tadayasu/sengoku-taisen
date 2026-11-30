@@ -11,7 +11,7 @@ const drain=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
 const error=(message,status,code)=>Object.assign(Error(message),{status,code});
 const copy=value=>JSON.parse(JSON.stringify(value));
 const tests=[];const test=(name,run)=>tests.push({name,run});
-function target(id=TARGET,active=false){return{player:{id,name:id===TARGET?'対象の領主':'既にBAN中の領主',isAdmin:false,isStaff:false},ban:{active,revision:active?1:0,reason:active?'確認済みの理由':'',bannedAt:active?'2026-11-21T10:00:00Z':null,bannedBy:active?OWNER:null,updatedAt:'2026-11-21T10:00:00Z'},counts:{chatMessages:active?0:3,letterMessages:active?0:2,pendingTrades:active?0:1},canBan:!active,canUnban:active,canExpel:!active,expulsion:{revision:0,pending:false,castleId:'kiyosu',castleName:'清洲城',role:'lord',lordEpoch:2,expelledAt:null,reason:'',blockedReason:''},contentRevision:0};}
+function target(id=TARGET,active=false){return{player:{id,name:id===TARGET?'対象の領主':'既にBAN中の領主',isAdmin:false,isStaff:false},ban:{active,revision:active?1:0,reason:active?'確認済みの理由':'',bannedAt:active?'2026-11-21T10:00:00Z':null,bannedBy:active?OWNER:null,updatedAt:'2026-11-21T10:00:00Z'},counts:{chatMessages:active?0:3,letterMessages:active?0:2,pendingTrades:active?0:1},canBan:!active,canUnban:active,canDelete:active,canExpel:!active,expulsion:{revision:0,pending:false,castleId:'kiyosu',castleName:'清洲城',role:'lord',lordEpoch:2,expelledAt:null,reason:'',blockedReason:''},contentRevision:0};}
 function setup({storage=new Map(),server,user={id:OWNER,name:'運営',isAdmin:true,isStaff:false}}={}){
   const data=server||{targets:new Map([[TARGET,target()],[ 'u_banned',target('u_banned',true)]]),receipts:new Map(),contentRevision:0,mutations:0};
   let actor=user,epoch=1,privilege=1,serial=0,handler=null;
@@ -22,6 +22,15 @@ function setup({storage=new Map(),server,user={id:OWNER,name:'運営',isAdmin:tr
     if(url.pathname==='/admin/moderation/players')return{ok:true,players:[...data.targets.values()].map(item=>({...item.player,banned:item.ban.active}))};
     if(url.pathname==='/admin/moderation/target')return{ok:true,...view(url.searchParams.get('playerId'))};
     if(url.pathname==='/admin/moderation/bans')return{ok:true,bans:[...data.targets.values()].filter(item=>item.ban.active).map(item=>({player:copy(item.player),ban:copy(item.ban)})),nextCursor:null,contentRevision:data.contentRevision};
+    if(route==='/admin/moderation/delete'&&options.method==='POST'){
+      const {requestId,targetPlayerId,expectedRevision,confirmedPlayerId}=options.data,prior=data.receipts.get(requestId);
+      if(prior)return{ok:true,deleted:true,receipt:copy(prior),idempotent:true};
+      const item=data.targets.get(targetPlayerId);
+      if(!item||!item.ban.active||!item.canDelete||item.ban.revision!==expectedRevision||confirmedPlayerId!==targetPlayerId)throw error('削除対象の状態が変わりました。',409,'DELETION_CHANGED');
+      const receipt={action:'delete',requestId,actorPlayerId:actor.id,targetPlayerId,deleted:true,deletedAt:'2026-12-01T01:00:00Z'};
+      data.targets.delete(targetPlayerId);data.mutations++;data.receipts.set(requestId,receipt);
+      return{ok:true,deleted:true,receipt:copy(receipt),idempotent:false};
+    }
     if(route==='/admin/moderation/expel'&&options.method==='POST'){
       const {requestId,targetPlayerId,expectedRevision,expectedCastleId,expectedLordEpoch,reason}=options.data,prior=data.receipts.get(requestId);if(prior)return{ok:true,...view(targetPlayerId),receipt:copy(prior),idempotent:true};
       const item=data.targets.get(targetPlayerId),ex=item.expulsion;
@@ -45,6 +54,77 @@ function setup({storage=new Map(),server,user={id:OWNER,name:'運営',isAdmin:tr
   const controller=createController(options);
   return{controller,options,data,storage,storageAPI,calls,changes,base,setHandler:value=>handler=value,setUser:value=>{actor=value;privilege++;},newSession:()=>epoch++,posts:()=>calls.filter(call=>call.options.method==='POST')};
 }
+
+test('permanent deletion requires an active ban, fresh review, exact public ID and separate final confirmation',async()=>{
+  const h=setup();await h.controller.open('bans');await h.controller.select('u_banned');h.controller.setReason('アカウントを整理');
+  h.data.targets.get('u_banned').ban.revision=7;await h.controller.prepare('delete');
+  const draft=h.controller.getState().confirm;assert.equal(draft.data.expectedRevision,7);assert.equal(draft.data.confirmedPlayerId,'');assert.equal(h.posts().length,0);
+  const html=confirmationMarkup(draft);assert.match(html,/完全削除/);assert.match(html,/取り消せません/);assert.match(html,/BAN解除できません/);assert.match(html,/u_banned/);assert.match(html,/moderation-delete-confirmation/);
+  assert.equal(await h.controller.confirm(),false);h.controller.setDeleteConfirmation('u_someone_else');assert.equal(await h.controller.confirm(),false);assert.equal(h.posts().length,0);
+  h.controller.setDeleteConfirmation('  u_banned  ');assert(await h.controller.confirm());assert.equal(h.posts().length,1);assert.equal(h.posts()[0].route,'/admin/moderation/delete');assert(!Object.hasOwn(h.posts()[0].options.data,'action'));assert.equal(h.posts()[0].options.data.confirmedPlayerId,'u_banned');
+  assert(!h.data.targets.has('u_banned'));assert(h.data.targets.has(TARGET));assert.equal(h.data.mutations,1);assert.equal(h.controller.getState().pending,null);assert.equal(h.controller.getState().target,null);assert.equal(h.controller.getState().bans.length,0);assert.match(h.controller.getState().status,/完全削除を確認/);assert.equal(h.storage.size,0);h.controller.dispose();
+});
+test('a deputy without full operations cannot prepare permanent deletion even when the preview permits it',async()=>{
+  for(const role of ['isDeputy']){
+    const h=setup({user:{id:OWNER,isAdmin:false,[role]:true,canOperate:true}});await h.controller.open('bans');await h.controller.select('u_banned');await h.controller.prepare('delete');assert.equal(h.controller.getState().canDeleteAccounts,false);assert.equal(h.controller.getState().confirm,null);assert.equal(h.posts().length,0);assert.match(h.controller.getState().error,/完全な運営権限/);h.controller.dispose();
+  }
+});
+test('a current secondary operator retains full account deletion capability',async()=>{
+  const h=setup({user:{id:OWNER,isAdmin:false,isSecondaryOperator:true,canOperate:true}});await h.controller.open('bans');await h.controller.select('u_banned');await h.controller.prepare('delete');assert(h.controller.getState().canDeleteAccounts);assert(h.controller.getState().confirm);h.controller.setDeleteConfirmation('u_banned');assert(await h.controller.confirm());assert.equal(h.data.mutations,1);h.controller.dispose();
+});
+
+test('permanent deletion cannot target an active player, self, a primary operator, or a disallowed target',async()=>{
+  const h=setup();h.data.targets.get(TARGET).canDelete=true;
+  for(const id of [OWNER,'u_protected'])h.data.targets.set(id,{...target(id,true),player:{id,name:'対象の領主',isAdmin:id==='u_protected'},canDelete:true});
+  h.data.targets.get('u_banned').canDelete=false;await h.controller.open('bans');
+  for(const id of [TARGET,OWNER,'u_protected','u_banned']){await h.controller.select(id);await h.controller.prepare('delete');assert.equal(h.controller.getState().confirm,null);}
+  assert.equal(h.posts().length,0);assert.equal(h.data.mutations,0);h.controller.dispose();
+});
+test('an unban or revision change after deletion review is rejected without retrying or deleting',async()=>{
+  for(const alter of [item=>item.ban.active=false,item=>item.ban.revision++]){
+    const h=setup();await h.controller.open('bans');await h.controller.select('u_banned');await h.controller.prepare('delete');h.controller.setDeleteConfirmation('u_banned');alter(h.data.targets.get('u_banned'));
+    assert.equal(await h.controller.confirm(),false);assert.equal(h.controller.getState().pending,null);assert.equal(h.controller.getState().confirm,null);assert.equal(h.posts().length,1);assert.equal(h.data.mutations,0);assert(h.data.targets.has('u_banned'));h.controller.dispose();
+  }
+});
+test('a lost permanent deletion response retries the same receipt after the target no longer exists',async()=>{
+  const h=setup();await h.controller.open('bans');await h.controller.select('u_banned');await h.controller.prepare('delete');h.controller.setDeleteConfirmation('u_banned');
+  h.setHandler(async(route,options,base)=>{const result=await base(route,options);if(options.method==='POST')throw Error('reply lost');return result;});
+  assert.equal(await h.controller.confirm(),false);const pending=h.controller.getState().pending;assert(pending);assert(!h.data.targets.has('u_banned'));assert.equal(h.data.mutations,1);h.controller.dispose();
+  const resumed=setup({storage:h.storage,server:h.data});await resumed.controller.open('bans');assert(await resumed.controller.retry());const sent={...pending.data};delete sent.action;assert.deepEqual(resumed.posts()[0].options.data,sent);assert.equal(h.data.mutations,1);assert.equal(resumed.controller.getState().pending,null);assert.equal(resumed.storage.size,0);resumed.controller.dispose();
+});
+test('temporary HTTP 408 and 429 preserve the reviewed deletion across reload for the same request retry',async()=>{
+  for(const status of [408,429]){
+    const h=setup();await h.controller.open('bans');await h.controller.select('u_banned');await h.controller.prepare('delete');h.controller.setDeleteConfirmation('u_banned');
+    h.setHandler(async(route,options,base)=>{const result=await base(route,options);if(options.method==='POST')throw error('一時的な通信エラー',status,'TEMPORARY');return result;});
+    assert.equal(await h.controller.confirm(),false);const pending=h.controller.getState().pending;assert(pending);assert.equal(h.storage.size,1);h.controller.dispose();
+    const resumed=setup({storage:h.storage,server:h.data});await resumed.controller.open('bans');assert(await resumed.controller.retry());assert.equal(resumed.posts()[0].options.data.requestId,pending.data.requestId);assert.equal(resumed.posts()[0].options.data.confirmedPlayerId,'u_banned');assert.equal(h.data.mutations,1);assert.equal(resumed.storage.size,0);resumed.controller.dispose();
+  }
+});
+
+test('a successful deletion with pending images retains its receipt and state across reload',async()=>{
+  const h=setup();await h.controller.open('bans');await h.controller.select('u_banned');await h.controller.prepare('delete');h.controller.setDeleteConfirmation('u_banned');
+  h.setHandler(async(route,options,base)=>{const result=await base(route,options);return options.method==='POST'?{...result,cleanupPendingObjects:2}:result;});
+  assert.equal(await h.controller.confirm(),false);const pending=h.controller.getState().pending;assert(pending.accountDeleted);assert.equal(h.data.mutations,1);assert(!h.data.targets.has('u_banned'));assert.equal(h.controller.getState().confirm,null);assert.match(h.controller.getState().error,/画像/);h.controller.dispose();
+  const resumed=setup({storage:h.storage,server:h.data});await resumed.controller.open('bans');assert(resumed.controller.getState().pending.accountDeleted);assert(await resumed.controller.retry());assert.equal(resumed.posts()[0].options.data.requestId,pending.data.requestId);assert.equal(h.data.mutations,1);assert.equal(resumed.storage.size,0);resumed.controller.dispose();
+});
+test('an invalid pending-image count cannot mark a deletion fully complete',async()=>{
+  const h=setup();await h.controller.open('bans');await h.controller.select('u_banned');await h.controller.prepare('delete');h.controller.setDeleteConfirmation('u_banned');
+  h.setHandler(async(route,options,base)=>{const result=await base(route,options);return options.method==='POST'?{...result,cleanupPendingObjects:'0'}:result;});assert.equal(await h.controller.confirm(),false);assert(h.controller.getState().pending);h.controller.dispose();
+});
+
+test('a deletion receipt for another account cannot mark an uncertain request complete',async()=>{
+  const h=setup();await h.controller.open('bans');await h.controller.select('u_banned');await h.controller.prepare('delete');h.controller.setDeleteConfirmation('u_banned');
+  h.setHandler(async(route,options,base)=>{const result=await base(route,options);if(options.method==='POST')result.receipt.targetPlayerId='u_other';return result;});
+  assert.equal(await h.controller.confirm(),false);assert(h.controller.getState().pending);assert.match(h.controller.getState().error,/結果を確認/);h.controller.dispose();
+});
+test('a stored pending deletion cannot be replayed by an operator who lost full operation status',async()=>{
+  const h=setup();await h.controller.open('bans');await h.controller.select('u_banned');await h.controller.prepare('delete');h.controller.setDeleteConfirmation('u_banned');h.setHandler(async(route,options,base)=>{if(options.method==='POST')throw Error('offline');return base(route,options);});assert.equal(await h.controller.confirm(),false);assert(h.controller.getState().pending);h.controller.dispose();
+  const resumed=setup({storage:h.storage,server:h.data,user:{id:OWNER,isDeputy:true,isAdmin:false}});await resumed.controller.open('bans');assert.equal(resumed.controller.getState().pending,null);assert.equal(await resumed.controller.retry(),false);assert.equal(resumed.posts().length,0);assert.equal(h.data.mutations,0);resumed.controller.dispose();
+});
+test('permanent deletion confirmation escapes names, reasons and input content',()=>{
+  const chosen=target('u_banned',true);chosen.player.name='<img src=x onerror=attack()>';
+  const html=confirmationMarkup({target:chosen,data:{action:'delete',targetPlayerId:'u_banned',confirmedPlayerId:'"><img src=x>',reason:'<script>bad()</script>'}});assert(!html.includes('<img'));assert(!html.includes('<script>'));assert.match(html,/&lt;img/);assert.match(html,/disabled/);
+});
 
 test('staff and ordinary users have no moderation data or outgoing requests',async()=>{
   for(const user of [{id:OWNER,isAdmin:false,isStaff:true},{id:OWNER,isAdmin:false,isStaff:false},null]){
@@ -203,6 +283,22 @@ test('ordinary and staff-only players cannot use the operational management entr
   for(const user of [{id:OWNER,isAdmin:false,isStaff:true},{id:OWNER,isAdmin:false,isStaff:false}]){h.t.acceptUser(user);assert(!h.t.adminView().includes('プレイヤー管理'));assert.throws(()=>h.context.SengokuSocial.moderationRequest('/admin/moderation/bans'),/運営権限/);}
   assert.equal(h.requests.length,1);assert.throws(()=>h.context.SengokuSocial.moderationRequest('/admin/mail',{method:'POST'}),/操作/);
 });
+test('the actual moderation transport permits primary and secondary operators and excludes a limited deputy',async()=>{
+  const h=socialHarness();await h.context.SengokuSocial.moderationRequest('/admin/moderation/delete',{method:'POST',data:{targetPlayerId:TARGET}});assert.equal(h.requests.length,1);
+  h.t.acceptUser({id:OWNER,isAdmin:false,isSecondaryOperator:true,canOperate:true},{fromSync:true});await h.context.SengokuSocial.moderationRequest('/admin/moderation/delete',{method:'POST',data:{targetPlayerId:TARGET}});assert.equal(h.requests.length,2);
+  h.t.acceptUser({id:OWNER,isAdmin:false,isDeputy:true,canOperate:true},{fromSync:true});assert.throws(()=>h.context.SengokuSocial.moderationRequest('/admin/moderation/delete',{method:'POST',data:{targetPlayerId:TARGET}}),/完全な運営権限/);assert.equal(h.requests.length,2);
+});
+
+test('a confirmed deletion removes cached player references even while image cleanup is pending',async()=>{
+  const h=socialHarness();
+  for(const key of ['friends','requests','members','players','adminPlayers','staff','staffCandidates','onlinePlayers'])h.t.s[key]=[{id:TARGET,name:'消す領主'},{id:'u_survivor',name:'残る領主'}];
+  h.t.s.friendId=TARGET;h.t.s.recentLogins.players=[{id:TARGET,name:'消す領主'}];h.t.s.chats.set('friend:'+TARGET,{messages:[]});
+  h.setHandler(async()=>({ok:true,deleted:true,cleanupPendingObjects:1,contentRevision:2,receipt:{action:'delete',actorPlayerId:OWNER,targetPlayerId:TARGET,requestId:'erase-cache',deleted:true}}));
+  await h.context.SengokuSocial.moderationRequest('/admin/moderation/delete',{method:'POST',data:{targetPlayerId:TARGET,requestId:'erase-cache'}});
+  for(const key of ['friends','requests','members','players','adminPlayers','staff','staffCandidates','onlinePlayers']){assert(!h.t.s[key].some(player=>player.id===TARGET));assert(h.t.s[key].some(player=>player.id==='u_survivor'));}
+  assert.equal(h.t.s.friendId,null);assert.equal(h.t.s.chats.size,0);assert.equal(h.t.s.recentLogins.players.length,0);assert(!h.context.SengokuSocial.getKnownPlayers().some(player=>player.id===TARGET));
+});
+
 test('a moderation revision clears every cached room and replaces the current delta with safe server messages',async()=>{
   const h=socialHarness();h.t.s.tab='world';h.t.observeContentRevision(1);h.t.s.chats.set('world:',{messages:[{id:1,userId:TARGET,name:'対象',text:'削除対象'}],after:1,rendered:true});h.t.s.chats.set('friend:u_other',{messages:[{id:2,userId:TARGET,text:'別室の削除対象'}],after:2});
   h.setHandler(async()=>({ok:true,contentRevision:2,reset:true,messages:[{id:3,userId:'u_innocent',name:'ほかの領主',text:'残す本文',createdAt:'2026-11-21T00:00:00Z'}],nextAfter:3}));

@@ -49,6 +49,14 @@ function fixture({ who = context(), events = [roomEvent()], storage = storageFix
   return { controller, options, server, calls, frames, receipts, storage, directory, respond, posts: () => calls.filter(row => row.method === 'POST'), set who(value) { access = copy(value); }, get who() { return copy(access); }, set hook(value) { hook = value; }, advance: ms => clock += ms };
 }
 
+test('an erased event creator remains anonymous while another operator can publish the shared draft', async () => {
+  const erased = 'system:deleted-player:12345678-1234-4234-9234-123456789abc';
+  const event = roomEvent({ creator: { id: erased, name: '削除済みの領主' } });
+  assert.equal(Room.cleanEvent(event, Events.cleanEvent).creator.name, '削除済みの領主');
+  assert.throws(() => Room.cleanEvent(roomEvent({ creator: { id: 'system:other', name: 'invalid' } }), Events.cleanEvent));
+  const h = fixture({ events: [event] }); await h.controller.open(); assert.equal(h.controller.snapshot().directory.events.length, 1); assert(h.controller.prepare('publish')); assert(await h.controller.submit('publish')); assert.equal(h.controller.snapshot().event.status, 'active'); assert.equal(h.controller.snapshot().event.creator.id, erased); h.controller.dispose();
+});
+
 test('only a server-authorized official sees twenty templates; ordinary Regents need no staff flag', async () => {
   const h = fixture(); assert.equal(h.who.user.isStaff, false); assert(await h.controller.open());
   const s = h.controller.snapshot(); assert(s.authorized); assert.equal(s.directory.templates.length, 20); assert.match(Room.markup(s), /ゲームAIに相談/); assert.equal(h.posts().length, 0);

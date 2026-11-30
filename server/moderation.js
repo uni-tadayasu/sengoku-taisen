@@ -1,7 +1,8 @@
-import {operationGuard} from './operator-access.js';
+import {operationGuard,canAdminAll} from './operator-access.js';
 import {ensureResidency} from './residency.js';
 import {moderationExpulsion} from './expulsion-state.js';
 import {expelPlayer} from './expulsion.js';
+import {deleteBannedPlayer,retryQueuedPlayerDeletionObjects} from './player-deletion.js';
 import {courtEstateSnapshotStatements} from './court-estate-ledger.js';
 import {playerNameKey,releasedPlayerNameKey,playerNameConflict,releaseInactivePlayerNameStatement,requireAvailablePlayerName,PLAYER_NAME_TAKEN} from './player-names.js';
 // Current operators may change account access or remove posts within their role term.
@@ -28,7 +29,7 @@ async function moderationTarget(ctx,id){
   if(!moderationRows(result[0]).length)h.fail(403,'OPERATIONAL_REQUIRED','運営専用の機能です。');
   const player=moderationRows(result[1])[0];if(!player)h.fail(404,'PLAYER_NOT_FOUND','対象の領主が見つかりません。');
   const ban=moderationBan(moderationRows(result[2])[0]),counts=moderationRows(result[3])[0],protectedPlayer=player.id===user.id||!!player.is_admin;
-  return {ok:true,player:h.mapUser(player,ctx.now),ban,...await moderationExpulsion(db,player),counts:{chatMessages:Number(counts.chat_messages),letterMessages:Number(counts.letter_messages),pendingTrades:Number(counts.pending_trades)},canBan:!protectedPlayer&&!ban.active,canUnban:!protectedPlayer&&ban.active,contentRevision:Number(counts.content_revision)};
+  return {ok:true,player:h.mapUser(player,ctx.now),ban,...await moderationExpulsion(db,player),counts:{chatMessages:Number(counts.chat_messages),letterMessages:Number(counts.letter_messages),pendingTrades:Number(counts.pending_trades)},canBan:!protectedPlayer&&!ban.active,canUnban:!protectedPlayer&&ban.active,canDelete:canAdminAll(user)&&!protectedPlayer&&ban.active,deletionBlockedReason:!canAdminAll(user)?'完全削除には全管理権限が必要です。':protectedPlayer?'運営本人は完全削除できません。':!ban.active?'完全削除できるのはBAN中の領主だけです。':'',contentRevision:Number(counts.content_revision)};
 }
 async function moderationSearch(ctx){
   const {db,user,url,helpers:h}=ctx,access=operationGuard(user),q=h.textField(url.searchParams.get('q'),'検索語',90,{min:2}),pattern='%'+q.replaceAll('\\','\\\\').replaceAll('%','\\%').replaceAll('_','\\_')+'%';
@@ -48,6 +49,7 @@ async function moderationBans(ctx){
     moderationStmt(db,`SELECT member.*,b.active,b.revision,b.reason,b.banned_by,b.banned_at,b.updated_at FROM (${h.userSelect}) member JOIN player_bans b ON b.user_id=member.id WHERE b.active=1 AND ${access.sql}${point?' AND (b.updated_at<? OR (b.updated_at=? AND b.user_id<?))':''} ORDER BY b.updated_at DESC,b.user_id DESC LIMIT ?`,...access.args,...(point?[point[0],point[0],point[1]]:[]),Number(raw)+1)
   ]);
   const permission=moderationRows(result[0])[0];if(!permission)h.fail(403,'OPERATIONAL_REQUIRED','運営専用の機能です。');
+  if(canAdminAll(user)){try{await retryQueuedPlayerDeletionObjects(ctx);}catch{/* Keep committed cleanup pending without blocking the BAN list. */}}
   const found=moderationRows(result[1]),page=found.slice(0,Number(raw)),last=page.at(-1);
   return {ok:true,bans:page.map(row=>({player:h.mapUser(row,ctx.now),ban:moderationBan(row)})),nextCursor:found.length>Number(raw)?btoa(JSON.stringify([Number(last.updated_at),last.id])).replaceAll('+','-').replaceAll('/','_').replaceAll('=',''):null,contentRevision:Number(permission.content_revision)};
 }
@@ -113,6 +115,7 @@ export async function handleModeration(ctx){
   if(path==='/admin/moderation/players'&&method==='GET')return moderationSearch(ctx);
   if(path==='/admin/moderation/target'&&method==='GET')return moderationTarget(ctx,h.idField(ctx.url.searchParams.get('playerId'),'対象の領主'));
   if(path==='/admin/moderation/bans'&&method==='GET')return moderationBans(ctx);
+  if(path==='/admin/moderation/delete'&&method==='POST')return deleteBannedPlayer(ctx);
   if(path==='/admin/moderation/expel'&&method==='POST'){const result=await expelPlayer(ctx);return {...await moderationTarget(ctx,result.receipt.targetPlayerId),...result};}
   if(path==='/admin/moderation'&&method==='POST')return moderationChange(ctx);
   h.fail(404,'NOT_FOUND','その管理機能は見つかりませんでした。');

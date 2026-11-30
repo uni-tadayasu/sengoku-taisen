@@ -1164,11 +1164,23 @@ function init(){
 }
 async function dispose(){resetOperatorRecoveryEntry();disposed=true;pauseMusicBroadcast();musicBroadcastController?.dispose?.();chatController?.destroy();global.SengokuLordProfile?.dispose?.();disposeVoiceView();global.SengokuVoice?.dispose?.();global.SengokuEvents?.dispose?.();global.removeEventListener?.('sengoku:letters-updated',lettersUpdated);global.SengokuLetters?.dispose?.();global.SengokuTrade?.dispose?.();global.SengokuTroopGarrisons?.dispose?.();global.SengokuModeration?.dispose?.();global.SengokuDeputyOperator?.dispose?.();global.SengokuSecondaryOperator?.dispose?.();global.SengokuMuromachi?.dispose?.();global.SengokuPremiumRuntime?.dispose?.();global.SengokuPremiumAdmin?.dispose?.();global.SengokuPromotionAdmin?.dispose?.();achievementGeneration++;clearTimeout(achievementTimer);achievementTimer=null;destroyAvatarEditor();clearRecentLogins();clearGuildData();recoveryEpoch++;recovery=null;syncUnsubscribe?.();global.SengokuCloudSync?.stop?.();clearTimeout(onlineTimer);clearTimeout(configTimer);clearTimeout(pollTimer);for(const c of controllers)c.abort();controllers.clear();document.removeEventListener('click',pageClick);document.removeEventListener('visibilitychange',visibility);dialog?.remove();launcher?.remove();}
 function moderationRequest(route,options={}){
- const method=options.method||'GET',valid=method==='GET'&&/^\/admin\/moderation\/(?:players|target|bans)(?:\?[^#]*)?$/.test(route)||method==='POST'&&['/admin/moderation','/admin/moderation/expel'].includes(route);
+ const method=options.method||'GET',valid=method==='GET'&&/^\/admin\/moderation\/(?:players|target|bans)(?:\?[^#]*)?$/.test(route)||method==='POST'&&['/admin/moderation','/admin/moderation/expel','/admin/moderation/delete'].includes(route);
  if(!valid)throw Error('プレイヤー管理の操作を確認してください。');
  requireOperations();
+ if(route==='/admin/moderation/delete'&&!hasFullOperations())throw Error('アカウントの完全削除には、現在の完全な運営権限が必要です。');
  const owner=String(s.identity?.id),generation=authEpoch,privilege=privilegeEpoch;
- return api(route,{method,data:options.data,auth:true,background:true,identityEpoch:generation}).then(result=>{if(owner!==String(s.identity?.id)||generation!==authEpoch||privilege!==privilegeEpoch||!hasOperations()||s.accountBanned||s.accountAccessPending||recoveryHeld)throw staleIdentity();return result;});
+ return api(route,{method,data:options.data,auth:true,background:true,identityEpoch:generation}).then(result=>{
+  if(owner!==String(s.identity?.id)||generation!==authEpoch||privilege!==privilegeEpoch||!hasOperations()||s.accountBanned||s.accountAccessPending||recoveryHeld)throw staleIdentity();
+  const receipt=result?.receipt;
+  if(route==='/admin/moderation/delete'&&result.ok===true&&result.deleted===true&&receipt?.action==='delete'&&receipt.actorPlayerId===owner&&receipt.targetPlayerId===options.data?.targetPlayerId&&receipt.requestId===options.data?.requestId){
+   const erased=receipt.targetPlayerId;
+   for(const key of ['friends','requests','members','players','adminPlayers','staff','staffCandidates','onlinePlayers'])if(Array.isArray(s[key]))s[key]=s[key].filter(player=>String(player.id)!==erased);
+   if(s.friendId===erased)s.friendId=null;
+   clearRecentLogins();s.onlineLoaded=false;s.onlineCursor=null;s.chats.clear();contentEpoch++;
+   global.SengokuPublicCourt?.clear?.();global.SengokuLordProfile?.dispose?.();
+  }
+  return result;
+ });
 }
 function deputyRequest(route,options={}){
  const method=options.method||'GET';if(route!=='/admin/deputy'||!['GET','POST'].includes(method))throw Error('サブ運営の操作を確認してください。');
