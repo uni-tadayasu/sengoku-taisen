@@ -120,7 +120,15 @@
   function onInput(event){const owner=fieldOwner(event.target);if(owner)field(owner);}
   // Reset fires before native field values change, so inspect in the next frame.
   function onReset(event){schedule(event.target);}
+  function plainTextOnly(node){
+   // Resource amounts and countdowns change constantly, but need no IVS font
+   // work. Keep fields, existing markers and split text runs on the full path
+   // so deleting a selector or joining adjacent text still restores the font.
+   return node?.nodeType===1&&node.childNodes.length===1&&node.firstChild.nodeType===3&&
+    !node.hasAttribute(MARK)&&!node.hasAttribute(FIELD_MARK)&&!hasVariant(node.firstChild.nodeValue)&&!fieldOwner(node);
+  }
   const observer=Observer?new Observer(records=>{for(const record of records){
+   if(record.type==='characterData'&&plainTextOnly(record.target.parentElement)||record.type==='childList'&&plainTextOnly(record.target))continue;
    if(record.type==='childList'){schedule(record.target,false);for(const node of record.addedNodes||[])schedule(node);}
    else schedule(record.target,record.type==='attributes'&&record.attributeName==='contenteditable');
   }}):null;

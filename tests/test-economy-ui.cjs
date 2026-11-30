@@ -78,6 +78,20 @@ test('the header updates net-rate labels and the open ledger through ordinary cl
  assert.strictEqual(h.doc.querySelector('#header-gain-gold'),gold);assert.notEqual(gold.textContent,before);assert.equal(gold.textContent,signed(income.gold));assert(gold.classList.contains('is-negative'));assert.match(rice.title,/生産/);assert.match(rice.title,/兵の維持費/);assert.match(rice.title,/施設・城の維持費/);assert.equal(total.textContent,format(income.totalTroops));
 });
 
+test('real header paints share rank reads and release derived values after changes or a failed paint',()=>{
+ const h=harness(),game=h.game,roster=game.roster;let reads=0;
+ Object.defineProperty(game,'roster',{get(){reads++;return roster;}});
+ h.c.getEvaluation=()=>game.evaluation();
+ h.host.innerHTML='<div id="resources"></div><div id="calendar"></div><div id="clan-panel"></div><button id="sound-button"></button>';
+ h.c.renderHeader();assert.equal(reads,1,'the displayed rank and rice income use one evaluation');
+ game.state.buildings.market++;const expected=game.income().gold;reads=0;
+ h.c.renderHeader();assert.equal(reads,1);assert.equal(h.doc.querySelector('#header-gain-gold').textContent,signed(expected));
+ h.c.refreshEvaluationUI=()=>{throw Error('failed header paint');};
+ assert.throws(()=>h.c.renderHeader(),/failed header paint/);h.c.refreshEvaluationUI=()=>{};
+ game.state.buildings.market++;const updated=game.income().gold;reads=0;
+ h.c.renderHeader();assert.equal(reads,1);assert.equal(h.doc.querySelector('#header-gain-gold').textContent,signed(updated));
+});
+
 test('facility previews separate completed monthly cost from a future level without charging queued work',()=>{
  const h=harness(),id='gold_mine';h.game.state.buildings[id]=0;h.host.innerHTML=h.c.facilityMaintenanceHtml(id,0,1);
  for(const row of h.host.querySelectorAll('[data-maintenance-resource]')){const key=row.dataset.maintenanceResource;assert.equal(row.querySelector('[data-maintenance-current]').textContent,'0');assert.equal(row.querySelector('[data-maintenance-next]').textContent,format(h.game.facilityUpkeep(id,1)[key]));}

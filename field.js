@@ -262,16 +262,38 @@ function regionalAttackTargets(players,castles=global.SENGOKU_DATA?.castles||[])
     return[player,...(player.branches||[]).filter(branch=>branch.level>0&&!branch.fallen).map(branch=>branchTarget(player,branch.id))].map(target=>({target,targetId:targetKey(player),branchId:target.targetBranchId||'',region,province,castleName:castle?.name||targetCastleName(player)}));
   }).sort((a,b)=>rank(a.region)-rank(b.region)||a.castleName.localeCompare(b.castleName,'ja')||String(a.target.name).localeCompare(String(b.target.name),'ja')||a.targetId.localeCompare(b.targetId)||a.branchId.localeCompare(b.branchId));
 }
-function makeCache(){return{players:[],total:0,nextCursor:null,loadedPages:0,me:null,rules:rulesFor(),clock:null,lastFetched:0,loading:false,promise:null,readGeneration:0,busy:false,error:'',selectedId:'',selectedBranchId:'',castleFilter:'',query:'',filter:'all',page:1,regionalOpen:false,attackRegion:'all',attackQuery:'',attackPage:1,tab:'base',relationshipPage:1,battlePage:1,troops:'',tactic:'balanced',sourceCastleId:'',advisorStyle:'balanced',confirm:null,lastBattle:null,watchers:new Set()};}
+function makeCache(){return{players:[],playersRevision:0,total:0,nextCursor:null,loadedPages:0,me:null,rules:rulesFor(),clock:null,lastFetched:0,loading:false,promise:null,readGeneration:0,busy:false,error:'',selectedId:'',selectedBranchId:'',castleFilter:'',query:'',filter:'all',page:1,regionalOpen:false,attackRegion:'all',attackQuery:'',attackPage:1,tab:'base',relationshipPage:1,battlePage:1,troops:'',tactic:'balanced',sourceCastleId:'',advisorStyle:'balanced',confirm:null,lastBattle:null,watchers:new Set()};}
 function mount(container,options={}){
   if(!container?.querySelector)return null;if(mounted.has(container)){const existing=mounted.get(container);existing.update(options);return existing;}
   let opts={stateKey:'shared-field',...options},key='',cache=null,map=null,destroyed=false,timer=null,detailHost=null,detailMarkup=null,detailArmySignature=null,homeSelectionPending=true,lastPaintScope='',pendingPaint=null;
   let marches=[],marchClock={},marchUnsubscribe=null,marchGeneration=0,marchFocus=null,marchSignature='';
+  let playerReads=null,groupReads=null,mapInputs=null;
   const listeners=[],doc=container.ownerDocument||global.document;
   const getKey=()=>opts.stateKey+':'+(opts.identity?.id||'guest');
   const clockSnapshot=()=>global.SengokuWorldClock?.snapshot?.()||{ready:true,clock:cache.clock};
   const elapsed=()=>clockSnapshot().clock?.confirmedElapsedMs??clockSnapshot().clock?.elapsedMs??cache.clock?.elapsedMs??0;
-  const parentCurrent=()=>cache.players.find(p=>targetKey(p)===cache.selectedId)||null;
+  // The public directory belongs to an accepted response, not the live game
+  // clock. Index it once until a new page or relationship snapshot arrives.
+  // Mutable troops, commands, travel clocks and attack validation stay live.
+  function directoryReads(){
+    const definitions=global.SENGOKU_DATA?.castles;
+    if(playerReads?.source===cache.players&&playerReads.revision===cache.playersRevision&&playerReads.definitions===definitions)return playerReads;
+    const byTarget=new Map(),byCastle=new Map(),playerIds=new Set(),search=new Map();
+    for(const player of cache.players){const id=targetCastleId(player);byTarget.set(targetKey(player),player);if(!byCastle.has(id))byCastle.set(id,[]);byCastle.get(id).push(player);playerIds.add(player.playerId);search.set(player,[player.name,targetCastleName(player),player.clan].map(value=>String(value||'').normalize('NFKC').toLocaleLowerCase('ja-JP')));}
+    playerReads={source:cache.players,revision:cache.playersRevision,definitions,byTarget,byCastle,playerCount:playerIds.size,search,regional:null};groupReads=null;return playerReads;
+  }
+  function regionalReads(){
+    const read=directoryReads();
+    if(!read.regional)read.regional=regionalAttackTargets(cache.players).map(row=>({...row,search:[row.castleName,targetCastleName(row.target),row.target.name,row.target.clan,row.region,row.province].map(value=>String(value||'').normalize('NFKC').toLocaleLowerCase('ja-JP'))}));
+    return read.regional;
+  }
+  function mapGroups(geography){
+    const read=directoryReads(),coordinates=geography?.castles,owner=opts.identity?.id;
+    if(groupReads?.read===read&&groupReads.coordinates===coordinates&&groupReads.owner===owner&&groupReads.selected===cache.selectedId&&groupReads.rules===cache.rules)return groupReads.groups;
+    const groups=groupBases(cache.players,coordinates||{},read.definitions||[],opts.identity,cache.selectedId,cache.rules);
+    groupReads={read,coordinates,owner,selected:cache.selectedId,rules:cache.rules,groups};return groups;
+  }
+  const parentCurrent=()=>directoryReads().byTarget.get(cache.selectedId)||null;
   const current=()=>branchTarget(parentCurrent(),cache.selectedBranchId);
   const access=()=>opts.getSyncStatus?.()||{};
   const state=()=>opts.getState?.()||{};
@@ -317,7 +339,7 @@ function mount(container,options={}){
     patchRegion('[data-field-regional-source]',sourceSelector('field-regional-source'));syncSourceSelectors();
     const region=panel.querySelector('[data-field-input="attack-region"]'),search=panel.querySelector('[data-field-input="attack-search"]');
     if(region.value!==cache.attackRegion)region.value=cache.attackRegion;if(search.value!==cache.attackQuery)search.value=cache.attackQuery;
-    const query=cache.attackQuery.normalize('NFKC').toLocaleLowerCase('ja-JP').trim(),all=regionalAttackTargets(cache.players),rows=all.filter(row=>(cache.attackRegion==='all'||row.region===cache.attackRegion)&&(!query||[row.castleName,targetCastleName(row.target),row.target.name,row.target.clan,row.region,row.province].some(value=>String(value||'').normalize('NFKC').toLocaleLowerCase('ja-JP').includes(query))));
+    const query=cache.attackQuery.normalize('NFKC').toLocaleLowerCase('ja-JP').trim(),rows=regionalReads().filter(row=>(cache.attackRegion==='all'||row.region===cache.attackRegion)&&(!query||row.search.some(value=>value.includes(query))));
     const pageSize=12,pages=Math.max(1,Math.ceil(rows.length/pageSize));cache.attackPage=Math.max(1,Math.min(cache.attackPage,pages));
     const summary=panel.querySelector('[data-field-regional-summary]'),summaryText=`${rows.length}拠点${cache.nextCursor?' · 読み込み済みの領主を表示しています。続きは下の「さらに領主を読み込む」から確認できます。':''}`;
     if(summary.textContent!==summaryText)summary.textContent=summaryText;
@@ -480,10 +502,10 @@ function mount(container,options={}){
     const recall=container.querySelector('[data-field-action="recall-all"]');if(recall)recall.disabled=!canAct()||typeof opts.onRecallAll!=='function';
     paintRegionalAttacks();
     const q=cache.query.normalize('NFKC').toLocaleLowerCase('ja-JP');
-    const filtered=cache.players.filter(p=>matchesFieldFilter(p)&&(!q||[p.name,targetCastleName(p),p.clan].some(s=>String(s||'').normalize('NFKC').toLocaleLowerCase('ja-JP').includes(q))));
+    const read=directoryReads(),filtered=cache.players.filter(p=>matchesFieldFilter(p)&&(!q||read.search.get(p).some(value=>value.includes(q))));
     const pages=Math.max(1,Math.ceil(filtered.length/4));cache.page=Math.min(Math.max(1,cache.page),pages);
     const castleName=targetCastleName(cache.players.find(p=>targetCastleId(p)===cache.castleFilter));
-    patchRegion('[data-field-filter-label]',`${cache.castleFilter?`<button class="field-inline-button" data-field-action="clear-castle">${esc(castleName||'本拠')}の領主 ${icon('close')}</button>`:`${num(filtered.length)}拠点${new Set(cache.players.map(p=>p.playerId)).size<cache.total?` · ${num(new Set(cache.players.map(p=>p.playerId)).size)} / ${num(cache.total)}領主を読込済み`:''}`}`);
+    patchRegion('[data-field-filter-label]',`${cache.castleFilter?`<button class="field-inline-button" data-field-action="clear-castle">${esc(castleName||'本拠')}の領主 ${icon('close')}</button>`:`${num(filtered.length)}拠点${read.playerCount<cache.total?` · ${num(read.playerCount)} / ${num(cache.total)}領主を読込済み`:''}`}`);
     patchRegion('[data-field-players]',filtered.slice((cache.page-1)*4,cache.page*4).map(p=>publicRow(p,{selectedId:cache.selectedId,identity:opts.identity,relationship:relationshipFor(p,cache.me,opts.identity),rules:cache.rules,marchStatus:pendingTarget(p)})).join('')||`<div class="field-list-empty">${cache.loading?'本拠の情報を読み込んでいます…':cache.players.length?'条件に合う領主はいません。':'まだ公開された本拠はありません。領主登録後にクラウド保存すると、あなたの本拠が表示されます。'}</div>`);
     patchRegion('[data-field-pagination]',`${pages>1?pagination('page',cache.page,pages):''}${cache.nextCursor?`<button class="field-inline-button" data-field-action="load-more"${cache.loading?' disabled':''}>さらに領主を読み込む</button>`:''}`);
     const incoming=cache.me?.relationships?.filter(r=>r.status==='incoming').length||0;const badge=container.querySelector('[data-field-incoming]'),count=incoming?' '+incoming:'';if(badge.textContent!==count)badge.textContent=count;
@@ -491,12 +513,16 @@ function mount(container,options={}){
     if(!mapChanged){global.SengokuDesktopFit?.refresh?.();return;}
     const mapElement=container.querySelector('[data-field-map]');
     if(!opts.geography&&global.SengokuWorldMap?.prepareGeography?.(mapElement,render)===false)return;
-    const geography=opts.geography||global.SENGOKU_GEOGRAPHY,groups=groupBases(cache.players,geography?.castles||{},global.SENGOKU_DATA?.castles||[],opts.identity,cache.selectedId,cache.rules),ownHomeId=homeId();
+    const geography=opts.geography||global.SENGOKU_GEOGRAPHY,groups=mapGroups(geography),ownHomeId=homeId();
     // A signed-in caller without local home data waits for the first response
     // before mounting; later home metadata must never recenter a map in use.
     if(!map&&opts.identity?.id&&!ownHomeId&&!cache.lastFetched)return;
+    const selectedId=targetCastleId(current())||(homeSelectionPending?ownHomeId:undefined),parent=parentCurrent(),inputs=[groups,geography,selectedId,ownHomeId,key,scope,opts.identity?.isAdmin===true,parent?.branches,parent?.playerId===opts.identity?.id];
+    // Travel paints independently through updateMarches. A local clock/save
+    // update must not rebuild every map point when its public data is unchanged.
+    if(map&&mapInputs&&inputs.every((value,index)=>value===mapInputs[index])){global.SengokuDesktopFit?.refresh?.();return;}
     const mapOptions={stateKey:opts.stateKey+':map:'+String(opts.identity?.id||'guest'),initialView:'home',restoreView:false,castles:groups,selectedId:targetCastleId(current())||(homeSelectionPending?ownHomeId:undefined),homeId:ownHomeId,clan:'あなたの領地',treaties:{'同盟の領地':1},turn:0,isAdmin:opts.identity?.isAdmin===true,allowRestrictedSelection:true,region:'all',geography,title:'群雄の領地',eyebrow:'SHARED FIELD · JAPAN',countUnit:'拠点',hideRoutes:true,showMarches:true,marches,marchClock,cacheMarkerPresentation:true,markerSize:48,branches:(parentCurrent()?.branches||[]).map(branch=>({...branch,own:parentCurrent()?.playerId===opts.identity?.id})),onBranchSelect:(_parentId,branchId)=>{homeSelectionPending=false;cache.selectedBranchId=branchId;cache.tab='base';cache.confirm=null;render();},markerAppearance,legend:{own:'あなた',ally:'同盟',reachable:'出陣可能',other:'ほかの領主'},markerTooltip:marker=>marker.branch?{title:marker.name,description:`支拠点 Lv.${marker.level} · ${marker.fallen?'陥落':marker.building?'普請中':'防衛中'} · ${global.SengokuDurabilityUI?.summary(marker.durability)||''}`,detail:'本城の方位を示す配置です。史実の所在地・距離ではありません。'}:({title:marker.name,description:`${marker.ownerLabel||''} · 表示中：${playerText(marker.displayPlayerName,marker.displayPlayerEvaluation,marker.displayPlayerAppearance,marker.displayPlayerId)} · ${marker.displayLevelLabel||keepLabel(marker)}${marker.durability?' · '+(global.SengokuDurabilityUI?.summary(marker.durability)||''):''}`,detail:marker.players?.slice(0,5).map(p=>`${playerText(p.name,p.evaluation,p.appearance,p.playerId)}（${keepLabel(p)}）`).join('・')}),onSelect:castleId=>{homeSelectionPending=false;cache.castleFilter=castleId;cache.selectedBranchId='';cache.query='';cache.filter='all';cache.page=1;cache.tab='base';cache.confirm=null;const occupants=cache.players.filter(p=>targetCastleId(p)===castleId);if(!occupants.some(p=>targetKey(p)===cache.selectedId))cache.selectedId=occupants[0]?targetKey(occupants[0]):'';render();}};
-    if(map)map.update(mapOptions);else map=global.SengokuWorldMap?.mount?.(container.querySelector('[data-field-map]'),mapOptions)||null;
+    if(map)map.update(mapOptions);else map=global.SengokuWorldMap?.mount?.(container.querySelector('[data-field-map]'),mapOptions)||null;mapInputs=inputs;
     global.SengokuDesktopFit?.refresh?.();
   }
   async function refresh({append=false,background=false,force=false}={}){
@@ -552,6 +578,7 @@ function mount(container,options={}){
       else if(results[1].status==='rejected'){target.me=null;target.error=results[1].reason?.message||'あなたの出陣準備を確認できませんでした。';}
       const relationships=new Map((target.me?.relationships||[]).map(rel=>[rel.targetPlayerId,rel]));
       for(const player of target.players){const rel=relationships.get(player.playerId);if(rel)player.relationship=rel.status;}
+      target.playersRevision++;
     }).catch(error=>{if(currentRead())target.error=error.message||'共有フィールドへ再接続してください。';}).finally(()=>{if(!currentRead())return;target.loading=false;target.promise=null;for(const callback of target.watchers)callback();});
     target.promise=promise;return promise;
   }

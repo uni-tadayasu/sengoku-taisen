@@ -271,7 +271,11 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // v5.59 defers optional rooms, adds an on-demand tax dialog, and preserves
 // direct, guarded receipts. Measured against v5.58.2: -78,457 raw / -22,099
 // gzip bytes (4,348,757 / 1,178,820 total). Retain under 1.3 KB headroom.
-const rawBudget=4350000,gzipBudget=1180000;
+// v5.60 removes repeated map/engine/connection work. The explicit scoped
+// caches and invalidation checks add 5,030 raw / 1,780 gzip bytes (0.12% /
+// 0.15%). Measured totals: 4,353,787 / 1,180,600. No assets or dependencies
+// are added; leave less than 1 KB headroom. This is a runtime CPU change.
+const rawBudget=4354500,gzipBudget=1181200;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');

@@ -1,0 +1,85 @@
+{
+  "baseline": "339ce5c5b4ef40cb769e2925b473bf12aa141eb3",
+  "version": "5.60.0",
+  "scope": "Shipped JavaScript bundles only; not latency, all assets or network measurements.",
+  "files": [
+    {
+      "file": "game-layout.bundle.css",
+      "before": {
+        "bytes": 1338456,
+        "gzipBytes": 269336
+      },
+      "after": {
+        "bytes": 1338456,
+        "gzipBytes": 269336
+      }
+    },
+    {
+      "file": "game-preferences.bundle.js",
+      "before": {
+        "bytes": 8815,
+        "gzipBytes": 3033
+      },
+      "after": {
+        "bytes": 8815,
+        "gzipBytes": 3033
+      }
+    },
+    {
+      "file": "game-core.bundle.js",
+      "before": {
+        "bytes": 843987,
+        "gzipBytes": 271509
+      },
+      "after": {
+        "bytes": 847374,
+        "gzipBytes": 272641
+      }
+    },
+    {
+      "file": "game-campaign.bundle.js",
+      "before": {
+        "bytes": 853678,
+        "gzipBytes": 247887
+      },
+      "after": {
+        "bytes": 855037,
+        "gzipBytes": 248429
+      }
+    },
+    {
+      "file": "game-interface.bundle.js",
+      "before": {
+        "bytes": 598012,
+        "gzipBytes": 185614
+      },
+      "after": {
+        "bytes": 598306,
+        "gzipBytes": 185725
+      }
+    },
+    {
+      "file": "game-community.bundle.js",
+      "before": {
+        "bytes": 705809,
+        "gzipBytes": 201441
+      },
+      "after": {
+        "bytes": 705799,
+        "gzipBytes": 201436
+      }
+    }
+  ],
+  "before": {
+    "bytes": 4348757,
+    "gzipBytes": 1178820
+  },
+  "after": {
+    "bytes": 4353787,
+    "gzipBytes": 1180600
+  },
+  "delta": {
+    "bytes": 5030,
+    "gzipBytes": 1780
+  }
+}

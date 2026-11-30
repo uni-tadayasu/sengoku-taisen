@@ -143,7 +143,14 @@ function refreshOperatorRecoveryAccess(){
  else if(host&&!host.querySelector('#social-admin-recovery-form'))host.innerHTML=recoveryTools().operatorRecoveryForm();
 }
 function getPublicCourtIdentity(){return s.connected&&!recoveryHeld&&!s.accountBanned&&!s.accountAccessPending&&s.identity&&s.user&&!s.user.isBanned&&String(s.identity.id)===String(s.user.id)?String(s.user.id):'';}
-function connected(value){const changed=s.connected!==value;s.connected=value;if(!value){global.SengokuPremiumRuntime?.disconnect?.();global.SengokuPublicCourt?.forget?.(s.identity?.id);}if(changed)global.SengokuPublicCourt?.refresh?.();refreshOperatorRecoveryAccess();header();}
+function connected(value){
+ // A successful background response is not a connection transition. Its
+ // caller applies changed counts/profile data explicitly; repainting the
+ // entire social header here repeated those DOM reads for every API request.
+ if(s.connected===value)return;s.connected=value;
+ if(!value){global.SengokuPremiumRuntime?.disconnect?.();global.SengokuPublicCourt?.forget?.(s.identity?.id);}
+ global.SengokuPublicCourt?.refresh?.();refreshOperatorRecoveryAccess();header();
+}
 async function api(route,options={}){
  const method=options.method===undefined?'GET':options.method;
  // The visible profile and background status can request the same account DTO.

@@ -358,53 +358,56 @@
   function renderHeader(clockOnly=false){
     if(window.SENGOKU_AT_TITLE===true)return;
     if(window.SengokuInteractionGuard&&deferGameplayRefresh(document.body,()=>preserveInteraction(document.body,()=>renderHeader(false)),{key:renderHeader}))return;
-    const s=state(),shared=window.SengokuWorldClock?.snapshot(),clock=shared?.clock,d=date(clock?.calendar?.turn);
-    if(startPending){
-      patchHTML($('#calendar'),`<b>${d.year}年 ${d.month}月</b><span>全員共通の暦</span>`);
-      if(clockOnly)return;
-      refreshTouchHeaderStatus();refreshEvaluationUI();
-      patchHTML($('#resources'),'<span class="start-campaign-status">本拠を選んで、新たな物語へ</span>');
-      patchHTML($('#clan-panel'),'<div class="clan-line">'+icon('flag')+'<div><b>出陣の準備</b><small>本拠はまだ確定していません</small></div></div>');
-      {const app=$('#app'),shown=Boolean($('#clan-panel .player-evaluation-entry'));if(app?.classList&&app.classList.contains('evaluation-entry-shown')!==shown)app.classList.toggle('evaluation-entry-shown',shown);}
-      patchHTML($('#sound-button'),icon(settings.sound?'sound':'mute'));return;
-    }
-    const clockLabel=shared?.mode==='offline'?'オフライン版':shared?.ready?(clock?.running?'共通時間':'共通時間は停止中'):'時刻を確認中';
-    patchHTML($('#calendar'),`<b>${d.year}年 ${d.month}月<span class="season-symbol">${d.season}</span></b><span>${clockLabel} · <i id="month-countdown" style="font-style:normal"></i>秒</span>`);
-    const countdown=$('#month-countdown'),seconds=String(Math.ceil((60-(clock?.calendar?.elapsed??s.realtime?.elapsed??0))/(clock?.speed||1)));
-    if(countdown&&countdown.textContent!==seconds)countdown.textContent=seconds;
+    const paintHeader=()=>{
+      const s=state(),shared=window.SengokuWorldClock?.snapshot(),clock=shared?.clock,d=date(clock?.calendar?.turn);
+      if(startPending){
+        patchHTML($('#calendar'),`<b>${d.year}年 ${d.month}月</b><span>全員共通の暦</span>`);
+        if(clockOnly)return;
+        refreshTouchHeaderStatus();refreshEvaluationUI();
+        patchHTML($('#resources'),'<span class="start-campaign-status">本拠を選んで、新たな物語へ</span>');
+        patchHTML($('#clan-panel'),'<div class="clan-line">'+icon('flag')+'<div><b>出陣の準備</b><small>本拠はまだ確定していません</small></div></div>');
+        {const app=$('#app'),shown=Boolean($('#clan-panel .player-evaluation-entry'));if(app?.classList&&app.classList.contains('evaluation-entry-shown')!==shown)app.classList.toggle('evaluation-entry-shown',shown);}
+        patchHTML($('#sound-button'),icon(settings.sound?'sound':'mute'));return;
+      }
+      const clockLabel=shared?.mode==='offline'?'オフライン版':shared?.ready?(clock?.running?'共通時間':'共通時間は停止中'):'時刻を確認中';
+      patchHTML($('#calendar'),`<b>${d.year}年 ${d.month}月<span class="season-symbol">${d.season}</span></b><span>${clockLabel} · <i id="month-countdown" style="font-style:normal"></i>秒</span>`);
+      const countdown=$('#month-countdown'),seconds=String(Math.ceil((60-(clock?.calendar?.elapsed??s.realtime?.elapsed??0))/(clock?.speed||1)));
+      if(countdown&&countdown.textContent!==seconds)countdown.textContent=seconds;
 
-    // Deltas own these text nodes. Keep the ledger and its illustrated controls
-    // mounted across ordinary clock samples and authoritative balance changes.
-    const ledger=$('#resources'),keys=Object.keys(resNames);
-    if(ledger&&!$('#header-balance-gold')){
-      patchHTML(ledger,keys.map(k=>`<button type="button" class="resource resource-inspect" id="header-resource-${k}" data-action="economy-details" data-resource="${k}" aria-haspopup="dialog"><span>${icon(resIcons[k],k)}</span><div><div class="resource-label">${resNames[k]}</div><div class="resource-amount"><span id="header-balance-${k}"></span><small class="resource-gain" id="header-gain-${k}"></small></div></div></button>`).join(''));
-    }
-    const income=game.income();
-    for(const k of keys){
-      const amount=$('#header-balance-'+k),gain=$('#header-gain-'+k),card=$('#header-resource-'+k);
-      const balance=num(s.resources[k]),delta=economyNumber(income[k]),title=economyBalanceTitle(k,income);
-      if(amount&&amount.textContent!==balance)amount.textContent=balance;
-      if(gain&&gain.textContent!==delta)gain.textContent=delta;
-      if(gain)gain.classList.toggle('is-negative',income[k]<0);
-      if(card&&card.title!==title)card.title=title;
-      const label=`${resNames[k]} ${balance}。毎月の差引 ${delta}。収支の内訳を開く`;
-      if(card?.getAttribute?.('aria-label')!==label)card?.setAttribute?.('aria-label',label);
-    }
-    refreshEconomyPanels(income);
-    window.SengokuCommandCenter?.refresh?.(game,{income,quests:data.quests});
-    // Shared construction may complete between personal job events. Staff
-    // keep their verified projected rank and castle display on those ticks.
-    if(clockOnly&&!game.isStaff&&activeModal!=='player-evaluation')return;
-    const evaluation=getEvaluation(),owned=game.ownedCastleIds?.().length??game.ownedCastles().length,target=game.unificationTarget?.()||data.castles.length,leader=clanInfo().leader;
-    const lineage=syncAccess.linked&&syncAccess.ready&&!syncAccess.rolePending&&!syncAccess.banned?window.SengokuPublicCourt?.lineage?.(window.SengokuSocial?.getUser?.()):null;
-    const visibleClan=lineage?.imperialHouseName||lineage?.houseName||(lineage?'家柄を選択してください':s.clan),clanCaption=lineage?lineage.className+(lineage.imperialHouseName?' · '+lineage.houseName:game.isSecondaryOperator?' · 室町殿':' · 京都御所'):leader+' の治世';
-    if(!clockOnly)refreshTouchHeaderStatus();
-    refreshEvaluationUI(evaluation);
-    patchHTML($('#clan-panel'),`<div class="clan-line">${clanCrest(visibleClan,42)}<div><b>${esc(visibleClan)}</b><small>${esc(clanCaption)}</small></div></div><div class="clan-progress"><i style="width:${owned/target*100}%"></i></div><div class="clan-progress-label"><span>天下統一</span><span>${owned} / ${target} 城</span></div>${evaluationEntry(evaluation)}`);
-    // #app.evaluation-entry-shown replaces a document-wide :has() on the panel.
-    {const app=$('#app'),shown=Boolean($('#clan-panel .player-evaluation-entry'));if(app?.classList&&app.classList.contains('evaluation-entry-shown')!==shown)app.classList.toggle('evaluation-entry-shown',shown);}
-    const sound=$('#sound-button'),label=settings.sound?'BGMを停止':'BGMを再生';
-    patchHTML(sound,icon(settings.sound?'sound':'mute'));if(sound&&sound.getAttribute?.('aria-label')!==label)sound.setAttribute('aria-label',label);
+      // Deltas own these text nodes. Keep the ledger and its illustrated controls
+      // mounted across ordinary clock samples and authoritative balance changes.
+      const ledger=$('#resources'),keys=Object.keys(resNames);
+      if(ledger&&!$('#header-balance-gold')){
+        patchHTML(ledger,keys.map(k=>`<button type="button" class="resource resource-inspect" id="header-resource-${k}" data-action="economy-details" data-resource="${k}" aria-haspopup="dialog"><span>${icon(resIcons[k],k)}</span><div><div class="resource-label">${resNames[k]}</div><div class="resource-amount"><span id="header-balance-${k}"></span><small class="resource-gain" id="header-gain-${k}"></small></div></div></button>`).join(''));
+      }
+      const income=game.income();
+      for(const k of keys){
+        const amount=$('#header-balance-'+k),gain=$('#header-gain-'+k),card=$('#header-resource-'+k);
+        const balance=num(s.resources[k]),delta=economyNumber(income[k]),title=economyBalanceTitle(k,income);
+        if(amount&&amount.textContent!==balance)amount.textContent=balance;
+        if(gain&&gain.textContent!==delta)gain.textContent=delta;
+        if(gain)gain.classList.toggle('is-negative',income[k]<0);
+        if(card&&card.title!==title)card.title=title;
+        const label=`${resNames[k]} ${balance}。毎月の差引 ${delta}。収支の内訳を開く`;
+        if(card?.getAttribute?.('aria-label')!==label)card?.setAttribute?.('aria-label',label);
+      }
+      refreshEconomyPanels(income);
+      window.SengokuCommandCenter?.refresh?.(game,{income,quests:data.quests});
+      // Shared construction may complete between personal job events. Staff
+      // keep their verified projected rank and castle display on those ticks.
+      if(clockOnly&&!game.isStaff&&activeModal!=='player-evaluation')return;
+      const evaluation=getEvaluation(),owned=game.ownedCastleIds?.().length??game.ownedCastles().length,target=game.unificationTarget?.()||data.castles.length,leader=clanInfo().leader;
+      const lineage=syncAccess.linked&&syncAccess.ready&&!syncAccess.rolePending&&!syncAccess.banned?window.SengokuPublicCourt?.lineage?.(window.SengokuSocial?.getUser?.()):null;
+      const visibleClan=lineage?.imperialHouseName||lineage?.houseName||(lineage?'家柄を選択してください':s.clan),clanCaption=lineage?lineage.className+(lineage.imperialHouseName?' · '+lineage.houseName:game.isSecondaryOperator?' · 室町殿':' · 京都御所'):leader+' の治世';
+      if(!clockOnly)refreshTouchHeaderStatus();
+      refreshEvaluationUI(evaluation);
+      patchHTML($('#clan-panel'),`<div class="clan-line">${clanCrest(visibleClan,42)}<div><b>${esc(visibleClan)}</b><small>${esc(clanCaption)}</small></div></div><div class="clan-progress"><i style="width:${owned/target*100}%"></i></div><div class="clan-progress-label"><span>天下統一</span><span>${owned} / ${target} 城</span></div>${evaluationEntry(evaluation)}`);
+      // #app.evaluation-entry-shown replaces a document-wide :has() on the panel.
+      {const app=$('#app'),shown=Boolean($('#clan-panel .player-evaluation-entry'));if(app?.classList&&app.classList.contains('evaluation-entry-shown')!==shown)app.classList.toggle('evaluation-entry-shown',shown);}
+      const sound=$('#sound-button'),label=settings.sound?'BGMを停止':'BGMを再生';
+      patchHTML(sound,icon(settings.sound?'sound':'mute'));if(sound&&sound.getAttribute?.('aria-label')!==label)sound.setAttribute('aria-label',label);
+    };
+    return typeof game.withReadSnapshot==='function'?game.withReadSnapshot(paintHeader):paintHeader();
   }
   function heading(title,en,subtitle,castleId=''){
     const s=state(),shared=window.SengokuWorldClock?.snapshot(),clock=shared?.clock;
@@ -443,7 +446,7 @@
     if(courtController){courtController.dispose();courtController=null;}
     if(fieldController){fieldController.destroy();fieldController=null;}
     if(roamingController){roamingController.dispose();roamingController=null;}if(covertController){covertController.dispose();covertController=null;}
-    const renderers={town:renderTown,facilities:renderFacilities,map:renderMap,field:renderField,roaming:renderRoaming,covert:renderCovert,court:renderCourt,officers:renderOfficers,army:renderArmy,research:renderResearch,council:renderCouncil,crests:renderCrests};$('#main').dataset.view=currentView;{const body=globalThis.document?.body;if(body?.dataset&&body.dataset.mainView!==currentView)body.dataset.mainView=currentView;}replaceMainContents((saveWarning?`<div class="notice">${esc(saveWarning)}</div>`:'')+(state().gameOver?`<div class="banner"><div><h2>落城 — 再起の時</h2><p>領国を失いました。新たな勢力と難易度で再び天下へ。</p></div><button class="button primary" data-action="new-game">新たに始める</button></div>`:state().won?`<div class="banner"><div><h2>天下統一</h2><p>統一対象の${game.unificationTarget?.()||data.castles.length}城が、あなたの旗の下に集いました。</p></div><button class="button gold" data-action="shogunate">幕府を開く</button><button class="button" data-action="export-save">戦記を保存</button></div>`:'')+renderers[currentView]());document.querySelectorAll('[data-icon]').forEach(el=>patchHTML(el,icon(el.dataset.icon)));refreshLiveControls({refreshHints:false});refreshJobTimers();syncWorldMap();if(currentView==='field'&&window.SengokuField)fieldController=window.SengokuField.mount($('#shared-field'),fieldOptions());if(currentView==='roaming'&&window.SengokuRoaming)roamingController=window.SengokuRoaming.mount($('#roaming-field'),roamingOptions());if(currentView==='covert'&&window.SengokuCovert)covertController=window.SengokuCovert.mount($('#covert-field'),covertOptions());if(currentView==='court'&&window.SengokuCourt){courtController=window.SengokuCourt.mount($('#court-field'),courtOptions());courtManagementRequested=false;courtNotificationRequested='';courtNegotiationTarget='';}window.SengokuDesktopFit?.refresh();window.SengokuHintsUI?.refresh?.();}
+    const renderers={town:renderTown,facilities:renderFacilities,map:renderMap,field:renderField,roaming:renderRoaming,covert:renderCovert,court:renderCourt,officers:renderOfficers,army:renderArmy,research:renderResearch,council:renderCouncil,crests:renderCrests};$('#main').dataset.view=currentView;{const body=globalThis.document?.body;if(body?.dataset&&body.dataset.mainView!==currentView)body.dataset.mainView=currentView;}replaceMainContents((saveWarning?`<div class="notice">${esc(saveWarning)}</div>`:'')+(state().gameOver?`<div class="banner"><div><h2>落城 — 再起の時</h2><p>領国を失いました。新たな勢力と難易度で再び天下へ。</p></div><button class="button primary" data-action="new-game">新たに始める</button></div>`:state().won?`<div class="banner"><div><h2>天下統一</h2><p>統一対象の${game.unificationTarget?.()||data.castles.length}城が、あなたの旗の下に集いました。</p></div><button class="button gold" data-action="shogunate">幕府を開く</button><button class="button" data-action="export-save">戦記を保存</button></div>`:'')+(typeof game.withReadSnapshot==='function'?game.withReadSnapshot(renderers[currentView]):renderers[currentView]()));document.querySelectorAll('[data-icon]').forEach(el=>patchHTML(el,icon(el.dataset.icon)));refreshLiveControls({refreshHints:false});refreshJobTimers();syncWorldMap();if(currentView==='field'&&window.SengokuField)fieldController=window.SengokuField.mount($('#shared-field'),fieldOptions());if(currentView==='roaming'&&window.SengokuRoaming)roamingController=window.SengokuRoaming.mount($('#roaming-field'),roamingOptions());if(currentView==='covert'&&window.SengokuCovert)covertController=window.SengokuCovert.mount($('#covert-field'),covertOptions());if(currentView==='court'&&window.SengokuCourt){courtController=window.SengokuCourt.mount($('#court-field'),courtOptions());courtManagementRequested=false;courtNotificationRequested='';courtNegotiationTarget='';}window.SengokuDesktopFit?.refresh();window.SengokuHintsUI?.refresh?.();}
   function renderField(){return heading('共通フィールド','SHARED WORLD · 領主たちの天下','同じ世界に拠点を構え、攻撃と外交で関係を築く。')+'<div id="shared-field" class="shared-field"><div class="notice">領主たちの拠点を読み込んでいます。</div></div>';}
   function fieldOptions(){return{stateKey:'shared-field',identity:window.SengokuSocial?.getUser?.()||null,request:requestField,getState:()=>state(),getGame:()=>game,getSyncStatus:()=>({...window.SengokuCloudSync?.getStatus?.(),writable:canMutate(),fieldPending:fieldActionPending,deviceId:window.SengokuCloudSync?.getDevice?.().id}),onRegister:()=>window.SengokuSocial?.open('profile'),onSync:()=>window.SengokuSocial?.open('sync'),onMutation:async()=>{},onArmySelect:applyAttackArmy,onRecallAll:openMapTroopRecall,onMessage:toast};}
   function applyAttackArmy(choice){
@@ -2756,139 +2759,142 @@
     refreshTouchHeaderStatus();
     if(!game?.state)return;
     syncDomesticResidence();
-    if(currentView==='map')window.SengokuCourtEstate?.ensure?.();
-    if(activeModal==='regional-attacks')refreshRegionalAttackProgress();
-    // Closed dialogs retain their DOM for stable reopening. They must not run
-    // battle, officer or construction checks during unrelated background ticks.
-    const activeNodes=selector=>Array.from(window.SengokuLiveDOM?.nodes?.(selector)||document.querySelectorAll(selector)).filter(node=>{const dialog=node.closest?.('dialog');return node.isConnected!==false&&dialog?.open!==false&&!node.closest?.('[hidden],[inert]')&&!(window.SENGOKU_AT_TITLE===true&&node.closest?.('#app'));});
-    const readmissionName=$('#new-start-name');if(readmissionName)readmissionName.disabled=residencyStartPending;
-    const recruitCandidate=$('#recruit-amount'),recruitVisible=recruitCandidate&&recruitCandidate.isConnected!==false&&recruitCandidate.closest?.('dialog')?.open!==false&&!recruitCandidate.closest?.('[hidden],[inert]')&&!(window.SENGOKU_AT_TITLE===true&&recruitCandidate.closest?.('#app'));
-    const s=state(),canCommand=s.command>0&&!s.gameOver,writable=canMutate(),recruitInput=recruitVisible?recruitCandidate:null,recruitIncome=recruitInput?game.income():null,recruitBudget=recruitInput?game.recruitmentBudget(recruitIncome):null;
-    const actionNodes=activeNodes('[data-action]'),recruitReasons=activeNodes('[data-recruit-reason]');
-    const officerChecks=new Map(),recruitIds=[...new Set([...actionNodes.filter(node=>node.dataset.action==='recruit-officer').map(node=>node.dataset.id),...recruitReasons.map(node=>node.dataset.recruitReason)])].filter(Boolean);
-    // Quote only the mounted, visible recruitment choices, once per refresh.
-    // A new tick gets fresh economy/role checks; no quote authorizes a click.
-    if(recruitIds.length&&typeof game.canRecruitOfficers==='function'){
-      const quotes=game.canRecruitOfficers(recruitIds);recruitIds.forEach((id,index)=>officerChecks.set(id,quotes[index]));
-    }
-    const recruitInfo=id=>{if(!officerChecks.has(id))officerChecks.set(id,game.canRecruitOfficer(id));return officerChecks.get(id);};
-    // A facility page can show many upgrade controls. Share one fresh quote
-    // batch for this paint; the next paint and the actual click recheck state.
-    // Resolve lazily so locked/completed pages do not calculate unused prices.
-    let buildingPrices;
-    const buildingPrice=id=>{
-      if(buildingPrices===undefined)buildingPrices=game.buildingCosts?.([...new Set(actionNodes.filter(node=>node.dataset.action==='upgrade').map(node=>node.dataset.id))])||null;
-      return buildingPrices?.get(id);
-    };
-    let constructionView;
-    const construction=()=>{
-      if(constructionView)return constructionView;
-      const jobs=constructionJobs(),chains=new Map(),counts=[new Set(),new Set()];
-      for(const job of jobs){const shared=job.shared?1:0;if(job.kind!=='research')counts[shared].add(job.kind+':'+job.id);if(job.kind==='building'){const key=job.id+':'+shared;if(!chains.has(key))chains.set(key,[]);chains.get(key).push(job);}}
-      return constructionView={jobs,chains,counts:counts.map((set,index)=>index===0&&game.canManageRetainedDomestic?.()?game.constructionChains():set.size)};
-    };
-    actionNodes.forEach(node=>{
-      const id=node.dataset.id;let disabled;
-      switch(node.dataset.action){
-        case 'release-castle':disabled=castleReleasePending||game.canReleaseCastle?.(id)!==true&&!(syncAccess.linked&&getPendingCastleRelease(id));break;
-        case 'confirm-release-castle':{const review=activeModalContext;disabled=castleReleasePending||!saveEnabled||!writable||!castleReleaseCurrent(review)||review?.expired||(review?.recovery?getPendingCastleRelease(review.id)?.requestId!==review.requestId:game.canReleaseCastle?.(review?.id)!==true);break;}
-        case 'relocate-review':disabled=!relocationView?.target||relocationView.loading||!sameRelocationPlayer(relocationView);break;
-        case 'relocate-back':disabled=relocationBusy;break;
-        case 'relocate-confirm':{const reason=relocationBlock(relocationView),status=$('#relocate-sync-status'),dismiss=$('#relocate-dismiss'),dismissLabel=relocationBusy||relocationView.pending?'閉じる':'やめる';if(dismiss&&dismiss.textContent!==dismissLabel)dismiss.textContent=dismissLabel;const visible=window.SengokuSyncNotices?.visibleText?.(reason)??reason;if(status&&status.textContent!==visible)status.textContent=visible;disabled=Boolean(reason);break;}
-        case 'start-new':disabled=!canStartNew()||residencyStartPending||(!game.isAdmin&&!game.isSecondaryOperator&&!game.isStaff&&!game.isDeputy&&!game.isSento&&newResidencyMode!=='local'&&syncAccess.linked&&newResidencyLoading)||!admissionCastleAllowed(game.isAdmin?'edo':game.isSecondaryOperator?'muromachi_dono':game.isStaff?staffBaseId:game.isSento?'sento_gosho':game.isDeputy?'kagoshima':$('#new-start-castle')?.value||newStartCastle);break;
-        case 'upgrade':{
-          const view=construction(),shared=game.isStaff?1:0,availability=buildingAvailability(id,{cost:buildingPrice,chain:view.chains.get(id+':'+shared)||[],usedSlots:view.counts[shared],writable});disabled=!availability.ok;
-          const reason=$('#building-order-reason-'+id),section=reason?.closest?.('[data-building-availability]');
-          if(reason&&reason.textContent!==availability.reason)reason.textContent=availability.reason;
-          if(section){
-            if(section.hidden!==!availability.reason)section.hidden=!availability.reason;
-            if(section.getAttribute('data-building-state')!==availability.state)section.setAttribute('data-building-state',availability.state);
-            for(const next of section.querySelectorAll('[data-building-next-step]')){const hidden=next.dataset.buildingNextStep!==availability.state||availability.state==='locked'&&id==='keep';if(next.hidden!==hidden)next.hidden=hidden;}
-          }
-          break;
-        }
-        case 'upgrade-castle':{const c=game.castle(id);disabled=!saveEnabled||!canCommand||!c||c.owner!==s.clan||c.level>=castleLevelLimit(id)||!!currentJob('castle',id)||construction().counts[game.isStaff&&id===staffBaseId?1:0]>=game.constructionSlots()||game.isStaff&&id===staffBaseId&&!staffConstructionReady()||!hasResources(game.castleUpgradeCost(id));if(node.dataset.homeUpgrade==='true'){const hint=$('#home-castle-upgrade-hint');if(hint){const message=homeCastleUpgradeHint(id);if(hint.textContent!==message)hint.textContent=message;}}break;}
-        case 'build-branch':case 'upgrade-branch':case 'repair-branch':case 'build-branch-facility':case 'upgrade-branch-facility':{const action=node.dataset.action.replace('-branch',''),quote=window.SengokuBranches?.quote?.(game,action,action==='build'?{parentCastleId:id,direction:node.dataset.direction}:action.endsWith('-facility')?{branchId:id,facilityId:node.dataset.facility}:{branchId:id});disabled=branchBookingPending||!saveEnabled||!canCommand||quote?.ok!==true||!hasResources(quote?.cost);
-          const hint=node.nextElementSibling;
-          if(hint?.hasAttribute?.('data-branch-order-reason')){
-            const reason=!writable||!saveEnabled?(!saveEnabled?'保存状態を確認してから普請してください。':syncMessage()):quote?.reason||quote?.message||'';
-            const guidance=window.SengokuSyncNotices?.isRoutine?.(reason)?quote?.reason||quote?.message||'':reason,visible=window.SengokuSyncNotices?.visibleText?.(guidance)??guidance;if(hint.textContent!==visible)hint.textContent=visible;if(hint.hidden!==!visible)hint.hidden=!visible;
-          }
-          break;}
-        case 'review-map-troop-recall':disabled=branchBookingPending||mapRecallLoading||!saveEnabled||!writable;break;
-        case 'confirm-map-troop-recall':disabled=Boolean(mapTroopRecallReason(activeModalContext));break;
-        case 'review-troop-recall':disabled=branchBookingPending||!saveEnabled||!writable||game.troopRecallQuote?.()?.ok!==true;break;
-        case 'confirm-troop-recall':disabled=branchBookingPending||!saveEnabled||!writable||!troopRecallCurrent(activeModalContext)||game.troopRecallQuote?.()?.ok!==true;break;
-        case 'branch-troop-max':disabled=branchBookingPending||!(window.SengokuBranches?.troopTransferQuote?.(game,id)?.maxTroops>0);break;
-        case 'auto-assign-branch-commanders':disabled=Boolean(window.SengokuBranches?.autoCommanderReason?.(game,id,branchDeploymentHelpers()));break;
-        case 'assign-branch-commander':disabled=Boolean(window.SengokuBranches?.commanderReason?.(game,id,branchDeploymentHelpers()));break;
-        case 'remove-branch-commander':disabled=branchBookingPending||!saveEnabled||!writable||!game.branchCommanderStatus?.(id)?.commanders?.some(row=>row.id===node.dataset.officer);break;
-        case 'research':{
-          const availability=researchAvailability(id,{writable});disabled=!availability.ok;
-          if(node.textContent!==availability.label)node.textContent=availability.label;
-          node.classList.toggle('gold',availability.state==='available');
-          const reason=$('#research-reason-'+id);if(reason&&reason.textContent!==availability.reason)reason.textContent=availability.reason;
-          const card=node.closest?.('[data-research-card]'),label=card?.querySelector('[data-research-state-label]'),text=availability.state==='available'?'次の研究へ':availability.label;
-          if(card&&card.getAttribute('data-research-state')!==availability.state)card.setAttribute('data-research-state',availability.state);
-          if(label&&label.textContent!==text)label.textContent=text;
-          break;
-        }
-        case 'recruit-officer':disabled=!recruitInfo(id).ok;break;
-        case 'army-plan-apply':disabled=!saveEnabled||!activeModalContext?.plan?.ok||activeModalContext?.plan?.unchanged;break;
-        case 'assign-army':case 'assign-governor':disabled=!(s.officers||[]).includes(id)||!!(game.constructor?.activeMarches?.(s)||[s.march,...(s.marchQueue||[])].filter(Boolean)).some(m=>(m.army||m.profile?.army||[]).includes(id))||(s.branches||[]).some(branch=>(branch.commanders||[]).includes(id));break;
-        case 'auto-governors':{const status=governorAssignmentStatus();disabled=branchBookingPending||!saveEnabled||!status.facilityCount||!status.candidateCount||game.isStaff&&!staffConstructionReady();break;}
-        case 'court-noble-review':{const row=courtNoblesView?.catalog?.find(n=>n.id===id);disabled=!courtNoblesCurrent()||courtNoblesView.loading||courtNoblesView.busy||!!courtNoblesView.pending||!courtNoblesView.eligible||!writable||!saveEnabled||!row||row.owned||state().officers.includes(id)||Math.min(courtNoblesView.balance,state().magatama)<row.cost;break;}
-        case 'court-noble-confirm':disabled=!courtNobleCanConfirm();break;
-        case 'court-noble-retry':disabled=!courtNoblesCurrent()||courtNoblesView.busy||!courtNoblesView.pending||!writable;break;
-        case 'court-noble-refresh':disabled=!courtNoblesCurrent()||courtNoblesView.busy||courtNoblesView.loading;break;
-        case 'draw-officers':disabled=gachaDrawing||Boolean(gachaPresentation)||Boolean(syncAccess.linked&&(window.SengokuRewards?.getState?.().busy||window.SengokuRewards?.getState?.().pendingOperation||window.SengokuRewards?.getState?.().rewards?.pending))||!saveEnabled||!game.canDrawOfficers(Number(node.dataset.count)).ok;break;
-        case 'recruit-max':{const maximum=s.gameOver?0:recruitBudget?.affordableMax??maximumRecruitAmount(),hint=$('#recruit-limit');disabled=maximum<100;if(hint){const text=recruitLimitText(maximum);if(hint.textContent!==text)hint.textContent=text;}break;}
-        case 'recruit-balanced':disabled=s.gameOver||!recruitBudget||recruitBudget.recommendedMax<100;break;
-        case 'recruit-troops':{const raw=Number($('#recruit-amount')?.value),amount=Math.floor(raw);disabled=!canCommand||!Number.isFinite(raw)||amount<100||amount>20000||s.troops+amount>(game.availableTroopCapacity?.()??game.troopCapacity())||!hasResources(game.recruitTroopCost(amount));break;}
-        case 'train':disabled=!canCommand||s.morale>=100||!hasResources(game.trainingCost());break;
-        case 'scout':{const c=game.castle(id);disabled=!canCommand||!c||c.owner===s.clan||!game.adjacentTargets().some(t=>t.id===id)||(s.scouted[id]||0)>s.turn||!hasResources(game.scoutCost(id));break;}
-        case 'diplomacy':{const c=game.castle(id);disabled=!canCommand||!c||c.owner===s.clan||(s.treaties[c.owner]||0)>s.turn||Object.values(s.treaties).filter(t=>t>s.turn).length>=2||!hasResources(game.diplomacyCost(id));break;}
-        case 'claim-quest':{const q=game.questStatus(id);disabled=!q.complete||q.claimed;break;}
-        case 'attack':disabled=!currentBattlePreview().ok;break;
-        case 'attack-branch':disabled=!currentBattlePreview().ok;break;
-        case 'world-clock-apply':disabled=(!game.canAdminAll&&!game.isDeputy)||!window.SengokuWorldClock?.snapshot().ready;break;
-        case 'restore-admin-assets':case 'confirm-admin-castle':disabled=!game.isAdmin;break;
-        case 'restore-deputy-assets':disabled=!game.isDeputy||!saveEnabled;break;
-        case 'deploy-deputy-officer':disabled=!game.isDeputy||!saveEnabled||s.army[0]===data.deputyAssets?.officerId&&game.ownsVariant(data.deputyAssets.officerId,'U');break;
+    const paintControls=()=>{
+      if(currentView==='map')window.SengokuCourtEstate?.ensure?.();
+      if(activeModal==='regional-attacks')refreshRegionalAttackProgress();
+      // Closed dialogs retain their DOM for stable reopening. They must not run
+      // battle, officer or construction checks during unrelated background ticks.
+      const activeNodes=selector=>Array.from(window.SengokuLiveDOM?.nodes?.(selector)||document.querySelectorAll(selector)).filter(node=>{const dialog=node.closest?.('dialog');return node.isConnected!==false&&dialog?.open!==false&&!node.closest?.('[hidden],[inert]')&&!(window.SENGOKU_AT_TITLE===true&&node.closest?.('#app'));});
+      const readmissionName=$('#new-start-name');if(readmissionName)readmissionName.disabled=residencyStartPending;
+      const recruitCandidate=$('#recruit-amount'),recruitVisible=recruitCandidate&&recruitCandidate.isConnected!==false&&recruitCandidate.closest?.('dialog')?.open!==false&&!recruitCandidate.closest?.('[hidden],[inert]')&&!(window.SENGOKU_AT_TITLE===true&&recruitCandidate.closest?.('#app'));
+      const s=state(),canCommand=s.command>0&&!s.gameOver,writable=canMutate(),recruitInput=recruitVisible?recruitCandidate:null,recruitIncome=recruitInput?game.income():null,recruitBudget=recruitInput?game.recruitmentBudget(recruitIncome):null;
+      const actionNodes=activeNodes('[data-action]'),recruitReasons=activeNodes('[data-recruit-reason]');
+      const officerChecks=new Map(),recruitIds=[...new Set([...actionNodes.filter(node=>node.dataset.action==='recruit-officer').map(node=>node.dataset.id),...recruitReasons.map(node=>node.dataset.recruitReason)])].filter(Boolean);
+      // Quote only the mounted, visible recruitment choices, once per refresh.
+      // A new tick gets fresh economy/role checks; no quote authorizes a click.
+      if(recruitIds.length&&typeof game.canRecruitOfficers==='function'){
+        const quotes=game.canRecruitOfficers(recruitIds);recruitIds.forEach((id,index)=>officerChecks.set(id,quotes[index]));
       }
-      if(mutationActions.has(node.dataset.action)&&!writable)disabled=true;
-      else if(disabled===undefined&&mutationActions.has(node.dataset.action))disabled=false;
-      if(node.dataset.domesticBase&&node.dataset.domesticBase!==(game.domesticBaseId?.()||state().home))disabled=true;
-      if(disabled!==undefined&&node.disabled!==disabled)node.disabled=disabled;
-    });
-    const courtShortcut=$('[data-town-court-shortcut]');if(courtShortcut)patchHTML(courtShortcut,townCourtShortcut());
-    if(activeModal==='court-nobles'&&courtNoblesView&&!courtNoblesCurrent())closeModal();
-    if(recruitInput)refreshRecruitmentPreview(recruitIncome,recruitBudget);
-    refreshBranchDeploymentPanels();
-    // Choosing a compass direction edits only a local preference. Quiet clock
-    // and sync catches must lock construction actions without blurring this field.
-    activeNodes('[data-branch-parent]').forEach(node=>{const disabled=!game.branchStatus?.(node.dataset.branchParent)?.directions?.some(direction=>direction.available);if(node.disabled!==disabled)node.disabled=disabled;});
-    const speedControl=$('#realtime-speed');if(speedControl)speedControl.disabled=!writable;
-    for(const control of activeNodes('#new-start-castle,#new-difficulty,.clan-choice,[data-action="choose-residency-mode"],[data-action="residency-retry"]'))control.disabled=residencyStartPending||(control.dataset.id==='lord'&&control.dataset.action==='choose-residency-mode'&&newResidencyDirectory?.full===true);
-    const startStatus=$('#start-campaign-sync');if(startStatus)startStatus.textContent=$('[data-action="open-lord-registration"]')?'':residencyStartPending?'入城の受付と最新の保存を確認しています。':canStartNew()?'':game.isStaff&&!staffConstructionReady()?'共同拠点の最新の成長を確認しています。':syncAccess.linked&&(!syncAccess.ready||!syncAccess.writable)?syncMessage():window.SengokuWorldClock?.snapshot().message||'同期の確認が終わると開始できます。';
-    activeNodes('[data-magatama-balance]').forEach(el=>{const value=num(s.magatama);if(el.textContent!==value)el.textContent=value;});
-    activeNodes('[data-cost-resource]').forEach(el=>{
-      const key=el.dataset.costResource,balance=key==='magatama'?s.magatama:s.resources[key];
-      const amount=Number(el.dataset.costAmount),missing=Math.max(0,amount-balance),detail=el.querySelector('[data-cost-shortage]');
-      el.classList.toggle('insufficient',missing>0);
-      if(detail){const message=amount>100000000?'（所持上限1億）':missing?`（あと${num(missing)}）`:'';if(detail.textContent!==message)detail.textContent=message;}
-    });
-    recruitReasons.forEach(el=>{const info=recruitInfo(el.dataset.recruitReason);const reason=info.ok?'':info.reason;if(el.textContent!==reason)el.textContent=reason;});
-    for(const balance of activeNodes('[data-branch-commands]'))if(balance.textContent!==String(s.command))balance.textContent=String(s.command);
+      const recruitInfo=id=>{if(!officerChecks.has(id))officerChecks.set(id,game.canRecruitOfficer(id));return officerChecks.get(id);};
+      // A facility page can show many upgrade controls. Share one fresh quote
+      // batch for this paint; the next paint and the actual click recheck state.
+      // Resolve lazily so locked/completed pages do not calculate unused prices.
+      let buildingPrices;
+      const buildingPrice=id=>{
+        if(buildingPrices===undefined)buildingPrices=game.buildingCosts?.([...new Set(actionNodes.filter(node=>node.dataset.action==='upgrade').map(node=>node.dataset.id))])||null;
+        return buildingPrices?.get(id);
+      };
+      let constructionView;
+      const construction=()=>{
+        if(constructionView)return constructionView;
+        const jobs=constructionJobs(),chains=new Map(),counts=[new Set(),new Set()];
+        for(const job of jobs){const shared=job.shared?1:0;if(job.kind!=='research')counts[shared].add(job.kind+':'+job.id);if(job.kind==='building'){const key=job.id+':'+shared;if(!chains.has(key))chains.set(key,[]);chains.get(key).push(job);}}
+        return constructionView={jobs,chains,counts:counts.map((set,index)=>index===0&&game.canManageRetainedDomestic?.()?game.constructionChains():set.size)};
+      };
+      actionNodes.forEach(node=>{
+        const id=node.dataset.id;let disabled;
+        switch(node.dataset.action){
+          case 'release-castle':disabled=castleReleasePending||game.canReleaseCastle?.(id)!==true&&!(syncAccess.linked&&getPendingCastleRelease(id));break;
+          case 'confirm-release-castle':{const review=activeModalContext;disabled=castleReleasePending||!saveEnabled||!writable||!castleReleaseCurrent(review)||review?.expired||(review?.recovery?getPendingCastleRelease(review.id)?.requestId!==review.requestId:game.canReleaseCastle?.(review?.id)!==true);break;}
+          case 'relocate-review':disabled=!relocationView?.target||relocationView.loading||!sameRelocationPlayer(relocationView);break;
+          case 'relocate-back':disabled=relocationBusy;break;
+          case 'relocate-confirm':{const reason=relocationBlock(relocationView),status=$('#relocate-sync-status'),dismiss=$('#relocate-dismiss'),dismissLabel=relocationBusy||relocationView.pending?'閉じる':'やめる';if(dismiss&&dismiss.textContent!==dismissLabel)dismiss.textContent=dismissLabel;const visible=window.SengokuSyncNotices?.visibleText?.(reason)??reason;if(status&&status.textContent!==visible)status.textContent=visible;disabled=Boolean(reason);break;}
+          case 'start-new':disabled=!canStartNew()||residencyStartPending||(!game.isAdmin&&!game.isSecondaryOperator&&!game.isStaff&&!game.isDeputy&&!game.isSento&&newResidencyMode!=='local'&&syncAccess.linked&&newResidencyLoading)||!admissionCastleAllowed(game.isAdmin?'edo':game.isSecondaryOperator?'muromachi_dono':game.isStaff?staffBaseId:game.isSento?'sento_gosho':game.isDeputy?'kagoshima':$('#new-start-castle')?.value||newStartCastle);break;
+          case 'upgrade':{
+            const view=construction(),shared=game.isStaff?1:0,availability=buildingAvailability(id,{cost:buildingPrice,chain:view.chains.get(id+':'+shared)||[],usedSlots:view.counts[shared],writable});disabled=!availability.ok;
+            const reason=$('#building-order-reason-'+id),section=reason?.closest?.('[data-building-availability]');
+            if(reason&&reason.textContent!==availability.reason)reason.textContent=availability.reason;
+            if(section){
+              if(section.hidden!==!availability.reason)section.hidden=!availability.reason;
+              if(section.getAttribute('data-building-state')!==availability.state)section.setAttribute('data-building-state',availability.state);
+              for(const next of section.querySelectorAll('[data-building-next-step]')){const hidden=next.dataset.buildingNextStep!==availability.state||availability.state==='locked'&&id==='keep';if(next.hidden!==hidden)next.hidden=hidden;}
+            }
+            break;
+          }
+          case 'upgrade-castle':{const c=game.castle(id);disabled=!saveEnabled||!canCommand||!c||c.owner!==s.clan||c.level>=castleLevelLimit(id)||!!currentJob('castle',id)||construction().counts[game.isStaff&&id===staffBaseId?1:0]>=game.constructionSlots()||game.isStaff&&id===staffBaseId&&!staffConstructionReady()||!hasResources(game.castleUpgradeCost(id));if(node.dataset.homeUpgrade==='true'){const hint=$('#home-castle-upgrade-hint');if(hint){const message=homeCastleUpgradeHint(id);if(hint.textContent!==message)hint.textContent=message;}}break;}
+          case 'build-branch':case 'upgrade-branch':case 'repair-branch':case 'build-branch-facility':case 'upgrade-branch-facility':{const action=node.dataset.action.replace('-branch',''),quote=window.SengokuBranches?.quote?.(game,action,action==='build'?{parentCastleId:id,direction:node.dataset.direction}:action.endsWith('-facility')?{branchId:id,facilityId:node.dataset.facility}:{branchId:id});disabled=branchBookingPending||!saveEnabled||!canCommand||quote?.ok!==true||!hasResources(quote?.cost);
+            const hint=node.nextElementSibling;
+            if(hint?.hasAttribute?.('data-branch-order-reason')){
+              const reason=!writable||!saveEnabled?(!saveEnabled?'保存状態を確認してから普請してください。':syncMessage()):quote?.reason||quote?.message||'';
+              const guidance=window.SengokuSyncNotices?.isRoutine?.(reason)?quote?.reason||quote?.message||'':reason,visible=window.SengokuSyncNotices?.visibleText?.(guidance)??guidance;if(hint.textContent!==visible)hint.textContent=visible;if(hint.hidden!==!visible)hint.hidden=!visible;
+            }
+            break;}
+          case 'review-map-troop-recall':disabled=branchBookingPending||mapRecallLoading||!saveEnabled||!writable;break;
+          case 'confirm-map-troop-recall':disabled=Boolean(mapTroopRecallReason(activeModalContext));break;
+          case 'review-troop-recall':disabled=branchBookingPending||!saveEnabled||!writable||game.troopRecallQuote?.()?.ok!==true;break;
+          case 'confirm-troop-recall':disabled=branchBookingPending||!saveEnabled||!writable||!troopRecallCurrent(activeModalContext)||game.troopRecallQuote?.()?.ok!==true;break;
+          case 'branch-troop-max':disabled=branchBookingPending||!(window.SengokuBranches?.troopTransferQuote?.(game,id)?.maxTroops>0);break;
+          case 'auto-assign-branch-commanders':disabled=Boolean(window.SengokuBranches?.autoCommanderReason?.(game,id,branchDeploymentHelpers()));break;
+          case 'assign-branch-commander':disabled=Boolean(window.SengokuBranches?.commanderReason?.(game,id,branchDeploymentHelpers()));break;
+          case 'remove-branch-commander':disabled=branchBookingPending||!saveEnabled||!writable||!game.branchCommanderStatus?.(id)?.commanders?.some(row=>row.id===node.dataset.officer);break;
+          case 'research':{
+            const availability=researchAvailability(id,{writable});disabled=!availability.ok;
+            if(node.textContent!==availability.label)node.textContent=availability.label;
+            node.classList.toggle('gold',availability.state==='available');
+            const reason=$('#research-reason-'+id);if(reason&&reason.textContent!==availability.reason)reason.textContent=availability.reason;
+            const card=node.closest?.('[data-research-card]'),label=card?.querySelector('[data-research-state-label]'),text=availability.state==='available'?'次の研究へ':availability.label;
+            if(card&&card.getAttribute('data-research-state')!==availability.state)card.setAttribute('data-research-state',availability.state);
+            if(label&&label.textContent!==text)label.textContent=text;
+            break;
+          }
+          case 'recruit-officer':disabled=!recruitInfo(id).ok;break;
+          case 'army-plan-apply':disabled=!saveEnabled||!activeModalContext?.plan?.ok||activeModalContext?.plan?.unchanged;break;
+          case 'assign-army':case 'assign-governor':disabled=!(s.officers||[]).includes(id)||!!(game.constructor?.activeMarches?.(s)||[s.march,...(s.marchQueue||[])].filter(Boolean)).some(m=>(m.army||m.profile?.army||[]).includes(id))||(s.branches||[]).some(branch=>(branch.commanders||[]).includes(id));break;
+          case 'auto-governors':{const status=governorAssignmentStatus();disabled=branchBookingPending||!saveEnabled||!status.facilityCount||!status.candidateCount||game.isStaff&&!staffConstructionReady();break;}
+          case 'court-noble-review':{const row=courtNoblesView?.catalog?.find(n=>n.id===id);disabled=!courtNoblesCurrent()||courtNoblesView.loading||courtNoblesView.busy||!!courtNoblesView.pending||!courtNoblesView.eligible||!writable||!saveEnabled||!row||row.owned||state().officers.includes(id)||Math.min(courtNoblesView.balance,state().magatama)<row.cost;break;}
+          case 'court-noble-confirm':disabled=!courtNobleCanConfirm();break;
+          case 'court-noble-retry':disabled=!courtNoblesCurrent()||courtNoblesView.busy||!courtNoblesView.pending||!writable;break;
+          case 'court-noble-refresh':disabled=!courtNoblesCurrent()||courtNoblesView.busy||courtNoblesView.loading;break;
+          case 'draw-officers':disabled=gachaDrawing||Boolean(gachaPresentation)||Boolean(syncAccess.linked&&(window.SengokuRewards?.getState?.().busy||window.SengokuRewards?.getState?.().pendingOperation||window.SengokuRewards?.getState?.().rewards?.pending))||!saveEnabled||!game.canDrawOfficers(Number(node.dataset.count)).ok;break;
+          case 'recruit-max':{const maximum=s.gameOver?0:recruitBudget?.affordableMax??maximumRecruitAmount(),hint=$('#recruit-limit');disabled=maximum<100;if(hint){const text=recruitLimitText(maximum);if(hint.textContent!==text)hint.textContent=text;}break;}
+          case 'recruit-balanced':disabled=s.gameOver||!recruitBudget||recruitBudget.recommendedMax<100;break;
+          case 'recruit-troops':{const raw=Number($('#recruit-amount')?.value),amount=Math.floor(raw);disabled=!canCommand||!Number.isFinite(raw)||amount<100||amount>20000||s.troops+amount>(game.availableTroopCapacity?.()??game.troopCapacity())||!hasResources(game.recruitTroopCost(amount));break;}
+          case 'train':disabled=!canCommand||s.morale>=100||!hasResources(game.trainingCost());break;
+          case 'scout':{const c=game.castle(id);disabled=!canCommand||!c||c.owner===s.clan||!game.adjacentTargets().some(t=>t.id===id)||(s.scouted[id]||0)>s.turn||!hasResources(game.scoutCost(id));break;}
+          case 'diplomacy':{const c=game.castle(id);disabled=!canCommand||!c||c.owner===s.clan||(s.treaties[c.owner]||0)>s.turn||Object.values(s.treaties).filter(t=>t>s.turn).length>=2||!hasResources(game.diplomacyCost(id));break;}
+          case 'claim-quest':{const q=game.questStatus(id);disabled=!q.complete||q.claimed;break;}
+          case 'attack':disabled=!currentBattlePreview().ok;break;
+          case 'attack-branch':disabled=!currentBattlePreview().ok;break;
+          case 'world-clock-apply':disabled=(!game.canAdminAll&&!game.isDeputy)||!window.SengokuWorldClock?.snapshot().ready;break;
+          case 'restore-admin-assets':case 'confirm-admin-castle':disabled=!game.isAdmin;break;
+          case 'restore-deputy-assets':disabled=!game.isDeputy||!saveEnabled;break;
+          case 'deploy-deputy-officer':disabled=!game.isDeputy||!saveEnabled||s.army[0]===data.deputyAssets?.officerId&&game.ownsVariant(data.deputyAssets.officerId,'U');break;
+        }
+        if(mutationActions.has(node.dataset.action)&&!writable)disabled=true;
+        else if(disabled===undefined&&mutationActions.has(node.dataset.action))disabled=false;
+        if(node.dataset.domesticBase&&node.dataset.domesticBase!==(game.domesticBaseId?.()||state().home))disabled=true;
+        if(disabled!==undefined&&node.disabled!==disabled)node.disabled=disabled;
+      });
+      const courtShortcut=$('[data-town-court-shortcut]');if(courtShortcut)patchHTML(courtShortcut,townCourtShortcut());
+      if(activeModal==='court-nobles'&&courtNoblesView&&!courtNoblesCurrent())closeModal();
+      if(recruitInput)refreshRecruitmentPreview(recruitIncome,recruitBudget);
+      refreshBranchDeploymentPanels();
+      // Choosing a compass direction edits only a local preference. Quiet clock
+      // and sync catches must lock construction actions without blurring this field.
+      activeNodes('[data-branch-parent]').forEach(node=>{const disabled=!game.branchStatus?.(node.dataset.branchParent)?.directions?.some(direction=>direction.available);if(node.disabled!==disabled)node.disabled=disabled;});
+      const speedControl=$('#realtime-speed');if(speedControl)speedControl.disabled=!writable;
+      for(const control of activeNodes('#new-start-castle,#new-difficulty,.clan-choice,[data-action="choose-residency-mode"],[data-action="residency-retry"]'))control.disabled=residencyStartPending||(control.dataset.id==='lord'&&control.dataset.action==='choose-residency-mode'&&newResidencyDirectory?.full===true);
+      const startStatus=$('#start-campaign-sync');if(startStatus)startStatus.textContent=$('[data-action="open-lord-registration"]')?'':residencyStartPending?'入城の受付と最新の保存を確認しています。':canStartNew()?'':game.isStaff&&!staffConstructionReady()?'共同拠点の最新の成長を確認しています。':syncAccess.linked&&(!syncAccess.ready||!syncAccess.writable)?syncMessage():window.SengokuWorldClock?.snapshot().message||'同期の確認が終わると開始できます。';
+      activeNodes('[data-magatama-balance]').forEach(el=>{const value=num(s.magatama);if(el.textContent!==value)el.textContent=value;});
+      activeNodes('[data-cost-resource]').forEach(el=>{
+        const key=el.dataset.costResource,balance=key==='magatama'?s.magatama:s.resources[key];
+        const amount=Number(el.dataset.costAmount),missing=Math.max(0,amount-balance),detail=el.querySelector('[data-cost-shortage]');
+        el.classList.toggle('insufficient',missing>0);
+        if(detail){const message=amount>100000000?'（所持上限1億）':missing?`（あと${num(missing)}）`:'';if(detail.textContent!==message)detail.textContent=message;}
+      });
+      recruitReasons.forEach(el=>{const info=recruitInfo(el.dataset.recruitReason);const reason=info.ok?'':info.reason;if(el.textContent!==reason)el.textContent=reason;});
+      for(const balance of activeNodes('[data-branch-commands]'))if(balance.textContent!==String(s.command))balance.textContent=String(s.command);
+      window.SengokuOfficerHealthUI?.refresh(document,game);
+      window.SengokuDurabilityUI?.refresh(document,game);
+      if(currentView==='facilities')window.SengokuManagement?.refreshFunding?.($('#facility-results'),state().resources);
+      const armyHealthStats=activeNodes('[data-army-health-stat]');
+      if(armyHealthStats.length){const values=game.armyStats();for(const node of armyHealthStats){const value=String(values[node.dataset.armyHealthStat]);if(node.textContent!==value)node.textContent=value;}for(const node of activeNodes('[data-army-health-stat-bar]')){const width=Math.max(0,Math.min(100,values[node.dataset.armyHealthStatBar]))+'%';if(node.style.width!==width)node.style.width=width;}}
+      if(refreshHints)window.SengokuHintsUI?.refresh?.({throttled:true});
+    };
+    if(typeof game.withReadSnapshot==='function')game.withReadSnapshot(paintControls);else paintControls();
     if(currentView==='roaming'&&roamingController)roamingController.refresh();
     if(currentView==='covert'&&covertController)covertController.refresh();
     if(currentView==='court'&&courtController)courtController.refresh();
-    window.SengokuOfficerHealthUI?.refresh(document,game);
-    window.SengokuDurabilityUI?.refresh(document,game);
-    if(currentView==='facilities')window.SengokuManagement?.refreshFunding?.($('#facility-results'),state().resources);
-    const armyHealthStats=activeNodes('[data-army-health-stat]');
-    if(armyHealthStats.length){const values=game.armyStats();for(const node of armyHealthStats){const value=String(values[node.dataset.armyHealthStat]);if(node.textContent!==value)node.textContent=value;}for(const node of activeNodes('[data-army-health-stat-bar]')){const width=Math.max(0,Math.min(100,values[node.dataset.armyHealthStatBar]))+'%';if(node.style.width!==width)node.style.width=width;}}
-    if(refreshHints)window.SengokuHintsUI?.refresh?.({throttled:true});
   }
   function jobDuration(value){const seconds=Math.max(0,Math.floor(Number(value)||0)),minutes=Math.floor(seconds/60);return minutes?`${minutes}分${String(seconds%60).padStart(2,'0')}秒`:`${seconds}秒`;}
   function jobClockText(job){
