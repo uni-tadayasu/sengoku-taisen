@@ -37,6 +37,8 @@ function tabletLandscapeMode(width,height,touchPoints=0,coarsePointer=false,orie
 }
 const root=global.document?.documentElement,doc=global.document;
 let initialized=false,destroyed=false,pending=0,resizeObserver=null,mutationObserver=null,media=null,coarseMedia=null,status={active:false,mode:'flow',tabletPortrait:false,tabletLandscape:false,scale:1},listeners=[],navigationState='';
+let mainInputSession=null;
+const observedChrome=new Set();
 // The resource ledger shares the viewport with the dock on small screens.
 const ledgerKey='sengoku-ledger-display-v1';
 let ledgerButton=null,balances=null,ledgerActions=null,groupLabel=null,ledgerPreference=null;
@@ -88,10 +90,40 @@ const caf=id=>global.cancelAnimationFrame?global.cancelAnimationFrame(id):global
 function setVar(name,value){if(root.style.getPropertyValue(name)!==value)root.style.setProperty(name,value);}
 function setStyle(node,name,value){if(node&&node.style[name]!==value)node.style[name]=value;}
 function listen(node,event,handler,options){if(!node?.addEventListener)return;node.addEventListener(event,handler,options);listeners.push(()=>node.removeEventListener(event,handler,options));}
+function watchViewportChrome(){
+  if(!resizeObserver)return;
+  const nodes=new Set(doc.querySelectorAll('#announcement-bar,.topbar,#app .sidebar-bottom,.social-launcher'));
+  for(const node of observedChrome)if(!nodes.has(node)){resizeObserver.unobserve(node);observedChrome.delete(node);}
+  for(const node of nodes)if(!observedChrome.has(node)){resizeObserver.observe(node);observedChrome.add(node);}
+}
 function clearLegacyGeometry(node){
   // Remove old whole-screen scaling during a live update or input-mode switch.
   for(const name of ['left','top','transform','minHeight'])setStyle(node,name,'');
   if(node?.dataset)delete node.dataset.desktopScale;
+}
+function updateMainInput(desktop,viewport,width,height){
+  const focused=doc.activeElement;
+  const editing=focused?.matches?.('#main textarea, #main input:not([type]), #main input:is([type=text],[type=search],[type=number],[type=email],[type=url],[type=tel],[type=password])');
+  const action=focused?.matches?.('#main button, #main select, #main input:is([type=button],[type=submit],[type=reset])');
+  // A button can take focus before the keyboard closes. Keep the same input
+  // layout through its click, but never carry it into another view or dialog.
+  if(desktop||(viewport?.scale??1)!==1||(!editing&&!(action&&mainInputSession?.compact))||mainInputSession?.input.isConnected===false)mainInputSession=null;
+  if(mainInputSession&&mainInputSession.width!==width)mainInputSession=null;
+  if(editing&&!desktop&&(viewport?.scale??1)===1){
+    if(!mainInputSession)mainInputSession={input:focused,width,height:Math.max(global.innerHeight||height,height,status.viewportWidth===width?status.viewportHeight||0:0),lastHeight:height,compact:false};
+    mainInputSession.input=focused;
+  }
+  let compact=false;
+  if(mainInputSession){
+    const keyboardOpen=(global.innerHeight||height)-height>=120||mainInputSession.height-height>=120;
+    // Android may resize both viewports. Short landscape screens also need
+    // room for typing; stop retaining a button once the visible area grows.
+    compact=keyboardOpen||(height<=500&&(editing||height<=mainInputSession.lastHeight+1));
+    mainInputSession.height=Math.max(mainInputSession.height,global.innerHeight||height,height);
+    mainInputSession.lastHeight=height;mainInputSession.compact=compact;
+    if(!compact&&!editing)mainInputSession=null;
+  }
+  root.classList.toggle('sengoku-compact-input',compact);
 }
 function revealNavigation(active){
   const navigation=doc.getElementById('navigation'),selected=navigation?.querySelector?.('.nav-item.active');
@@ -116,6 +148,7 @@ function revealNavigation(active){
 }
 function update(){
   pending=0;if(destroyed||!root||!doc.body)return;
+  watchViewportChrome();
   const viewport=global.visualViewport,viewportWidth=Math.min(global.innerWidth||Infinity,viewport?.width||Infinity),viewportHeight=Math.min(global.innerHeight||Infinity,viewport?.height||Infinity);
   if(!Number.isFinite(viewportWidth)||!Number.isFinite(viewportHeight)||viewportWidth<=0||viewportHeight<=0)return;
   const active=desktopMode(media?.matches,global.navigator?.maxTouchPoints,coarseMedia?.matches,viewportWidth);
@@ -130,11 +163,7 @@ function update(){
   root.classList.toggle('sengoku-short-viewport',viewportHeight<=500);
   // A keyboard can reduce visualViewport.height while the device stays upright.
   updateLedger(active,global.innerHeight);
-  // Mobile browsers can leave the layout viewport tall while the keyboard
-  // covers the visual viewport. Only release fixed chrome during game input.
-  const editingMain = doc.activeElement?.matches?.('#main textarea, #main input:not([type]), #main input:is([type=text],[type=search],[type=number],[type=email],[type=url],[type=tel],[type=password])');
-  const keyboardOpen = viewport && (viewport.scale ?? 1) === 1 && global.innerHeight - viewport.height >= 120;
-  root.classList.toggle('sengoku-compact-input',Boolean(!active && editingMain && keyboardOpen));
+  updateMainInput(active,viewport,viewportWidth,viewportHeight);
 
   const offsetX=viewport?.offsetLeft||0,offsetY=viewport?.offsetTop||0,atTitle=doc.body.classList.contains('at-title');
   const announcement=doc.getElementById('announcement-bar'),announcementHeight=!atTitle&&announcement&&!announcement.hidden?announcement.offsetHeight:0;
@@ -160,6 +189,16 @@ function update(){
   const touchHeaderHeight=isSticky(touchHeader)?Math.max(0,Number(touchHeader.getBoundingClientRect?.().height)||0):0;
   setVar('--touch-header-height',touchHeaderHeight.toFixed(3)+'px');
   setVar('--touch-announcement-height',(!active&&!atTitle&&isSticky(announcement)?announcementHeight:0).toFixed(3)+'px');
+  // Reserve the actual fixed dock, including wrapped labels and safe-area
+  // padding. The launcher can be taller than its neighboring quick actions.
+  let dockClearance=0;
+  if(!active&&!atTitle)for(const node of doc.querySelectorAll('#app .sidebar-bottom,.social-launcher')){
+    const style=global.getComputedStyle(node);
+    if(node.hidden||style.position!=='fixed'||style.display==='none'||style.visibility==='hidden')continue;
+    const box=node.getBoundingClientRect(),bottom=offsetY+plan.viewportHeight;
+    if(box.width>0&&box.height>0&&box.top<bottom&&box.bottom>offsetY)dockClearance=Math.max(dockClearance,bottom-box.top);
+  }
+  setVar('--compact-dock-clearance',dockClearance>0?dockClearance.toFixed(3)+'px':'');
   const app=doc.getElementById('app');if(active&&app)app.dataset.desktopScale='1.000';
   for(const dialog of doc.querySelectorAll('dialog[open]:not(.game-loading)'))if(active)dialog.dataset.desktopScale='1.000';
   revealNavigation(active);
@@ -172,7 +211,7 @@ function start(){
   mountLedger();
   listen(media,'change',refresh);listen(coarseMedia,'change',refresh);listen(global,'resize',refresh);listen(global,'orientationchange',refresh);listen(global.visualViewport,'resize',refresh);listen(global.visualViewport,'scroll',refresh);listen(doc,'focusin',refresh);listen(doc,'focusout',refresh);listen(doc,'visibilitychange',refresh);listen(doc,'fullscreenchange',refresh);
   listen(global.screen?.orientation,'change',refresh);
-  if(global.ResizeObserver){resizeObserver=new global.ResizeObserver(refresh);for(const node of doc.querySelectorAll('#announcement-bar,.topbar'))resizeObserver.observe(node);}
+  if(global.ResizeObserver){resizeObserver=new global.ResizeObserver(refresh);watchViewportChrome();}
   if(global.MutationObserver){mutationObserver=new global.MutationObserver(records=>{
     if(records.some(record=>{
       // Resource, health and hint text updates do not change the viewport.
@@ -198,10 +237,13 @@ function start(){
 }
 function destroy(){
   destroyed=true;if(pending)caf(pending);pending=0;for(const remove of listeners)remove();listeners=[];resizeObserver?.disconnect();mutationObserver?.disconnect();root?.classList.remove('sengoku-desktop-fit');root?.classList.remove('sengoku-tablet-portrait');root?.classList.remove('sengoku-tablet-landscape');root?.classList.remove('sengoku-compact-input');root?.classList.remove('sengoku-short-viewport');
+  mainInputSession=null;
+  observedChrome.clear();
   if(ledgerButton){balances.hidden=false;ledgerButton.remove();if(groupLabel===null)ledgerActions.removeAttribute('aria-label');else ledgerActions.setAttribute('aria-label',groupLabel);ledgerButton=null;}
   for(const node of doc?.querySelectorAll?.('#app,.launch-card,dialog[data-desktop-scale]')||[])clearLegacyGeometry(node);
   if(root)setVar('--touch-header-height','0px');
   if(root)setVar('--touch-announcement-height','0px');
+  if(root)setVar('--compact-dock-clearance','');
   status={active:false,mode:'flow',tabletPortrait:false,tabletLandscape:false,scale:1};
 }
 const api={refresh,getStatus:()=>({...status}),destroy,computeFit,planViewport,desktopMode,tabletPortraitMode,tabletLandscapeMode};

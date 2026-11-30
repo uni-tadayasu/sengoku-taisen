@@ -18,11 +18,11 @@ function harness({width=1366,height=936,touch=0,fine=true,coarse=false,announcem
  // Long forms and hundreds of messages must never determine the scale factor.
  for(const node of [app,launch,dialog])for(const property of ['offsetWidth','offsetHeight','scrollWidth','scrollHeight'])Object.defineProperty(node,property,{get(){throw Error('Natural-content measurement would shrink readable UI');}});
  dialog.open=true;dialog.querySelector=()=>bodyPane;
- const queries=[];
- const document={documentElement:root,body:{classList:{contains:()=>false}},readyState:'loading',addEventListener(){},removeEventListener(){},getElementById:id=>({app,'announcement-bar':announcementNode,navigation}[id]||null),querySelector:selector=>selector==='#app .topbar'?header:null,querySelectorAll(selector){queries.push(selector);if(selector.startsWith('#app,'))return[app,launch,dialog];if(selector.startsWith('dialog[open]'))return[dialog];if(selector==='#announcement-bar,.topbar')return[announcementNode,header];return[];}};
+ const queries=[],docks=[];
+ const document={documentElement:root,body:{classList:{contains:()=>false}},readyState:'loading',addEventListener(){},removeEventListener(){},getElementById:id=>({app,'announcement-bar':announcementNode,navigation}[id]||null),querySelector:selector=>selector==='#app .topbar'?header:null,querySelectorAll(selector){queries.push(selector);if(selector.startsWith('#app,'))return[app,launch,dialog];if(selector.startsWith('dialog[open]'))return[dialog];if(selector==='#announcement-bar,.topbar,#app .sidebar-bottom,.social-launcher')return[announcementNode,header,...docks];if(selector==='#app .sidebar-bottom,.social-launcher')return docks;return[];}};
  const media={matches:fine,addEventListener(){},removeEventListener(){}},coarseMedia={...media,matches:coarse};
- const environment={document,navigator:{maxTouchPoints:touch},innerWidth:width,innerHeight:height,visualViewport:{width,height,offsetLeft:0,offsetTop:0,addEventListener(){},removeEventListener(){}},getComputedStyle:node=>({position:node.position||'static'}),matchMedia:q=>q==='(any-pointer: coarse)'?coarseMedia:media,addEventListener(){},removeEventListener(){},requestAnimationFrame(callback){frames.set(++nextFrame,callback);return nextFrame;},cancelAnimationFrame:id=>frames.delete(id),module:{exports:{}}};
- for(const [name,list]of [['MutationObserver',mutations],['ResizeObserver',resizes]])environment[name]=class{constructor(callback){this.callback=callback;this.observed=[];list.push(this);}observe(node,options){this.observed.push({node,options});}disconnect(){this.observed=[];}};
+ const environment={document,navigator:{maxTouchPoints:touch},innerWidth:width,innerHeight:height,visualViewport:{width,height,offsetLeft:0,offsetTop:0,addEventListener(){},removeEventListener(){}},getComputedStyle:node=>({position:node.position||'static',display:node.display||'block',visibility:node.visibility||'visible'}),matchMedia:q=>q==='(any-pointer: coarse)'?coarseMedia:media,addEventListener(){},removeEventListener(){},requestAnimationFrame(callback){frames.set(++nextFrame,callback);return nextFrame;},cancelAnimationFrame:id=>frames.delete(id),module:{exports:{}}};
+ for(const [name,list]of [['MutationObserver',mutations],['ResizeObserver',resizes]])environment[name]=class{constructor(callback){this.callback=callback;this.observed=[];list.push(this);}observe(node,options){this.observed.push({node,options});}unobserve(node){this.observed=this.observed.filter(entry=>entry.node!==node);}disconnect(){this.observed=[];}};
  // Mount the real ledger elements around stable game-owned resources.
  const fixture=setup();
  fixture.host.innerHTML='<header><div class="header-balances"><div id="resources"></div><button id="touch-header-status"></button></div><div class="header-actions" aria-label="音声と設定"><button class="icon-button"></button></div></header>';
@@ -39,7 +39,7 @@ function harness({width=1366,height=936,touch=0,fine=true,coarse=false,announcem
  vm.runInNewContext(source,environment);const api=environment.module.exports;
  function flush(){let turns=0;while(frames.size){assert(++turns<10,'Responsive refresh must settle without a feedback loop');const queued=[...frames.values()];frames.clear();queued.forEach(callback=>callback());}}
  function refresh(){api.refresh();flush();}
- return{api,environment,app,launch,dialog,bodyPane,vars,classes,media,coarseMedia,header,announcementNode,navigation,selected,balances,actions,sound,events,resize,refresh,flush,mutations,resizes,pendingFrames:()=>frames.size};
+ return{api,environment,app,launch,dialog,bodyPane,vars,classes,media,coarseMedia,header,announcementNode,navigation,selected,balances,actions,sound,events,docks,resize,refresh,flush,mutations,resizes,pendingFrames:()=>frames.size};
 }
 test('desktop uses every available CSS pixel through 200 percent browser zoom',()=>{
  for(const [w,h]of [[1920,1080],[1440,900],[1366,936],[1280,720]])for(const zoom of [1,1.25,1.5,1.75,2]){
@@ -107,6 +107,7 @@ test('keyboard and visual viewport resizing preserve the tablet layout and focus
  h.environment.screen={orientation:{type:'portrait-primary'}};
  h.environment.innerHeight=480;h.refresh();
  assert(h.classes.has('sengoku-tablet-portrait'),'Device orientation also protects against layout viewport resizing');
+ assert(h.classes.has('sengoku-compact-input'),'Resizing both viewports must still leave room for the focused input');
  assert.equal(h.environment.document.activeElement,input);assert.equal(input.value,'入力途中の検索');assert.equal(input.selectionStart,3);assert.equal(h.bodyPane.scrollTop,170);
  h.resize(820,1180);assert(h.classes.has('sengoku-tablet-portrait'));assert(!h.classes.has('sengoku-compact-input'));
 });
@@ -195,6 +196,7 @@ test('landscape keyboard resizing preserves the mode, draft, selection, and docu
  h.environment.visualViewport.height=310;h.refresh();
  assert(h.classes.has('sengoku-tablet-landscape'));assert(h.classes.has('sengoku-compact-input'));assert.equal(h.vars.get('--visible-height'),'310.000px');
  h.environment.innerHeight=310;h.refresh();assert(h.classes.has('sengoku-tablet-landscape'),'A keyboard resizing the layout viewport retains the screen-based mode');
+ assert(h.classes.has('sengoku-compact-input'),'Fixed actions stay hidden when the layout viewport catches up to the keyboard');
  assert(!h.classes.has('sengoku-tablet-portrait'));assert.equal(h.environment.document.activeElement,input);assert.equal(input.value,'同盟の作戦を入力中');assert.equal(input.selectionStart,4);assert.equal(h.bodyPane.scrollTop,170);
  h.resize(1180,820);assert(h.classes.has('sengoku-tablet-landscape'));assert(!h.classes.has('sengoku-compact-input'));
 });
@@ -233,6 +235,53 @@ test('game text entry releases fixed navigation only when the keyboard occupies 
  h.environment.visualViewport.height=480;h.refresh();assert(h.classes.has('sengoku-compact-input'));
  h.environment.visualViewport.scale=1.5;h.refresh();assert(!h.classes.has('sengoku-compact-input'));
  h.environment.visualViewport.scale=1;h.environment.document.activeElement={matches:()=>false};h.refresh();assert(!h.classes.has('sengoku-compact-input'));
+});
+test('both viewport resize modes retain main input controls through button focus and release on recovery',()=>{
+ for(const resizeLayout of [false,true]){
+  const h=harness({width:390,height:844,touch:5,fine:false,coarse:true});
+  const input={isConnected:true,value:'出陣兵数の入力中',selectionStart:3,matches:selector=>selector.startsWith('#main textarea')};
+  const button={matches:selector=>selector.startsWith('#main button')};
+  h.environment.document.activeElement=input;h.refresh();
+  h.environment.visualViewport.height=310;if(resizeLayout)h.environment.innerHeight=310;h.refresh();
+  assert(h.classes.has('sengoku-compact-input'),'The keyboard can shrink either visual or both viewports');
+  h.environment.document.activeElement=button;h.refresh();
+  assert(h.classes.has('sengoku-compact-input'),'Focus transfer during a tap must not restore fixed actions before click');
+  for(let i=0;i<5;i++)h.refresh();
+  assert(h.classes.has('sengoku-compact-input'),'Ordinary background refreshes preserve the input layout');
+  assert.equal(h.environment.document.activeElement,button);assert.equal(input.value,'出陣兵数の入力中');assert.equal(input.selectionStart,3);
+  h.resize(390,844);assert(!h.classes.has('sengoku-compact-input'),'The recovered viewport restores navigation');
+ }
+});
+test('a large tablet keyboard can resize both viewports without crossing the short-screen threshold',()=>{
+ const h=harness({width:1024,height:1366,touch:5,fine:false,coarse:true});
+ h.environment.screen={orientation:{type:'portrait-primary'}};
+ const input={isConnected:true,matches:selector=>selector.startsWith('#main textarea')};
+ h.refresh();h.environment.document.activeElement=input;
+ h.environment.innerHeight=700;h.environment.visualViewport.height=700;h.refresh();
+ assert(h.classes.has('sengoku-compact-input'),'Use the previous same-width viewport even when focus and resize share a frame');
+ h.resize(1024,1366);assert(!h.classes.has('sengoku-compact-input'));
+});
+test('short landscape input has room to type and restores navigation after its button and keyboard finish',()=>{
+ const h=harness({width:844,height:390,touch:5,fine:false,coarse:true});
+ const input={isConnected:true,matches:selector=>selector.startsWith('#main textarea')};
+ const button={matches:selector=>selector.startsWith('#main button')};
+ h.refresh();assert(!h.classes.has('sengoku-compact-input'),'A short screen alone does not hide the dock');
+ h.environment.document.activeElement=input;h.refresh();assert(h.classes.has('sengoku-compact-input'));
+ h.environment.innerHeight=180;h.environment.visualViewport.height=180;h.refresh();
+ h.environment.document.activeElement=button;h.refresh();assert(h.classes.has('sengoku-compact-input'));
+ h.resize(844,390);assert(!h.classes.has('sengoku-compact-input'),'Landscape keyboard recovery restores actions even below 500px');
+ h.environment.document.activeElement=input;h.refresh();assert(h.classes.has('sengoku-compact-input'));
+ h.environment.document.activeElement={matches:()=>false};h.refresh();assert(!h.classes.has('sengoku-compact-input'),'Leaving the input restores actions without requiring a resize');
+});
+test('main input state cannot leak to a replaced view, another dialog, or a rotated viewport',()=>{
+ const h=harness({width:390,height:844,touch:5,fine:false,coarse:true});
+ const input={isConnected:true,matches:selector=>selector.startsWith('#main textarea')};
+ const button={matches:selector=>selector.startsWith('#main button')};
+ function begin(){input.isConnected=true;h.environment.document.activeElement=input;h.resize(390,844);h.environment.visualViewport.height=310;h.refresh();assert(h.classes.has('sengoku-compact-input'));}
+ begin();h.environment.document.activeElement=button;input.isConnected=false;h.refresh();assert(!h.classes.has('sengoku-compact-input'),'A different view cannot inherit a detached input');
+ begin();h.environment.document.activeElement={matches:()=>false};h.refresh();assert(!h.classes.has('sengoku-compact-input'),'Dialog and non-main focus use their own layout');
+ begin();h.environment.document.activeElement=button;h.resize(844,390);assert(!h.classes.has('sengoku-compact-input'),'Rotation clears the old height reference');
+ begin();h.api.destroy();assert(!h.classes.has('sengoku-compact-input'));
 });
 test('phone ledger remembers the choice locally without replacing resources or focus',()=>{
  const values=new Map(),storage={getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)};
@@ -345,6 +394,39 @@ test('text-caused header resizing still updates viewport through ResizeObserver'
  assert(observer.observed.some(entry=>entry.node===h.header));assert(observer.observed.some(entry=>entry.node===h.announcementNode));
  h.announcementNode.offsetHeight=61;observer.callback([{target:h.announcementNode}]);assert.equal(h.pendingFrames(),1);h.flush();
  assert.equal(h.vars.get('--desktop-offset-top'),'61.000px');assert.equal(h.vars.get('--touch-announcement-height'),'61.000px');
+});
+test('fixed dock clearance follows wrapped labels, launcher height, and safe-area space',()=>{
+ const h=harness({width:390,height:844,touch:5,fine:false,coarse:true});
+ const dock={position:'fixed',top:720,getBoundingClientRect(){return{width:390,height:844-this.top,top:this.top,bottom:844};}};
+ const launcher={position:'fixed',top:742,getBoundingClientRect(){return{width:80,height:810-this.top,top:this.top,bottom:810};}};
+ h.docks.push(dock,launcher);h.refresh();
+ assert.equal(h.vars.get('--compact-dock-clearance'),'124.000px','The dock border box already includes its bottom safe-area padding');
+ launcher.top=680;h.resizes[0].callback([{target:launcher}]);h.flush();
+ assert.equal(h.vars.get('--compact-dock-clearance'),'164.000px','A taller launcher also reserves the space below it');
+ dock.top=650;h.resizes[0].callback([{target:dock}]);h.flush();
+ assert.equal(h.vars.get('--compact-dock-clearance'),'194.000px','Wrapped quick-action labels cannot cover the document ending');
+ dock.visibility='hidden';launcher.hidden=true;h.refresh();
+ assert.equal(h.vars.get('--compact-dock-clearance'),'','Hidden keyboard chrome releases the measurement to the CSS fallback');
+});
+test('dock observers reconnect replaced controls once and release them on desktop or destroy',()=>{
+ const h=harness({width:390,height:844});
+ const makeDock=top=>({position:'fixed',getBoundingClientRect:()=>({width:390,height:844-top,top,bottom:844})});
+ const first=makeDock(760),second=makeDock(720);h.docks.push(first);h.refresh();
+ const observer=h.resizes[0];for(let i=0;i<20;i++)h.refresh();
+ assert.equal(observer.observed.filter(entry=>entry.node===first).length,1,'Repeated refresh must not add duplicate observations');
+ h.docks.splice(0,1,second);h.refresh();
+ assert(!observer.observed.some(entry=>entry.node===first));assert.equal(observer.observed.filter(entry=>entry.node===second).length,1);
+ assert.equal(h.vars.get('--compact-dock-clearance'),'124.000px');
+ h.resize(1440,900);assert.equal(h.vars.get('--compact-dock-clearance'),'','The desktop rail must not reserve a mobile dock');
+ h.resize(390,844);assert.equal(h.vars.get('--compact-dock-clearance'),'124.000px');
+ h.environment.document.body.classList.contains=name=>name==='at-title';h.refresh();assert.equal(h.vars.get('--compact-dock-clearance'),'','The title has no fixed game dock');
+ h.api.destroy();assert.equal(observer.observed.length,0);assert.equal(h.vars.get('--compact-dock-clearance'),'');
+});
+test('dock measurement uses the visible viewport bottom after keyboard panning',()=>{
+ const h=harness({width:390,height:844,touch:5,fine:false,coarse:true});
+ h.docks.push({position:'fixed',getBoundingClientRect:()=>({width:390,height:74,top:360,bottom:434})});
+ Object.assign(h.environment.visualViewport,{height:310,offsetTop:124});h.refresh();
+ assert.equal(h.vars.get('--compact-dock-clearance'),'74.000px','Visible offsets must not reserve the obscured layout viewport');
 });
 test('destroy removes legacy geometry and releases desktop overflow mode',()=>{
  const h=harness();h.refresh();h.api.destroy();assert(!h.classes.has('sengoku-desktop-fit'));assert.equal(h.app.dataset.desktopScale,undefined);assert.equal(h.api.getStatus().active,false);h.api.refresh();assert.equal(h.api.getStatus().active,false);

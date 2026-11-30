@@ -77,6 +77,20 @@
     white-space: nowrap;
   }
 }
+/* The two-character label and its chevron identify the disclosure on phones.
+   Its generated ornament and redundant suffix otherwise consume the space
+   needed by the calendar. The full action remains in its existing aria-label. */
+@media (max-width:480px) {
+  html:not(.sengoku-desktop-fit) #app.chronicle-shell header.topbar.chronicle-ledger .ledger-disclosure:not([hidden]) {
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 6px;
+    gap: 3px;
+  }
+  html:not(.sengoku-desktop-fit) #app.chronicle-shell header.topbar.chronicle-ledger .ledger-disclosure:not([hidden]) > :is(.item-icon, span) {
+    display: none;
+  }
+}
 /* Size the six counters from the space left by the calendar, actions and
    adjustable sidebar. Only complete rows of counters change column count. */
 #app.chronicle-shell .chronicle-ledger .header-balances {

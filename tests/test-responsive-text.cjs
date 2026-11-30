@@ -31,8 +31,8 @@ const parseRules = source => [...withoutComments(source).matchAll(/([^{}]+)\{([^
   }))
 }));
 const rules = parseRules(css);
-function scopedRules(query) {
-  const source = withoutComments(css), result = [];
+function scopedRules(query, input = css) {
+  const source = withoutComments(input), result = [];
   for (const match of source.matchAll(query)) {
     const start = match.index + match[0].length;
     let depth = 1, end = start;
@@ -146,7 +146,7 @@ test('action labels and territory totals remain available without changing map s
   property(dock, 'grid-template-rows', '20px max-content');
   property('html.sengoku-navigation-ready:not(.sengoku-desktop-fit)', '--compact-dock-button-min', '4.5rem');
   property('html.sengoku-navigation-ready:not(.sengoku-desktop-fit)', '--compact-dock-height', 'calc(var(--compact-dock-button-min) + .8125rem)');
-  assert(read('responsive-polish.css').includes('padding-bottom: calc(var(--compact-dock-height) + 20px + env(safe-area-inset-bottom, 0px))'));
+  assert(read('responsive-polish.css').includes('padding-bottom: calc(var(--compact-dock-clearance, calc(var(--compact-dock-height) + env(safe-area-inset-bottom, 0px))) + 20px)'));
   for (const selector of ['#app #main .button', '#modal .button', '.cq-shell .cq-button', '.events-dialog .events-button', '.moderation-dialog .moderation-button']) {
     property(selector, 'min-width', '0');
     property(selector, 'max-width', '100%');
@@ -162,7 +162,8 @@ test('action labels and territory totals remain available without changing map s
   for (const rule of rules) {
     assert(!/hidden|clip/.test(rule.declarations.overflow || ''), 'New content rules must not conceal overflow');
     assert((!('height' in rule.declarations) || rule.declarations.height === 'auto') && !('max-height' in rule.declarations), 'Text rules must not force card heights');
-    assert(!('display' in rule.declarations) || rule.declarations.display !== 'none', 'Text rules must not hide existing controls');
+    const disclosureDecoration = 'html:not(.sengoku-desktop-fit) #app.chronicle-shell header.topbar.chronicle-ledger .ledger-disclosure:not([hidden]) > :is(.item-icon, span)';
+    assert(rule.declarations.display !== 'none' || rule.selectors.every(selector => selector === disclosureDecoration), 'Text rules may hide only the asset disclosure ornament/suffix, never existing controls');
   }
 });
 
@@ -182,6 +183,12 @@ test('phone breakpoints reserve brush-label height and a separate community slot
   const dockSelector = compactRoot + ' #app.chronicle-shell .sidebar-bottom';
   property(dockSelector, 'grid-template-columns', 'repeat(2,minmax(0,1fr)) minmax(0,1.6fr) repeat(3,minmax(0,1fr))', parseRules(read('navigation-ui.css')));
   assert(!narrow.some(rule => rule.selectors.includes(dockSelector) && rule.declarations['grid-template-columns']), 'Narrow text rules must retain the six-slot dock and its reserved community slot');
+  const headerPhone = rulesInMaxWidth(480);
+  const disclosure = 'html:not(.sengoku-desktop-fit) #app.chronicle-shell header.topbar.chronicle-ledger .ledger-disclosure:not([hidden])';
+  property(disclosure, 'min-width', '44px', headerPhone);
+  property(disclosure, 'min-height', '44px', headerPhone);
+  property(disclosure + ' > :is(.item-icon, span)', 'display', 'none', headerPhone);
+  assert.match(read('desktop-fit.js'), /setAttribute\('aria-label',expanded\?'資産欄をたたむ':'資産欄を開く'\)/, 'The shortened visual label must retain the full accessible action');
 });
 
 test('the ledger can reflow with its available width and has a fallback for oversized amounts', () => {
@@ -218,9 +225,21 @@ test('the clock, balances and controls share one header row on a landscape table
   property(group, 'grid-row', '1', wide);
   property(group, 'grid-template-columns', 'repeat(4,minmax(0,1fr)) minmax(0,.55fr) minmax(0,1fr)', wide);
   const header = parseRules(read('chronicle-game.css'));
-  property('#app #calendar', 'grid-row', '1', header);
+  property('#app.chronicle-shell .topbar.chronicle-ledger .calendar', 'grid-row', '1', header);
   property('#app.chronicle-shell .topbar.chronicle-ledger .header-actions', 'grid-column', '3', header);
   property('#app.chronicle-shell .topbar.chronicle-ledger .header-actions', 'grid-row', '1', header);
+});
+
+test('a collapsed wide phone ledger gives the calendar every column before its controls', () => {
+  const wide = scopedRules(/@media\s*\(min-width:\s*830px\)\s*\{/g, read('chronicle-game.css'));
+  const selector = 'html:not(.sengoku-desktop-fit) #app.chronicle-shell .chronicle-ledger:has(.header-balances[hidden]) .calendar';
+  const placement = declarations(selector, wide)['grid-column'].split('/').map(Number);
+  for (const columns of [2, 3]) {
+    const [start, end] = placement.map(line => line < 0 ? columns + 2 + line : line);
+    assert.equal(start, 1);
+    assert.equal(end, columns, 'A collapsed ledger must use the spare columns and stop before the last action column');
+  }
+  assert.equal(declarations(selector, wide).display, undefined, 'Collapsing assets must preserve the calendar content layout');
 });
 
 // A focused used-value check for the shared tablet dialog. These three modal

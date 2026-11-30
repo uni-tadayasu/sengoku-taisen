@@ -53,6 +53,7 @@ test('developed surplus is listed after unchanged fees and the header displays t
  h.host.innerHTML='<div id="resources"></div><div id="calendar"></div><div id="clan-panel"></div><button id="sound-button"></button>'+h.c.economyPanel('army');h.c.renderHeader();const income=h.game.income();
  for(const key of D.resources){assert(income.surplusAdjustment[key]>0);assert.equal(income.net[key],income.gross[key]-income.troopUpkeep[key]-income.facilityUpkeep[key]-income.surplusAdjustment[key]);assert.equal(h.doc.querySelector(`[data-economy-rate="surplusAdjustment"][data-economy-resource="${key}"]`).textContent,signed(income.surplusAdjustment[key],true));assert.equal(h.doc.querySelector(`#header-gain-${key}`).textContent,signed(income.net[key]));assert.match(h.doc.querySelector(`#header-resource-${key}`).title,/余剰生産の調整/);}
  assert.match(h.host.textContent,/次回の修復費を含めた見込み/);assert.match(h.host.textContent,/現在の備蓄・報酬は、この調整で減りません/);
+ assert.match(h.host.textContent,/増産分の少なくとも40%を残す/,'the explanation follows the active engine economy rule');
 });
 
 test('large armies show explicit negative gold and rice net costs, while zero troop material costs stay zero',()=>{

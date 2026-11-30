@@ -224,7 +224,13 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // +19,317 / +4,975 over v5.46.1 (about 0.46% / 0.43%). No media, fonts or
 // runtime dependencies are added. Keep 681 raw / 1,245 gzip bytes of
 // headroom; these measurements do not establish a loading-time claim.
-const rawBudget=4243500,gzipBudget=1167500;
+// v5.48 fixes the responsive header/dock stacking, measures dock clearance,
+// tracks resized input viewports, adjusts the existing surplus curve and
+// adds the derived Inji role through the shared office renderer.
+// Measured: 4,246,356 raw / 1,167,095 gzip (+3,537 / +840 from v5.47).
+// No media or runtime dependencies are added. Retain only 644 raw / 405 gzip
+// bytes of headroom; this budget does not imply device loading latency.
+const rawBudget=4247000,gzipBudget=1167500;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');

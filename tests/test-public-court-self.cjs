@@ -83,6 +83,21 @@ test('an explicit server null removes an office from own pages without changing 
   assert.equal(slot.innerHTML,'');assert.doesNotMatch(h.entries.render(),/public-court-title/);
   assert.match(h.entries.render(),/正五位下/);
 });
+test('Inji updates self rank details and disappears on release without removing another office',()=>{
+  const h=harness(),slot=h.node(A),button=h.entry(),inji={title:'院司',kind:'inji'};
+  h.connect(A,{...official,vassalOffice:inji});h.entries.show();h.entries.refresh();
+  assert.match(slot.innerHTML,/京都御所の正式官職：左大臣/);assert.match(slot.innerHTML,/役職：院司/);
+  assert.match(h.entries.render(),/正五位下/);assert.match(button.attrs['aria-label'],/左大臣.*院司/);
+  assert.match(h.scope.__modal.body,/public-court-title">院司/);
+  const old=h.court.beginRequest(),current=h.court.beginRequest(),key=h.entries.key();
+  h.court.update({id:A,courtOffice:official},{requestSequence:current});h.entries.refresh();
+  assert.match(slot.innerHTML,/左大臣/);assert.doesNotMatch(slot.innerHTML,/院司/);assert.match(h.entries.render(),/正五位下/);
+  assert.notEqual(h.entries.key(),key);assert.doesNotMatch(h.scope.__modal.body,/院司/);
+  h.court.update({id:A,courtOffice:{...official,vassalOffice:inji}},{requestSequence:old});
+  assert.doesNotMatch(slot.innerHTML,/院司/,'A delayed acceptance response must not revive the released role');
+  h.transport.acceptUser({...h.transport.s.user,courtOffice:inji});assert.match(slot.innerHTML,/院司/);
+  h.transport.acceptUser({...h.transport.s.user,courtOffice:null});assert.equal(slot.innerHTML,'');assert.match(h.entries.render(),/正五位下/);
+});
 test('disconnect clears self immediately and only a new response can restore its office',()=>{
   const h=harness(),slot=h.node(A),other=h.node(B,false);h.connect();h.court.update({id:B,name:'他の領主',courtOffice:official});
   const pending=h.court.beginRequest();h.transport.connected(false);

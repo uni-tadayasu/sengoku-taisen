@@ -7,7 +7,7 @@
   const RESOURCES = ['gold', 'rice', 'wood', 'stone'];
   const ASSET_CAP = 100000000;
   const MAX_CONCURRENT_MARCHES = 3;
-  const ECONOMY_RULES=Object.freeze({surplusThresholds:Object.freeze({gold:5000,rice:9000,wood:3000,stone:2500}),surplusMarginalRetention:.25,upgradeMultiplierCap:16,recruitReserveMonths:2,recruitReserveMinimum:Object.freeze({gold:500,rice:1000})});
+  const ECONOMY_RULES=Object.freeze({surplusThresholds:Object.freeze({gold:5000,rice:9000,wood:3000,stone:2500}),surplusMarginalRetention:.4,upgradeMultiplierCap:16,recruitReserveMonths:2,recruitReserveMinimum:Object.freeze({gold:500,rice:1000})});
   function balanceSurplus(rawNet){
     const net={},surplusAdjustment={},retention=ECONOMY_RULES.surplusMarginalRetention;
     for(const key of RESOURCES){const raw=rawNet[key],threshold=ECONOMY_RULES.surplusThresholds[key];net[key]=raw>threshold?Math.floor(threshold+(raw-threshold)*retention+threshold*(1-retention)*Math.log(raw/threshold)):raw;surplusAdjustment[key]=raw-net[key];}

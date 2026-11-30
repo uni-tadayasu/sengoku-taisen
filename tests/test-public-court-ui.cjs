@@ -164,4 +164,41 @@ test('secondary appointment updates preserve primary artwork and remove only the
   assert.equal(court.selfText(id),'参議（京都御所の正式官職）');
  }finally{delete global.document;delete global.SengokuStableDOM;delete global.SengokuSocial;}
 });
+test('server-projected Inji is a separate role and preserves formal and appointed offices',()=>{
+ const inji={title:'院司',kind:'inji'},formal={title:'右大臣',kind:'official',jurisdiction:'kyoto'},appointed={title:'参議',kind:'official',jurisdiction:'external',appointedBy:'cloistered-emperor'};
+ assert.deepEqual(court.normalize(inji),inji);
+ const html=court.badge({courtOffice:inji});
+ assert.match(html,/aria-label="役職：院司"/);assert.match(html,/data-court-seal="inji"/);
+ assert.match(html,/public-court-linework-only/);assert.doesNotMatch(html,/<img|正式官職|任命官職|運営|スタッフ/);
+ assert.equal(court.text({courtOffice:inji}),'院司');
+ for(const primary of [formal,appointed]){
+  const value={...primary,...(primary===formal?{appointedOffice:appointed}:{}),vassalOffice:{...inji,token:'private',isStaff:true,appointedOffice:formal}};
+  const normalized=court.normalize(value);
+  assert.deepEqual(normalized,{...primary,...(primary===formal?{appointedOffice:appointed}:{}),vassalOffice:inji});
+  const text=court.text({courtOffice:value});
+  assert.equal(text,(primary===formal?'右大臣（京都御所の正式官職） · ':'')+'参議（法皇による任命官職） · 院司');
+  assert.equal((court.badge({courtOffice:value}).match(/data-court-seal="inji"/g)||[]).length,1);
+  assert(!JSON.stringify(normalized).includes('private'));assert(!Object.hasOwn(normalized.vassalOffice,'isStaff'));
+ }
+ assert.deepEqual(court.normalize({...inji,vassalOffice:inji}),inji,'A duplicate role must not add a second badge');
+});
+test('lineage, suzerainty names and malformed role payloads cannot invent an Inji badge',()=>{
+ const primary={title:'左大臣',kind:'official',jurisdiction:'external'};
+ for(const vassalOffice of [{title:'院司',kind:'official'},{title:'天皇',kind:'emperor'},{title:'<img src=x>',kind:'inji'},{title:'院司'},true])assert.deepEqual(court.normalize({...primary,vassalOffice}),primary);
+ assert.equal(court.normalize({title:'院司',kind:'official'}),null);
+ assert.equal(court.badge({id:'u_inji',title:'院司',isInji:true,vassalOffice:{title:'院司',kind:'inji'},courtRelations:{suzerain:{id:'u_lord',name:'法皇',courtOffice:{title:'法皇',kind:'cloistered-emperor'}}}}),'');
+ assert.equal(court.normalize({vassalOffice:{title:'院司',kind:'inji'}}),null);
+});
+test('public relation rosters label each vassal and suzerain with only their own verified office',()=>{
+ const inji={title:'院司',kind:'inji'},lord={id:'u_retired',name:'上皇の領主',courtOffice:{title:'上皇',kind:'retired-emperor'}};
+ const player={id:'u_subject',courtOffice:inji,courtRelations:{suzerain:lord,vassals:[],vassalCount:0}};
+ const servantMarkup=court.relationsMarkup(player);
+ assert.match(servantMarkup,/data-court-player="u_retired"/);assert.match(servantMarkup,/役職：上皇/);assert.doesNotMatch(servantMarkup,/院司/);
+ const roster={...lord,courtRelations:{suzerain:null,vassals:[{id:player.id,name:'配下<甲>',courtOffice:{...inji,token:'secret'}}],vassalCount:1}};
+ const normalized=court.relations(roster),markup=court.relationsMarkup(roster);
+ assert.deepEqual(normalized.vassals[0].courtOffice,inji);assert.match(markup,/data-court-player="u_subject"/);assert.match(markup,/役職：院司/);assert.match(markup,/配下&lt;甲&gt;/);assert.doesNotMatch(markup,/secret|役職：上皇/);
+ court.update({id:player.id,name:'以前の役職',courtOffice:inji});
+ roster.courtRelations.vassals[0].courtOffice=null;
+ assert.doesNotMatch(court.relationsMarkup(roster),/院司/,'An explicit current null must beat a previously cached role');
+});
 console.log(`${count} public court badge and relationship rendering scenarios passed.`);
