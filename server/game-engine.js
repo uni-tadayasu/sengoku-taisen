@@ -622,20 +622,19 @@
     const roster=Array.isArray(options.officers)?options.officers:root.SENGOKU_OFFICERS||[];
     const officerMap=new Map(roster.map(officer=>[officer.id,officer]));
     const owned=[...new Set(Array.isArray(s.officers)?s.officers:[])].filter(id=>officerMap.has(id));
-    const ownedSet=new Set(owned),highestRanks=new Map();
-    for(const key of Array.isArray(s.officerVariants)?s.officerVariants:[]){
-      if(typeof key!=='string')continue;
-      const at=key.lastIndexOf(':'),id=key.slice(0,at),rank=key.slice(at+1),index=RANKS.indexOf(rank);
-      if(at<1||!ownedSet.has(id)||index<0)continue;
-      highestRanks.set(id,Math.max(index,highestRanks.get(id)??-1));
-    }
+    const ownedSet=new Set(owned),highestRanks=new Map(),variants=new Set(Array.isArray(s.officerVariants)?s.officerVariants:[]);
     // The collection contributes a count and its top 30 ranks. Only the three
     // active commanders and appointed governors need ability calculations;
     // copying every owned officer on each production tick does unrelated work.
     // Everything here is scoped to this read so direct rank/role edits are fresh.
+    // A collection can hold all eight paintings of each officer. A fresh set
+    // lets each officer stop at the highest match instead of parsing every
+    // painting and rebuilding that officer's maximum on every production tick.
     const rankCounts=Array(RANKS.length).fill(0);
     for(const id of owned){
-      const base=officerMap.get(id),rankIndex=highestRanks.get(id)??Math.max(0,RANKS.indexOf(base.rank||base.rarity));
+      const base=officerMap.get(id);let rankIndex=-1;
+      if(typeof id==='string'&&id.length)for(let index=RANKS.length-1;index>=0;index--)if(variants.has(`${id}:${RANKS[index]}`)){rankIndex=index;break;}
+      if(rankIndex<0)rankIndex=Math.max(0,RANKS.indexOf(base.rank||base.rarity));
       highestRanks.set(id,rankIndex);rankCounts[rankIndex]++;
     }
     const ability=(id,stat)=>evaluationNumber(evaluationNumber(officerMap.get(id)[stat],100)+RANK_BONUSES[RANKS[highestRanks.get(id)]],100);
@@ -1744,7 +1743,7 @@
     ownedCastles(){return this.ownedCastleIds().map(id=>this.castle(id));}
     upgradeCastleCount(){return CASTLES.reduce((count,castle)=>count+(this.canOwnCastle(castle.id)&&castle.id!==RETIRED_BASE_ID&&!(this.isStaff&&castle.id===STAFF_BASE_ID)&&this.state.castles[castle.id]?.owner===this.state.clan?1:0),this._courtEstateLevelAt()>0?1:0);}
     upgradeCostMultiplier(){return upgradeCostMultiplier(this.upgradeCastleCount());}
-    scaleUpgradeCost(cost,kind='construction'){const scaled=scaleUpgradeCost(cost,this.upgradeCastleCount());if(scaled===null)return null;const effects=this.getWorldRuleEffects(),percent=kind==='research'?(effects.researchCostPercent??effects.constructionCostPercent):effects.constructionCostPercent;if(percent)for(const key of RESOURCES)if(Object.hasOwn(scaled,key))scaled[key]=Math.ceil(scaled[key]*(100+percent)/100);return scaled;}
+    scaleUpgradeCost(cost,kind='construction',pricing){const scaled=scaleUpgradeCost(cost,pricing?.castleCount??this.upgradeCastleCount());if(scaled===null)return null;const effects=pricing?.effects??this.getWorldRuleEffects(),percent=kind==='research'?(effects.researchCostPercent??effects.constructionCostPercent):effects.constructionCostPercent;if(percent)for(const key of RESOURCES)if(Object.hasOwn(scaled,key))scaled[key]=Math.ceil(scaled[key]*(100+percent)/100);return scaled;}
     adjacentTargets(){const ids=new Set();for(const ownId of this.ownedCastleIds())for(const id of CASTLE_BY_ID[ownId].neighbors)if((this.canOwnCastle(id)||id===DEPUTY_BASE_ID)&&this.state.castles[id].owner!==this.state.clan)ids.add(id);return [...ids].map(id=>this.castle(id));}
     attackTargets(){return this.ownedCastleIds().length?CASTLES.filter(c=>(this.canOwnCastle(c.id)||c.id===DEPUTY_BASE_ID)&&this.state.castles[c.id].owner!==this.state.clan).map(c=>this.castle(c.id)):[];}
     canManageRetainedDomestic(){return Boolean(this.isSento&&this.isDeputy&&this.state.home===RETIRED_BASE_ID&&[RETIRED_BASE_ID,DEPUTY_BASE_ID].every(id=>this.state.castles[id]?.owner===this.state.clan));}
@@ -2025,7 +2024,18 @@
       // because a developed town produces more than the ordinary savings rate.
       return{...net,upkeep:maintenance.totalUpkeep.rice,grossRice,rankRiceBonus,gross,rawNet,surplusAdjustment,operatingNet,repairUpkeep,repair,net,troopUpkeep:maintenance.troopUpkeep,facilityUpkeep:maintenance.facilityUpkeep,governorCount:maintenance.governorCount,governorSalary:maintenance.governorSalary,totalTroops:maintenance.totalTroops,troopBreakdown:maintenance.troops,facilityLevels:maintenance.facilities};
     }
-    costs(id,fromLevel){const b=BUILDINGS.find(b=>b.id===id);if(fromLevel===undefined){const jobs=this.isStaff?STAFF_VIEW.get(this)?.base.jobs||[]:this.isSentoDomestic()?this._ensureSentoDevelopment().jobs:this.state.jobs;fromLevel=Math.max(this.isSentoDomestic()?this.buildingLevel(id):this.state.buildings[id]??0,...jobs.filter(j=>j.kind==='building'&&j.id===id).map(j=>j.targetLevel));}if(!b||!Number.isSafeInteger(fromLevel)||fromLevel<0||(this.isSentoDomestic()?(!SENTO_BUILDING_SET.has(id)||fromLevel>=Number.MAX_SAFE_INTEGER):fromLevel>32))return null;const level=fromLevel,mult=1+level*.32+level*level*.025,turns=level>=16?3:level>=6||id==='keep'?2:1;return this.scaleUpgradeCost({gold:Math.round(b.base.gold*mult),wood:Math.round(b.base.wood*mult),stone:Math.round(b.base.stone*mult),rice:0,turns,seconds:turns*60});}
+    buildingCosts(ids=this.buildingCatalog().map(building=>building.id)){
+      if(!ids.length)return new Map();
+      // Prices in one displayed ledger share the same ownership, law and job
+      // snapshot. Keep it local to this read: captures, role changes, imports
+      // and even in-place queue edits must affect the very next quote.
+      const sento=this.isSentoDomestic(),levels=sento?this._ensureSentoDevelopment().buildings:this.state.buildings;
+      const jobs=this.isStaff?STAFF_VIEW.get(this)?.base.jobs||[]:sento?this._ensureSentoDevelopment().jobs:this.state.jobs,queued=new Map();
+      for(const job of jobs)if(job.kind==='building')queued.set(job.id,Math.max(queued.get(job.id)??-Infinity,job.targetLevel));
+      const pricing={castleCount:this.upgradeCastleCount(),effects:this.getWorldRuleEffects()};
+      return new Map(ids.map(id=>[id,this.costs(id,Math.max(levels[id]??0,queued.get(id)??-Infinity),pricing)]));
+    }
+    costs(id,fromLevel,pricing){const b=BUILDINGS.find(b=>b.id===id);if(fromLevel===undefined){const jobs=this.isStaff?STAFF_VIEW.get(this)?.base.jobs||[]:this.isSentoDomestic()?this._ensureSentoDevelopment().jobs:this.state.jobs;fromLevel=Math.max(this.isSentoDomestic()?this.buildingLevel(id):this.state.buildings[id]??0,...jobs.filter(j=>j.kind==='building'&&j.id===id).map(j=>j.targetLevel));}if(!b||!Number.isSafeInteger(fromLevel)||fromLevel<0||(this.isSentoDomestic()?(!SENTO_BUILDING_SET.has(id)||fromLevel>=Number.MAX_SAFE_INTEGER):fromLevel>32))return null;const level=fromLevel,mult=1+level*.32+level*level*.025,turns=level>=16?3:level>=6||id==='keep'?2:1;return this.scaleUpgradeCost({gold:Math.round(b.base.gold*mult),wood:Math.round(b.base.wood*mult),stone:Math.round(b.base.stone*mult),rice:0,turns,seconds:turns*60},'construction',pricing);}
     upgrade(id){
       if(this.isStaff)return fail('共同普請は通信で全スタッフへ反映します。');
       const g=this._guard();if(g)return g;

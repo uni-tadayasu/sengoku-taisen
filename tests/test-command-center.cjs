@@ -115,7 +115,7 @@ test('background refresh does not traverse a retained closed ledger',()=>{
   const source=fs.readFileSync(require.resolve('../app.js'),'utf8'),start=source.indexOf('  function refreshEconomyPanels('),end=source.indexOf('\n  }',start);
   let scans=0;
   const panel={closest:()=>({}),querySelectorAll(){scans++;throw Error('Closed ledger should be dormant');}};
-  const scope={document:{querySelectorAll:()=>[panel]}};vm.createContext(scope);vm.runInContext(source.slice(start,end+4),scope);
+  const scope={window:{},document:{querySelectorAll:()=>[panel]}};vm.createContext(scope);vm.runInContext(source.slice(start,end+4),scope);
   for(let i=0;i<30;i++)scope.refreshEconomyPanels({});
   assert.equal(scans,0);
 });

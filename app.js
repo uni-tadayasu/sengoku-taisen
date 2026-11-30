@@ -385,7 +385,7 @@
     // Shared construction may complete between personal job events. Staff
     // keep their verified projected rank and castle display on those ticks.
     if(clockOnly&&!game.isStaff&&activeModal!=='player-evaluation')return;
-    const evaluation=getEvaluation(),owned=game.ownedCastles().length,target=game.unificationTarget?.()||data.castles.length,leader=clanInfo().leader;
+    const evaluation=getEvaluation(),owned=game.ownedCastleIds?.().length??game.ownedCastles().length,target=game.unificationTarget?.()||data.castles.length,leader=clanInfo().leader;
     const lineage=syncAccess.linked&&syncAccess.ready&&!syncAccess.rolePending&&!syncAccess.banned?window.SengokuPublicCourt?.lineage?.(window.SengokuSocial?.getUser?.()):null;
     const visibleClan=lineage?.imperialHouseName||lineage?.houseName||(lineage?'家柄を選択してください':s.clan),clanCaption=lineage?lineage.className+(lineage.imperialHouseName?' · '+lineage.houseName:' · 京都御所'):leader+' の治世';
     if(!clockOnly)refreshTouchHeaderStatus();
@@ -983,12 +983,13 @@
     return `<section class="panel economy-panel ${scope==='army'?'economy-panel-compact':''}" data-economy-panel="${scope}" aria-labelledby="economy-title-${scope}"><div class="panel-heading"><h2 id="economy-title-${scope}">毎月の収支</h2>${icon('scroll')}</div>${worldNotice}<div class="economy-total"><span>維持費の対象となる兵</span><strong><span data-economy-total>${num(income.totalTroops)}</span><small>人</small></strong></div><div class="economy-resources">${Object.entries(resNames).map(([key,label])=>`<article class="economy-resource" data-stable-key="economy-${scope}-${key}"${scope==='details'?` id="economy-resource-${key}" data-economy-resource-panel="${key}" role="tabpanel" aria-labelledby="economy-tab-${key}" tabindex="0"`:''}><h3>${icon(resIcons[key],key)}${label}</h3><dl>${[['gross','生産'],['troopUpkeep','兵の維持費'],['facilityUpkeep','施設・城の維持費'],['governorSalary','奉行の給与'],['surplusAdjustment','余剰生産の調整'],['repairUpkeep','拠点の修復費（見込）'],['net','差引（見込）']].map(([kind,title])=>`<div class="economy-row ${kind==='net'?'economy-net':''}"><dt>${title}</dt><dd data-economy-rate="${kind}" data-economy-resource="${key}" class="${kind==='net'&&income.net[key]<0?'is-negative':''}">${economyNumber(income[kind][key],kind)}</dd></div>${key==='rice'&&kind==='gross'?`<div class="economy-row economy-rank-rice"><dt>うち位階加算 <span data-rank-rice-bonus="percent">+${num(income.rankRiceBonus.percent)}%</span></dt><dd data-rank-rice-bonus="amount">${economyNumber(income.rankRiceBonus.amount,'gross')}</dd></div>`:''}`).join('')}</dl></article>`).join('')}</div><details class="economy-details"><summary>位階加算・維持費・給与の内訳</summary><h3>位階と兵糧</h3><p><span data-rank-rice-bonus="rankName">${esc(income.rankRiceBonus.rankName)}</span>では施設などの兵糧生産に<span data-rank-rice-bonus="percent">+${num(income.rankRiceBonus.percent)}%</span>を加算。上の「生産」に含まれている、維持費と余剰生産の調整前の値です。位階に追従し、備蓄・報酬には加算しません。</p><h3>奉行の給与</h3><dl class="economy-breakdown"><div><dt>任命中の奉行</dt><dd><span data-economy-governors>${num(income.governorCount)}</span>人</dd></div><div><dt>1人の月給</dt><dd>金銭 ${num(data.maintenance.governorMonthlyGold)}</dd></div></dl><p>建設済み施設の奉行に、在任時間に応じて金銭を支払います。解除・軍団への異動後は、その武将の給与はかかりません。</p><h3>現在の兵数</h3><dl class="economy-breakdown">${troops.map(([key,label])=>`<div><dt>${label}</dt><dd><span data-economy-troops="${key}">${num(income.troopBreakdown[key])}</span>人</dd></div>`).join('')}</dl><h3>維持している完成レベル</h3><dl class="economy-breakdown">${levels.map(([key,label])=>`<div><dt>${label}</dt><dd>計 <span data-economy-levels="${key}">${num(income.facilityLevels[key])}</span></dd></div>`).join('')}<div><dt>完成レベルの合計</dt><dd><span data-economy-levels="totalLevels">${num(income.facilityLevels.totalLevels)}</span></dd></div></dl><p>施設・城の完成レベルと所有する城の数に応じた維持費です。未完成の普請・予約分は含みません。</p></details>${scope==='details'?'<details class="economy-rules"><summary>収支・自動減兵・修復の仕組み</summary>':''}<p class="economy-note">維持費・給与を引いた後の余剰が大きいほど、増える資産を緩やかに調整します。増産分の少なくとも${num(game.constructor.economyRules.surplusMarginalRetention*100)}%を残す計算により、大きな領国でも施設強化の効果が続きます（端数切り捨て）。少額の収入・赤字・現在の備蓄・報酬は、この調整で減りません。差引は現在の生産・維持費と、次回の修復費を含めた見込みです。</p><p class="economy-note">所持兵糧が残っている間は、兵糧収支が赤字でも備蓄を消費して兵を維持します。ゲーム内の月替わりに1回、所持兵糧が0で兵糧収支が赤字の場合、または金銭収支が赤字の場合に、手持ちの兵、本拠を優先した城の守備兵、支拠点の兵の順で必要な人数だけ減らします。画面を閉じていた間も各月の残高で判定します。月の途中では自動減兵せず、施設維持費は変わりません。</p><p class="economy-note">自領の城と稼働中の支拠点は、月替わりに最大耐久の10%まで修復します。回復100につき木材5・石材4を使い、修復した分だけ支払います。月途中の損傷は経過時間で按分し、資材が不足する場合は各拠点の必要量に応じて回復を配分します。満タン・未完成・陥落中の拠点には日常の修復費はかかりません。陥落した支拠点の復旧工事は、開始時の見積額で精算します。</p><p class="economy-note">1倍速では60秒で1か月。生産・維持費・奉行の給与は経過時間に応じて反映し、残高は0未満になりません。勾玉・威信は維持費の対象外です。</p>${scope==='details'?'</details>':''}</section>`;
   }
   function refreshEconomyPanels(income){
-    for(const node of document.querySelectorAll('[data-rank-rice-bonus]')){
+    const nodes=selector=>window.SengokuLiveDOM?.nodes?.(selector)||document.querySelectorAll(selector);
+    for(const node of nodes('[data-rank-rice-bonus]')){
       if(node.closest?.('[hidden],[inert],dialog:not([open])'))continue;
       const field=node.dataset.rankRiceBonus,bonus=income.rankRiceBonus,value=bonus?.[field],text=field==='percent'?`+${num(value)}%`:field==='amount'?economyNumber(value,'gross'):String(value||'無位');
       if(node.textContent!==text)node.textContent=text;
     }
-    const panels=document.querySelectorAll('[data-economy-panel]');if(!panels.length)return;
+    const panels=nodes('[data-economy-panel]');if(!panels.length)return;
     for(const panel of panels){
       if(panel.closest?.('[hidden],[inert],dialog:not([open])'))continue;
       for(const node of panel.querySelectorAll('[data-economy-rate]')){
@@ -1304,7 +1305,7 @@
     if(s.command<1)return{ok:false,state:'command',reason:'指令が1回必要です。1倍速では20秒ごとに1回復します。'};
     const occupied=usedSlots??constructionCount(Boolean(game.isStaff)),slots=game.constructionSlots();
     if(!queue.length&&occupied>=slots)return{ok:false,state:'slots',reason:`普請枠は${occupied} / ${slots}件を使用中です。施設・城郭・支拠点のいずれかの完成をお待ちください。`};
-    const price=cost||game.costs(id),missing=Object.keys(resNames).filter(key=>s.resources[key]<(price?.[key]||0));
+    const price=(typeof cost==='function'?cost(id):cost)||game.costs(id),missing=Object.keys(resNames).filter(key=>s.resources[key]<(price?.[key]||0));
     if(missing.length)return{ok:false,state:'resources',reason:`${missing.map(key=>resNames[key]).join('・')}が不足しています。上の費用欄で不足量を確認できます。`};
     return{ok:writable,state:'available',reason:queue.length?'指令1回と表示の資源を支払い、前の工事に続く1段階を予約します。追加の普請枠は使いません。':'指令1回と表示の資源を支払い、普請1枠を使って建設・増築します。'};
   }
@@ -1318,7 +1319,7 @@
   let worldMapController=null,worldMapElement=null,worldMapMarchUnsubscribe=null,worldMapMarchGeneration=0,fieldController=null,roamingController=null,covertController=null,courtController=null,courtManagementRequested=false,courtNotificationRequested='',courtNegotiationTarget='';
   let regionalAttackRegion='all',regionalAttackQuery='',regionalAttackSourceCastleId='',regionalAttackSignature='';
   function campaignOwnerInfo(c){
-    const info=window.SengokuTerritoryOwners?.describe?.(c?.id);
+    const info=window.SengokuTerritoryOwners?.read?.(c?.id)||window.SengokuTerritoryOwners?.describe?.(c?.id);
     if(info)return info;
     return c?.id===staffBaseId?{status:'shared',label:'朝廷の共同領地',relation:'shared',owners:[],detail:'京都御所は朝廷の共同拠点です。'}:{status:'unknown',label:'領主情報を確認中',relation:'unknown',owners:[],detail:'公開されている領主の情報を確認しています。'};
   }
@@ -2646,6 +2647,14 @@
       const quotes=game.canRecruitOfficers(recruitIds);recruitIds.forEach((id,index)=>officerChecks.set(id,quotes[index]));
     }
     const recruitInfo=id=>{if(!officerChecks.has(id))officerChecks.set(id,game.canRecruitOfficer(id));return officerChecks.get(id);};
+    // A facility page can show many upgrade controls. Share one fresh quote
+    // batch for this paint; the next paint and the actual click recheck state.
+    // Resolve lazily so locked/completed pages do not calculate unused prices.
+    let buildingPrices;
+    const buildingPrice=id=>{
+      if(buildingPrices===undefined)buildingPrices=game.buildingCosts?.([...new Set(actionNodes.filter(node=>node.dataset.action==='upgrade').map(node=>node.dataset.id))])||null;
+      return buildingPrices?.get(id);
+    };
     let constructionView;
     const construction=()=>{
       if(constructionView)return constructionView;
@@ -2663,7 +2672,7 @@
         case 'relocate-confirm':{const reason=relocationBlock(relocationView),status=$('#relocate-sync-status'),dismiss=$('#relocate-dismiss'),dismissLabel=relocationBusy||relocationView.pending?'閉じる':'やめる';if(dismiss&&dismiss.textContent!==dismissLabel)dismiss.textContent=dismissLabel;const visible=window.SengokuSyncNotices?.visibleText?.(reason)??reason;if(status&&status.textContent!==visible)status.textContent=visible;disabled=Boolean(reason);break;}
         case 'start-new':disabled=!canStartNew()||residencyStartPending||(!game.isAdmin&&!game.isStaff&&!game.isDeputy&&!game.isSento&&newResidencyMode!=='local'&&syncAccess.linked&&newResidencyLoading)||!admissionCastleAllowed(game.isAdmin?'edo':game.isStaff?staffBaseId:game.isSento?'sento_gosho':game.isDeputy?'kagoshima':$('#new-start-castle')?.value||newStartCastle);break;
         case 'upgrade':{
-          const view=construction(),shared=game.isStaff?1:0,availability=buildingAvailability(id,{chain:view.chains.get(id+':'+shared)||[],usedSlots:view.counts[shared],writable});disabled=!availability.ok;
+          const view=construction(),shared=game.isStaff?1:0,availability=buildingAvailability(id,{cost:buildingPrice,chain:view.chains.get(id+':'+shared)||[],usedSlots:view.counts[shared],writable});disabled=!availability.ok;
           const reason=$('#building-order-reason-'+id),section=reason?.closest?.('[data-building-availability]');
           if(reason&&reason.textContent!==availability.reason)reason.textContent=availability.reason;
           if(section){

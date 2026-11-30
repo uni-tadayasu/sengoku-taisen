@@ -6,7 +6,8 @@
   '#new-start-castle,#new-difficulty,.clan-choice,[data-action="choose-residency-mode"],[data-action="residency-retry"]',
   '[data-magatama-balance]','[data-cost-resource]','[data-branch-commands]',
   '[data-army-health-stat]','[data-army-health-stat-bar]','[data-job-clock]','[data-job-progress]',
-  '[data-officer-health]','[data-durability-live]'
+  '[data-officer-health]','[data-durability-live]',
+  '[data-rank-rice-bonus]','[data-economy-panel]'
  ];
  const dependencies=selector=>new Set([
   ...Array.from(selector.matchAll(/\[([\w-]+)/g),match=>match[1]),
@@ -14,6 +15,11 @@
  ]);
  function create(document,Observer=global.MutationObserver){
   const cache=new Map(),supported=new Map(selectors.map(selector=>[selector,dependencies(selector)]));
+  const affectedBy=new Map();
+  for(const [selector,names]of supported)for(const name of names){
+   if(!affectedBy.has(name))affectedBy.set(name,[]);
+   affectedBy.get(name).push(selector);
+  }
   let disposed=false;
   const belongs=node=>node?.isConnected!==false&&(document.body?.contains?.(node)??true);
   const matches=(node,selector)=>node?.nodeType===1&&node.matches?.(selector);
@@ -22,7 +28,12 @@
    const added=new Set(),attributes=new Map();let removed=false;
    for(const record of records){
     if(record.type==='attributes'){
-     let names=attributes.get(record.target);if(!names){names=new Set();attributes.set(record.target,names);}names.add(record.attributeName);
+     // Most live mutations are unrelated decoration classes. Route each
+     // attribute only to selectors that depend on it, not every cached meter.
+     for(const selector of affectedBy.get(record.attributeName)||[]){
+      if(!cache.has(selector))continue;
+      let nodes=attributes.get(selector);if(!nodes){nodes=new Set();attributes.set(selector,nodes);}nodes.add(record.target);
+     }
     }else{
      for(const node of record.addedNodes||[])if(node.nodeType===1)added.add(node);
      if(Array.from(record.removedNodes||[]).some(node=>node.nodeType===1))removed=true;
@@ -40,11 +51,12 @@
     let nested=false;for(let parent=node.parentNode;parent;parent=parent.parentNode)if(added.has(parent)){nested=true;break;}
     if(!nested)roots.push(node);
    }
+   if(!roots.length&&!removed&&!attributes.size)return;
    for(const [selector,nodes]of cache){
+    if(!roots.length&&!removed&&!attributes.has(selector))continue;
     if(removed)for(const node of nodes)if(!belongs(node))nodes.delete(node);
     for(const root of roots){if(matches(root,selector))nodes.add(root);for(const node of root.querySelectorAll?.(selector)||[])nodes.add(node);}
-    const needed=supported.get(selector);
-    for(const [node,names]of attributes)if(Array.from(names).some(name=>needed.has(name))){
+    for(const node of attributes.get(selector)||[]){
      if(belongs(node)&&matches(node,selector))nodes.add(node);else nodes.delete(node);
     }
    }

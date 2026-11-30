@@ -2,13 +2,33 @@
 (function(global){
 'use strict';
 const NAME_KEY='sengoku-device-name-v1',PENDING_KEY='sengoku-sync-pending-v1';
+function orderedSnapshot(value){
+ if(!value||typeof value!=='object')return value;
+ if(Array.isArray(value)){
+  // Officer ids, variants and other primitive lists already have canonical
+  // order. Retain those isolated snapshot arrays for native JSON encoding;
+  // copy only arrays containing records whose property order must change.
+  let next=null;
+  for(let i=0;i<value.length;i++)if(value[i]&&typeof value[i]==='object'){
+   if(!next)next=value.slice();next[i]=orderedSnapshot(value[i]);
+  }
+  return next||(typeof value.toJSON==='function'?value.map(orderedSnapshot):value);
+ }
+ const next={};
+ for(const key of Object.keys(value).sort()){
+  const item=orderedSnapshot(value[key]);
+  // Match Object.fromEntries for a data key named __proto__ as well.
+  if(key==='__proto__')Object.defineProperty(next,key,{value:item,enumerable:true,configurable:true,writable:true});
+  else next[key]=item;
+ }
+ return next;
+}
 function fingerprint(save){
  if(!save||typeof save!=='object'||!save.state||typeof save.state!=='object')return'';
- const sorted=value=>Array.isArray(value)?value.map(sorted):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,sorted(value[key])])):value;
  // Household strength has its own roster revision. Admissions and departures
  // must not invalidate the pending edits attached to this personal save.
  const {retainerSupport,...personalState}=save.state;
- return JSON.stringify(sorted(personalState));
+ return JSON.stringify(orderedSnapshot(personalState));
 }
 function hash(value){let a=2166136261,b=3339675911;const imul=Math.imul;for(let i=0;i<value.length;i++){const code=value.charCodeAt(i);a=imul(a^code,16777619);b=imul(b^code,2246822519);}return(a>>>0).toString(16)+':'+(b>>>0).toString(16);}
 // The server may project an earned, permanent reward before the personal save
@@ -471,8 +491,9 @@ function create(options={}){
    const worldRulesVersion=Number(global.SengokuEngine?.worldRulesVersion)||0;
    finishUpkeep=currentBridge?.beginUpkeepSync?.()||null;
    const result=await request(g,'/sync',{method:'PUT',data:{deviceId:device.id,revision,save,maintenanceRulesVersion,worldRulesVersion,...(Number.isSafeInteger(maintenanceRevision)?{maintenanceRevision}:{}),...(typeof courtEstateProof==='string'?{courtEstateProof}:{})},keepalive});if(!result)return{ok:false};
-   if(!Number.isSafeInteger(result.revision)||result.revision<=revision||!fingerprint(result.save))throw Error('自動保存の結果を確認できませんでした。');
-   const estateReplay=courtEstateReplayRequired(result);setRole(result);const journal=finishUpkeep?.(),canonical=fingerprint(result.save),currentSave=local(),current=fingerprint(currentSave),staleBranch=olderBranchSnapshot(result);let effective=result;
+   const canonical=fingerprint(result.save);
+   if(!Number.isSafeInteger(result.revision)||result.revision<=revision||!canonical)throw Error('自動保存の結果を確認できませんでした。');
+   const estateReplay=courtEstateReplayRequired(result);setRole(result);const journal=finishUpkeep?.(),currentSave=local(),current=fingerprint(currentSave),staleBranch=olderBranchSnapshot(result);let effective=result;
    // A save response must never erase actions performed while that request was in flight.
    if(staleBranch&&(result.upkeepAdjustment||result.repairAdjustment)){await recoverConflict(g);return{ok:false,conflict:true};}
    if(estateReplay){if(!await apply(result.save,result,g,{reason:'court-estate-authority',backup:true,backupRuntime:true}))return{ok:false};branchCorrectionPending=null;}

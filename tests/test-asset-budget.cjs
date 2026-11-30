@@ -241,7 +241,11 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // accessible army/map review controls. Measured 4,275,338 raw / 1,175,068 gzip,
 // +11,495 / +2,879 bytes over v5.50.1; no new media or dependencies.
 // Keep less than 1.2 KB headroom in each measured bundle budget.
-const rawBudget=4276500,gzipBudget=1176000;
+// v5.52 removes repeated march, pricing, ownership and synchronization work.
+// Measured: 4,279,385 raw / 1,176,377 gzip bytes, +4,047 / +1,309 over v5.51.
+// No media or runtime dependency is added. Keep under 1 KB of raw/compressed
+// headroom. These are CPU-work improvements, not smaller initial downloads.
+const rawBudget=4280300,gzipBudget=1177200;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');

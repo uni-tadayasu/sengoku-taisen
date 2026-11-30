@@ -1,0 +1,30 @@
+{
+  "scenario": {
+    "officers": 281,
+    "variants": 2072,
+    "castles": 100,
+    "facilityLevel": 16,
+    "governors": 64,
+    "trials": 9,
+    "iterationsPerTrial": 300,
+    "unit": "milliseconds/read",
+    "comparison": "same normalized state; alternating baseline/current samples; local Node runtime; no live players, network or physical-device timing"
+  },
+  "measurements": {
+    "evaluation": {
+      "beforeMs": 0.5490279366666667,
+      "afterMs": 0.23823373333333356,
+      "reductionPercent": 56.6080854136985
+    },
+    "income": {
+      "beforeMs": 0.8490486433333323,
+      "afterMs": 0.5146451699999989,
+      "reductionPercent": 39.38566723579915
+    },
+    "facilityLedger": {
+      "beforeMs": 1.029376170000002,
+      "afterMs": 0.11153930000000098,
+      "reductionPercent": 89.16437904328009
+    }
+  }
+}

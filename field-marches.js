@@ -60,17 +60,36 @@ function progressAt(march,clock={}){
  return{progress:duration>0?clamp(1-left/duration,0,1):left===0?1:0,remainingMs:left,arriving:left===0};
 }
 function cleanObstacles(rows){return(Array.isArray(rows)?rows:[]).filter(row=>row&&[row.x,row.y,row.width,row.height].every(finite)&&row.width>0&&row.height>0).slice(0,512).map(({x,y,width,height})=>({x,y,width,height}));}
-function placeLabel(point,{width,height,obstacles=[],occupied=[],labelWidth=156,labelHeight=42}={}){
- const overlap=(a,b)=>Math.max(0,Math.min(a.x+a.width,b.x+b.width+4)-Math.max(a.x,b.x-4))*Math.max(0,Math.min(a.y+a.height,b.y+b.height+4)-Math.max(a.y,b.y-4));
- const ownFormation={x:point.x-40,y:point.y-72,width:80,height:76},candidates=[],seen=new Set();
+const overlap=(a,b)=>Math.max(0,Math.min(a.x+a.width,b.x+b.width+4)-Math.max(a.x,b.x-4))*Math.max(0,Math.min(a.y+a.height,b.y+b.height+4)-Math.max(a.y,b.y-4));
+// Castle/control rectangles only change with the camera. Index them once,
+// then score the exact same candidates against nearby rectangles. Wide or
+// malformed coordinates use a bounded fallback instead of expanding a grid.
+function obstacleScorer(obstacles){
+ if(obstacles.length<12)return box=>obstacles.reduce((sum,item)=>sum+overlap(box,item),0);
+ const cell=128,buckets=new Map(),wide=[];
+ for(let id=0;id<obstacles.length;id++){
+  const box=obstacles[id],x0=Math.floor((box.x-4)/cell),x1=Math.floor((box.x+box.width+4)/cell),y0=Math.floor((box.y-4)/cell),y1=Math.floor((box.y+box.height+4)/cell);
+  if(![x0,x1,y0,y1].every(Number.isSafeInteger)||(x1-x0+1)*(y1-y0+1)>64){wide.push(id);continue;}
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const key=x+','+y;let ids=buckets.get(key);if(!ids){ids=[];buckets.set(key,ids);}ids.push(id);}
+ }
+ return box=>{
+  const ids=new Set(wide),x0=Math.floor(box.x/cell),x1=Math.floor((box.x+box.width)/cell),y0=Math.floor(box.y/cell),y1=Math.floor((box.y+box.height)/cell);
+  if(![x0,x1,y0,y1].every(Number.isSafeInteger)||(x1-x0+1)*(y1-y0+1)>64)return obstacles.reduce((sum,item)=>sum+overlap(box,item),0);
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)for(const id of buckets.get(x+','+y)||[])ids.add(id);
+  // Retain source order so fractional overlap scores and ties stay identical.
+  return [...ids].sort((a,b)=>a-b).reduce((sum,id)=>sum+overlap(box,obstacles[id]),0);
+ };
+}
+function placeLabel(point,{width,height,obstacles=[],occupied=[],labelWidth=156,labelHeight=42,scoreObstacles}={}){
+ const score=scoreObstacles||obstacleScorer(obstacles),ownFormation={x:point.x-40,y:point.y-72,width:80,height:76},seen=new Set();let best=null,bestScore=Infinity;
  // All candidates stay within the surface. There are at most 49 candidates
  // per army; obstacle rectangles arrive with the existing map render.
  for(const dy of [10,-116,58,-164,106,-212,-54])for(const dx of [-labelWidth/2,48,-labelWidth-48,110,-labelWidth-110,0,-labelWidth]){
   const x=clamp(point.x+dx,8,Math.max(8,width-labelWidth-8)),y=clamp(point.y+dy,8,Math.max(8,height-labelHeight-8)),key=x.toFixed(1)+','+y.toFixed(1);if(seen.has(key))continue;seen.add(key);
-  const box={x,y,width:labelWidth,height:labelHeight},blocked=obstacles.reduce((sum,item)=>sum+overlap(box,item),0)+occupied.reduce((sum,item)=>sum+overlap(box,item)*4,0)+overlap(box,ownFormation);
-  const distance=Math.hypot(x+labelWidth/2-point.x,y-point.y-10);candidates.push({...box,score:blocked*1000+distance});
+  const box={x,y,width:labelWidth,height:labelHeight},blocked=score(box)+occupied.reduce((sum,item)=>sum+overlap(box,item)*4,0)+overlap(box,ownFormation);
+  const candidateScore=blocked*1000+Math.hypot(x+labelWidth/2-point.x,y-point.y-10);if(candidateScore<bestScore){best=box;bestScore=candidateScore;}
  }
- const best=candidates.sort((a,b)=>a.score-b.score)[0];return best?{x:best.x,y:best.y,width:best.width,height:best.height}:null;
+ return best;
 }
 
 function soldier(index,leader=false){
@@ -82,7 +101,7 @@ function mount(surface,options={}){
  const doc=surface?.ownerDocument||global.document;if(!surface?.appendChild||!doc?.createElement||typeof options.project!=='function')return null;
  const project=options.project,entries=new Map(),clockNow=()=>global.performance?.now?.()??Date.now();
  const raf=global.requestAnimationFrame?.bind(global)||(callback=>global.setTimeout(()=>callback(clockNow()),FRAME_MS)),caf=global.cancelAnimationFrame?.bind(global)||global.clearTimeout?.bind(global);
- let destroyed=false,frame=null,anchor={},anchorAt=clockNow(),viewport=null,intersecting=true,lastPaint=-Infinity,media=global.matchMedia?.('(prefers-reduced-motion: reduce)'),observer=null;
+ let destroyed=false,frame=null,anchor={},anchorAt=clockNow(),viewport=null,projectionRevision=0,intersecting=true,lastPaint=-Infinity,media=global.matchMedia?.('(prefers-reduced-motion: reduce)'),observer=null;
  const compactMedia=global.matchMedia?.('(max-width:600px)');
  const layer=doc.createElement('div');layer.setAttribute('class','sg-march-layer');layer.setAttribute('data-map-marches','');layer.setAttribute('role','group');layer.setAttribute('aria-label','あなたの進軍部隊');layer.setAttribute('hidden','');
  const svg=(name)=>doc.createElementNS?doc.createElementNS('http://www.w3.org/2000/svg',name):doc.createElement(name);
@@ -104,9 +123,10 @@ function mount(surface,options={}){
  }
  function geometry(entry){
   const row=entry.row,key=[row.source.lon,row.source.lat,row.target.lon,row.target.lat].join(',');
-  if(entry.geometryKey!==key){entry.geometryKey=key;entry.samples=Array.from({length:49},(_,index)=>greatCirclePoint(row.source,row.target,index/48)).filter(Boolean);}
-  if(!viewport||entry.samples.length!==49)return;
+  if(entry.geometryKey!==key){entry.geometryKey=key;entry.projectionRevision=-1;entry.samples=Array.from({length:49},(_,index)=>greatCirclePoint(row.source,row.target,index/48)).filter(Boolean);}
+  if(!viewport||entry.samples.length!==49||entry.projectionRevision===projectionRevision)return;
   const points=entry.samples.map(screen);if(points.some(point=>!point))return;
+  entry.projectionRevision=projectionRevision;
   entry.screenSamples=points;entry.lengths=[0];
   for(let i=1;i<points.length;i++)entry.lengths.push(entry.lengths[i-1]+Math.hypot(points[i].x-points[i-1].x,points[i].y-points[i-1].y));
   entry.length=entry.lengths[entry.lengths.length-1];
@@ -132,7 +152,7 @@ function mount(surface,options={}){
    attribute(entry.trail,'stroke-dasharray',`${length.toFixed(3)} ${(entry.length+1).toFixed(3)}`);
    // Number and label remain separate when different armies share a route.
    const overlap=positioned.filter(other=>Math.abs(other.x-position.x)<65&&Math.abs(other.y-position.y)<55).length;
-   const box=placeLabel(position,{width,height,obstacles:viewport.obstacles,occupied:positioned.map(other=>other.box),labelWidth:compactMedia?.matches?144:156});
+   const box=placeLabel(position,{width,height,scoreObstacles:viewport.scoreObstacles,occupied:positioned.map(other=>other.box),labelWidth:compactMedia?.matches?144:156});
    entry.label.style.transform=`translate(${(box.x-position.x).toFixed(1)}px,${(box.y-position.y).toFixed(1)}px)`;
    const linkX=clamp(position.x,box.x,box.x+box.width),linkY=clamp(position.y,box.y,box.y+box.height),far=Math.hypot(linkX-position.x,linkY-position.y)>30;
    attribute(entry.leader,'d',onscreen&&far?`M${position.x.toFixed(1)},${position.y.toFixed(1)}L${linkX.toFixed(1)},${linkY.toFixed(1)}`:'');
@@ -140,8 +160,14 @@ function mount(surface,options={}){
    positioned.push({...position,box});
    const percent=Math.floor(progress*100),paused=row.timeBasis==='world'&&clock.running===false;
    text(entry.name,row.targetName);text(entry.counter,arriving?'確認中':paused?'停止 · '+percent+'%':percent+'%');
-   const distance=(row.distanceKm*progress).toLocaleString('ja-JP',{maximumFractionDigits:1}),remaining=Math.ceil(remainingMs/1000),time=remaining>=60?Math.floor(remaining/60)+'分'+remaining%60+'秒':remaining+'秒';
-   attribute(entry.unit,'aria-label',`第${entry.slot+1}隊、${row.troops.toLocaleString('ja-JP')}人。${row.sourceName}から${row.targetName}へ${row.phase==='returning'?'帰還':'進軍'}。${percent}%、${distance} / ${row.distanceKm.toLocaleString('ja-JP',{maximumFractionDigits:1})} km。${arriving?'到着を確認中':paused?'共通時間が停止中':'残り'+time}。`);
+   // Accessibility descriptions change at second/percentage boundaries, while
+   // troop positions continue at 30 FPS. Avoid constructing locale formatters
+   // and large identical sentences on every animation frame.
+   const remaining=Math.ceil(remainingMs/1000),statusKey=[remaining,percent,paused,arriving].join(',');
+   if(entry.statusKey!==statusKey){
+    const distance=(row.distanceKm*progress).toLocaleString('ja-JP',{maximumFractionDigits:1}),time=remaining>=60?Math.floor(remaining/60)+'分'+remaining%60+'秒':remaining+'秒';
+    attribute(entry.unit,'aria-label',`${entry.description}${percent}%、${distance} / ${entry.distanceLabel} km。${arriving?'到着を確認中':paused?'共通時間が停止中':'残り'+time}。`);entry.statusKey=statusKey;
+   }
   }
   return animate&&!media?.matches;
  }
@@ -156,13 +182,17 @@ function mount(surface,options={}){
    if(destroyed)return;anchor={...(value.clock||{})};anchorAt=clockNow();
    const rows=normalizeMarches(value.marches),ids=new Set(rows.map(row=>row.id));
    for(const [id,entry]of entries)if(!ids.has(id)){entry.unit.remove();entry.group.remove();entries.delete(id);}
-   for(const row of rows){let entry=entries.get(row.id);if(!entry){const occupied=new Set([...entries.values()].map(item=>item.slot));entry=makeEntry(row,[0,1,2].find(slot=>!occupied.has(slot))??0);entries.set(row.id,entry);}entry.row=row;geometry(entry);}
+   for(const row of rows){let entry=entries.get(row.id);if(!entry){const occupied=new Set([...entries.values()].map(item=>item.slot));entry=makeEntry(row,[0,1,2].find(slot=>!occupied.has(slot))??0);entries.set(row.id,entry);}
+    const prior=entry.row;
+    if(!entry.description||['troops','sourceName','targetName','phase','distanceKm'].some(key=>prior[key]!==row[key])){entry.description=`第${entry.slot+1}隊、${row.troops.toLocaleString('ja-JP')}人。${row.sourceName}から${row.targetName}へ${row.phase==='returning'?'帰還':'進軍'}。`;entry.distanceLabel=row.distanceKm.toLocaleString('ja-JP',{maximumFractionDigits:1});entry.statusKey=null;}
+    entry.row=row;geometry(entry);}
    if(entries.size)layer.removeAttribute('hidden');else layer.setAttribute('hidden','');repaint();
   },
   setView(value){
    if(destroyed)return;const view=value?.view,width=value?.width,height=value?.height;
    if(!view||![view.x,view.y,view.width,view.height,width,height].every(finite)||view.width<=0||view.height<=0||width<=0||height<=0)return;
-   viewport={view:{...view},width,height,obstacles:cleanObstacles(value.obstacles)};attribute(routes,'viewBox',`0 0 ${width} ${height}`);for(const entry of entries.values())geometry(entry);repaint();
+   if(!viewport||viewport.width!==width||viewport.height!==height||['x','y','width','height'].some(key=>viewport.view[key]!==view[key]))projectionRevision++;
+   const obstacles=cleanObstacles(value.obstacles);viewport={view:{...view},width,height,scoreObstacles:obstacleScorer(obstacles)};attribute(routes,'viewBox',`0 0 ${width} ${height}`);for(const entry of entries.values())geometry(entry);repaint();
   },
   getBounds(){
    const points=[...entries.values()].flatMap(entry=>entry.samples.map(point=>project(point.lon,point.lat))).filter(point=>Array.isArray(point)&&point.length===2&&point.every(finite));

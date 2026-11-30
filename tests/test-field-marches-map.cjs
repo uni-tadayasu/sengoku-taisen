@@ -14,7 +14,11 @@ if (!Object.getOwnPropertyDescriptor(Node.prototype, 'lastElementChild')) {
 }
 
 function fixture({showMarches = true} = {}) {
-  const {doc, host} = setup(), frames = new Map(), events = new Map();
+  const {doc, host} = setup(), frames = new Map(), events = new Map(), fontEvents = new Map(), resizeObservers = new Set();
+  doc.fonts = {
+    addEventListener(type, fn) { if (!fontEvents.has(type)) fontEvents.set(type, new Set()); fontEvents.get(type).add(fn); },
+    removeEventListener(type, fn) { fontEvents.get(type)?.delete(fn); }
+  };
   let stamp = 1000, frameId = 0, width = 800, height = 600;
   const oldBounds = Node.prototype.getBoundingClientRect;
   Node.prototype.getBoundingClientRect = () => ({top:0, left:0, bottom:height, right:width, width, height});
@@ -35,6 +39,11 @@ function fixture({showMarches = true} = {}) {
     document:doc, matchMedia:() => ({matches:true}), performance:{now:() => stamp},
     requestAnimationFrame(fn) { frames.set(++frameId, fn); return frameId; },
     cancelAnimationFrame(id) { frames.delete(id); },
+    ResizeObserver:class {
+      constructor(callback) { this.callback = callback; this.targets = new Set(); resizeObservers.add(this); }
+      observe(target) { this.targets.add(target); }
+      disconnect() { this.targets.clear(); resizeObservers.delete(this); }
+    },
     addEventListener(type, fn) { if (!events.has(type)) events.set(type, new Set()); events.get(type).add(fn); },
     removeEventListener(type, fn) { events.get(type)?.delete(fn); },
     SengokuMarchMap:{mount(surface, options) {
@@ -74,14 +83,14 @@ function fixture({showMarches = true} = {}) {
   }
   flush();
   return {
-    doc, host, win, controller, frames, events, overlays, calls, marches, marchClock, castles,
+    doc, host, win, controller, frames, events, fontEvents, resizeObservers, overlays, calls, marches, marchClock, castles,
     overlay:() => overlays.at(-1), flush,
     advance(ms) { stamp += ms; },
     elapsed() {
       const record = overlays.at(-1), clock = record.sample.clock;
       return clock.elapsedMs + (clock.running === false ? 0 : (stamp - record.sampledAt) * (clock.speed || 1));
     },
-    resize(w, h) { width = w; height = h; for (const callback of events.get('resize') || []) callback(); flush(); },
+    resize(w, h) { width = w; height = h; for (const callback of events.get('resize') || []) callback(); for (const observer of resizeObservers) if (observer.targets.has(host.querySelector('.sg-map-surface'))) observer.callback([]); flush(); },
     click(action) {
       const target = host.querySelector(`[data-map-action="${action}"]`);
       assert(target); host.dispatchEvent({type:'click', target, stopPropagation() {}}); flush();
@@ -239,6 +248,37 @@ test('focusing marches uses their bounds only on request and handles an empty ro
     assert.equal(f.calls.bounds, 2);
     assert.deepEqual(copy(f.controller.getView()), copy(view), 'An empty march set does not jump to another part of Japan');
   } finally { f.close(); }
+});
+
+test('camera frames reuse control exclusions without repeated layout reads, and content, resize and fonts invalidate them', () => {
+  const f = fixture();
+  try {
+    let measured = 0;
+    const nodes = ['surface', 'heading', 'north', 'zoom', 'layers', 'bottom', 'footer'].map(name => f.host.querySelector('.sg-map-' + name));
+    for (const node of nodes) {
+      const original = node.getBoundingClientRect.bind(node);
+      node.getBoundingClientRect = () => { measured++; return original(); };
+    }
+    for (let i = 0; i < 60; i++) { f.controller.fit(i % 2 ? 'nation' : 'home', false); f.flush(); }
+    assert.equal(measured, 0, 'Moving terrain must not measure stationary controls after writing markers');
+    f.controller.update({turn:1}); f.flush();
+    assert.equal(measured, 7, 'Fresh content can reflow labels and must measure exclusions once');
+    const beforeResize = measured;
+    f.resize(390, 520);
+    assert.equal(measured - beforeResize, 8, 'Resize measures the surface and its seven exclusion bounds exactly once');
+    const beforeFonts = measured;
+    for (const callback of f.fontEvents.get('loadingdone')) callback();
+    f.flush();
+    assert.equal(measured - beforeFonts, 7, 'A loaded Japanese font can alter heading/legend wrapping');
+    const beforeWrap = measured;
+    const bottom = f.host.querySelector('.sg-map-bottom');
+    for (const observer of f.resizeObservers) if (observer.targets.has(bottom)) observer.callback([{target:bottom}]);
+    f.flush();
+    assert.equal(measured - beforeWrap, 7, 'Scale-induced legend wrapping refreshes exclusions without measuring every camera frame');
+    console.log(JSON.stringify({cameraControlMeasurements:{frames:60,previous:420,current:0}}));
+  } finally { f.close(); }
+  assert.equal(f.fontEvents.get('loadingdone')?.size || 0, 0, 'Destroy releases font notifications');
+  assert.equal(f.resizeObservers.size, 0, 'Destroy releases both viewport and control observers');
 });
 
 test('map destruction disposes its march overlay and cancels queued camera work', () => {

@@ -35,12 +35,16 @@
     }
     const allowed = game.buildingCatalog?.();
     const ids = allowed ? new Set(allowed.map(building => building.id)) : null;
-    return buildings.filter(building => !ids || ids.has(building.id)).map((building, index) => {
+    const rows = buildings.filter(building => !ids || ids.has(building.id)).map((building, index) => {
       const level = Number(game.buildingLevel?.(building.id) ?? state.buildings?.[building.id]) || 0;
       const maximum = Number(game.buildingMax?.(building.id)) || 32;
       const unlock = game.buildingUnlock?.(building.id) || { ok: true };
       const job = byBuilding.get(building.id) || null;
-      const cost = level >= maximum ? {} : game.costs(building.id);
+      return { building, index, level, maximum, unlock, job };
+    });
+    const prices = game.buildingCosts?.(rows.filter(row => row.level < row.maximum).map(row => row.building.id));
+    return rows.map(({ building, index, level, maximum, unlock, job }) => {
+      const cost = level >= maximum ? {} : prices ? prices.get(building.id) : game.costs(building.id);
       const shortages = RESOURCES.filter(key => Number(cost?.[key]) > Number(state.resources?.[key] || 0));
       const governor = state.governors?.[building.id] || '';
       const status = level >= maximum ? 'complete' : job ? 'working' : !unlock.ok ? 'locked' : shortages.length ? 'shortage' : 'funded';
