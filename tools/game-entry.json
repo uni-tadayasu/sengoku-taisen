@@ -87,6 +87,7 @@
     "campaign-records.css",
     "command-polish.css",
     "army-planner.css",
+    "attack-army.css",
     "cyber-wafu.css",
     "cyber-title.css",
     "cyber-command.css",
@@ -132,7 +133,8 @@
     "defense-ledger.js",
     "management-model.js",
     "campaign-records.js",
-    "army-planner.js"
+    "army-planner.js",
+    "attack-army.js"
   ],
   "game-campaign.bundle.js": [
     "desktop-fit.js",

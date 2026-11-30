@@ -214,7 +214,12 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // from v5.44 (about 0.58% / 0.68%). No media, fonts or runtime dependencies
 // are added. Keep 591 raw / 1,434 gzip bytes of headroom for this measured
 // feature allowance; these bytes do not establish a loading-time claim.
-const rawBudget=4204000,gzipBudget=1157000;
+// v5.46 adds attack-time formation selection, three march slots and troop
+// splitting in the field and CPU dialogs. Measured: 4,223,761 raw / 1,161,359
+// gzip bytes, +20,352 / +5,793 from v5.45 (about 0.48% / 0.50%).
+// No media, fonts or runtime dependencies are added. Keep 1,239 raw /
+// 1,141 gzip bytes of headroom; byte growth does not measure loading latency.
+const rawBudget=4225000,gzipBudget=1162500;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
