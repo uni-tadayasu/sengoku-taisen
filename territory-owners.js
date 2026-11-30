@@ -9,6 +9,10 @@ const TTL=30000,MAX_PAGES=20,MAX_PAGE_TARGETS=12800;
 const validId=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,150}$/.test(value);
 const validText=value=>typeof value==='string'&&value.trim().length>0&&value.length<=300;
 const clone=value=>value==null?value:JSON.parse(JSON.stringify(value));
+function immutable(value){
+  if(value&&typeof value==='object'&&!Object.isFrozen(value)){for(const child of Object.values(value))immutable(child);Object.freeze(value);}
+  return value;
+}
 function person(value){
   if(!value||!validId(value.playerId)||!validText(value.name))return null;
   const result={playerId:value.playerId,name:value.name,avatarVersion:typeof value.avatarVersion==='string'&&/^[a-f0-9]{64}$/.test(value.avatarVersion)?value.avatarVersion:null};
@@ -23,6 +27,7 @@ function emptySource(){return{records:new Map(),relationships:new Map(),loaded:f
 function createController(initial={}){
   let options={...initial},stamp=null,identity={playerId:'',blocked:false},generation=0,inFlight=null,lastAttempt=-Infinity;
   let directory=emptySource(),field=emptySource(),lastSignature='';
+  const descriptions=new Map();
   const clock=()=>typeof options.now==='function'?options.now():Date.now();
   function readContext(){
     let value;try{value=options.getContext?.()||{};}catch(_){value={pending:true};}
@@ -62,10 +67,19 @@ function createController(initial={}){
   }
   function signature(){
     const ids=[...new Set([...SPECIAL,...directory.records.keys(),...field.records.keys()])].sort();
-    return JSON.stringify([directory.failed,ids.map(id=>[id,describeCurrent(id)])]);
+    return JSON.stringify([directory.failed,ids.map(id=>[id,readCurrent(id)])]);
+  }
+  // Map markers share a read-only projection until a complete source refresh
+  // or account change. Keep the older describe() API detached for callers that
+  // edit its result, without rebuilding ownership maps and labels every frame.
+  function readCurrent(id){
+    let value=descriptions.get(id);if(value)return value;
+    value=immutable(describeCurrent(id));
+    if(descriptions.size>=2048)descriptions.clear();
+    descriptions.set(id,value);return value;
   }
   function notify(){const next=signature();if(next===lastSignature)return;lastSignature=next;options.onChange?.();}
-  function clear(){generation++;inFlight=null;lastAttempt=-Infinity;directory=emptySource();field=emptySource();}
+  function clear(){generation++;inFlight=null;lastAttempt=-Infinity;directory=emptySource();field=emptySource();descriptions.clear();}
   function syncIdentity(){
     const current=readContext();
     if(current.stamp!==stamp){const first=stamp===null;stamp=current.stamp;identity=current;clear();if(first)lastSignature=signature();else notify();}
@@ -141,11 +155,12 @@ function createController(initial={}){
       // Replace a field snapshot only after all pages succeed. A partial page
       // must never turn an unseen owner into an empty castle.
       if(results[1].status==='fulfilled'){field=results[1].value;fieldOK=true;}else field.failed=true;
+      descriptions.clear();
       notify();return{ok:directoryOK&&fieldOK,directory:directoryOK,field:fieldOK};
     }).finally(()=>{if(inFlight===task)inFlight=null;});
     inFlight=task;return task;
   }
-  const api={configure(value={}){options={...options,...value};syncIdentity();return api;},ensure,reset(){syncIdentity();clear();notify();},describe(id){syncIdentity();return describeCurrent(typeof id==='string'?id:'');}};
+  const api={configure(value={}){options={...options,...value};syncIdentity();return api;},ensure,reset(){syncIdentity();clear();notify();},read(id){syncIdentity();return readCurrent(typeof id==='string'?id:'');},describe(id){syncIdentity();return clone(readCurrent(typeof id==='string'?id:''));}};
   syncIdentity();return api;
 }
 const api=createController();api.createController=createController;

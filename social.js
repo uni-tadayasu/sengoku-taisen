@@ -139,7 +139,7 @@ function refreshOperatorRecoveryAccess(){
  else if(host&&!host.querySelector('#social-admin-recovery-form'))host.innerHTML=recoveryTools().operatorRecoveryForm();
 }
 function getPublicCourtIdentity(){return s.connected&&!recoveryHeld&&!s.accountBanned&&!s.accountAccessPending&&s.identity&&s.user&&!s.user.isBanned&&String(s.identity.id)===String(s.user.id)?String(s.user.id):'';}
-function connected(value){s.connected=value;if(!value){global.SengokuPremiumRuntime?.disconnect?.();global.SengokuPublicCourt?.forget?.(s.identity?.id);}global.SengokuPublicCourt?.refresh?.();refreshOperatorRecoveryAccess();header();}
+function connected(value){const changed=s.connected!==value;s.connected=value;if(!value){global.SengokuPremiumRuntime?.disconnect?.();global.SengokuPublicCourt?.forget?.(s.identity?.id);}if(changed)global.SengokuPublicCourt?.refresh?.();refreshOperatorRecoveryAccess();header();}
 async function api(route,{method='GET',data,auth=true,token,background=false,keepalive=false,identityEpoch}={}){
  const origin=base();if(!origin)throw Error('通信機能は現在利用できません。ゲーム本体は引き続き遊べます。');
  if(s.accountBanned&&auth&&!(method==='GET'&&(route==='/me'||/^\/sync\?/.test(route))))throw accountBannedError();

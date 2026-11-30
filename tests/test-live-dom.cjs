@@ -102,4 +102,35 @@ test('visually present decorative ability bars update even when hidden from assi
  const bars=f.host.querySelectorAll('[data-army-health-stat-bar]');assert.equal(bars[0].style.width,'80%');assert.equal(bars[1].style.width,undefined);
  lead=42;context.refreshLiveControls();assert.equal(f.host.querySelector('[data-army-health-stat]').textContent,'42');assert.equal(bars[0].style.width,'42%');
 });
+test('visible upgrade controls share one fresh price batch and skip completed or hidden facilities',()=>{
+ const {fixture:campaign}=require('../tools/audit-economy.cjs'),game=campaign(8,6);
+ game.state.command=game.commandMax();for(const key of D.resources)game.state.resources[key]=100000000;
+ const ids=['farm','market','lumber','quarry','barracks','wall','academy'];
+ const rows=ids.map(id=>'<button data-action="upgrade" data-id="'+id+'">増築</button>').join('');
+ const f=fixture('<section>'+rows+'</section><dialog>'+rows+'</dialog>');
+ const c={document:f.doc,window:{SengokuLiveDOM:f.registry},game,data:D,state:()=>game.state,currentView:'facilities',activeModal:'',saveEnabled:true,mutationActions:new Set(['upgrade']),canMutate:()=>true,
+  $:()=>null,refreshTouchHeaderStatus(){},refreshBranchDeploymentPanels(){},constructionJobs:()=>game.constructionJobs(),staffConstructionReady:()=>true,constructionCount:()=>0,
+  resNames:Object.fromEntries(D.resources.map(key=>[key,key])),syncAccess:{},num:String};
+ c.syncDomesticResidence=()=>game.domesticBaseId?.()||game.state.home;
+ const start=source.indexOf('  function buildingAvailability('),end=source.indexOf('\n  function ',start+1);
+ vm.createContext(c);vm.runInContext(source.slice(start,end)+'\n'+liveFunction(),c);
+ let batches=0,singles=0,quoted=[];const batch=game.buildingCosts.bind(game),single=game.costs.bind(game);
+ game.buildingCosts=values=>{batches++;quoted=[...values];return batch(values);};game.costs=(id,level,pricing)=>{if(!pricing)singles++;return single(id,level,pricing);};
+ const before=JSON.stringify(game.state);c.refreshLiveControls();assert.equal(batches,1);assert.equal(singles,0);assert.deepEqual(quoted,ids);assert.equal(JSON.stringify(game.state),before);
+ const buttons=f.host.firstElementChild.querySelectorAll('button');assert(buttons.every(button=>!button.disabled));
+ game.state.resources.gold=0;c.refreshLiveControls();assert.equal(batches,2);assert(buttons.every(button=>button.disabled),'the next paint sees changed balances');
+ for(const id of ids)game.state.buildings[id]=32;
+ c.refreshLiveControls();assert.equal(batches,2,'a fully upgraded page does not quote unused prices');
+ f.host.firstElementChild.setAttribute('hidden','');c.refreshLiveControls();assert.equal(batches,2,'closed and hidden panes do no price work');
+});
+test('economic meters reuse the index across ticks and see inserted panels in the same task',()=>{
+ const f=fixture('<span data-rank-rice-bonus="percent"></span><section data-economy-panel><span data-economy-rate="gross" data-economy-resource="gold"></span></section>');
+ const start=source.indexOf('  function refreshEconomyPanels('),end=source.indexOf('\n  function ',start+1);
+ const c={document:f.doc,window:{SengokuLiveDOM:f.registry},num:String,economyNumber:String};vm.createContext(c);vm.runInContext(source.slice(start,end),c);
+ for(let tick=0;tick<60;tick++)c.refreshEconomyPanels({rankRiceBonus:{percent:tick},gross:{gold:tick}});
+ assert.equal(f.queries(),2,'one initial lookup per selector, not two document scans per tick');
+ assert.equal(f.host.firstElementChild.textContent,'+59%');assert.equal(f.host.querySelector('[data-economy-rate]').textContent,'59');
+ const panel=f.doc.createElement('section');panel.setAttribute('data-economy-panel','');panel.innerHTML='<span data-economy-rate="gross" data-economy-resource="gold"></span>';f.host.appendChild(panel);f.children(f.host,[panel]);
+ c.refreshEconomyPanels({rankRiceBonus:{percent:60},gross:{gold:60}});assert.equal(panel.firstElementChild.textContent,'60');assert.equal(f.queries(),2);
+});
 console.log(`${checks} live DOM and recruitment checks passed. 60 unchanged ticks: 0 document rescans after the initial three selector reads.`);

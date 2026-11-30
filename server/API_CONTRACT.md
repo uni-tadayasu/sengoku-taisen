@@ -1,5 +1,9 @@
 # 戦国VS（SENGOKU VS）通信API
 
+## 計算処理の軽量化（v5.52.0）
+
+評価・収支・施設費用のエンジン読み取りを軽量化しました。APIの要求・応答・保存形式・ゲームルールは同じです。追加DB移行はありません。
+
 ## 全領土の兵の本拠一括撤収（v5.51.0）
 
 `GET /branches` の `troopRecall` は現在の本拠・対象拠点・合計兵数・保有枠・実行可否を返します。`POST /branches/recall-all-troops` は標準の `requestId`, `deviceId`, `expectedRevision`, `campaignId`, `sequence` と、確認画面で確認した `homeCastleId` と `troopRecall.confirmationKey` を必須とします。所有中の城（本拠の守備兵を含む）と支拠点・帰還待機中の支拠点の駐留兵を、本拠に属する `state.troops` へまとめます。

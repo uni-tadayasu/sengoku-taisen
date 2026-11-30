@@ -43,6 +43,13 @@ function harness({linked=false,pending=false,game=new E({officers:roster,seed:17
 }
 let checks=0;async function test(name,run){await run();checks++;console.log('PASS '+name);}
 (async()=>{
+await test('header territory counts do not construct castle display models on repeated refreshes',()=>{
+  const h=harness(),game=h.c.game,expected=game.ownedCastleIds().length,before=JSON.stringify(game.state);
+  game.ownedCastles=()=>assert.fail('header counts must not construct every castle display model');
+  for(let tick=0;tick<60;tick++)h.c.renderHeader();
+  assert(h.nodes['clan-panel'].innerHTML.includes(expected+' / '));
+  assert.equal(JSON.stringify(game.state),before);assert.equal(h.writes.length,0);
+});
 await test('shared badges accept full and compact DTOs without fabricating unknown ranks or interactive controls',()=>{
   const game=new E({officers:roster,seed:7}),evaluation=game.evaluation(),compact=Object.fromEntries(['version','score','maxScore','rankId','rankName','rankIndex'].map(key=>[key,evaluation[key]]));
   assert.equal(UI.badge(evaluation),UI.badge(compact));assert(UI.badge(compact).startsWith('<span '));assert(!/<(?:button|a)\b|tabindex|data-action/.test(UI.badge(compact)));assert(UI.label(compact).includes('点'));assert.equal(UI.key(evaluation),UI.key(compact));assert.notEqual(UI.key({...compact,score:compact.score+1}),UI.key(compact));

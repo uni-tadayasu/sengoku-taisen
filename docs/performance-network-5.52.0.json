@@ -1,0 +1,22 @@
+{
+  "scenario": {
+    "comparison": "same synthetic save and public owners; alternating paired samples; local Node VM; no live requests",
+    "saveBytes": 66164,
+    "castles": 128,
+    "ownersPerCastle": 8,
+    "trials": 9,
+    "unit": "milliseconds/operation"
+  },
+  "measurements": {
+    "saveFingerprint": {
+      "beforeMs": 1.5715829000000012,
+      "afterMs": 0.6083539999999994,
+      "reductionPercent": 61.29036527439953
+    },
+    "ownershipMap128": {
+      "beforeMs": 1.9832474599999932,
+      "afterMs": 0.13681501000000026,
+      "reductionPercent": 93.10146551252859
+    }
+  }
+}

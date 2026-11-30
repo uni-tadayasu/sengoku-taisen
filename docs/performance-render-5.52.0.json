@@ -1,0 +1,62 @@
+{
+  "version": "5.52.0",
+  "baselineCommit": "9ef1eaafe89be2fba05e5c5196bb76ae1074ee38",
+  "baselineVersion": "5.51.0",
+  "measurementKind": "Deterministic JavaScript work counts; not FPS, real-device latency, or network benchmarks",
+  "reproduction": [
+    "node tests/test-march-render-work.cjs",
+    "node tests/test-field-marches-map.cjs",
+    "node tests/test-field-marches.cjs",
+    "node tests/test-world-map.cjs"
+  ],
+  "marchLabelPlacement": {
+    "comparison": "Independent exhaustive reference with identical candidate ordering, overlap arithmetic and tie-breaking",
+    "scenarios": 180,
+    "viewports": [[320, 568], [768, 1024], [1440, 900]],
+    "obstaclesPerScenario": [128, 512],
+    "includesLargeFallbackObstacles": true,
+    "identicalSelectedPositions": 180,
+    "previousOverlapChecks": 1573430,
+    "currentOverlapCheckUpperBound": 46710,
+    "reductionPercentAtLeast": 97.03,
+    "upperBoundNote": "Current count includes candidate clamping as well as overlap work, so it overstates current overlap checks."
+  },
+  "marchClockRefresh": {
+    "armies": 3,
+    "snapshots": 20,
+    "previousRouteProjectionCalls": 3060,
+    "currentRouteProjectionCalls": 120,
+    "reductionPercent": 96.08,
+    "baselineCalculation": "Each baseline snapshot projected 49 static route samples plus two current/direction points for each army. Current snapshots only project the two moving points."
+  },
+  "marchStatusFormatting": {
+    "armies": 3,
+    "animationFrames": 60,
+    "frameIntervalMs": 34,
+    "previousLocaleFormattingCalls": 540,
+    "currentLocaleFormattingCalls": 9,
+    "reductionPercent": 98.33,
+    "baselineCalculation": "Three locale formatting calls per army per frame. Static names, troop counts and total distance are now reused; accessibility progress text updates on second/percentage/state changes. Visual positions still advance at the original frame rate."
+  },
+  "mapControlGeometry": {
+    "cameraFrames": 60,
+    "previousBoundingRectangleReads": 420,
+    "currentBoundingRectangleReads": 0,
+    "baselineCalculation": "One map surface and six stationary chrome rectangles measured on each baseline camera frame.",
+    "requiredCapability": "ResizeObserver",
+    "invalidations": ["Map content refresh", "Surface resize", "Control/legend size change", "Viewport resize", "Japanese font completion", "Tab visibility change", "Page restore"],
+    "fallback": "Browsers without ResizeObserver conservatively remeasure when scale width/text changes."
+  },
+  "correctnessCoverage": [
+    "Exact proportional great-circle travel positions and unchanged battle authority",
+    "Three overlapping armies retain separate visible labels and stable nodes",
+    "Unchanged snapshots reuse cached route geometry",
+    "Changed routes and camera dimensions invalidate projected geometry",
+    "Backward clock corrections, pauses, resume and real/world clock behavior",
+    "Hidden tab, offscreen and reduced-motion suspension and cleanup",
+    "Arrival waits for server confirmation",
+    "Metadata changes refresh accessible troop descriptions",
+    "Legend reflow, fonts and map resize refresh collision exclusions",
+    "Map/control/font observers and scheduled frames are released on destruction"
+  ]
+}

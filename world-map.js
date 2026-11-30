@@ -276,12 +276,12 @@ function mount(container,options={}){
   const countryBounds=projectBounds(geography?.bounds||[122,24,149,46]),landPath=geometryPath(geography?.land);
   if(!landPath){container.innerHTML='<div class="sg-map-unavailable"><strong>地形データを読み込めませんでした</strong><p>ページを再読み込みしてください。拠点一覧からは城を選べます。</p></div>';return null;}
   const id='sengoku-geography-'+(++sequence),stored=savedViews.get(key);
-  let width=800,height=600,baseView=fitBounds(countryBounds,width,height,28),view={...baseView},points=[],markersByKey=new Map(),marchObstacles=[],frame=0,animation=0,destroyed=false,region=opts.region;
+  let width=800,height=600,baseView=fitBounds(countryBounds,width,height,28),view={...baseView},points=[],markersByKey=new Map(),marchObstacles=[],chromeObstacles=[],chromeDirty=true,frame=0,animation=0,destroyed=false,region=opts.region;
   let labels=stored?.labels!==false,routes=stored?.routes===true,terrain=stored?.terrain!==false,pointers=new Map(),gesture=null,dragged=false,clickUntil=0;
   // Entry can deliberately start at home while retaining the player's layer
   // choices. Only the first measured mount uses this; live updates and later
   // resizes keep the camera the player is currently exploring.
-  let firstSize=true,tooltipKey=null,lastView=opts.restoreView===false?null:stored?.camera||null,routePoints=null,routeRegion='',routeContent='',countText='',presentationVersion=0;
+  let firstSize=true,tooltipKey=null,lastView=opts.restoreView===false?null:stored?.camera||null,routePoints=null,routeRegion='',routeContent='',countText='',presentationVersion=0,chromeScaleKey='';
   const sourceList=(geography.sources||[]).map(source=>{const url=safeUrl(source.url||source.href);return url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(source.label||source.name||'地図出典')}</a>`:'';}).filter(Boolean).join('<span>·</span>');
   const terrainEntries=Array.isArray(geography.terrain)?geography.terrain:geography.terrain?.images||geography.terrain?.layers||[geography.terrain].filter(Boolean);
   const terrainHtml=terrainEntries.map(layer=>{
@@ -349,6 +349,7 @@ function mount(container,options={}){
   const layerSources=new WeakMap();
   function refreshPoints(){
     presentationVersion++;
+    chromeDirty=true;
     points=castlePoints(opts.castles,coordinates(),opts);
     refreshWatch?.();
     const valid=points.filter(p=>opts.region==='all'||p.region===opts.region).length,total=(opts.castles||[]).filter(p=>opts.region==='all'||p.region===opts.region).length;
@@ -433,11 +434,14 @@ function mount(container,options={}){
   }
   function appendMarchChromeObstacles(){
     if(!marchLayer)return;
+    if(!chromeDirty){marchObstacles.push(...chromeObstacles);return;}
+    chromeObstacles=[];
     const bounds=surface.getBoundingClientRect();
     if(![bounds.left,bounds.top,bounds.width,bounds.height].every(finite)||bounds.width<=0||bounds.height<=0)return;
     const scaleX=width/bounds.width,scaleY=height/bounds.height;
     // Controls can move or wrap on narrow/short maps. Measure their cached
-    // nodes only with an existing camera render, never on a journey tick.
+    // nodes after content/size changes. Panning and zooming only move terrain;
+    // re-reading chrome after marker writes would force layout every frame.
     for(const node of marchChrome){
       if(node.hidden||node.hasAttribute('hidden'))continue;
       const rect=node.getBoundingClientRect();
@@ -445,11 +449,12 @@ function mount(container,options={}){
       const left=(rect.left-bounds.left)*scaleX,top=(rect.top-bounds.top)*scaleY,right=left+rect.width*scaleX,bottom=top+rect.height*scaleY;
       if(right<=0||bottom<=0||left>=width||top>=height)continue;
       const x=Math.max(0,left-4),y=Math.max(0,top-4),endX=Math.min(width,right+4),endY=Math.min(height,bottom+4);
-      marchObstacles.push({x,y,width:endX-x,height:endY-y});
+      chromeObstacles.push({x,y,width:endX-x,height:endY-y});
     }
+    chromeDirty=false;marchObstacles.push(...chromeObstacles);
   }
   function render(){
-    if(destroyed)return;frame=0;paintAttribute(svg,'viewBox',`${view.x} ${view.y} ${view.width} ${view.height}`);
+    if(destroyed)return;if(frame)caf(frame);frame=0;paintAttribute(svg,'viewBox',`${view.x} ${view.y} ${view.width} ${view.height}`);
     for(const [name,value]of Object.entries({x:view.x,y:view.y,width:view.width,height:view.height}))paintAttribute(ocean,name,String(value));
     parts['terrain'].style.display=terrain?'':'none';
     const zoom=baseView.width/view.width,nw=unproject(view.x,view.y),se=unproject(view.x+view.width,view.y+view.height),step=zoom>10?.5:zoom>3?1:2,grid=[];
@@ -460,6 +465,9 @@ function mount(container,options={}){
     const seas=[[134.3,39.1,'日 本 海'],[143.1,33.1,'太 平 洋'],[126.4,29.2,'東 シ ナ 海'],[144.3,45.5,'オホーツク海']];
     paintLayer(parts['seas'],seas.map(([lon,lat,name])=>{const [x,y]=project(lon,lat);return`<text x="${x}" y="${y}" font-size="${view.width/width*(name.length>6?14:18)}" text-anchor="middle">${name}</text>`;}).join(''));
     renderMarkers();const scale=scaleForView(view,width);paintText(parts['scale-label'],scale.label);parts['scale-bar'].style.width=scale.pixels+'px';
+    // Older browsers cannot observe legend wrapping as the scale width varies.
+    // They retain full geometry checks only for scale-changing camera frames.
+    const nextScaleKey=scale.label+'|'+scale.pixels;if(!chromeResizeObserver&&nextScaleKey!==chromeScaleKey)chromeDirty=true;chromeScaleKey=nextScaleKey;
     paintText(parts['region'],opts.region==='all'?'':` / ${opts.region}`);
     paintText(parts['count'],countText);
     for(const action of ['labels','routes','terrain'])paintAttribute(controls[action],'aria-pressed',String(action==='labels'?labels:action==='routes'?routes:terrain));
@@ -473,6 +481,7 @@ function mount(container,options={}){
   function schedule(){if(!frame&&!destroyed)frame=raf(render);}
   function resize(){
     if(destroyed)return;const bounds=surface.getBoundingClientRect();if(bounds.width<1||bounds.height<1)return;
+    chromeDirty=true;
     const camera=firstSize?lastView:{x:view.x+view.width/2,y:view.y+view.height/2,zoom:baseView.width/view.width};width=surface.clientWidth||bounds.width;height=surface.clientHeight||bounds.height;baseView=fitBounds(countryBounds,width,height,28);
     mapRoot.classList.toggle('is-compact',height<420);
     if(camera){const w=baseView.width/clamp(camera.zoom,1,128),h=w*height/width;view=constrain({x:camera.x-w/2,y:camera.y-h/2,width:w,height:h});}
@@ -529,12 +538,18 @@ function mount(container,options={}){
   listen(markerLayer,'pointerout',event=>{if(!event.relatedTarget||!event.target.closest?.('[data-map-marker]')?.contains(event.relatedTarget))hideTooltip();});
   listen(markerLayer,'focusout',hideTooltip);listen(surface,'pointerleave',()=>{if(!pointers.size)hideTooltip();});
   const resizeObserver=global.ResizeObserver?new global.ResizeObserver(resize):null;if(resizeObserver)resizeObserver.observe(surface);else listen(global,'resize',resize);
+  const invalidateChrome=()=>{chromeDirty=true;if(!global.document.hidden)schedule();};
+  const chromeResizeObserver=marchLayer&&global.ResizeObserver?new global.ResizeObserver(invalidateChrome):null;
+  if(chromeResizeObserver)for(const node of marchChrome)chromeResizeObserver.observe(node);
+  if(resizeObserver)listen(global,'resize',invalidateChrome);
+  listen(global.document,'visibilitychange',invalidateChrome);listen(global,'pageshow',invalidateChrome);
+  if(global.document.fonts?.addEventListener)listen(global.document.fonts,'loadingdone',()=>{chromeDirty=true;schedule();});
   const controller={
     update(next={}){if(destroyed)return;const priorRegion=opts.region,priorMarches=opts.marches,priorClock=opts.marchClock;opts={...opts,...next};if(opts.marches!==priorMarches||opts.marchClock!==priorClock)marchLayer?.update({marches:opts.marches||[],clock:opts.marchClock||{}});refreshPoints();if(opts.region!==priorRegion){region=opts.region;fit(opts.region==='all'?'castles':'region',false);}else schedule();},
     updateMarches(marches=[],clock={}){if(destroyed)return;opts.marches=marches;opts.marchClock=clock;marchLayer?.update({marches,clock});},
     fit,zoomIn:()=>zoom(1/1.55,[width/2,height/2],true),zoomOut:()=>zoom(1.55,[width/2,height/2],true),
     getView:()=>({...view,zoom:baseView.width/view.width}),
-    destroy(){if(destroyed)return;remember();destroyed=true;marchLayer?.destroy();for(const remove of listeners)remove();resizeObserver?.disconnect();if(frame)caf(frame);if(animation)caf(animation);pointers.clear();mounted.delete(container);if(activeKeys.get(key)===controller)activeKeys.delete(key);}
+    destroy(){if(destroyed)return;remember();destroyed=true;marchLayer?.destroy();for(const remove of listeners)remove();resizeObserver?.disconnect();chromeResizeObserver?.disconnect();if(frame)caf(frame);if(animation)caf(animation);pointers.clear();mounted.delete(container);if(activeKeys.get(key)===controller)activeKeys.delete(key);}
   };
   refreshPoints();mounted.set(container,controller);activeKeys.set(key,controller);
   if(stored&&stored.region!==opts.region)lastView=null;

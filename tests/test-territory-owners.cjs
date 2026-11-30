@@ -99,5 +99,26 @@ async function test(name,run){await run();tests++;console.log('PASS '+name);}
     const name='<img src=x onerror=bad>葛\u{E0100}西 & "領主"',appearance={frame:'gold'};
     const view=createController({loadDirectory:async()=>directory([seat('kiyosu',{...person('u_name',name),appearance})]),requestField:async()=>page()});await view.ensure();const first=view.describe('kiyosu');assert.equal(first.label,'領主 '+name);assert.equal(first.owners[0].name,name);assert(!Object.hasOwn(first,'html'));first.owners[0].name='changed';first.owners[0].appearance.frame='changed';assert.equal(view.describe('kiyosu').label,'領主 '+name);assert.equal(view.describe('kiyosu').owners[0].appearance.frame,'gold');assert.equal(appearance.frame,'gold');
   });
+  await test('map reads share a deeply immutable snapshot while editable descriptions remain isolated',async()=>{
+    const appearance={frame:'gold',effects:['glow']},view=createController({loadDirectory:async()=>directory([seat('kiyosu',{...person('u_name','城主'),appearance})]),requestField:async()=>page()});
+    await view.ensure();const shared=view.read('kiyosu');
+    for(let i=0;i<100;i++)assert.equal(view.read('kiyosu'),shared,'unchanged marker reads reuse one projection');
+    for(const value of [shared,shared.owners,shared.owners[0],shared.owners[0].appearance,shared.owners[0].appearance.effects])assert(Object.isFrozen(value));
+    assert.throws(()=>{shared.owners[0].name='changed';},TypeError);
+    const editable=view.describe('kiyosu');editable.owners[0].appearance.effects.push('changed');
+    assert.deepEqual(shared.owners[0].appearance.effects,['glow']);assert.deepEqual(appearance.effects,['glow']);
+    assert.deepEqual(view.describe('kiyosu'),shared);await view.ensure();assert.equal(view.read('kiyosu'),shared);
+  });
+  await test('cached map reads invalidate together only after complete refreshes and immediately on identity changes',async()=>{
+    let context={playerId:'u_name',epoch:1},name='旧城主',failed=false,waiting=null;
+    const view=createController({getContext:()=>context,loadDirectory:async()=>{if(waiting)await waiting.promise;if(failed)throw Error('offline');return directory([seat('kiyosu',person('u_name',name))]);},requestField:async()=>{if(failed)throw Error('offline');return page();}});
+    await view.ensure();const first=view.read('kiyosu');assert.equal(first.relation,'self');
+    waiting=deferred();name='新城主';const update=view.ensure({force:true});await tick();assert.equal(view.read('kiyosu'),first,'a partial refresh cannot publish a mixed projection');waiting.resolve();await update;waiting=null;
+    const next=view.read('kiyosu');assert.notEqual(next,first);assert.equal(next.label,'領主 新城主');assert.equal(first.label,'領主 旧城主');
+    failed=true;await view.ensure({force:true});assert.equal(view.read('kiyosu').stale,true);assert.equal(next.stale,false);
+    context={playerId:'different',epoch:2};assert.equal(view.read('kiyosu').status,'unknown');
+    failed=false;await view.ensure();assert.equal(view.read('kiyosu').relation,'other');
+    view.reset();assert.equal(view.read('kiyosu').status,'unknown');
+  });
   console.log(`Territory owners: ${tests} scenarios passed; no production requests.`);
 })().catch(error=>{console.error(error);process.exitCode=1;});
