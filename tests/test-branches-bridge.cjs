@@ -279,6 +279,62 @@ test('review metadata still obeys account, role and campaign guards while the sa
   await assert.rejects(task,error=>error.code==='STALE_IDENTITY');assert.equal(h.posts.length,0);assert.equal(h.gets.length,0);
  }
 });
+async function recallPollingFixture(){
+ const h=setup(),api=require('./test-sync-snapshot-reuse.cjs').load(fs.readFileSync(path.join(__dirname,'../cloud-sync.js'),'utf8'));
+ const timers=new Map(),calls=[],applied=[];let timerId=0,now=Date.now(),remote=JSON.parse(h.c.game.exportSave()),revision=7,writer=null,roles={pending:false},readGate=null;
+ const bridge={getState:()=>h.c.game.state,getSave:()=>JSON.parse(h.c.game.exportSave()),getStoredSave:()=>JSON.parse(h.stored.get('save')),hasStarted:()=>true,getRoleAccess:()=>roles,setRoleAccess:value=>{roles=value;},setSyncAccess:value=>{h.control.status=value;h.c.syncAccess=value;},
+  applyCloudSave:(save,meta)=>{h.c.game=SengokuEngine.fromSave(JSON.stringify(save),roster,{isAdmin:true});h.stored.set('save',h.c.game.exportSave());applied.push(meta.reason);return{ok:true};}};
+ const sync=api.create({device:{id:'recall-poll-test',name:'test'},bridge:()=>bridge,storage:h.c.localStorage,now:()=>now,hidden:()=>false,online:()=>true,setTimeout:(fn,ms)=>{const id=++timerId;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id)});
+ const snapshot=()=>({ok:true,user:clone(h.control.user),save:clone(remote),revision,campaignId:remote.state.walking.campaignId,writerDeviceId:writer,writable:writer===sync.getDevice().id,serverTime:new Date(now).toISOString(),leaseExpiresAt:new Date(now+30000).toISOString(),entitlements:{}});
+ await sync.start({id:h.control.user.id,onUser(){},request:async(route,options={})=>{
+  calls.push({route,method:options.method||'GET'});
+  if(route==='/presence')return{ok:true};
+  if(route.startsWith('/sync?')){const response=snapshot(),gate=readGate;readGate=null;if(gate)await gate.promise;return response;}
+  if(route==='/sync/lease'){writer=options.data.deviceId;return snapshot();}
+  if(route==='/sync/release'){writer=null;return{ok:true};}
+  if(route==='/sync'&&options.method==='PUT'){assert.equal(options.data.revision,revision);remote=clone(options.data.save);revision++;return snapshot();}
+  throw Error('Unexpected polling fixture request '+route);
+ }});
+ h.c.window.SengokuCloudSync=sync;calls.length=applied.length=0;
+ const quote=h.c.game.mapTroopRecallQuote(),data={homeCastleId:quote.homeCastleId,confirmationKey:quote.confirmationKey,campaignId:h.c.game.state.walking.campaignId,sequence:0};
+ const run=()=>h.c.requestBranches('/branches/recall-all-map-troops',{method:'POST',data});
+ const commit=()=>{const canonical=SengokuEngine.fromSave(JSON.stringify(remote),roster,{isAdmin:true}),result=canonical.recallAllMapTroops({confirmationKey:data.confirmationKey});assert(result.ok,result.message);remote=JSON.parse(canonical.exportSave());revision++;return{...snapshot(),result};};
+ return{h,sync,calls,applied,timers,quote,run,commit,readGate:gate=>{readGate=gate;},advance:ms=>{now+=ms;},poll:()=>[...timers.values()].find(timer=>timer.ms===5000)};
+}
+test('a periodic sync cannot start during the actual recall POST and delay its committed result',async()=>{
+ const f=await recallPollingFixture(),posted=deferred(),unrelatedRead=deferred(),stalePoll=f.poll();assert(stalePoll);
+ f.h.control.onPost=()=>posted.promise;f.readGate(unrelatedRead);let completed=false;
+ const task=f.run();task.then(()=>{completed=true;},()=>{});
+ try{
+  await until(()=>f.h.posts.length===1);f.advance(5000);stalePoll.fn();await Promise.resolve();
+  const response=f.commit();posted.resolve(response);
+  await until(()=>completed);
+  assert.equal(await task,response);assert.equal(f.calls.filter(call=>call.route.startsWith('/sync?')).length,0);
+  assert.equal(f.h.c.game.state.troops,f.quote.destinationAfter);assert.equal(f.h.c.fieldActionPending,false);assert.deepEqual(f.applied,['map-troop-recall']);
+  assert.equal(branchRecords(f.h).length,0);assert(f.poll(),'periodic synchronization resumes after successful recall');
+  const resumed=f.poll();f.readGate(null);resumed.fn();await until(()=>f.calls.some(call=>call.route.startsWith('/sync?')));
+ }finally{unrelatedRead.resolve();posted.resolve();await task.catch(()=>{});f.sync.stop();}
+});
+test('recall resumes periodic synchronization after preflight, network or identity failure',async()=>{
+ for(const failure of ['flush','network','identity']){
+  const f=await recallPollingFixture(),posted=deferred();f.h.control.onPost=()=>posted.promise;
+  if(failure==='flush')f.sync.flush=async()=>({ok:false});
+  const task=f.run();const rejected=assert.rejects(task);
+  if(failure!=='flush'){
+   await until(()=>f.h.posts.length===1);
+   if(failure==='identity')f.h.control.user={id:'other-player'};
+   if(failure==='network')posted.reject(Error('fixture network failure'));else posted.resolve(f.commit());
+  }
+  await rejected;assert.equal(f.h.c.fieldActionPending,false);assert(f.poll(),failure+' must restore periodic synchronization');
+  if(failure==='flush')assert.equal(f.h.posts.length,0);
+  if(failure==='network')assert(f.calls.some(call=>call.route.startsWith('/sync?')),'explicit error recovery remains available while paused');
+  f.sync.stop();
+ }
+});
+test('an incomplete recall reply can explicitly reconcile while periodic synchronization is paused',async()=>{
+ const f=await recallPollingFixture();f.h.control.onPost=async()=>{const response=f.commit();delete response.save;return response;};
+ try{assert((await f.run()).ok);assert.equal(f.h.c.game.state.troops,f.quote.destinationAfter);assert.equal(f.calls.filter(call=>call.route.startsWith('/sync?')).length,1);assert(f.poll());assert.equal(branchRecords(f.h).length,0);}finally{f.sync.stop();}
+});
 test('linked placement with an unconfirmed save revision retains the receipt and never displays success',async()=>{
  const h=setup(),results=[],toasts=[],before=clone(h.c.game.state),result={ok:true,assignments:[],branchAssignments:[],branchAssignedCount:0};
  h.c.governorAssignmentResult=value=>results.push(value);h.c.playNote=()=>{};h.c.toast=(message,error)=>toasts.push({message,error});vm.runInContext(fn('autoAssignGovernors'),h.c);
