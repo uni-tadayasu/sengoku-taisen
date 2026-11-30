@@ -40,14 +40,14 @@ function addRawTarget(h,template,id,values={}){
 }
 try{
  await scope('schema readiness gates the tax capability without migrating existing receipts or saves',async h=>{assert.equal((await h.api('/health')).data.features.inseiTax,true);h.sql.exec('DROP TABLE insei_tax_requests');await h.api('/health',{expected:503});});
- await scope('only the current法皇 may collect, strict confirmation cannot forge prices or targets',async h=>{
+ await scope('current法皇 authority still rejects other callers and forged prices or targets',async h=>{
   await h.api(ROOT,{expected:401});await h.api(ROOT,{method:'POST',body:{},expected:401});const {holder,other}=await setup(h),b=await body(h,holder),before=assets(h,other);
   await read(h,other);assert.equal((await invoke(h,other,{...b,deviceId:other.deviceId,expectedRevision:row(h,other).revision},403)).data.error.code,'INSEI_TAX_HOLDER_REQUIRED');
   for(const patch of [{confirmed:false},{confirmed:1},{contractVersion:2},{ratePercent:0},{ratePercent:101},{ratePercent:1.5},{ratePercent:'10'},{resource:'__proto__'},{resource:'troops'},{quoteToken:'forged'},{targetId:other.user.id},{totals:{gold:1}},{expectedRevision:-1},{requestId:''}])await invoke(h,holder,{...b,...patch},400);
   for(const suffix of ['?ratePercent=0','?ratePercent=101','?ratePercent=1.5','?resource=troops','?resource=gold&resource=rice','?ratePercent=10&ratePercent=20','?targetId='+other.user.id])await h.api(ROOT+suffix,{token:holder.token,expected:400});
   assert.deepEqual(assets(h,other),before);assert.equal(count(h,'insei_tax_requests'),0);
  });
- await scope('上皇 and former法皇 cannot initiate taxation',async h=>{
+ await scope('retired上皇 without a Muromachi appointment and former法皇 cannot initiate taxation',async h=>{
   const {holder,other}=await setup(h,{cloistered:false}),view=await read(h,holder);assert(!view.available);assert.equal(view.holder.title,'上皇');await invoke(h,holder,await body(h,holder),403);
   h.sql.prepare('DELETE FROM court_retired_emperors WHERE user_id=?').run(holder.user.id);assert.equal((await read(h,other)).holder,null);await invoke(h,holder,await body(h,holder),403);
  });

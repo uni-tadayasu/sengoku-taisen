@@ -17,6 +17,7 @@ async function appointment(h,admin,p,action='appoint'){
 }
 function kujo(value){
  assert(value);assert.equal(value.houseId,'kujo');assert.equal(value.houseName,'九条家');
+ assert.equal(value.originalClan,'天皇家','The current Muromachi holder has the imperial family as their public origin');
  assert.equal(value.imperialHouseName,null);assert.equal(value.needsHouseSelection,false);
 }
 function publicIdentity(value){
@@ -144,6 +145,7 @@ try{
   const admin=await fixture(h,'家柄偽装の運営',{admin:true}),ordinary=await fixture(h,'九条家の上皇を名乗る人',{startCastle:'inuyama'});
   assert.equal((await get(h,ordinary,'/me')).user.courtLineage,null);family(h,ordinary,'kujo');
   const self=(await get(h,ordinary,'/me')).user;assert.equal(self.courtLineage.houseId,'kujo');assert.equal(self.isSecondaryOperator,false);assert.equal(self.canAdminAll,false);
+  assert.equal(self.courtLineage.originalClan,save(h,ordinary).state.clan,'An ordinary Kujo member retains their own original clan');
   assert.equal((await get(h,ordinary,'/muromachi')).muromachi.available,false);
   const state=await get(h,admin,'/admin/secondary-operator');await h.api('/admin/secondary-operator',post(ordinary,{action:'appoint',targetPlayerId:ordinary.user.id,requestId:crypto.randomUUID(),expectedRevision:state.revision},403));
   assert.equal((await get(h,admin,'/admin/secondary-operator')).secondaryOperator,null);

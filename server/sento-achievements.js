@@ -48,9 +48,10 @@ export function inseiActionAchievement(receipt){
  return event(`insei:${receipt.kind}:${receipt.id}`,'insei-'+receipt.kind,entry.id,entry.name,quantity,title,String(detail||'').slice(0,300));
 }
 
-export function inseiTaxAchievement(receipt){
+export function inseiTaxAchievement(receipt,{muromachi=false}={}){
  if(!Number.isSafeInteger(receipt.ratePercent)||receipt.ratePercent<1||receipt.ratePercent>100||!Object.hasOwn(ASSET_NAMES,receipt.resource))throw Error('Invalid committed Insei tax');
- return event('insei-tax:'+receipt.id,'insei-tax',BASE,BASE_NAME,receipt.ratePercent,`${BASE_NAME}で全国徴税を実施`,`税率${receipt.ratePercent}%、対象資産：${ASSET_NAMES[receipt.resource]}。`);
+ const base=muromachi?'muromachi_dono':BASE,name=muromachi?'室町殿':BASE_NAME;
+ return event('insei-tax:'+receipt.id,'insei-tax',base,name,receipt.ratePercent,`${name}で全国徴税を実施`,`税率${receipt.ratePercent}%、対象資産：${ASSET_NAMES[receipt.resource]}。`);
 }
 
 export function inseiOnmyojiAchievement(receipt){

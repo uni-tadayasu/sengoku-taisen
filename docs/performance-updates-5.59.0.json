@@ -1,0 +1,38 @@
+{
+  "release": "5.59.0",
+  "baselineRelease": "5.58.2",
+  "measurementScope": "Isolated Service Worker fixture using actual local assets. No production traffic or timing measurements.",
+  "units": "HTTP fetch calls and uncompressed local file bytes; not elapsed time or measured wire transfer",
+  "unchangedCodeUpdate": {
+    "before": {
+      "httpFetchCalls": 35,
+      "requestedUncompressedBodyBytes": 5165327,
+      "copiedCachedFiles": 0,
+      "copiedCachedFileBytes": 0,
+      "maxConcurrentAssetFetches": 34
+    },
+    "after": {
+      "httpFetchCalls": 29,
+      "requestedUncompressedBodyBytes": 816570,
+      "copiedCachedFiles": 6,
+      "copiedCachedFileBytes": 4348757,
+      "maxConcurrentAssetFetches": 4
+    }
+  },
+  "thisReleaseUpdate": {
+    "before": {
+      "httpFetchCalls": 35,
+      "requestedUncompressedBodyBytes": 5165327,
+      "copiedCachedFiles": 0,
+      "copiedCachedFileBytes": 0,
+      "maxConcurrentAssetFetches": 34
+    },
+    "after": {
+      "httpFetchCalls": 33,
+      "requestedUncompressedBodyBytes": 3818056,
+      "copiedCachedFiles": 2,
+      "copiedCachedFileBytes": 1347271,
+      "maxConcurrentAssetFetches": 4
+    }
+  }
+}

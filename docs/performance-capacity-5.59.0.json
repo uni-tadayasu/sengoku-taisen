@@ -1,0 +1,53 @@
+{
+  "release": "5.59.0",
+  "method": "Local Node comparison of the baseline and updated engine on the same synthetic campaign. Counts record reads of state.officerVariants for one operation. No live accounts, browser benchmarks, or external requests.",
+  "baselineRelease": "5.58.2",
+  "scenario": {
+    "officers": 282,
+    "variants": 2073,
+    "governors": 64,
+    "facilityLevel": 32,
+    "castles": 100,
+    "externalRequests": 0
+  },
+  "measurements": {
+    "troopCapacity": {
+      "rankCollectionReads": {
+        "before": 8,
+        "after": 1
+      },
+      "publicResultEqual": true
+    },
+    "militaryFacilities": {
+      "rankCollectionReads": {
+        "before": 7,
+        "after": 1
+      },
+      "publicResultEqual": true
+    },
+    "researchQuote": {
+      "rankCollectionReads": {
+        "before": 8,
+        "after": 2
+      },
+      "publicResultEqual": true
+    },
+    "scoutingCost": {
+      "rankCollectionReads": {
+        "before": 7,
+        "after": 1
+      },
+      "publicResultEqual": true
+    }
+  },
+  "behavior": {
+    "saveStateUnchanged": true,
+    "persistentGameplayCache": false,
+    "sameLengthRankChangesImmediatelyVisible": true,
+    "roleAndGovernorChangesImmediatelyVisible": true,
+    "emptyGovernorAssignmentsReadRankCollection": false
+  },
+  "regressionTest": "tests/test-facility-governor-work.cjs",
+  "reproduce": "node tools/benchmark-facility-governor-work.cjs /absolute/path/to/baseline/engine.js",
+  "scope": "Operation counts for capacity, military facilities, a research quote and scouting costs. They are not a whole-site loading-time or physical-device speed claim."
+}

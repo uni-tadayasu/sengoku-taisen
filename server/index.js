@@ -69,7 +69,7 @@ import {readMusicBroadcast,handleAdminMusic} from './admin-music.js';
 import {readCloisteredMusic} from './cloistered-music.js';
 import {lordSupportSql,guardLordSupport,ensureResidency,residencySnapshot,residencyDirectory,residencyStart,initialResidencyStatements,residencyTargetGuard,prepareResidencySuccession,prepareResidencyCpuLosses} from './residency.js';
 const API = '/api/v1';
-const API_VERSION = '5.58.2';
+const API_VERSION = '5.59.0';
 const API_FEATURES = Object.freeze({secondaryOperator:true,secondaryReward:true,muromachiDono:true,muromachiRituals:true,retiredEmperorCrest:true,independentRetirementSeats:true,trades:true,moderation:true,playerExpulsion:true,permanentPlayerDeletion:true,playerDeletion:true,moderatedNameReuse:true,deputyOperator:true,deputyOperations:true,privateOperationsLabels:true,deputyOfficer:true,kagoshimaProtected:true,premium:true,timedEvents:true,troopTrades:true,roamingBattles:true,roamingDeployment:true,covertDispatch:true,privatePlayerRoles:true,guildIcons:true,court:true,kyotoGosho:true,branches:true,bulkTroopRecall:true,bulkMapTroopRecall:true,branchBattles:true,branchFacilities:true,audioCalls:true,progression:true,armyPresets:true,allianceStrategy:true,sharedConquest:true,newcomerProtection:true,recoveryProtectionRemoved:true,postBattleProtectionRemoved:true,webPush:true,messagePush:true,pushDeviceTest:true,battleAdviser:true,battleCatalog:true,eventBattleRewards:true,shogunate:true,shogunateGovernance:true,attackTravel:true,distanceIndependentAttacks:true,ownedTerritoryMarchOrigins:true,duplicateTargetMarchGuard:true,concurrentMarches:true,maxConcurrentMarches:3,castleResidency:true,retainerCastleStats:true,residencyRelocation:true,maintenanceUpkeep:true,strongholdDurability:true,chatReplies:true,chatMentions:true,covertReturnTravel:true,allianceUnitTravel:true,legacySaveRecovery:true,displayNameVariants:true,courtOffices:true,serverSummons:true,loginRewards:true,paidRerolls:true,supporterChoices:true,premiumGrowthMetrics:true,adminMusicBroadcast:true,rankRiceProduction:true,shogunateApproval:true,imperialSuccession:true,retiredEmperor:true,regency:true,courtEventRoom:true,imperialSuccessionApproval:true,courtEstate:true,fieldTerritories:true,fieldOwnerProjection:true,courtEstateField:true,courtMembership:true,fieldTerritoryAttacks:true,unifiedTerritoryOwners:true,regionalInheritance:true,regionalProtection:true,communityNotifications:true,manualChatRead:true,courtLineage:true,imperialHouse:true,fieldRelease:true,courtNegotiations:true,inseiNegotiations:true,courtNobles:true,imperialSuccessionEligibility:true,cloisteredEmperor:true,imperialRetirementSlots:true,retiredShogunateIndependence:true,sentoGosho:true,sentoFacilityUpgrades:true,sentoUnlimitedFacilities:true,imperialPalaceEnhancements:true,cloisteredReward:true,imperialSelfAccession:true,cloisteredEmperorCrest:true,insei:true,inseiTax:true,inseiOnmyoji:true,courtInterimAbdication:true,provisionalEmperorAI:true,regentMembershipRetention:true,cloisteredEmperorMusic:false,inseiDevelopment:true,inseiWorldRules:true,inseiFreeTextRules:true,inseiPlayerRules:true,sentoKugeDispatch:true,retainedKagoshimaDomestic:true,cloisteredEmperorAppointments:true,riceStockUpkeep:true,retiredReaccessionConsent:true,independentSentoBase:true,nobleTerritoryCapture:true,nobleUnifiedRegionCapture:true,fullArmyFieldAttacks:true});
 const MAX_BODY = 16 * 1024;
 const MAX_SAVE_BODY = 2 * 1024 * 1024;
@@ -102,6 +102,7 @@ const authenticatedRequests = new WeakMap();
 const backgroundPolls = new WeakMap();
 const courtResponseGuards = new WeakMap();
 const committedOnmyojiRequests = new WeakSet();
+const committedInseiTaxRequests = new WeakSet();
 const courtEstateProjectionGuards = new WeakMap();
 const chatResponseGuards = new WeakMap();
 const eventDefenseResponseGuards = new WeakMap();
@@ -3326,7 +3327,7 @@ async function route(request, env, now) {
   if(path==='/court/reaccession'||path.startsWith('/court/reaccession/')||path==='/admin/court/reaccession'||path.startsWith('/admin/court/reaccession/'))return handleCourtReaccession(expansionContext);
   if(path==='/muromachi'||path==='/muromachi/action')return handleMuromachi(expansionContext);
   if(path==='/insei'||path==='/insei/action')return handleInsei(expansionContext);
-  if(path==='/insei/tax')return handleInseiTax(expansionContext);
+  if(path==='/insei/tax')return handleInseiTax({...expansionContext,helpers:{...expansionContext.helpers,markInseiTaxCommitted:()=>committedInseiTaxRequests.add(request)}});
   if(path==='/insei/onmyoji')return handleInseiOnmyoji({...expansionContext,helpers:{...expansionContext.helpers,onmyojiTargets,onmyojiTarget,markOnmyojiCommitted:()=>committedOnmyojiRequests.add(request)}});
   if(path==='/insei/rules'||path==='/insei/rules/adopt'||path==='/insei/rules/interpret')return handleInseiWorldRules(expansionContext);
     if(path==='/court/interim-abdication')return handleInterimAbdication(expansionContext);
@@ -3946,6 +3947,7 @@ export default {
       // ID even if a later snapshot, decoration or access guard changed. Do not
       // release stale private data or misreport a completed debit as rejected.
       if(committedOnmyojiRequests.has(request))return response({ok:false,error:{code:'INSEI_ONMYOJI_RESULT_PENDING',message:'命令の受理記録があります。結果を確認できるまで、同じ命令の確認を再試行してください。二重に奪取されることはありません。'}},503,origin);
+      if(committedInseiTaxRequests.has(request))return response({ok:false,error:{code:'INSEI_TAX_RESULT_PENDING',message:'徴税の受理記録があります。結果を確認できるまで、同じ受付番号で結果の確認を再試行してください。二重に徴収されることはありません。'}},503,origin);
       if(error instanceof ApiError){const e={code:error.code,message:error.message};if(error.retryAfter)e.retryAfter=error.retryAfter;return response({ok:false,error:e},error.status,origin,error.retryAfter);}
       reportInternalFailure(error,request,stage);
       return response({ok:false,error:{code:'INTERNAL_ERROR',message:'通信処理に失敗しました。少し時間をおいて再度お試しください。'}},500,origin);

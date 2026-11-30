@@ -1,12 +1,13 @@
 /* 本体は先に保存。大きな絵巻は、実際に開いたものから保存します。 */
-const RELEASE='5.58.2-20261201';
+const RELEASE='5.59.0-20261201';
 const CACHE='sengoku-taisen-v'+RELEASE;
 const scopeURL=()=>self.registration?.scope||self.location.origin+'/';
 const currentMatch=(request,name=CACHE)=>caches.open(name).then(cache=>cache.match(request));
 const pages=new Set(['./','./guide/','./guide/data-recovery/','./about/','./premium/','./sengoku-vs/','./en/','./press/','./news/','./tools/music-audition.html']);
 const optionalCode=new Set([
   './shogunate-governance.js','./shogunate-governance.css','./insei.js','./insei.css','./interim-abdication.js','./interim-abdication.css',
-  './moderation.js',
+  './moderation.js','./premium-admin.js','./promotion-admin.js','./court-event-room.js',
+  './muromachi-tax.js','./muromachi-tax.css',
   './public-theme.bundle.css','./public-reading.bundle.css',
   './operator-message-templates.js','./operator-template-picker.js','./operator-template-picker.css',
   './promotion.css','./promotion-share.js','./public-growth.js','./english-introduction.css','./guide.css','./share.css','./brand-discovery.css','./public-luxury.js','./public-luxury.css','./public-search.js','./variant-text.js','./premium-catalog.js','./premium.js','./premium.css',
@@ -76,12 +77,30 @@ async function installShell(){
   const document=await fetch(indexURL,{credentials:'omit',cache:'no-cache'});
   if(!mayStore(document)||!/^text\/html\b/i.test(document.headers.get('Content-Type')||''))throw Error('Offline document is unavailable');
   const paths=shellEntries(await document.clone().text()),cache=await caches.open(CACHE);
-  // Fetch through the HTTP cache so resources the first page already loaded
-  // can be reused. A failed installation leaves the previous worker in control.
-  await Promise.all(paths.map(async path=>{
-    const url=new URL(path,root).href,response=await fetch(url,{credentials:'omit'});
-    if(!mayStore(response)||!entryMime(url,response))throw Error('Offline resource is unavailable');
-    await cache.put(url,response);
+  // A content fingerprint identifies the same public code in every release.
+  // Reuse only an exact URL from this game's caches; documents, release-tagged
+  // files and mutable artwork still go through the HTTP cache. Never search
+  // other applications' storage or copy a private / incorrectly typed response.
+  const previous=await caches.keys().then(names=>names.filter(name=>/^sengoku-taisen-v\d+\.\d+\.\d+-\d{8}$/.test(name)&&name!==CACHE)).catch(()=>[]);
+  async function reusable(url){
+    if(!/\.(?:js|css)\?v=[a-f0-9]{12}$/.test(url))return null;
+    for(const name of previous){
+      const saved=await currentMatch(url,name).catch(()=>null);
+      if(saved&&mayStore(saved)&&entryMime(url,saved))return saved;
+    }
+    return null;
+  }
+  // A large update must not start every illustration/code transfer together
+  // while the player is entering a screen. Retain atomic HTML publication:
+  // a failed required resource never commits a partially installed document.
+  let next=0;
+  await Promise.all(Array.from({length:Math.min(4,paths.length)},async()=>{
+    while(next<paths.length){
+      const url=new URL(paths[next++],root).href;
+      const response=await reusable(url)||await fetch(url,{credentials:'omit'});
+      if(!mayStore(response)||!entryMime(url,response))throw Error('Offline resource is unavailable');
+      await cache.put(url,response);
+    }
   }));
   await cache.put(indexURL,document);
   if(!self.registration?.active)await self.skipWaiting();

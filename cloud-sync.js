@@ -606,7 +606,8 @@ function create(options={}){
  }
  function setDeviceName(value){const name=Array.from(String(value||'').trim()).slice(0,40).join('');if(!name)throw Error('端末名を入力してください。');try{localStorage.setItem(NAME_KEY,name);}catch(_){throw Error('端末名を保存できませんでした。');}device.name=name;emit();if(session&&!hidden())presence(true);return name;}
  function acceptSnapshot(result,{reason='residency-admission'}={}){return enqueue(async g=>{if(!valid(g)||banned||!result?.user||String(result.user.id)!==String(session.id))return{ok:false};
-  if(reason==='map-troop-recall'){
+  const commandSnapshot=reason==='map-troop-recall'||reason==='muromachi-ninja'||reason==='muromachi-tax';
+  if(commandSnapshot){
    // The confirmed command already contains the complete canonical save. It
    // can replace only this live campaign after its account has initialized;
    // an incomplete/failed command falls back to the regular sync reader.
@@ -614,14 +615,18 @@ function create(options={}){
    if(!initialized||rolePending()||result.ok!==true||result.result?.ok===false||typeof campaignId!=='string'||!campaignId)return{ok:false};
    const live=bridge()?.getState?.()||local()?.state;
    if(live?.walking?.campaignId!==campaignId||result.campaignId!==undefined&&result.campaignId!==campaignId)return{ok:false,ignored:true};
+   if(reason==='muromachi-ninja'||reason==='muromachi-tax'){
+    const validReceipt=reason==='muromachi-ninja'?result.receipt?.action==='ninja':result.receipt?.kind==='tax';
+    if(!validReceipt||result.user.isSecondaryOperator!==true||bridge()?.getRoleAccess?.()?.isSecondaryOperator!==true)return{ok:false,ignored:true};
+   }
   }
   if(!Number.isSafeInteger(result.revision)||result.revision<0)throw Error('入城後の保存番号を確認できませんでした。');if(result.revision<revision)return{ok:true,superseded:true};
   // A background sync may already have applied this command and subsequently
   // observed a lease transfer or unsaved gameplay at the same save revision.
-  if(['residency-relocation','court-membership','court-noble-exchange','map-troop-recall'].includes(reason)&&initialized&&result.revision===revision){observeResidency(result);return{ok:true,superseded:true};}
+  if(['residency-relocation','court-membership','court-noble-exchange','map-troop-recall','muromachi-ninja','muromachi-tax'].includes(reason)&&initialized&&result.revision===revision){observeResidency(result);return{ok:true,superseded:true};}
   // A very late receipt cannot grant a fresh local lease from its old server
   // timestamp. Let the normal reader verify/renew authority in that case.
-  if(reason==='map-troop-recall'&&leaseDeadline<=now())return{ok:false,leaseExpired:true};
+  if(commandSnapshot&&leaseDeadline<=now())return{ok:false,leaseExpired:true};
   const ok=await snapshot(result,g,{force:true,reason});if(ok)schedulePoll();return{ok};});}
  return{start,stop,refresh,pausePolling,acceptSnapshot,observeBranchSnapshot,suspendAccount,invalidateAccountAccess,takeOver:()=>refresh({takeOver:true}),flush,notifySave,visibilityChanged,connectionChanged,pageHidden,setDeviceName,getStatus:()=>({...status}),getDevice:()=>({...device}),subscribe:fn=>{listeners.add(fn);fn({...status});return()=>listeners.delete(fn);}};
 }

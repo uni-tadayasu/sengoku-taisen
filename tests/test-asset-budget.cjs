@@ -268,7 +268,10 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // Measured: 4443199 raw / 1204539 gzip, +75023 / +15855 bytes
 // over v5.55. The on-demand SVG crest is separate; no runtime dependency added.
 // Keep modest measured headroom without claiming device loading latency.
-const rawBudget=4444500,gzipBudget=1205500;
+// v5.59 defers optional rooms, adds an on-demand tax dialog, and preserves
+// direct, guarded receipts. Measured against v5.58.2: -78,457 raw / -22,099
+// gzip bytes (4,348,757 / 1,178,820 total). Retain under 1.3 KB headroom.
+const rawBudget=4350000,gzipBudget=1180000;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
