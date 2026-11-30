@@ -21,13 +21,15 @@ let count=0;async function test(name,run){await run();count++;console.log('PASS 
   const raw=JSON.parse(fs.readFileSync(path.join(root,'assets/map/castle-coordinates.json'),'utf8')),record=(Array.isArray(raw)?raw:raw.castles).find(row=>row.id===id);
   assert.equal(record.coordinateBasis,'game-placement');assert.equal(record.lat,coords[id].lat);assert.equal(record.lon,coords[id].lon);assert.match(record.accuracy,/ゲーム内/);
  });
- await test('Muromachi panorama uses existing palace assets under its own identity at unlimited levels',()=>{
+ await test('Muromachi keeps its own palace panorama in every daypart and at unlimited levels',()=>{
   const window={SENGOKU_DATA:D,SENGOKU_OFFICERS:[],document:{readyState:'loading',addEventListener(){}}};
   vm.runInNewContext(fs.readFileSync(path.join(root,'artwork.js'),'utf8'),{window,document:window.document,Map,Set,WeakMap,WeakSet});
   const Art=window.SengokuArt;
   for(const phase of ['morning','day','night']){
    const scene=Art.castleScene(id,phase),kyoto=Art.castleScene('kyoto_gosho',phase);
-   assert.equal(scene.id,id);assert.equal(scene.name,'室町殿');assert.equal(scene.sharedIllustrationOf,'kyoto_gosho');assert.equal(scene.src,kyoto.src);assert.equal(scene.free,true);assert.match(scene.alt,/室町殿/);
+   assert.equal(scene.id,id);assert.equal(scene.name,'室町殿');assert.equal(scene.sharedIllustrationOf,undefined);assert.notEqual(scene.src,kyoto.src);assert.equal(scene.scenery,'muromachi');assert.equal(scene.daypart,phase);assert.equal(scene.free,true);assert.match(scene.alt,/室町殿/);
+   assert.equal(scene.src,'assets/responsive/muromachi-town-'+phase+'-1536.webp');
+   for(const width of [400,720,1080,1536])assert(fs.existsSync(path.join(root,'assets/responsive/muromachi-town-'+phase+'-'+width+'.webp')));
    assert(fs.existsSync(path.join(root,scene.src.split('?')[0])));
   }
   const growth=Art.castleGrowthInfo(id,{castleLevel:501,keepLevel:600,home:true});assert.equal(growth.castleLevel,501);assert.equal(growth.keepLevel,600);assert.equal(growth.level,600);

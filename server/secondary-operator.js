@@ -1,3 +1,4 @@
+import {readSecondaryReward,applySecondaryReward,SECONDARY_REWARD} from './secondary-reward.js';
 import {GameEngine,GAME_OFFICERS} from './game-runtime.js';
 import {ensureResidency,initialResidencyStatements,prepareResidencyCpuLosses} from './residency.js';
 import {advanceReservedMarch} from './marches.js';
@@ -49,6 +50,9 @@ async function change(ctx){
   const engine=GameEngine.fromSave(normalized,GAME_OFFICERS,{isSento:!!target.is_sento,isSecondaryOperator:appoint,secondaryReturnHome:originalHome});
   if(!appoint&&backup){const old=JSON.parse(backup.save_json).state.castles[engine.state.home],home=engine.state.castles[engine.state.home];if(old)for(const key of ['wall','level'])home[key]=Math.min(key==='level'?engine.castleLevelLimit(engine.state.home):32,Math.max(home[key],old[key]));}
   const save=h.normalizeGameSave(JSON.parse(engine.exportSave()),future,now,{reading:true,clock});save.savedAt=iso(now);save.state.realtime.running=clock.running&&!save.state.gameOver;
+  // The grant is committed with the appointment receipt and personal save.
+  const reward=appoint?{...SECONDARY_REWARD,earned:true,earnedAt:now}:await readSecondaryReward(db,targetId);
+  applySecondaryReward(save,reward,h.fail);
   const receipt={targetPlayerId:targetId,action:body.action,revision:body.expectedRevision+1,homeCastleId:save.state.home,createdAt:iso(now)};
   const gateArgs=[user.id,requestId,nonce],targetEligibility=appoint?"NOT EXISTS(SELECT 1 FROM court_retirement_holders WHERE kind='retired-emperor') AND NOT EXISTS(SELECT 1 FROM deputy_operator_state WHERE user_id=?) AND NOT EXISTS(SELECT 1 FROM staff_members WHERE user_id=?) AND NOT EXISTS(SELECT 1 FROM player_bans WHERE user_id=? AND active=1) AND NOT EXISTS(SELECT 1 FROM player_expulsions WHERE user_id=? AND pending=1)":"1=1";
   // Court/estate proofs expand nested views. The journey proof is already

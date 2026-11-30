@@ -23,10 +23,10 @@ vm.runInContext(fs.readFileSync(path.join(root,'premium-catalog.js'),'utf8'),con
 vm.runInContext(fs.readFileSync(path.join(root,'artwork.js'),'utf8'),context);
 vm.runInContext(['homeCastleAppearance','townSceneArt','premiumTownBanner','renderTown','refreshTownArt'].map(fn).join('\n'),context);
 function select(id){
-  context.game=new SengokuEngine({seed:77,startCastle:id,isStaff:id==='kyoto_gosho',isDeputy:id==='kagoshima'});
+  context.game=new SengokuEngine({seed:77,startCastle:id,isStaff:id==='kyoto_gosho',isDeputy:id==='kagoshima',isSecondaryOperator:id==='muromachi_dono'});
   host.innerHTML=context.renderTown();
 }
-for(const [id,name] of [['himeji','姫路城'],['kyoto_gosho','京都御所'],['kagoshima','鹿児島城（鶴丸城）']]){
+for(const [id,name] of [['himeji','姫路城'],['kyoto_gosho','京都御所'],['kagoshima','鹿児島城（鶴丸城）'],['muromachi_dono','室町殿']]){
   for(const selected of [null,'moonlit-castle','sakura-town','snow-town','castle-heritage']){
     if(id==='himeji'&&selected!=='castle-heritage')continue;
     appearance={town:selected,ownedProducts:selected?[selected]:[]};
@@ -78,7 +78,7 @@ assert.strictEqual(board.querySelector('.hotspot'),marker);
 assert.strictEqual(doc.activeElement,marker,'Equipment and daylight refresh preserve facility controls and focus');
 console.log('PASS ownership revocation, equipment changes and time refresh update all captions in place without replacing facility controls');
 
-for(const id of ['himeji','kyoto_gosho','kagoshima']){
+for(const id of ['himeji','kyoto_gosho','kagoshima','muromachi_dono']){
   select(id);
   const anchors=$('.town-scene-board').querySelectorAll('.hotspot').map(marker=>[Number(marker.dataset.townX),Number(marker.dataset.townY)]);
   for(const width of [320,390,540,720,960]){

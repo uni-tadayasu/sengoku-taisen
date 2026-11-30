@@ -5,5 +5,5 @@
   "scripts": {
     "test": "node test-social.mjs"
   },
-  "version": "5.57.0"
+  "version": "5.58.0"
 }

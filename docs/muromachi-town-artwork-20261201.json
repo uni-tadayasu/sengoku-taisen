@@ -1,0 +1,175 @@
+{
+  "scene": "室町殿の城下町",
+  "sceneKey": "muromachi-town",
+  "generatedDate": "2026-12-01",
+  "generator": "built-in image_gen",
+  "use": "上皇専用の室町殿の城下町。室町殿・花の御所に着想を得たゲーム用の創作景観であり、史跡の復元図ではありません。",
+  "composition": "昼景を基準に、主殿・回廊・池泉庭園・石橋・滝・花木・周辺の町屋の配置を維持して朝と夜を生成。主殿と庭園は画面中央に配置。",
+  "lighting": {
+    "morning": "黄金の朝光、薄桃色の空、池と遠景の朝霧。",
+    "day": "明るい青空、鮮明な御殿と庭園、池の自然な反射。",
+    "night": "藍色の夜空、月光、灯籠と御殿の金色の灯り、池の反射。"
+  },
+  "imageEditing": "朝・夜のライティング変更はbuilt-in image_genで生成。書き出しは通常のリサイズとWebP圧縮のみ。",
+  "variants": [
+    {
+      "time": "morning",
+      "prompt": "Use case: lighting-weather. Edit the supplied original Muromachi-dono palace panorama into its EARLY MORNING version for the same game. Change ONLY time of day, sky, atmospheric mist and the illumination/reflections appropriate to that time. Preserve exactly the same camera viewpoint, wide 16:9 composition, palace architecture, roof forms, number and location of buildings, golden fittings, red corridors, garden, pond, bridge, waterfall, flower beds, cherry trees, pines, perimeter walls and townhouses. The reference must remain immediately recognizable as the identical location, without moving or redesigning anything. Early golden dawn: soft peach and pale-gold sunrise sky, gentle low-angle warm sunlight from the left, delicate morning mist drifting low across the pond and distant tree-covered hills, soft warm reflection on the water, cool violet-blue shadows. The main palace remains clear and readable; keep foreground garden and gold details visible. Only faint residual light in existing lanterns. Luminous and serene, fresh daybreak, refined luxurious painterly Japanese game CG matching the reference's exact illustration style. Retain the source's image bounds and all safe areas. No extra buildings, no people, no new objects, no text, no captions, no borders, no UI, no symbols, no watermark.",
+      "source": {
+        "format": "png",
+        "width": 1672,
+        "height": 941,
+        "sha256": "594340cedd522cefa2531c6e4f1f37945e7ba71c5ac55fa73ec8176e04c4e97c"
+      },
+      "editReferenceSha256": "8d641f9d86859e76c3595defdb00c2dab922031160ba745f90ab92eab6b11bd5",
+      "exports": [
+        {
+          "file": "assets/responsive/muromachi-town-morning-400.webp",
+          "width": 400,
+          "height": 225,
+          "format": "webp",
+          "quality": 86,
+          "bytes": 39524,
+          "sha256": "6ac8c3d31e36696a221c9ed72876aa53863a5ff8318ec7da5d373bd14d8fbe82",
+          "metadata": "stripped"
+        },
+        {
+          "file": "assets/responsive/muromachi-town-morning-720.webp",
+          "width": 720,
+          "height": 405,
+          "format": "webp",
+          "quality": 86,
+          "bytes": 123218,
+          "sha256": "3341b804b95b81c01f3aefd16eb265c05f9050ddb502ae2ce4c390fb619f516f",
+          "metadata": "stripped"
+        },
+        {
+          "file": "assets/responsive/muromachi-town-morning-1080.webp",
+          "width": 1080,
+          "height": 608,
+          "format": "webp",
+          "quality": 86,
+          "bytes": 253746,
+          "sha256": "0ac02cba26c9494888d661e24e48834174f2a25da0f0d9eaca4151f39b0f698e",
+          "metadata": "stripped"
+        },
+        {
+          "file": "assets/responsive/muromachi-town-morning-1536.webp",
+          "width": 1536,
+          "height": 864,
+          "format": "webp",
+          "quality": 74,
+          "bytes": 298200,
+          "sha256": "9aeca1bdeb6bd4976c07b118564bd6820c6ac76c1a47181b56fb63c9e6e610e7",
+          "metadata": "stripped"
+        }
+      ]
+    },
+    {
+      "time": "day",
+      "prompt": "Use case: stylized-concept. Asset type: original premium panoramic town environment for the Japanese historical strategy browser game 戦国VS, Muromachi-dono residence of the retired emperor. Create a spectacular but coherent Japanese palace and surrounding town, inspired freely by Muromachi-dono / the Palace of Flowers, as original game artwork rather than a historical reconstruction. Wide horizontal 16:9 image, intended export 1536 x 864. Elevated three-quarter overview from a gently raised hill, looking into a magnificent imperial palace estate. The large, instantly recognizable main palace hall and its garden dominate the middle 65 percent of the composition, with the main building safely inside the center so the scene still reads after side or lower UI crops. Richly layered Japanese hip-and-gable roofs and elegant dark cypress-bark roofing, ivory plaster, lacquer-black and vermilion timber colonnades, extremely refined small gold fittings and luminous gilded sliding screens, long graceful covered corridors connecting secondary halls. This is a grand aristocratic PALACE, not a military castle keep: no giant tall tower or pagoda. A beautifully designed pond garden in the central foreground with an elegant arched stone bridge, stepping stones, a small waterfall over natural rocks, sculpted pines, jade-green maple trees and flowering cherry trees. The palace sits within elegant white perimeter walls and gates; below and to either side, tightly composed traditional Japanese merchant townhouses and tiled lanes convey its flourishing castle town without obscuring the palace. Layered wooded hills on the distant horizon. A refined cinematic hand-painted Japanese game-CG illustration with intricate architecture, rich natural materials, sharp readable silhouettes, atmospheric depth and subtle stylization; luxurious and serene, not photorealistic drone footage. DAYTIME version: crisp gentle late-morning daylight, pale azure sky with delicate high clouds, luminous fresh foliage, clear pond reflections, inviting and majestic. Unlit stone lanterns and warm-gold hanging lantern fixtures are visible along the paths and galleries for later dusk/night variants. No prominent people, no large characters, no armies, no UI, no text, no captions, no frame, no badges, no watermarks, no logos. Do not reuse an existing Kyoto palace artwork. Create one finished scene.",
+      "source": {
+        "format": "png",
+        "width": 1672,
+        "height": 941,
+        "sha256": "8d641f9d86859e76c3595defdb00c2dab922031160ba745f90ab92eab6b11bd5"
+      },
+      "editReferenceSha256": null,
+      "exports": [
+        {
+          "file": "assets/responsive/muromachi-town-day-400.webp",
+          "width": 400,
+          "height": 225,
+          "format": "webp",
+          "quality": 86,
+          "bytes": 45244,
+          "sha256": "55dc96b30f0a7b26401a95cb6a0e98eabc120667c9deabbca3b70e87e41819ba",
+          "metadata": "stripped"
+        },
+        {
+          "file": "assets/responsive/muromachi-town-day-720.webp",
+          "width": 720,
+          "height": 405,
+          "format": "webp",
+          "quality": 86,
+          "bytes": 144584,
+          "sha256": "48c9ba9d0f96ad15a2cc4fe849a3a6d4d43c919b138400ad88d3147bff648b6f",
+          "metadata": "stripped"
+        },
+        {
+          "file": "assets/responsive/muromachi-town-day-1080.webp",
+          "width": 1080,
+          "height": 608,
+          "format": "webp",
+          "quality": 84,
+          "bytes": 288722,
+          "sha256": "eb203c5bfeecf849d57796f8d6c9f8a81f1c0f1a5e8348564ef79614b50728f7",
+          "metadata": "stripped"
+        },
+        {
+          "file": "assets/responsive/muromachi-town-day-1536.webp",
+          "width": 1536,
+          "height": 864,
+          "format": "webp",
+          "quality": 50,
+          "bytes": 297776,
+          "sha256": "456e3e667c3e951f5272669b5d4ffd6cda273e56ca9dfdd0ef435a041dd59ac8",
+          "metadata": "stripped"
+        }
+      ]
+    },
+    {
+      "time": "night",
+      "prompt": "Use case: lighting-weather. Edit the supplied original Muromachi-dono palace panorama into its MOONLIT NIGHT version for the same game. Change ONLY time of day, sky and lighting/reflections. Preserve exactly the same camera viewpoint, wide 16:9 composition, palace architecture, roof forms, number and location of buildings, golden fittings, red corridors, garden, pond, bridge, waterfall, flower beds, cherry trees, pines, perimeter walls and townhouses. The reference must remain immediately recognizable as the identical location; do not move or redesign anything. Rich indigo blue night sky with a graceful bright moon high above the distant hills and a few subtle stars. Cool silver moonlight clearly outlines the roofs and flowering trees; warm amber-gold light shines from the existing hanging palace lanterns, stone garden lanterns, and palace interior screens. Beautiful restrained warm reflections in the still pond and cool moon reflections around the bridge; the waterfall catches silver highlights. Luxurious, peaceful, majestic atmosphere with deep blue shadows, never pitch black: the entire central palace, garden and surrounding town remain readable on a mobile game screen. Refined painterly Japanese game CG matching the source's exact illustration style. Retain image bounds and all safe areas. No extra buildings, no people, no fireworks, no magical beams, no new objects except the moon and stars in the sky, no text, no captions, no borders, no UI, no badges, no watermark.",
+      "source": {
+        "format": "png",
+        "width": 1672,
+        "height": 941,
+        "sha256": "814b70ad90f75b4882032052b93df6fdf21a11fffe2116459dda31888b72c11d"
+      },
+      "editReferenceSha256": "8d641f9d86859e76c3595defdb00c2dab922031160ba745f90ab92eab6b11bd5",
+      "exports": [
+        {
+          "file": "assets/responsive/muromachi-town-night-400.webp",
+          "width": 400,
+          "height": 225,
+          "format": "webp",
+          "quality": 86,
+          "bytes": 42570,
+          "sha256": "65ccc7bee677ac8e686df7c4c96e561086dea201d1a0009d406596d3489e38b5",
+          "metadata": "stripped"
+        },
+        {
+          "file": "assets/responsive/muromachi-town-night-720.webp",
+          "width": 720,
+          "height": 405,
+          "format": "webp",
+          "quality": 86,
+          "bytes": 134662,
+          "sha256": "1929d818886004cad5901aa34df50cb7e94ed001cc1513742d78b32b74aa3ede",
+          "metadata": "stripped"
+        },
+        {
+          "file": "assets/responsive/muromachi-town-night-1080.webp",
+          "width": 1080,
+          "height": 608,
+          "format": "webp",
+          "quality": 86,
+          "bytes": 282370,
+          "sha256": "e9c35e01c09cd77ca9698ee5eb3615e8ed347cc41fbc90ddbbb046d0f3890a00",
+          "metadata": "stripped"
+        },
+        {
+          "file": "assets/responsive/muromachi-town-night-1536.webp",
+          "width": 1536,
+          "height": 864,
+          "format": "webp",
+          "quality": 58,
+          "bytes": 294818,
+          "sha256": "559ba3a56ad3513a151876ce6698f0107a6195990737a3f619550402af475d39",
+          "metadata": "stripped"
+        }
+      ]
+    }
+  ]
+}

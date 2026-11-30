@@ -46,7 +46,8 @@ const vm=require('node:vm');
       'moonlit-castle','moonlit-castle-morning','moonlit-castle-day',
       'sakura-town','sakura-town-morning','sakura-town-night',
       'snow-town','snow-town-day','snow-town-night',
-      'kagoshima-town-morning','kagoshima-town-day','kagoshima-town-night'
+      'kagoshima-town-morning','kagoshima-town-day','kagoshima-town-night',
+      'muromachi-town-morning','muromachi-town-day','muromachi-town-night'
     ];
     const installedArt=['neon-command-raden-480',...chapters.map(name=>name+'-jade-240'),'brand-'+brandEdition+'-48','emblem-'+brandEdition+'-96',...compactTowns.map(stem=>stem+'-400')];
     assert.deepEqual([...stored.keys()].filter(key=>key.startsWith(scope+'assets/')).sort(),installedArt.map(stem=>scope+'assets/responsive/'+stem+'.webp').sort(),'Install compact entry illustrations and the fifteen compact time-of-day panoramas');

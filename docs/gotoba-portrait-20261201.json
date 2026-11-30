@@ -1,0 +1,24 @@
+{
+  "character": "後鳥羽上皇",
+  "officerId": "special_gotoba_joko",
+  "file": "assets/imperial/special_gotoba_joko.webp",
+  "generator": "built-in image_gen",
+  "generatedDate": "2026-12-01",
+  "use": "上皇就任記念のUランク専用肖像。歴史資料の復元図ではなくゲーム用の創作イラスト。",
+  "prompt": "Use case: stylized-concept. Asset type: exclusive U-rank officer portrait for the Japanese strategy browser game 戦国VS. Create one exceptionally refined original game illustration inspired by 後鳥羽上皇 (the retired Emperor Go-Toba); this is a fictionalized game character design, not a reconstruction of a historical painting. A dignified Japanese man about 45–50 years old, aristocratic and resolute, calm authoritative eyes, natural mature features, dark hair, a well-groomed small moustache and subtle short chin beard. He wears a formal black Japanese court kanmuri crown and extraordinarily luxurious Japanese imperial court robes: deep midnight navy and rich gold woven brocade, layered ivory collars, fine platinum embroidery and embroidered court motifs, elegant silk folds. He is a court sovereign, not a monk and not a samurai warrior. Single character. High-end hand-painted Japanese game CG with expressive anime-informed features, sophisticated painterly shading and detailed textiles; clearly an illustration, not a photograph or live-action portrait. Vertical 3:4 composition, close chest-up to upper-waist portrait, slight three-quarter turn toward the viewer, face large and easy to recognize at small icon sizes, entire crown and both shoulders comfortably inside the frame, approximately 7% safe margins. Dark refined Japanese palace background with soft golden architectural details and warm rim lighting, coherent gold / midnight navy / ivory / platinum palette, excellent separation of face and silhouette from background. Keep the attention on his face and imperial clothing. No shaved head, no monk's robes, no Buddhist prayer beads, no armor, no weapon. No letters, no text, no captions, no numbers, no rank symbol, no badge, no border or card frame, no logo, no watermark. The game supplies all interface elements.",
+  "source": {
+    "format": "png",
+    "width": 1086,
+    "height": 1448,
+    "sha256": "42efad0c16d6ee1c1065c01593a3718bb47873493b3828393aa736c8f08aea36"
+  },
+  "distribution": {
+    "width": 480,
+    "height": 640,
+    "format": "webp",
+    "quality": 84,
+    "metadata": "stripped",
+    "bytes": 78878,
+    "sha256": "fe90fc189f3a25c543ae30c3ca7767f294a1987d57c056e2c0208b703a8d4f80"
+  }
+}

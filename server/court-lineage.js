@@ -9,6 +9,10 @@ export const NOBLE_HOUSES=Object.freeze([
  {id:'nijo',name:'二条家'},{id:'takatsukasa',name:'鷹司家'}
 ].map(Object.freeze));
 const BY_ID=Object.fromEntries(NOBLE_HOUSES.map(house=>[house.id,house]));
+export const MUROMACHI_HOUSE_ID='kujo';
+// The current appointment supplies a public house, not a permanent ancestry
+// change. The database's original family and imperial house remain untouched.
+const muromachiHouse=user=>user.is_secondary_operator===1||user.is_secondary_operator===true;
 const REQUIREMENT=Object.freeze({officeId:'sadaijin',officeName:'左大臣',minMerit:2000});
 const GATE='EXISTS(SELECT 1 FROM court_lineage_requests WHERE actor_id=? AND request_id=? AND commit_token=?)';
 const kyotoService=user=>!!user.is_staff&&!user.is_admin;
@@ -39,9 +43,9 @@ export function courtHouseId(value,fail){
  return value;
 }
 export function publicCourtLineage(user){
- const house=BY_ID[user.court_house_id],isMember=member(user),imperial=isCourtImperialFamily(user);
+ const fixed=muromachiHouse(user),house=BY_ID[fixed?MUROMACHI_HOUSE_ID:user.court_house_id],isMember=member(user),imperial=isCourtImperialFamily(user);
  if(!house&&!isMember&&!imperial)return null;
- return{class:imperial?'imperial':'kuge',houseId:house?.id||null,houseName:house?.name||null,imperialHouseName:house?user.imperial_house_name||null:null,originalClan:house?user.court_original_clan||null:null,needsHouseSelection:isMember&&!house};
+ return{class:imperial?'imperial':'kuge',houseId:house?.id||null,houseName:house?.name||null,imperialHouseName:house&&!fixed?user.imperial_house_name||null:null,originalClan:house?user.court_original_clan||null:null,needsHouseSelection:isMember&&!house};
 }
 export function courtHouseMembershipGuard(userId,houseId){
  return{sql:'(NOT EXISTS(SELECT 1 FROM court_lineages WHERE user_id=?) OR EXISTS(SELECT 1 FROM court_lineages WHERE user_id=? AND house_id=?))',args:[userId,userId,houseId]};
@@ -55,11 +59,11 @@ async function state(ctx,user=ctx.user){
   (SELECT original_clan FROM court_lineages WHERE user_id=?) AS original_clan,
   COALESCE((SELECT revision FROM court_lineages WHERE user_id=?),0) AS revision,
   COALESCE((SELECT merit FROM court_rank_progress WHERE user_id=?),0) AS merit`,user.id,user.id,user.id,user.id,user.id).first();
- const isMember=member(user),house=BY_ID[row.house_id],imperial=!!row.imperial_house_name,
+ const fixed=muromachiHouse(user),isMember=member(user),house=BY_ID[row.house_id],imperial=!!row.imperial_house_name,
   qualified=isMember&&!user.is_admin&&Number(row.merit)>=REQUIREMENT.minMerit,
-  canChooseHouse=isMember&&!house,canCreateImperialHouse=!!house&&!imperial&&qualified;
- const reason=imperial?'宮家は創立済みです。':!isMember?'京都御所への正式加入が必要です。':!house?'先に五摂家から家柄を選んでください。':!qualified?'正式加入後、現在の在任期間で朝廷功績2,000を積み、左大臣へ昇格すると宮家を創立できます。':'';
- return{...(publicCourtLineage({...user,court_house_id:row.house_id,court_original_clan:row.original_clan,imperial_house_name:row.imperial_house_name})||{class:null,houseId:null,houseName:null,imperialHouseName:null,originalClan:null,needsHouseSelection:false}),revision:Number(row.revision),termId:term(user),canChooseHouse,canCreateImperialHouse,reason,requirement:REQUIREMENT};
+  canChooseHouse=!fixed&&isMember&&!house,canCreateImperialHouse=!fixed&&!!house&&!imperial&&qualified;
+ const reason=fixed?'室町殿の上皇の家柄は九条家です。任命期間中は家柄・宮家を変更できません。':imperial?'宮家は創立済みです。':!isMember?'京都御所への正式加入が必要です。':!house?'先に五摂家から家柄を選んでください。':!qualified?'正式加入後、現在の在任期間で朝廷功績2,000を積み、左大臣へ昇格すると宮家を創立できます。':'';
+ return{...(publicCourtLineage({...user,court_house_id:row.house_id,court_original_clan:row.original_clan,imperial_house_name:row.imperial_house_name})||{class:null,houseId:null,houseName:null,imperialHouseName:null,originalClan:null,needsHouseSelection:false}),...(fixed?{houseFixed:true}:{}),revision:Number(row.revision),termId:term(user),canChooseHouse,canCreateImperialHouse,reason,requirement:REQUIREMENT};
 }
 export async function courtLineageStatus(ctx){return state(ctx);}
 function readName(value,h){
@@ -87,6 +91,7 @@ export async function handleCourtLineage(ctx){
  if(receiptOnly)h.fail(404,'COURT_LINEAGE_RECEIPT_PENDING','この家柄・宮家の受付はまだ確認できません。');
  const conflict=async()=>{
   await h.requireAccountAccess(db,user);const currentUser=await h.getUser(db,user.id),current=await state(ctx,currentUser);
+  if(muromachiHouse(currentUser))h.fail(choose?409:403,choose?'COURT_HOUSE_ALREADY_CHOSEN':'COURT_IMPERIAL_HOUSE_REQUIRED',current.reason);
   if(!member(currentUser)||current.termId!==body.termId)h.fail(409,'COURT_MEMBERSHIP_CHANGED','京都御所の所属が変わりました。最新の状態を確認してください。');
   if(current.revision!==body.expectedRevision)h.fail(409,'COURT_LINEAGE_CHANGED','家柄・宮家の状態が変わりました。最新の状態を確認してください。');
   if(choose&&!current.canChooseHouse)h.fail(409,'COURT_HOUSE_ALREADY_CHOSEN','家柄は選択済みです。');

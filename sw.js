@@ -1,5 +1,5 @@
 /* 本体は先に保存。大きな絵巻は、実際に開いたものから保存します。 */
-const RELEASE='5.57.0-20261201';
+const RELEASE='5.58.0-20261201';
 const CACHE='sengoku-taisen-v'+RELEASE;
 const scopeURL=()=>self.registration?.scope||self.location.origin+'/';
 const currentMatch=(request,name=CACHE)=>caches.open(name).then(cache=>cache.match(request));
@@ -21,7 +21,8 @@ const compactTownStems=new Set([
   'moonlit-castle','moonlit-castle-morning','moonlit-castle-day',
   'sakura-town','sakura-town-morning','sakura-town-night',
   'snow-town','snow-town-day','snow-town-night',
-  'kagoshima-town-morning','kagoshima-town-day','kagoshima-town-night'
+  'kagoshima-town-morning','kagoshima-town-day','kagoshima-town-night',
+  'muromachi-town-morning','muromachi-town-day','muromachi-town-night'
 ]);
 const compactTownURL=stem=>'./assets/responsive/'+stem+'-400.webp';
 const brandEdition='20261127-jade';
