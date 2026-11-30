@@ -800,7 +800,9 @@
       if(v.target!==undefined)result.target=covertTarget(v.target);
       for(const key of ['count','foodCost','commandCost','goldCost','createdElapsedMs','resolvedElapsedMs'])if(v[key]!==undefined){if(!num(v[key],Number.MAX_SAFE_INTEGER))invalid();result[key]=v[key];}
       if(v.accepted!==undefined){if(typeof v.accepted!=='boolean')invalid();result.accepted=v.accepted;}
+      if(v.recalled!==undefined){if(typeof v.recalled!=='boolean')invalid();result.recalled=v.recalled;}
       if(v.status!==undefined){if(!['marching','resolved','cancelled'].includes(v.status))invalid();result.status=v.status;}
+      if(v.message!==undefined){if(typeof v.message!=='string'||v.message.length>2000)invalid();result.message=v.message;}
       if(v.march!==undefined){result.march=normalizeCovertDispatch(v.march,campaignId,raw.sequence);if(result.march.requestId!==v.requestId||result.march.id!==v.dispatchId)invalid();}
       if(v.report!==undefined){const r=v.report;if(!obj(r)||!walkingId(r.id)||!num(r.observedElapsedMs,Number.MAX_SAFE_INTEGER)||!COVERT_SOURCE_IDS.includes(r.sourceCastleId))invalid();result.report={id:r.id,sourceCastleId:r.sourceCastleId,target:covertTarget(r.target),observedElapsedMs:r.observedElapsedMs,snapshot:covertSnapshot(r.snapshot)};}
       if(v.battle!==undefined){const b=v.battle;if(!obj(b)||typeof b.won!=='boolean'||b.captured!==false||!['deployed','ourLost','survivors','attackPower','defensePower'].every(key=>num(b[key],1000000000000))||b.ourLost>b.deployed||b.survivors!==b.deployed-b.ourLost||!obj(b.defenderLost)||!num(b.defenderLost.troops)||!num(b.defenderLost.garrison))invalid();result.battle={won:b.won,captured:false,deployed:b.deployed,ourLost:b.ourLost,survivors:b.survivors,attackPower:b.attackPower,defensePower:b.defensePower,defenderLost:{troops:b.defenderLost.troops,garrison:b.defenderLost.garrison},...(b.durability!==undefined?{durability:normalizeDurabilityBattle(b.durability)}:{})};if(b.lootPolicy!==undefined){if(b.lootPolicy!=='half-resources-v1'||b.lootFraction!==.5||typeof b.lootCapacityLimited!=='boolean'||!obj(b.loot)||!['gold','rice','wood','stone'].every(key=>num(b.loot[key],50000000)))invalid();Object.assign(result.battle,{lootPolicy:b.lootPolicy,lootFraction:.5,lootCapacityLimited:b.lootCapacityLimited,loot:Object.fromEntries(['gold','rice','wood','stone'].map(key=>[key,b.loot[key]]))});}}
@@ -1649,6 +1651,60 @@
       const message=`自領の${quote.sourceCount.toLocaleString()}か所から兵${quote.totalTroops.toLocaleString()}人を${quote.homeName}の本隊へ撤収しました。`;
       return this._action(message,'army',{...quote,message,troopTransferSequence:s.troopTransferSequence});
     }
+    mapTroopRecallQuote(options={}){
+      const s=this.state,status=this.troopTransferStatus(),home=this.castle(s.home),homeName=home?.name||s.home,covert=s.covert,marches=activeMarches(s),stations=covert?.stations||[],dispatches=covert?.dispatches||[],external=options.externalSources??[];
+      // External escrows are read and retired by the server transaction. They
+      // never come from the player's request or count a pooled rally twice.
+      const validExternal=Array.isArray(external)&&external.length<=2048&&external.every(row=>row&&typeof row==='object'&&typeof row.id==='string'&&/^[A-Za-z0-9_:-]{1,180}$/.test(row.id)&&['vacant','alliance'].includes(row.kind)&&row.id.startsWith(row.kind+':')&&typeof row.name==='string'&&row.name.length<=200&&Number.isSafeInteger(row.troops)&&row.troops>0&&row.troops<=ASSET_CAP&&(row.revision===undefined||typeof row.revision==='string'&&row.revision.length<=2000||Number.isSafeInteger(row.revision)&&row.revision>=0))&&new Set(external.map(row=>row.id)).size===external.length;
+      const normal=row=>({...row,returnCastleId:s.home,returnName:homeName+'の本隊',unitName:'兵士'}),sources=status.endpoints.filter(row=>row.kind!=='army'&&row.canSource&&Number.isSafeInteger(row.troops)&&row.troops>0).map(normal);
+      for(const march of marches)sources.push(normal({id:'march:'+march.id,kind:'march',name:(CASTLE_BY_ID[march.targetCastleId]?.name||march.targetCastleId)+(march.kind==='rally'?'への連合部隊':'への進軍'),castleId:march.targetCastleId,marchId:march.id,marchKind:march.kind,troops:march.kind==='rally'?0:march.troops}));
+      for(const [kind,rows] of [['covert-station',stations],['covert-dispatch',dispatches]])for(const row of rows){
+        const sourceName=CASTLE_BY_ID[row.sourceCastleId]?.name||row.sourceCastleId,unitName=COVERT_UNIT_NAMES[covertUnitType(row.sourceCastleId)];
+        sources.push({id:kind+':'+row.id,kind,name:row.target.name+'の'+unitName+(kind==='covert-station'?'・常駐':row.phase==='returning'?'・帰還中':'・派遣中'),castleId:row.target.castleId,sourceCastleId:row.sourceCastleId,troops:row.count,returnCastleId:row.sourceCastleId,returnName:sourceName+'の待機部隊',unitName});
+      }
+      if(validExternal)for(const row of external)sources.push(normal({id:row.id,kind:row.kind,name:row.name,troops:row.troops,...(row.revision!==undefined?{revision:row.revision}:{})}));
+      const special=row=>row.kind==='covert-station'||row.kind==='covert-dispatch',totalTroops=sources.reduce((sum,row)=>sum+(special(row)?0:row.troops),0),specialTroops=sources.reduce((sum,row)=>sum+(special(row)?row.troops:0),0),capacity=ASSET_CAP,availableCapacity=Math.max(0,capacity-s.troops);
+      const sorted=rows=>rows.sort((a,b)=>String(a[0]).localeCompare(String(b[0]))),confirmationKey=JSON.stringify(['map-recall-v1',s.walking.campaignId,s.cycle.index,s.clan,s.home,status.sequence,s.troops,sorted(sources.map(row=>[row.id,row.kind,row.troops,row.returnCastleId,row.revision??null])),sorted(marches.map(m=>[m.id,m.authority,m.kind,m.sourceCastleId,m.targetCastleId,m.targetPlayerId||'',m.targetBranchId||'',m.troops,m.departedElapsedMs,m.arrivesElapsedMs])),covert?.sequence||0,sorted(Object.entries(covert?.reserves||{})),sorted(stations.map(row=>[row.id,row.sourceCastleId,row.count,row.target.kind,row.target.castleId,row.target.playerId||'',row.createdElapsedMs,row.battleCursor,row.deploymentSequence])),sorted(dispatches.map(row=>[row.id,row.authority||'local',row.sourceCastleId,row.count,row.phase||'outbound',row.mode,row.target.kind,row.target.castleId,row.target.playerId||'',row.departedElapsedMs,row.arrivesElapsedMs]))]);
+      let code='',reason='';
+      if(!validExternal){code='INVALID_MAP_RECALL_SOURCES';reason='帰還する駐留兵・同盟部隊の情報を確認してください。';}
+      else if(options.authoritative!==true&&(external.length||marches.some(m=>m.authority==='server')||dispatches.some(d=>d.authority==='server'))){code='MAP_RECALL_ONLINE_REQUIRED';reason='共有マップの部隊を含む一括帰還は、通信で最新の部隊を確認してから実行してください。';}
+      else if(options.homeCastleId!==undefined&&options.homeCastleId!==s.home){code='TROOP_HOME_CHANGED';reason='本拠が変更されました。一括帰還の内容を確認し直してください。';}
+      else if(options.confirmationKey!==undefined&&options.confirmationKey!==confirmationKey){code='MAP_TROOP_RECALL_CHANGED';reason='兵の配置・進軍・派遣が確認時から変わりました。一括帰還の内容を確認し直してください。';}
+      else if(!home||!this.canOwnCastle(s.home)||home.owner!==s.clan){code='TROOP_HOME_UNAVAILABLE';reason='兵を帰還させる本拠を確認してください。';}
+      else if(!sources.length){code='NO_MAP_TROOPS_TO_RECALL';reason='マップ上に一括帰還できる自分の兵はいません。';}
+      else if(!Number.isSafeInteger(totalTroops)||totalTroops>availableCapacity){code='TROOP_CAPACITY';reason='全員を帰還させると本隊の保有上限を超えます。兵の配置や進軍は変更していません。';}
+      else if(COVERT_SOURCE_IDS.some(id=>(covert?.reserves[id]||0)+sources.filter(row=>special(row)&&row.returnCastleId===id).reduce((sum,row)=>sum+row.troops,0)>COVERT_RULES.maxCount)){code='COVERT_CAPACITY';reason='派遣元の待機部隊の保有上限を超えるため、一括帰還できません。';}
+      else if(status.sequence>=1000000000){code='TROOP_SEQUENCE_LIMIT';reason='兵の移動記録が上限に達しました。';}
+      else if((stations.length||dispatches.length)&&(covert?.sequence||0)>=10000000){code='COVERT_LIMIT';reason='この物語の派遣記録が上限に達しました。';}
+      else if(MARCH_CONTEXT.has(this)){code='MAP_TROOP_RECALL_UNAVAILABLE';reason='戦闘の処理が完了してから、一括帰還してください。';}
+      else{const guard=this._guard();if(guard){code='MAP_TROOP_RECALL_UNAVAILABLE';reason=guard.message;}}
+      const ok=!reason;
+      return{ok,code,reason,message:reason,confirmationKey,homeCastleId:s.home,homeName,sources,totalTroops,specialTroops,totalReturnedTroops:totalTroops+specialTroops,sourceCount:sources.length,castleCount:sources.filter(row=>row.kind==='castle').length,branchCount:sources.filter(row=>row.kind==='branch').length,marchCount:marches.length,covertCount:stations.length+dispatches.length,externalCount:validExternal?external.length:0,destinationBefore:s.troops,destinationAfter:s.troops+(ok?totalTroops:0),capacity,availableCapacity,commandCost:1,cost:{},troopTransferSequence:status.sequence};
+    }
+    recallAllMapTroops(options={}){
+      const quote=this.mapTroopRecallQuote(options);if(!quote.ok)return quote;
+      const s=this.state,c=s.covert,marches=activeMarches(s),dispatches=[...(c?.dispatches||[])],stations=[...(c?.stations||[])];
+      // Commit finite local stocks only after the complete capacity and exact
+      // confirmation check. The caller retires every external escrow atomically.
+      for(const source of quote.sources){if(source.kind==='castle')s.castles[source.castleId].troops=0;else if(source.kind==='branch')s.branches.find(row=>'branch:'+row.id===source.id).stationedTroops=0;}
+      if(marches.length)s.officerHealth=projectOfficerHealth(s);
+      setActiveMarches(s,[]);
+      const marchMessage='マップの一括帰還により出陣を取りやめ、部隊を本隊へ戻しました。出陣費用の返還はありません。';
+      const completedMarches=marches.map(march=>this._finishMarch(march,'cancelled',marchMessage));
+      for(const station of stations)c.reserves[station.sourceCastleId]=(c.reserves[station.sourceCastleId]||0)+station.count;
+      if(stations.length)c.stations=[];
+      const completedDispatches=dispatches.map(dispatch=>this._completeCovertDispatch(dispatch,{cancelMessage:'マップの一括帰還により派遣を取りやめ、部隊を派遣元へ戻しました。',refundCosts:false}));
+      if(stations.length||dispatches.length)c.sequence++;
+      s.troops=quote.destinationAfter;s.troopTransferSequence=quote.troopTransferSequence+1;
+      const view=STAFF_VIEW.get(this),origin=STAFF_ORIGIN.get(this),home=view?.personalHome||origin?.home;
+      if(home&&quote.sources.some(source=>source.kind==='castle'&&source.castleId===home)){
+        const current=s.castles[home];if(view)view.personalHomeCastle.troops=current.troops;if(origin?.homeCastle)origin.homeCastle.troops=current.troops;
+        if(s.staffService?.personalHome===home&&s.staffService.personalHomeCastle)s.staffService.personalHomeCastle.troops=current.troops;
+      }
+      this._pruneBranches();
+      const message=`マップ上の自軍${quote.sourceCount.toLocaleString()}部隊・配置から${quote.totalReturnedTroops.toLocaleString()}人を一括帰還させました。`+(quote.totalTroops?`兵${quote.totalTroops.toLocaleString()}人は${quote.homeName}の本隊へ戻りました。`:'')+(quote.specialTroops?`派遣部隊${quote.specialTroops.toLocaleString()}人は各派遣元の待機部隊へ戻りました。`:'');
+      return this._action(message,'army',{...quote,message,troopTransferSequence:s.troopTransferSequence,completedMarches,completedDispatches});
+    }
     branchQuote(parentCastleId,direction){
       const status=this.branchStatus(parentCastleId),site=BRANCH_BY_ID[parentCastleId+'_'+direction];
       const record=status.branches.find(row=>row.id===site?.id),level=record?.level||0;
@@ -2268,12 +2324,12 @@
       const result=this._covertCommit(start,{accepted:true,status:'marching',dispatchId:id,march:copy(march),foodCost,commandCost:1},`${source.name}から${dest.name}へ${source.unitName}${count.toLocaleString()}人を派遣しました。到着まで${travelRules().formatDuration(travel.durationMs)}（1倍速）。`);
       return{...result,accepted:true,marching:true,march:copy(march)};
     }
-    _completeCovertDispatch(dispatch,{snapshot,battleCursor,cancelMessage}={}){
+    _completeCovertDispatch(dispatch,{snapshot,battleCursor,cancelMessage,refundCosts=true}={}){
       const s=this.state,c=s.covert,key=covertHash(c.campaignId)+'_'+dispatch.sequence,elapsed=this._covertElapsed(),returning=dispatch.phase==='returning',previous=c.history.find(v=>v.requestId===dispatch.requestId);
       c.dispatches=c.dispatches.filter(v=>v.id!==dispatch.id);
       const result={...(previous?copy(previous):{}),requestId:dispatch.requestId,campaignId:c.campaignId,sequence:dispatch.sequence,action:returning&&dispatch.mode==='station'?'recall':'dispatch',sourceCastleId:dispatch.sourceCastleId,target:copy(dispatch.target),count:dispatch.count,mode:dispatch.mode,...(dispatch.stationId?{stationId:dispatch.stationId}:{}),foodCost:previous?.foodCost??dispatch.foodCost,commandCost:previous?.commandCost??dispatch.commandCost,createdElapsedMs:previous?.createdElapsedMs??dispatch.departedElapsedMs,accepted:false,dispatchId:dispatch.id,march:copy(dispatch),status:cancelMessage?'cancelled':'resolved',resolvedElapsedMs:elapsed};
       let message;
-      if(cancelMessage){c.reserves[dispatch.sourceCastleId]=(c.reserves[dispatch.sourceCastleId]||0)+dispatch.count;s.resources.rice=Math.min(ASSET_CAP,s.resources.rice+dispatch.foodCost);s.command=Math.min(this.commandMax(),s.command+dispatch.commandCost);message=cancelMessage+(returning?' 帰還中の部隊を待機人数へ戻しました。':' 派遣人数と出陣費用を戻しました。');}
+      if(cancelMessage){c.reserves[dispatch.sourceCastleId]=(c.reserves[dispatch.sourceCastleId]||0)+dispatch.count;if(refundCosts){s.resources.rice=Math.min(ASSET_CAP,s.resources.rice+dispatch.foodCost);s.command=Math.min(this.commandMax(),s.command+dispatch.commandCost);}message=cancelMessage+(refundCosts?(returning?' 帰還中の部隊を待機人数へ戻しました。':' 派遣人数と出陣費用を戻しました。'):' 出陣費用の返還はありません。');if(!refundCosts){result.message=message;result.recalled=true;}}
       else if(returning){c.reserves[dispatch.sourceCastleId]=(c.reserves[dispatch.sourceCastleId]||0)+dispatch.count;message=CASTLE_BY_ID[dispatch.sourceCastleId].name+'へ部隊'+dispatch.count.toLocaleString()+'人が帰還しました。再び派遣できます。';}
       else{
         const report={id:'cr_'+key,sourceCastleId:dispatch.sourceCastleId,target:copy(dispatch.target),observedElapsedMs:elapsed,snapshot:covertSnapshot(snapshot)};c.reports.unshift(report);c.reports=c.reports.slice(0,COVERT_RULES.reportLimit);result.report=copy(report);

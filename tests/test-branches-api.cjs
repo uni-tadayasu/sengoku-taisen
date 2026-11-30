@@ -77,4 +77,10 @@ test('bulk recall transports the confirmed home with authentication and rejects 
  for(const[route,method]of [['/branches/recall-all-troops','GET'],['/branches/recall-all-troops?playerId=other','POST'],['/branches/recall-all-troops/kiyosu','POST']])await assert.rejects(h.api.branchRequest(route,{method,data:payload}),error=>error.status===400);
  h.status.writable=false;await assert.rejects(h.api.branchRequest('/branches/recall-all-troops',{method:'POST',data:payload}),error=>error.code==='BRANCH_SYNC_REQUIRED');assert.equal(h.calls.length,1);
 });
+test('map-wide recall uses the same authenticated writer contract and rejects alternate paths',async()=>{
+ const h=harness(),quote=new(require('../engine.js').SengokuEngine)({seed:17}).mapTroopRecallQuote(),payload={homeCastleId:quote.homeCastleId,confirmationKey:quote.confirmationKey,requestId:'map-recall-order',campaignId:body.campaignId,sequence:3,deviceId:body.deviceId,expectedRevision:7},route='/branches/recall-all-map-troops';
+ await h.api.branchRequest(route,{method:'POST',data:payload,auth:false,token:'forged'});assert.equal(h.calls.length,1);assert.equal(h.calls[0].url,'https://fixture.invalid/api/v1'+route);assert.deepEqual(h.calls[0].body,payload);assert.equal(h.calls[0].headers.Authorization,'Bearer '+TOKEN);
+ for(const[path,method]of [[route,'GET'],[route+'?playerId=other','POST'],[route+'/edo','POST']])await assert.rejects(h.api.branchRequest(path,{method,data:payload}),error=>error.status===400);
+ h.status.writable=false;await assert.rejects(h.api.branchRequest(route,{method:'POST',data:payload}),error=>error.code==='BRANCH_SYNC_REQUIRED');assert.equal(h.calls.length,1);
+});
 (async()=>{for(const[name,run]of tests){await run();console.log('PASS '+name);}console.log(tests.length+' real branch transport checks passed. No live requests.');})().catch(error=>{console.error(error);process.exitCode=1;});

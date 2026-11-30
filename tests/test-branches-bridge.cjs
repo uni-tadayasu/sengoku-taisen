@@ -146,13 +146,13 @@ test('real delegated click actions carry the chosen facility through the mutatio
  }
 });
 test('all deployment routes use authoritative metadata, stable receipts and no optimistic client mutation',async()=>{
- for(const [action,payload]of [['transfer-troops',{from:'army',to:'castle:edo',troops:120}],['recall-all-troops',{homeCastleId:'edo'}],['assign-commander',{branchId:'edo_north',officerId:'officer-a'}],['remove-commander',{branchId:'edo_north',officerId:'officer-a'}],['auto-assign-commanders',{branchId:'all'}],['auto-assign-officers',{branchId:'all'}]]){
-  const h=setup(),before=clone(h.c.game.state),data=action==='recall-all-troops'?{...payload,confirmationKey:h.c.game.troopRecallQuote().confirmationKey}:payload;h.control.branchSequence=8;h.control.onPost=async()=>{throw Error('deployment response lost');};
+ for(const [action,payload]of [['transfer-troops',{from:'army',to:'castle:edo',troops:120}],['recall-all-troops',{homeCastleId:'edo'}],['recall-all-map-troops',{homeCastleId:'edo'}],['assign-commander',{branchId:'edo_north',officerId:'officer-a'}],['remove-commander',{branchId:'edo_north',officerId:'officer-a'}],['auto-assign-commanders',{branchId:'all'}],['auto-assign-officers',{branchId:'all'}]]){
+  const h=setup(),before=clone(h.c.game.state),data=action==='recall-all-troops'?{...payload,confirmationKey:h.c.game.troopRecallQuote().confirmationKey}:action==='recall-all-map-troops'?{...payload,confirmationKey:h.c.game.mapTroopRecallQuote().confirmationKey}:payload;h.control.branchSequence=8;h.control.onPost=async()=>{throw Error('deployment response lost');};
   await assert.rejects(h.c.requestBranches('/branches/'+action,{method:'POST',data}),/deployment response lost/);const first=clone(h.posts[0].options.data);
   assert.equal(first.sequence,8);assert.equal(first.deviceId,'tab-a');assert.equal(first.expectedRevision,7);assert.deepEqual(clone(h.c.game.state),before);
   h.control.branchSequence=9;h.control.status.revision=8;h.control.onPost=async()=>({ok:true,revision:8,idempotent:true});await h.c.requestBranches('/branches/'+action,{method:'POST',data});
   assert.equal(h.posts[1].options.data.requestId,first.requestId);assert.equal(h.posts[1].options.data.sequence,8);assert.equal(branchRecords(h).length,0);
-  if(action==='recall-all-troops'){assert.equal(first.confirmationKey,data.confirmationKey);assert.equal(h.posts[1].options.data.confirmationKey,first.confirmationKey);}
+  if(action==='recall-all-troops'||action==='recall-all-map-troops'){assert.equal(first.confirmationKey,data.confirmationKey);assert.equal(h.posts[1].options.data.confirmationKey,first.confirmationKey);}
  }
 });
 test('local troop transfer conserves finite stock through save and rolls back the complete game object',async()=>{
@@ -169,6 +169,17 @@ test('local bulk recall commits all territorial sources once and rolls back ever
  const after=h.c.game.state,stored=JSON.parse(h.stored.get('save')).state;assert.equal(after.troops,before.troops+1250);assert.equal(after.castles.edo.troops,0);assert.equal(after.castles.nijo.troops,0);assert.equal(after.branches[0].stationedTroops,0);assert.equal(after.command,before.command-1);assert.equal(after.troopTransferSequence,before.troopTransferSequence+1);assert.equal(stored.troops,after.troops);assert.equal(stored.castles.nijo.troops,0);assert.equal(stored.branches[0].stationedTroops,0);assert.equal(h.posts.length,0);
  const failed=prepare(),previous=failed.c.game,oldSave=previous.exportSave();failed.c.localStorage.setItem=()=>{throw Error('full');};
  await assert.rejects(failed.c.requestBranches('/branches/recall-all-troops',{method:'POST',data:{homeCastleId:previous.state.home,confirmationKey:previous.troopRecallQuote().confirmationKey}}),/保存できなかった/);assert.equal(failed.c.game,previous);assert.deepEqual(JSON.parse(previous.exportSave()).state,JSON.parse(oldSave).state);
+});
+test('local map-wide recall cancels marches and restores special units only after the whole save succeeds',async()=>{
+ const prepare=()=>{const h=setup();h.c.syncAccess.linked=false;const g=h.c.game;g.state.resources.rice=900000;g.state.resources.gold=900000;g.state.command=3;g.state.troops=9000;
+  const params=()=>({requestId:'local-map-'+g.state.covert.sequence,campaignId:g.state.walking.campaignId,sequence:g.state.covert.sequence});
+  assert(g.hireCovert('edo',100,params()).ok);g.state.command=3;assert(g.departCovertDispatch('edo',{kind:'castle',castleId:'uchijo'},50,'station',params()).ok);g.state.command=3;assert(g.departAttack('odawara','balanced',1000).ok);g.state.command=3;return h;
+ };
+ const h=prepare(),original=h.c.game,before=clone(original.state),q=original.mapTroopRecallQuote(),preview=await h.c.requestBranches('/branches');assert.equal(preview.mapTroopRecall.confirmationKey,q.confirmationKey);
+ const result=await h.c.requestBranches('/branches/recall-all-map-troops',{method:'POST',data:{homeCastleId:q.homeCastleId,confirmationKey:q.confirmationKey}});assert(result.ok,result.reason);assert.notEqual(h.c.game,original);assert.deepEqual(clone(original.state),before);assert.equal(h.c.game.getMarchStatuses().length,0);assert.equal(h.c.game.state.covert.dispatches.length,0);assert.equal(h.c.game.state.covert.reserves.edo,100);assert.equal(h.c.game.state.troops,q.destinationAfter);assert.equal(h.c.game.state.command,before.command-1);assert.equal(h.posts.length,0);
+ const persisted=SengokuEngine.fromSave(h.stored.get('save'),roster,{isAdmin:true});assert.equal(persisted.getMarchStatuses().length,0);assert.equal(persisted.state.covert.dispatches.length,0);assert.equal(persisted.state.troops,q.destinationAfter);
+ const failed=prepare(),previous=failed.c.game,oldSave=previous.exportSave(),failedQuote=previous.mapTroopRecallQuote();failed.c.localStorage.setItem=()=>{throw Error('full');};
+ await assert.rejects(failed.c.requestBranches('/branches/recall-all-map-troops',{method:'POST',data:{homeCastleId:failedQuote.homeCastleId,confirmationKey:failedQuote.confirmationKey}}),/保存できなかった/);assert.equal(failed.c.game,previous);assert.deepEqual(JSON.parse(previous.exportSave()).state,JSON.parse(oldSave).state);
 });
 test('bulk recall with a changed home is rejected before replacing or saving the local engine',async()=>{
  const h=setup();h.c.syncAccess.linked=false;const original=h.c.game,before=clone(original.state),stored=h.stored.get('save');
