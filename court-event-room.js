@@ -9,6 +9,7 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const integer = (value, min = 0) => Number.isSafeInteger(value) && value >= min;
   const id = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,90}$/.test(value);
+  const deletedPlayer = value => typeof value === 'string' && /^system:deleted-player:[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value);
   const text = (value, max = 1000, empty = false) => typeof value === 'string' && (empty || value.length > 0) && value.length <= max;
   const promptText = (value, empty = false) => typeof value === 'string' && (empty || value.trim().length > 0) && Array.from(value.normalize('NFC').replace(/\s+/g, ' ').trim()).length <= 600;
   const timestamp = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
@@ -35,8 +36,8 @@
     const validator = validateEvent || schema()?.cleanEvent;
     if (typeof validator !== 'function') throw Error('合戦の表示を準備できません。画面を再読み込みしてください。');
     const event = validator(value, true);
-    if (!event || !integer(value.revision) || !id(value.creator?.id) || !text(value.creator.name, 120)) return invalid();
-    return { ...event, revision: value.revision, creator: { id: value.creator.id, name: value.creator.name }, source: cleanSource(value.source) };
+    if (!event || !integer(value.revision) || !(id(value.creator?.id)||deletedPlayer(value.creator?.id)) || !text(value.creator.name, 120)) return invalid();
+    return { ...event, revision: value.revision, creator: { id: value.creator.id, name: deletedPlayer(value.creator.id)?'削除済みの領主':value.creator.name }, source: cleanSource(value.source) };
   }
   function cleanDirectory(value, validateEvent) {
     if (value?.ok !== true || value.canManage !== true || !timestamp(value.serverNow) || !Array.isArray(value.events) || value.events.length > 200 || typeof value.hasMore !== 'boolean' || !integer(value.draftLimit, 1) || value.draftLimit > 200 || !integer(value.draftCount) || value.generator?.id !== 'game-ai-v1' || value.generator.label !== 'ゲームAI' || !text(value.generator.description, 1500)) return invalid();

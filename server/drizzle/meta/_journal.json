@@ -575,6 +575,13 @@
       "when": 1799280000033,
       "tag": "0081_muromachi_secondary_operator",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "6",
+      "when": 1799280000034,
+      "tag": "0082_player_deletion",
+      "breakpoints": true
     }
   ]
 }

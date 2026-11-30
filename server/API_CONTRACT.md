@@ -1,5 +1,33 @@
 # 戦国VS（SENGOKU VS）通信API
 
+## BAN済みプレイヤーの完全削除・任命SQLの修正（v5.57.0）
+
+`GET /admin/moderation/target` の `canDelete` は、現在BAN中で、操作する運営自身でも主運営でもない実在アカウントを、現在の `canAdminAll` を持つ主運営・サブサブ運営が確認した場合だけ `true` です。制限付きのサブ運営・スタッフ・一般領主には完全削除を許可しません。`deletionBlockedReason` は実行できない理由を返します。実行直前にも権限の任期・BAN版と対象のBAN版を検査します。
+
+`POST /admin/moderation/delete` は対象ID・確認ID・受付番号・BAN更新番号と、任意の管理メモ `reason`（300文字以内）を受け取ります。確認IDは `confirmedPlayerId` または従来の `confirmPlayerId` のどちらでも指定できます。両方を送る場合は同じ値を指定してください。通信が不明な場合は同じ内容・同じ `requestId` を再送してください。
+
+```json
+{
+  "targetPlayerId": "u_0123456789abcdef0123456789abcdef",
+  "confirmedPlayerId": "u_0123456789abcdef0123456789abcdef",
+  "requestId": "delete-confirmed-example",
+  "expectedRevision": 1,
+  "reason": "対象と削除範囲を確認済み"
+}
+```
+
+成功応答は `{ok:true,deleted:true,idempotent,receipt,contentRevision,cleanupPendingObjects}` です。新しい `receipt` は `action:"delete"`, `requestId`, `actorPlayerId`, `targetPlayerId`, `deleted:true`, `deletedAt`, `retainedAnonymousHistory:true`, `deletedRows`, `reason` を含みます。旧受付の再送にも応答上 `deleted:true` を補完します。メモが空または省略された要求は従来と同じ照合ハッシュを使うため、確認IDの項目名が変わっても旧受付を再確認できます。同じ受付番号で内容やメモを変えると `REQUEST_ID_REUSED`、対象のBAN解除や更新が競合すると `MODERATION_CHANGED` を返します。削除済み対象への成立済み要求の再送は元の受付を返し、処理を重ねません。
+
+元の `users` 行、認証情報・接続端末、個人の保存・進捗・資産・購入済み特典、本人の投稿・書状、役職・所属・領地を同じD1トランザクションで削除・解放します。古いトークンと処理中だった保存要求からの再作成は拒否します。外部の月額契約の解約や返金はこのAPIの操作に含まれません。
+
+他者の交易返還、部隊の帰還、同盟共用資産と共有履歴は保全します。対象の役職を除去するまでBANを維持し、別の領主が任命された官職を一時的な復権で失わせません。共有の人物参照は削除ごとに別の認証不能な匿名参照へ置換し、通常の検索・一覧・認証から除外します。譲位受付の前帝・後継者IDと名前も対応する人物だけ匿名化し、別の領主の在位・上皇・法皇資格は維持します。他者の保存データや自由記述の本文を名前の一致だけで書き換えません。進軍中の相手軍など、既存の取消・返還照合に必要な不透明なIDはその台帳に残る場合があります。削除の監査・再送用記録にも元の公開IDと操作IDは保持します。
+
+画像はDBの参照を原子的に除去した後にR2から削除します。R2が一時失敗した場合もHTTP 200を返し、`cleanupPendingObjects` が未完了件数を示します。残りの処理は `player_deletion_objects` に保持し、同じ成立済み要求の再送で再試行します。全管理権限を確認したBAN一覧の取得時にも、未処理の画像を少量ずつ再試行します。このため、実行したサブサブ運営の解任後も主運営の一覧取得で画像の削除を完了できます。画像処理の一時障害でBAN一覧の表示は失敗しません。画面は画像処理が完了するまで受付を端末に保持し、アカウント削除済みであることと画像処理待ちを区別して表示します。
+
+移行 `0082_player_deletion.sql` は受付・画像削除待ち・トランザクション内の一時行印テーブルを追加します。上皇の定員トリガーは在位者・任期の変更時に適用し、後継者の匿名参照更新には適用しません。`GET /health` は必要な新テーブルを検査し、`features.permanentPlayerDeletion:true` と `features.playerDeletion:true` を返します。
+
+`POST /admin/secondary-operator` の契約は変更しません。任命条件のSQLを重複して包んでいた箇所を整理し、D1の式の深さ制限内で、権限・任期・席数・保存版の同時検査と受付の原子性を維持しました。任命と解任、通信切断後の同じ受付による再確認を同じ制限下で検証します。
+
 ## 室町殿・サブサブ運営・上皇（v5.56.0）
 
 `GET /admin/secondary-operator` は運営本人に単独の任命枠と現在の版を返します。`POST /admin/secondary-operator` は `{action:"appoint"|"dismiss",targetPlayerId,requestId,expectedRevision}` を受け取り、任命・解雇と受付記録を同時に確定します。運営本人だけが任免できます。任命された本人の非公開DTOは `isSecondaryOperator:true,canAdminAll:true` を返し、元の `isAdmin` は変更しません。保存データの値から権限を取得することはできません。

@@ -41,6 +41,16 @@ function setup({storage=new Map(),records=[trade()],writable=true,troopTransport
   return{controller,options,storage,storageAPI,balances,calls,changes,records,receipts,timers,base,setUser:value=>user=value,setWritable:value=>canWrite=value,setTroopTransportCapacity:value=>capacity=value,setRead:fn=>handler=fn,setWrite:fn=>writeHandler=fn,posts:()=>calls.filter(call=>call.options.method==='POST')};
 }
 
+test('anonymous deleted counterparts remain visible and refunds can be claimed with the original receipt',async()=>{
+  const erased='system:deleted-player:12345678-1234-4234-9234-123456789abc';
+  const value=trade({status:'cancelled',sender:{playerId:ME,name:'自分'},recipient:{playerId:erased,name:'削除済みの領主'},canAccept:false,canReject:false,canCancel:false,canClaim:true,delivery:{kind:'refund',recipientPlayerId:ME,assets:basket({wood:150}),claimedAt:null}});
+  assert(cleanTrade(value));assert.equal(cleanTrade({...value,recipient:{playerId:'system:other',name:'invalid'}}),null);
+  const h=setup({records:[value]});await h.controller.openBox('claimable');assert.equal(h.controller.getState().trades.length,1);assert.match(tradeCard(cleanTrade(value),h.controller.getState()),/削除済みの領主/);
+  await h.controller.prepareAction(ID,'claim');assert(h.controller.getState().confirm);h.setWrite(async(route,options,base)=>{await base(route,options);throw Error('lost');});assert.equal(await h.controller.confirm(),false);const pending=h.controller.getState().pending;assert(pending);h.controller.dispose();
+  h.setWrite(null);const resumed=createController(h.options);await resumed.openBox('history');assert(await resumed.retry());assert.equal(h.posts()[1].options.data.requestId,pending.data.requestId);assert.equal(h.receipts.size,1);resumed.dispose();
+  const compose=setup();await compose.controller.openCompose({playerId:erased});assert.equal(compose.controller.getState().target,null);assert.equal(compose.calls.length,0);compose.controller.dispose();
+});
+
 test('a proposal requires a verified recipient and an explicit immutable confirmation',async()=>{
   const h=setup(),before=structuredClone(h.balances);await h.controller.openCompose();
   h.controller.prepareCreate();assert.match(h.controller.getState().error,/交易先/);assert.equal(h.posts().length,0);

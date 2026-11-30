@@ -57,9 +57,13 @@ const vm=require('node:vm');
     const map=/<meta name="sengoku-geography" content="([^"]+)"/.exec(home)?.[1];
     assert(map&&!requests.some(p=>p.includes('/map-data.js')));
     const onlineMap=await (await emit('fetch',request(map))).text();assert(onlineMap.length>100000);
+    const moderation=/<meta name="sengoku-moderation-js" content="([^"]+)"/.exec(home)?.[1];
+    assert(moderation&&!requests.some(p=>p.includes('/moderation.js')),'Management code is not downloaded during ordinary entry or installation');
+    const onlineModeration=await (await emit('fetch',request(moderation))).text();assert(onlineModeration.includes('createController'));
     const guide=await (await emit('fetch',request('guide/','navigate'))).text();
     connected=false;
     assert.equal(await (await emit('fetch',request(map))).text(),onlineMap);
+    assert.equal(await (await emit('fetch',request(moderation))).text(),onlineModeration);
     assert.equal(await (await emit('fetch',request('guide/','navigate'))).text(),guide);
     assert.equal(await (await emit('fetch',request('./?notice=1','navigate'))).text(),home);
     async function matchesCompact(file,stem){
@@ -84,7 +88,7 @@ const vm=require('node:vm');
     assert.equal(await emit('fetch',request('api/v1/me')),undefined);
     assert.equal(await emit('fetch',request('assets/example.webp','cors',{headers:new Headers({Authorization:'Bearer local-test'})})),undefined);
     assert(![...records.keys()].some(key=>/notice=|api\/|token=/.test(key)));
-    assert.equal(requests.length,installRequests+2);
-    console.log(JSON.stringify({installRequests,installBytes,warmNavigationNetworkRequests:0,offlineEntryAssets:scripts.length,offlineMap:true,offlineGuide:true,offlineArtworkFallback:true}));
+    assert.equal(requests.length,installRequests+3);
+    console.log(JSON.stringify({installRequests,installBytes,warmNavigationNetworkRequests:0,offlineEntryAssets:scripts.length,offlineMap:true,offlineModeration:true,offlineGuide:true,offlineArtworkFallback:true}));
   }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1;});

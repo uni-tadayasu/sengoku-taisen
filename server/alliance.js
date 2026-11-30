@@ -80,6 +80,7 @@ function returnAssignments(clock,start=clock?String(Math.floor(clock.elapsedMs))
  const partial="json_set(return_travel_json,'$.durationMs',MAX(1000,CAST(("+spent+"+999)/1000 AS INTEGER)*1000),'$.distanceKm',ROUND(json_extract(return_travel_json,'$.distanceKm')*"+spent+"/"+duration+",3),'$.sourceName',json_extract(return_travel_json,'$.sourceName')||'への道中')",route='CASE WHEN '+turning+' THEN '+partial+' ELSE return_travel_json END';
  return "travel_phase=CASE WHEN "+modern+" THEN 'returning' ELSE NULL END,travel_json=CASE WHEN "+modern+" THEN "+route+" ELSE travel_json END,return_travel_json=CASE WHEN "+modern+" THEN "+route+" ELSE return_travel_json END,departed_elapsed_ms=CASE WHEN "+modern+" THEN "+start+" ELSE NULL END,arrives_elapsed_ms=CASE WHEN "+modern+" THEN ("+start+")+CAST(json_extract(("+route+"),'$.durationMs') AS INTEGER) ELSE NULL END";
 }
+export const allianceUnitReturnAssignments=returnAssignments;
 async function settleUnits(db,now,userId=null,providedClock=null){
  const clock=providedClock||await unitClock(db,now),guard=clockGuard(clock),scope=userId?' AND (u.owner_id=? OR u.target_id=?)':'',scopeArgs=userId?[userId,userId]:[];
  // Preserve escrow after expiry, membership changes, lost castles or a closed
