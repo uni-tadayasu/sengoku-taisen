@@ -148,3 +148,27 @@
 #world-map [data-watch-visit]{display:grid;gap:2px;justify-items:start;text-align:start;overflow-wrap:anywhere}
 #world-map [data-watch-visit] small{font-size:13px;line-height:1.4;color:#c9dbd5}
 @media(pointer:coarse){#world-map .sg-watch-opener,#world-map .sg-watch-panel button{min-height:44px}}
+/* Regional departures share the existing army selection and confirmation. */
+.regional-attack-picker { min-width: 0; }
+.regional-attack-picker > p { margin: 0 0 16px; line-height: 1.7; }
+.regional-attack-controls { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(0, 2fr); gap: 12px; margin-bottom: 12px; }
+.regional-attack-controls label { display: grid; gap: 6px; min-width: 0; font-size: .875rem; }
+.regional-attack-controls .select, .regional-attack-controls .input { width: 100%; min-width: 0; font-size: 1rem; }
+.regional-attack-count { margin: 18px 0 12px; font-size: .875rem; color: #badad6; }
+.regional-attack-group { margin: 18px 0; }
+.regional-attack-group h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 10px; }
+.regional-attack-group h3 small { color: #badad6; font-size: .875rem; font-weight: 400; }
+.regional-attack-list { display: grid; gap: 8px; }
+.regional-attack-target { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-width: 0; padding: 14px 16px; border: 1px solid #42766c; border-radius: 12px; background: #112b2a; color: #edf4ee; text-align: left; cursor: pointer; }
+.regional-attack-target:hover:not(:disabled), .regional-attack-target:focus-visible { border-color: #e4c98a; background: #183b35; outline: 2px solid #e4c98a; outline-offset: 2px; }
+.regional-attack-target-copy { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.regional-attack-target-copy strong { font-size: 1rem; }
+.regional-attack-target-copy > span, .regional-attack-target-copy small { font-size: .875rem; line-height: 1.5; color: #c6d9d3; }
+.regional-attack-target-state { flex: 0 0 auto; max-width: 42%; color: #f2d69a; font-size: .875rem; line-height: 1.5; text-align: right; overflow-wrap: anywhere; }
+.regional-attack-target:disabled { opacity: .78; cursor: default; border-color: #364d49; background: #132321; }
+.regional-attack-target:disabled .regional-attack-target-state { color: #c6d9d3; }
+@media (max-width: 600px) {
+  .regional-attack-controls { grid-template-columns: minmax(0, 1fr); }
+  .regional-attack-target { padding: 12px; gap: 10px; }
+  .regional-attack-target-state { max-width: 38%; }
+}

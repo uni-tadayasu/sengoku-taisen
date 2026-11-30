@@ -48,7 +48,7 @@ function uiFixture(){
   syncAccess:{linked:true,ready:true,writable:true,banned:false,rolePending:false,reason:'writer',message:''},mutationActions:new Set(['train']),courtController:null,fieldController:null,roamingController:null,covertController:null,
   $:selector=>doc.querySelector(selector),num:String,performance:{now:()=>now},Date,Promise,
   state:()=>scope.game.state,canMutate:()=>scope.syncAccess.ready&&scope.syncAccess.writable&&!scope.syncAccess.banned&&!scope.syncAccess.rolePending,hasResources:cost=>D.resources.every(key=>scope.game.state.resources[key]>=(cost?.[key]||0)),
-  refreshTouchHeaderStatus(){},refreshBranchDeploymentPanels(){},refreshEvaluationUI(){},renderHeader(){},nav(){},refreshJobTimers(){},syncWorldMap(){},queueWorldProgress(){},
+  refreshTouchHeaderStatus(){},refreshBranchDeploymentPanels(){},refreshEvaluationUI(){},renderHeader(){},nav(){},refreshJobTimers(){},syncWorldMap(){},destroyWorldMap(){},queueWorldProgress(){},
   replaceMainContents:html=>{host.innerHTML=html;},patchHTML:(node,html)=>{node.innerHTML=html;},fieldOptions:()=>({})
  };
  for(const name of ['Town','Facilities','Map','Field','Roaming','Covert','Court','Officers','Army','Research','Council','Crests','StartSelection'])scope['render'+name]=()=>markup;

@@ -1,4 +1,33 @@
 /* Real shared player bases, with a compact desktop strategy surface. */
+.sengoku-field .field-toolbar{flex-wrap:wrap}
+.field-regional-open{flex:none;white-space:nowrap}
+.field-regional-attacks{margin:0 0 16px;padding:18px;border:1px solid #c9ab6c73;border-radius:7px;background:linear-gradient(135deg,#152e34,#11232b);scroll-margin-top:16px}
+.field-regional-attacks[hidden]{display:none!important}
+.field-regional-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:16px}
+.field-regional-heading h2{margin:0 0 6px;color:#f1ddb0;font:600 20px/1.4 var(--serif,serif)}
+.field-regional-heading p{margin:0;color:#c4d3c8;font-size:14px;line-height:1.7}
+.field-regional-heading>.field-button{flex:none;min-height:40px}
+.field-regional-filters{display:grid;grid-template-columns:minmax(140px,1fr) minmax(0,2fr);gap:14px}
+.field-regional-filters label{display:flex;flex-direction:column;gap:6px;min-width:0;color:#dbdfc8;font-size:14px;line-height:1.5}
+.field-regional-filters input,.field-regional-filters select{width:100%;min-width:0;min-height:44px;margin:0;padding:9px 12px;border:1px solid #b4c6bb52;border-radius:4px;background:#0b1d27;color:#edf0e5;font:400 16px/1.4 var(--sans,sans-serif)}
+.field-regional-summary{margin:12px 0;color:#b6c9be;font-size:14px;line-height:1.7}
+.field-regional-group{margin-top:15px}
+.field-regional-group h3{margin:0 0 9px;color:#e3ca90;font:600 17px/1.5 var(--serif,serif)}
+.field-regional-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sengoku-field .field-regional-target{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:9px 14px;width:100%;min-width:0;padding:13px;text-align:left;color:#e2e7da;border:1px solid #b9c7ae38;border-radius:5px;background:#1a3338}
+.sengoku-field .field-regional-target:hover{background:#26433f;border-color:#dcc17a91}
+.field-regional-target-copy{display:flex;flex-direction:column;gap:5px;min-width:0;overflow-wrap:anywhere}
+.field-regional-target-copy strong{font-size:16px;line-height:1.5;color:#f0e3bd}
+.field-regional-target-copy>span,.field-regional-target-copy>small{font-size:14px;line-height:1.5}
+.field-regional-target-copy>small{color:#b9cdbd}
+.field-regional-target-action{padding:6px 8px;border:1px solid #c6ac6e65;border-radius:4px;color:#e5cb91;font-size:14px;line-height:1.5;white-space:nowrap}
+.field-regional-target-reason{grid-column:1/-1;font-size:14px;line-height:1.6;color:#c5d3c2}
+.field-regional-target.is-unavailable .field-regional-target-reason{color:#e0bfa2}
+.field-regional-pagination{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;margin-top:14px}
+.sengoku-field .field-regional-pagination .field-button{min-height:40px;font-size:14px}
+.sengoku-field .field-attack-box[tabindex="-1"]{scroll-margin-top:16px;outline:none}
+@media(max-width:800px){.field-regional-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.field-regional-attacks{padding:14px}.field-regional-heading{gap:10px}.field-regional-heading h2{font-size:19px}.field-regional-filters{grid-template-columns:minmax(0,1fr)}.sengoku-field .field-regional-target{grid-template-columns:minmax(0,1fr);gap:8px}.field-regional-target-action{justify-self:start}.field-regional-target-reason{grid-column:1}}
 .sengoku-field{min-width:0;color:var(--text,#e8e7dc)}.sengoku-field *{box-sizing:border-box}.sengoku-field svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:middle}.sengoku-field button{font:inherit}.sengoku-field button:disabled{opacity:.4;cursor:not-allowed}.sengoku-field button:focus-visible,.sengoku-field input:focus-visible,.sengoku-field select:focus-visible{outline:2px solid #ddc089;outline-offset:3px}
 .field-toolbar{display:flex;align-items:center;gap:11px;margin-bottom:13px}.field-world-count{margin-right:auto;min-width:200px}.field-world-count>span{display:block;font-size:9px;letter-spacing:.2em;color:#c7ad78}.field-world-count>strong{font-family:var(--serif,serif);font-size:17px;font-weight:500;letter-spacing:.03em}.field-search{display:flex;align-items:center;gap:9px;min-width:180px;max-width:320px;flex:1;padding:9px 12px;border:1px solid #b6c8bb2b;border-radius:5px;background:#142028}.field-search svg{width:16px;color:#a4b5b0}.field-search input{width:100%;min-width:0;padding:0;border:0;background:transparent;color:#e3e8dc;font:inherit;font-size:13px;outline:none}.field-filter{min-height:38px;padding:7px 30px 7px 10px;background:#17252b;color:#dbe4d8;border:1px solid #b6c8bb2b;border-radius:4px;font:inherit;font-size:12px}.field-icon-button{display:grid;place-items:center;width:38px;height:38px;border:1px solid #b6c8bb2b;border-radius:4px;background:#18272d;color:#cfdbcb;flex:none}
 .field-feedback{padding:10px 13px;margin:0 0 13px;border:1px solid #cfb46b55;background:#59422625;color:#dfc995;border-radius:4px;font-size:13px;line-height:1.6}.field-feedback[hidden]{display:none}
