@@ -133,4 +133,21 @@ test('economic meters reuse the index across ticks and see inserted panels in th
  const panel=f.doc.createElement('section');panel.setAttribute('data-economy-panel','');panel.innerHTML='<span data-economy-rate="gross" data-economy-resource="gold"></span>';f.host.appendChild(panel);f.children(f.host,[panel]);
  c.refreshEconomyPanels({rankRiceBonus:{percent:60},gross:{gold:60}});assert.equal(panel.firstElementChild.textContent,'60');assert.equal(f.queries(),2);
 });
+test('retained hidden recruitment forms do no economy work and catch up immediately on reopening',()=>{
+ for(const kind of ['hidden','inert','dialog']){
+  const game=new E({seed:754}),tag=kind==='dialog'?'dialog':'section',f=fixture(`<${tag}${kind==='dialog'?'':' '+kind}><input id="recruit-amount" value="700"></${tag}>`);
+  let incomes=0,budgets=0,previews=0;
+  game.income=()=>{incomes++;return{revision:incomes};};game.recruitmentBudget=income=>{budgets++;return{income};};
+  const c={document:f.doc,window:{SengokuLiveDOM:f.registry},game,data:D,state:()=>game.state,currentView:'town',activeModal:'',saveEnabled:true,mutationActions:new Set(),canMutate:()=>true,
+   $:selector=>f.doc.querySelector(selector),refreshTouchHeaderStatus(){},refreshBranchDeploymentPanels(){},num:String,refreshRecruitmentPreview(income,budget){previews++;assert.equal(budget.income,income);}};
+  c.syncDomesticResidence=()=>game.state.home;vm.createContext(c);vm.runInContext(liveFunction(),c);
+  const pane=f.host.firstElementChild,input=pane.firstElementChild;input.value='700';
+  for(let tick=0;tick<60;tick++)c.refreshLiveControls();
+  assert.deepEqual([incomes,budgets,previews],[0,0,0],kind);
+  if(kind==='dialog')pane.open=true;else pane.removeAttribute(kind);
+  input.focus();c.refreshLiveControls();assert.deepEqual([incomes,budgets,previews],[1,1,1]);assert.equal(input.value,'700');assert.equal(f.doc.activeElement,input);
+  if(kind==='dialog')pane.open=false;else pane.setAttribute(kind,'');
+  c.refreshLiveControls();assert.deepEqual([incomes,budgets,previews],[1,1,1]);
+ }
+});
 console.log(`${checks} live DOM and recruitment checks passed. 60 unchanged ticks: 0 document rescans after the initial three selector reads.`);

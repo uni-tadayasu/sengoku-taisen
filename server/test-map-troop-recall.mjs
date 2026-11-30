@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {harness,syncFieldWriter} from './test-support.mjs';
 import {GameEngine,GAME_OFFICERS} from './game-runtime.js';
 import {marchRecord,insertMarch} from './marches.js';
+import {mapTroopRecallContext} from './map-troop-recall.js';
 import {fixture,post,row,save,updateSave} from './test-court-support.mjs';
 
 const reports=[],failures=[],clone=x=>structuredClone(x);
@@ -56,6 +57,42 @@ async function rally(h){
 async function scope(name,run){const h=harness(),batch=h.db.batch.bind(h.db);let maxBindings=0,maxStatements=0;h.db.batch=statements=>{maxStatements=Math.max(maxStatements,statements.length);for(const s of statements){maxBindings=Math.max(maxBindings,s.params.length);assert(s.params.length<=100,'D1 binding limit');}return batch(statements);};try{await run(h);reports.push({name,calls:h.calls,maxBindings,maxStatements});console.log('PASS '+name);}catch(error){failures.push(name);console.error('FAIL '+name+'\n'+error.stack);}finally{h.close();}}
 const originalFetch=globalThis.fetch;globalThis.fetch=async()=>{throw Error('Map recall tests must not contact production');};
 try{
+ await scope('one inventory batch reads the complete recall ledger without separate database requests',async h=>{
+  const p=await fixture(h,'一括帰還の読取',{holdings:['nijo']});await mixed(h,p);
+  const batch=h.db.batch.bind(h.db);let batches=0,statements=0,directReads=0;
+  h.db.batch=queries=>{batches++;statements+=queries.length;return batch(queries);};
+  h.beforeStatement=()=>{directReads++;};
+  const current=save(h,p),context=await mapTroopRecallContext(h.db,p.user.id,cid(h,p),current);
+  h.db.batch=batch;h.beforeStatement=null;
+  assert.equal(batches,1);assert.equal(statements,4);assert.equal(directReads,0);
+  assert.equal(context.marches.length,1);assert(context.covert);assert.equal(context.vacant.length,1);assert.equal(context.alliance.length,1);
+  assert.equal(GameEngine.activeMarches(current.state)[0].id,context.marches[0].id);
+  assert.deepEqual(current.state.covert,JSON.parse(context.covert.state_json));
+ });
+
+ await scope('the accepted POST alone supplies the complete authoritative save and exact cancelled journey receipts',async h=>{
+  const p=await fixture(h,'帰還を直ちに反映',{holdings:['nijo']}),prepared=await mixed(h,p),reviewed=await status(h,p);
+  const request={requestId:crypto.randomUUID(),deviceId:p.deviceId,expectedRevision:row(h,p).revision,campaignId:reviewed.campaignId,sequence:reviewed.sequence,homeCastleId:reviewed.mapTroopRecall.homeCastleId,confirmationKey:reviewed.mapTroopRecall.confirmationKey};
+  const calls=h.calls,response=await recall(h,p,request);assert.equal(h.calls,calls+1,'No follow-up sync GET is needed to observe the committed return');
+  assert(response.ok&&response.result.ok);assert.equal(response.idempotent,false);assert.equal(response.user.id,p.user.id);
+  assert.equal(response.revision,row(h,p).revision);assert.equal(response.writerDeviceId,p.deviceId);assert.equal(response.writable,true);assert(Date.parse(response.leaseExpiresAt)>h.now);
+  assert.equal(response.save.state.troops,reviewed.mapTroopRecall.destinationAfter);assert.equal(response.save.state.troops,save(h,p).state.troops);
+  assert.equal(GameEngine.activeMarches(response.save.state).length,0);assert.equal(response.save.state.covert.dispatches.length,0);assert.equal(response.save.state.covert.stations.length,0);
+  for(const key of ['clock','maintenanceAuthority','courtEstateProjection','entitlements','staffBase','cloisteredReward','branchResolvedElapsedMs','branchState','parents','sequence','campaignId'])assert(Object.hasOwn(response,key),key+' is required for immediate authoritative adoption');
+  assert.equal(response.maintenanceAuthority.campaignId,request.campaignId);assert.equal(response.campaignId,request.campaignId);assert.equal(response.clock.id,response.save.state.worldClock.id);
+  const restored=GameEngine.fromSave(response.save,GAME_OFFICERS,{isAdmin:response.user.isAdmin,isStaff:response.user.isStaff,isDeputy:response.user.isDeputy,isSento:response.user.isSento,isCourtProtected:response.user.isCourtProtected,staffBase:response.staffBase,maintenanceAuthority:response.maintenanceAuthority,courtEstateProjection:response.courtEstateProjection,branchAuthority:{resolvedElapsedMs:response.branchResolvedElapsedMs}});
+  const advanced=restored.applyWorldClock(response.clock);assert(advanced.ok&&!advanced.pending&&!advanced.courtEstatePending);assert.equal(restored.state.troops,response.save.state.troops);
+  assert.deepEqual(response.result.completedMarches.map(m=>m.id),[prepared.march.id]);assert(response.result.completedMarches.every(m=>m.status==='cancelled'&&Number.isSafeInteger(m.resolvedElapsedMs)));
+  assert.deepEqual(response.result.sources.filter(s=>s.kind==='covert-dispatch').map(s=>s.id).sort(),prepared.covert.dispatches.map(d=>'covert-dispatch:'+d.id).sort());
+  const committed=stable(h,p),replay=await recall(h,p,request);assert(replay.idempotent);assert.deepEqual(replay.result,response.result);assert.equal(replay.save.state.troops,response.save.state.troops);assert.deepEqual(stable(h,p),committed);
+ });
+
+ await scope('a reviewed sequence may be submitted directly but stale branch metadata is rejected without changing troops',async h=>{
+  const p=await fixture(h,'帰還確認の更新競合',{holdings:['nijo']});await mixed(h,p);const request=await body(h,p);
+  h.sql.prepare('UPDATE branch_states SET sequence=sequence+1 WHERE actor_id=? AND campaign_id=?').run(p.user.id,request.campaignId);
+  const before=stable(h,p),result=await recall(h,p,request,409);assert.equal(result.error.code,'BRANCH_STATE_CHANGED');assert.deepEqual(stable(h,p),before);
+ });
+
  await scope('all personal map inventories return atomically without refunding costs or changing other owners',async h=>{
   const p=await fixture(h,'全地図の帰還',{holdings:['nijo']}),other=await fixture(h,'別の領主',{startCastle:'matsumoto'});await mixed(h,p);garrison(h,other,'osaka',150);allianceUnit(h,other,'au_other',{troops:90});
   const otherBefore=stable(h,other),before=save(h,p),quote=(await status(h,p)).mapTroopRecall;

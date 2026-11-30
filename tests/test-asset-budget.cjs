@@ -250,7 +250,12 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // (about 0.41% / 0.39%). No media, fonts or runtime dependencies are added.
 // Keep under 1 KB raw/gzip headroom for this explicit feature allowance;
 // byte growth does not establish a device-specific loading-time claim.
-const rawBudget=4297500,gzipBudget=1181700;
+// v5.54 bounds map/layout DOM updates, batches advisor reads, shares in-flight
+// GETs, reuses search text, and reflects confirmed recalls without repeat reads.
+// Measured: 4,303,388 raw / 1,183,085 gzip, +6,586 / +2,071 over v5.53
+// (0.15% / 0.18%), no new media or dependencies. Keep less than 1.2 KB raw /
+// 1 KB gzip headroom for this explicit small runtime-work allowance.
+const rawBudget=4304500,gzipBudget=1184000;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');

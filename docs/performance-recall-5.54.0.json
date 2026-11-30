@@ -1,0 +1,67 @@
+{
+  "benchmark": "map-troop-recall-client-operations",
+  "baseline": {
+    "commit": "d195584b7a333545dfec04a96e1852ef222ab1c3",
+    "appSha256": "69ddd8bac339f653ae03b4b80234a53e82ef058b87fa6dfdaa541945a566457f",
+    "operations": {
+      "previewBranchReads": 1,
+      "confirmationBranchReads": 1,
+      "recallPosts": 1,
+      "postCommandSyncRefreshes": 1,
+      "previewSaveFlushes": 1,
+      "confirmationSaveFlushes": 1,
+      "snapshotAdoptions": 0,
+      "canonicalApplications": 1,
+      "completionReceipts": 0,
+      "freshClockChecks": 1,
+      "publicFieldRefreshes": 1
+    },
+    "publicRefresh": {
+      "background": true
+    },
+    "successBeforePublicPages": false,
+    "initialRemoteMarches": 5,
+    "visibleActiveBeforeNextStatusPoll": 0,
+    "canonicalTroops": 9200,
+    "finalStateHash": "02da0857bf6b8049faff10f3556604ee176ff51a82b96626a5aca729d6406063"
+  },
+  "current": {
+    "appSha256": "1b52a8ad79d473816b2e4699f48ca7d0e2dacb1de0f64e8d40874ea37d1ff672",
+    "operations": {
+      "previewBranchReads": 1,
+      "confirmationBranchReads": 0,
+      "recallPosts": 1,
+      "postCommandSyncRefreshes": 0,
+      "previewSaveFlushes": 1,
+      "confirmationSaveFlushes": 1,
+      "snapshotAdoptions": 1,
+      "canonicalApplications": 1,
+      "completionReceipts": 5,
+      "freshClockChecks": 1,
+      "publicFieldRefreshes": 1
+    },
+    "publicRefresh": {
+      "background": true,
+      "force": true
+    },
+    "successBeforePublicPages": true,
+    "initialRemoteMarches": 5,
+    "visibleActiveBeforeNextStatusPoll": 0,
+    "canonicalTroops": 9200,
+    "finalStateHash": "02da0857bf6b8049faff10f3556604ee176ff51a82b96626a5aca729d6406063"
+  },
+  "method": {
+    "unit": "deterministic facade calls; no wall-clock timing",
+    "source": "Actual app.js recall review, confirmation, branch facade and transaction functions compiled in the existing field-bridge VM fixture.",
+    "fixture": "One linked writer, fresh world clock, unchanged reviewed branch sequence, no older pending commands, one complete canonical response, 3 active castle marches and 2 covert dispatches including a returning leg.",
+    "savePolicy": "Both paths execute preview and confirmation save/flush gates. Flush transport is mocked as already synchronized; PUT counts are deliberately not inferred.",
+    "syncPolicy": "Sync refresh/adoption transports apply the same real engine-produced committed save. Actual cloud-sync validation/races are covered separately by test-map-troop-recall-sync.cjs.",
+    "displayPolicy": "Public field refresh remains deferred until controller completion is observed. The travel store receives actual localMarches() on each refresh in both versions. This small fixture fits canonical history, so both versions clear visible markers once their save is reconciled; bounded-history and old-poll receipt races have separate regression tests.",
+    "exclusions": [
+      "No production requests or player data.",
+      "No physical network latency or server CPU claims.",
+      "Clock refresh, lease renewal, retries and unrelated polling vary in production."
+    ]
+  },
+  "reproduction": "node tools/benchmark-recall.cjs --baseline d195584 --output docs/performance-recall-5.54.0.json"
+}

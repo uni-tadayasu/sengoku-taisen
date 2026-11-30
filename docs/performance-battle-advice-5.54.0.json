@@ -1,0 +1,115 @@
+{
+  "scenario": {
+    "officers": 281,
+    "variants": 2072,
+    "castles": 98,
+    "facilityLevel": 16,
+    "governors": 64,
+    "trials": 7,
+    "iterationsPerTrial": 30,
+    "unit": "milliseconds/advice",
+    "comparison": "same normalized state and exact output equality; alternating baseline/current samples; local Node runtime; no live players, network or physical-device timing"
+  },
+  "measurements": {
+    "castle": {
+      "beforeMs": 26.446274866666652,
+      "afterMs": 0.49533086666666953,
+      "reductionPercent": 98.12702972662893,
+      "beforeReads": {
+        "armyStats": 187,
+        "officer": 1125,
+        "_facilityEffect": 187,
+        "_attackTravel": 187,
+        "troopCapacity": 0,
+        "castle": 187,
+        "branch": 0,
+        "ownedCastleIds": 187
+      },
+      "afterReads": {
+        "armyStats": 1,
+        "officer": 9,
+        "_facilityEffect": 1,
+        "_attackTravel": 1,
+        "troopCapacity": 0,
+        "castle": 1,
+        "branch": 0,
+        "ownedCastleIds": 1
+      }
+    },
+    "branch": {
+      "beforeMs": 39.027694500000024,
+      "afterMs": 1.1793897666666453,
+      "reductionPercent": 96.97806959448593,
+      "beforeReads": {
+        "armyStats": 188,
+        "officer": 1131,
+        "_facilityEffect": 188,
+        "_attackTravel": 376,
+        "troopCapacity": 0,
+        "castle": 564,
+        "branch": 752,
+        "ownedCastleIds": 376
+      },
+      "afterReads": {
+        "armyStats": 1,
+        "officer": 9,
+        "_facilityEffect": 1,
+        "_attackTravel": 2,
+        "troopCapacity": 0,
+        "castle": 5,
+        "branch": 7,
+        "ownedCastleIds": 2
+      }
+    },
+    "roaming": {
+      "beforeMs": 32.47218329999996,
+      "afterMs": 1.3389338666666541,
+      "reductionPercent": 95.87667433908993,
+      "beforeReads": {
+        "armyStats": 172,
+        "officer": 1035,
+        "_facilityEffect": 172,
+        "_attackTravel": 172,
+        "troopCapacity": 173,
+        "castle": 0,
+        "branch": 0,
+        "ownedCastleIds": 173
+      },
+      "afterReads": {
+        "armyStats": 1,
+        "officer": 9,
+        "_facilityEffect": 1,
+        "_attackTravel": 1,
+        "troopCapacity": 2,
+        "castle": 0,
+        "branch": 0,
+        "ownedCastleIds": 2
+      }
+    },
+    "strategy": {
+      "beforeMs": 150.38735033333336,
+      "afterMs": 4.9168540999999095,
+      "reductionPercent": 96.73054010919023,
+      "beforeReads": {
+        "armyStats": 976,
+        "officer": 5859,
+        "_facilityEffect": 976,
+        "_attackTravel": 976,
+        "troopCapacity": 0,
+        "castle": 1005,
+        "branch": 4,
+        "ownedCastleIds": 977
+      },
+      "afterReads": {
+        "armyStats": 1,
+        "officer": 9,
+        "_facilityEffect": 1,
+        "_attackTravel": 28,
+        "troopCapacity": 0,
+        "castle": 57,
+        "branch": 1,
+        "ownedCastleIds": 29
+      }
+    }
+  }
+}

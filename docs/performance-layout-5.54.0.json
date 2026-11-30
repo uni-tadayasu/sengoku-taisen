@@ -1,0 +1,51 @@
+{
+  "version": "5.54.0",
+  "baselineVersion": "5.53.0",
+  "baselineCommit": "d195584b7a333545dfec04a96e1852ef222ab1c3",
+  "measurementKind": "Deterministic mounted layout-controller work counts; not real-device scrolling latency or FPS",
+  "reproduction": {
+    "current": "node tests/test-layout-scroll-work.cjs",
+    "comparison": [
+      "git show d195584b7a333545dfec04a96e1852ef222ab1c3:layout-controls.js > /tmp/sengoku-layout-5.53.0.js",
+      "node tests/test-layout-scroll-work.cjs /tmp/sengoku-layout-5.53.0.js"
+    ]
+  },
+  "scenario": {
+    "scrollFramesPerViewport": 60,
+    "eventsPerFrame": ["Main pane scroll", "Sidebar scroll"],
+    "editorState": "Closed",
+    "savedDesktopPreferences": {"sidebar": 260, "header": 140}
+  },
+  "measurements": [
+    {
+      "viewport": [1440, 900],
+      "touchPoints": 0,
+      "before": {"scheduledFrames": 60, "renderedFrames": 60, "queries": 480, "geometryReads": 180},
+      "after": {"scheduledFrames": 0, "renderedFrames": 0, "queries": 0, "geometryReads": 0}
+    },
+    {
+      "viewport": [320, 568],
+      "touchPoints": 5,
+      "before": {"scheduledFrames": 60, "renderedFrames": 60, "queries": 120, "geometryReads": 0},
+      "after": {"scheduledFrames": 0, "renderedFrames": 0, "queries": 0, "geometryReads": 0}
+    },
+    {
+      "viewport": [768, 1024],
+      "touchPoints": 5,
+      "before": {"scheduledFrames": 60, "renderedFrames": 60, "queries": 120, "geometryReads": 0},
+      "after": {"scheduledFrames": 0, "renderedFrames": 0, "queries": 0, "geometryReads": 0}
+    }
+  ],
+  "correctnessCoverage": [
+    "Open editor handles continue to follow scroll position",
+    "Main and sidebar scroll events coalesce into one frame",
+    "Closing retains its scheduled cleanup frame",
+    "Reopening measures the latest scrolled position",
+    "A transition to touch input during editing hides controls once",
+    "Closed touch-only editors do not schedule scroll work",
+    "Input-mode changes allow later desktop reopening",
+    "Window and visual viewport resizing still apply valid current bounds",
+    "Saved desktop preferences remain intact",
+    "Destroy removes listeners, cancels scheduled frames and releases observers"
+  ]
+}

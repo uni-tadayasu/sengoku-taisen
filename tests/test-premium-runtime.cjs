@@ -256,6 +256,46 @@ test('the expiry timer notifies open views before rechecking the service', async
   closed(f.runtime); f.runtime.dispose(); assert.equal(f.scheduled.size, 0);
 });
 
+test('hidden pages suspend both premium timers and revalidate expired rights immediately on return', async () => {
+  const f = fixture({ timers: true });
+  await f.load(response('player-a', { owned: ['supporter'], equipped: ['supporter'] }));
+  assert.equal(f.scheduled.size, 2);
+  f.sandbox.document = { hidden: true };
+  await f.runtime.visibilityChanged();
+  assert.equal(f.scheduled.size, 0);
+  f.advance(60000); f.fireDue(); await f.runtime.refresh();
+  assert.equal(f.calls.length, 1, 'No timer or direct refresh requests while the document is hidden');
+  assert.equal(f.runtime.getAppearance().badge, null, 'Expiry remains enforced without a timer');
+  f.sandbox.document.hidden = false;
+  const resumed = f.runtime.visibilityChanged();
+  assert.equal(f.calls.length, 2);
+  assert.equal(f.notifications.at(-1).appearance.badge, null, 'An open view loses expired appearance before the response arrives');
+  f.calls.at(-1).resolve({ ...response(), serverNow: new Date(baseTime + 60000).toISOString() });
+  await resumed; assert.equal(f.scheduled.size, 1); f.runtime.dispose();
+});
+
+test('offline premium state has no polling timers and resumes with one fresh read', async () => {
+  const f = fixture({ timers: true }); await f.load();
+  f.sandbox.navigator.onLine = false; f.runtime.disconnect();
+  assert.equal(f.scheduled.size, 0); await f.runtime.refresh();
+  f.advance(60000); f.fireDue(); assert.equal(f.calls.length, 1);
+  f.sandbox.navigator.onLine = true;
+  const resumed = f.runtime.visibilityChanged(), parallel = f.runtime.refresh();
+  assert.equal(f.calls.length, 2);
+  f.calls.at(-1).resolve(response()); await Promise.all([resumed, parallel]);
+  assert.equal(f.runtime.getContext().status, 'ready'); f.runtime.dispose();
+});
+
+test('timer callbacks and in-flight premium responses cannot restart polling after a tab becomes hidden', async () => {
+  const f = fixture({ timers: true });
+  await f.load(response('player-a', { owned: ['supporter'], equipped: ['supporter'] }));
+  const callbacks = [...f.scheduled.values()].map(timer => timer.callback), inFlight = f.runtime.refresh();
+  f.sandbox.document = { hidden: true }; await f.runtime.visibilityChanged();
+  callbacks.forEach(callback => callback()); assert.equal(f.calls.length, 2);
+  f.calls.at(-1).resolve(response()); await inFlight;
+  assert.equal(f.scheduled.size, 0); f.runtime.dispose();
+});
+
 test('checkout accepts only the configured product URL, one opaque reference and the unchanged authenticated user', async () => {
   const good = destinations['gold-banner'] + '?client_reference_id=' + reference;
   const badUrls = [

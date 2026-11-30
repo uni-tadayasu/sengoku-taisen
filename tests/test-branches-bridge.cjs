@@ -238,6 +238,47 @@ test('linked full branch replacement reconciles authoritative state before displ
  assert.deepEqual(clone(original.state),before);assert.deepEqual(clone(canonical.state.army),before.army);assert.deepEqual(clone(canonical.state.resources),before.resources);assert.equal(canonical.state.command,0);
  const posted=[...canonical.state.army,...canonical.state.branches.flatMap(row=>row.commanders||[]),...Object.values(canonical.state.governors)];assert.equal(new Set(posted).size,posted.length);assert(!Object.values(canonical.state.governors).includes(first.officerId));
 });
+test('a reviewed all-map recall reuses its exact branch sequence without a second metadata read',async()=>{
+ const h=setup(),quote=h.c.game.mapTroopRecallQuote(),data={homeCastleId:quote.homeCastleId,confirmationKey:quote.confirmationKey,campaignId:h.c.game.state.walking.campaignId,sequence:12};
+ h.control.onGet=async()=>{throw Error('The reviewed branch state must not be fetched twice');};
+ const result=await h.c.requestBranches('/branches/recall-all-map-troops',{method:'POST',data});
+ assert(result.ok);assert.equal(h.gets.length,0);assert.equal(h.posts.length,1);assert.equal(h.posts[0].options.data.sequence,12);assert.equal(h.posts[0].options.data.campaignId,data.campaignId);assert.equal(h.posts[0].options.data.confirmationKey,data.confirmationKey);assert.equal(h.control.flushes,1);
+ for(const change of [{campaignId:'older-campaign'},{sequence:-1},{sequence:1.5},{sequence:undefined}]){
+  const old=setup(),payload={...data,campaignId:old.c.game.state.walking.campaignId,...change};old.control.branchSequence=8;
+  await old.c.requestBranches('/branches/recall-all-map-troops',{method:'POST',data:payload});assert.equal(old.gets.length,1);assert.equal(old.posts[0].options.data.sequence,8);
+ }
+});
+test('recall applies the confirmed authoritative snapshot before returning without a follow-up sync GET',async()=>{
+ const h=setup(),original=h.c.game,before=clone(original.state),canonical=SengokuEngine.fromSave(original.exportSave(),roster,{isAdmin:true}),quote=canonical.mapTroopRecallQuote(),receipt=canonical.recallAllMapTroops({confirmationKey:quote.confirmationKey});assert(receipt.ok,receipt.message);
+ const posted=deferred(),adopted=deferred(),calls=[];
+ const result={ok:true,user:clone(h.control.user),save:JSON.parse(canonical.exportSave()),revision:8,clock:h.control.clock,result:receipt};
+ h.control.onPost=()=>posted.promise;h.control.onRefresh=async()=>{throw Error('A committed full snapshot needs no extra sync GET');};
+ h.c.window.SengokuCloudSync.acceptSnapshot=async(snapshot,options)=>{calls.push({snapshot,options});await adopted.promise;h.c.game=canonical;h.stored.set('save',canonical.exportSave());h.control.status.revision=snapshot.revision;return{ok:true};};
+ const task=h.c.requestBranches('/branches/recall-all-map-troops',{method:'POST',data:{homeCastleId:quote.homeCastleId,confirmationKey:quote.confirmationKey,campaignId:before.walking.campaignId,sequence:4}});
+ await until(()=>h.posts.length===1);assert.equal(h.c.game,original);assert.deepEqual(clone(original.state),before,'No troop movement is shown before the server confirms');
+ posted.resolve(result);await until(()=>calls.length===1);assert.equal(h.c.fieldActionPending,true);assert.equal(h.c.game,original);assert.equal(branchPending(h).committedRevision,8);
+ assert.deepEqual(clone(calls[0].options),{reason:'map-troop-recall'});assert.equal(calls[0].snapshot,result);
+ adopted.resolve();assert.equal(await task,result);assert.equal(h.gets.length,0);assert.equal(h.control.refreshes,0);assert.equal(h.c.game.state.troops,quote.destinationAfter);assert.equal(h.c.game.state.castles[before.home].troops,0);assert.equal(h.c.fieldActionPending,false);assert.equal(branchRecords(h).length,0);
+});
+test('incomplete recall replies retain sync reconciliation and cannot bypass account or campaign validation',async()=>{
+ for(const mode of ['missing-save','wrong-user','wrong-campaign','adoption-refused','adoption-behind']){
+  const h=setup(),quote=h.c.game.mapTroopRecallQuote(),canonical=SengokuEngine.fromSave(h.c.game.exportSave(),roster,{isAdmin:true}),receipt=canonical.recallAllMapTroops({confirmationKey:quote.confirmationKey});assert(receipt.ok);
+  let adoptionCalls=0;const result={ok:true,user:clone(h.control.user),save:JSON.parse(canonical.exportSave()),revision:8,result:receipt};
+  if(mode==='missing-save')delete result.save;if(mode==='wrong-user')result.user.id='other-player';if(mode==='wrong-campaign')result.save.state.walking.campaignId='other-campaign';
+  h.control.onPost=async()=>result;h.c.window.SengokuCloudSync.acceptSnapshot=async()=>{adoptionCalls++;return{ok:mode!=='adoption-refused'};};
+  h.control.onRefresh=async()=>{h.c.game=canonical;h.control.status.revision=8;return{ok:true};};
+  assert((await h.c.requestBranches('/branches/recall-all-map-troops',{method:'POST',data:{homeCastleId:quote.homeCastleId,confirmationKey:quote.confirmationKey}})).ok);
+  assert.equal(adoptionCalls,mode.startsWith('adoption-')?1:0,mode);assert.equal(h.control.refreshes,1,mode);assert.equal(branchRecords(h).length,0);assert.equal(h.c.game.state.troops,quote.destinationAfter);
+ }
+});
+test('review metadata still obeys account, role and campaign guards while the save is flushed',async()=>{
+ for(const kind of ['identity','role','campaign']){
+  const h=setup(),gate=deferred(),quote=h.c.game.mapTroopRecallQuote();h.control.onFlush=()=>gate.promise;
+  const task=h.c.requestBranches('/branches/recall-all-map-troops',{method:'POST',data:{homeCastleId:quote.homeCastleId,confirmationKey:quote.confirmationKey,campaignId:h.c.game.state.walking.campaignId,sequence:2}});await until(()=>h.control.flushes===1);
+  if(kind==='identity')h.control.user={id:'other'};else if(kind==='role')h.c.roleEpoch++;else h.c.game.state.walking.campaignId='replacement';gate.resolve({ok:true});
+  await assert.rejects(task,error=>error.code==='STALE_IDENTITY');assert.equal(h.posts.length,0);assert.equal(h.gets.length,0);
+ }
+});
 test('linked placement with an unconfirmed save revision retains the receipt and never displays success',async()=>{
  const h=setup(),results=[],toasts=[],before=clone(h.c.game.state),result={ok:true,assignments:[],branchAssignments:[],branchAssignedCount:0};
  h.c.governorAssignmentResult=value=>results.push(value);h.c.playNote=()=>{};h.c.toast=(message,error)=>toasts.push({message,error});vm.runInContext(fn('autoAssignGovernors'),h.c);

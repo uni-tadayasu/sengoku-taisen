@@ -121,12 +121,20 @@ function preview(value,{timeBasis='world',compact=false,purpose='battle'}={}){
 }
 function createStore(){
  let scope='',remote=new Map(),local=new Map();
- const newer=(previous,incoming)=>previous&&(previous.status!=='marching'&&incoming.status==='marching'||previous.phase==='returning'&&incoming.phase==='outbound')?previous:incoming;
+ const newer=(previous,incoming)=>previous&&incoming.status==='marching'&&(previous.status!=='marching'||previous.phase==='returning'&&incoming.phase==='outbound')?previous:incoming;
  function record(value){const clean=cleanMarch(value);if(!clean)return null;const m=newer(remote.get(clean.id)||local.get(clean.id),clean);(m.authority==='local'?local:remote).set(m.id,m);return m;}
  return{
   reset(next=''){if(scope!==next){scope=next;remote.clear();local.clear();}},scope:()=>scope,record,
   local(rows){local=new Map((rows||[]).map(cleanMarch).filter(Boolean).map(m=>[m.id,m]));},
   accept(result,requestId){const m=acceptedMarch(result,requestId);return m?record(m):null;},
+  recordCompletions(result){
+   if(!result||!Array.isArray(result.completedMarches)||!Array.isArray(result.completedDispatches)||result.completedMarches.length+result.completedDispatches.length>1200)return 0;
+   const rows=[...result.completedMarches,...result.completedDispatches.map(receipt=>({...receipt?.march,status:receipt?.status,receipt,message:receipt?.message}))].map(cleanMarch);
+   if(rows.some(row=>!row||!['resolved','cancelled'].includes(row.status)))return 0;
+   // Command receipts remain authoritative when a later canonical save's
+   // bounded history omits them. Never infer completion from a missing unit.
+   for(const row of rows)remote.set(row.id,newer(remote.get(row.id)||local.get(row.id),row));return rows.length;
+  },
   ingest(payload,{kind}={}){
    if(!payload||!Array.isArray(payload.active)||!Array.isArray(payload.history)||payload.active.length+payload.history.length>1200)return false;
    const rows=[...payload.active,...payload.history].map(cleanMarch);if(rows.some(m=>!m))return false;
@@ -137,15 +145,15 @@ function createStore(){
  };
 }
 const headlessStore=createStore();
-const api={cleanTravel,cleanMarch,acceptedMarch,completedMarch,commandMarch,formatDuration,remainingMs,targetStatus,arrivalDelay,countdown,countdownMarkup,preview,createStore,cleanFilters,filterMarches,progress,waitingLabel,summarize,mainArmyCapacity,boardMarkup,accept:(result,requestId)=>headlessStore.accept(result,requestId),record:value=>headlessStore.record(value),ingest:(payload,options)=>headlessStore.ingest(payload?.marches||payload,options),snapshot:clock=>headlessStore.snapshot(clock),refresh(){},open(){},subscribe(listener){if(typeof listener==='function')listener(headlessStore.snapshot(),{});return()=>{};}};
+const api={cleanTravel,cleanMarch,acceptedMarch,completedMarch,commandMarch,formatDuration,remainingMs,targetStatus,arrivalDelay,countdown,countdownMarkup,preview,createStore,cleanFilters,filterMarches,progress,waitingLabel,summarize,mainArmyCapacity,boardMarkup,accept:(result,requestId)=>headlessStore.accept(result,requestId),record:value=>headlessStore.record(value),recordCompletions:result=>headlessStore.recordCompletions(result),ingest:(payload,options)=>headlessStore.ingest(payload?.marches||payload,options),snapshot:clock=>headlessStore.snapshot(clock),refresh(){},open(){},subscribe(listener){if(typeof listener==='function')listener(headlessStore.snapshot(),{});return()=>{};}};
 global.SengokuTravelUI=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(!global.document?.createElement)return;
 const doc=global.document,subscribers=new Set(),countdownNodes=new Set();
-let options={},store=createStore(),launcher=null,dialog=null,returnFocus=null,polling=false,pollAt=0,serverOffset=0,scope='',seen=new Set(),previousActive=new Set(),initialized=false,selectedReport=null;
+let options={},store=createStore(),launcher=null,dialog=null,returnFocus=null,polling=false,pollAt=0,serverOffset=0,scope='',remoteGeneration=0,seen=new Set(),previousActive=new Set(),initialized=false,selectedReport=null;
 let refreshTimer=null,countdownObserver=null,countdownTracking=false,renderedShape='',dialogCounters=[],dialogProgress=[],dialogWaits=[],filters=cleanFilters();
 function context(){return options.getContext?.()||{};}
 function clocks(){const clock=global.SengokuWorldClock?.snapshot?.()?.clock;return{elapsedMs:clock?.elapsedMs??options.getElapsedMs?.(),running:clock?.running,speed:clock?.speed,realNowMs:Date.now()+serverOffset};}
-function checkScope(){const current=context(),next=String(current.scope||'');if(scope!==next){scope=next;store.reset(next);seen.clear();previousActive.clear();initialized=false;selectedReport=null;filters=cleanFilters();renderedShape='';pollAt=0;serverOffset=0;close();syncControls();}return current;}
+function checkScope(){const current=context(),next=String(current.scope||'');if(scope!==next){scope=next;remoteGeneration++;store.reset(next);seen.clear();previousActive.clear();initialized=false;selectedReport=null;filters=cleanFilters();renderedShape='';pollAt=0;serverOffset=0;close();syncControls();}return current;}
 // Capture each local/remote state once within an update. Never retain a local
 // save snapshot across an asynchronous request, an action or a clock tick.
 function capture(){const current=checkScope(),clock=clocks();store.local(options.getLocal?.()||[]);return{current,clock,data:store.snapshot(clock)};}
@@ -260,7 +268,7 @@ function open(){const frame=capture();ensure();returnFocus=doc.activeElement;sel
 function close(){if(dialog?.open)dialog.close();if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});returnFocus=null;}
 async function poll(force=false){
  const current=checkScope();if(polling||!current.linked||!current.ready||!options.request||global.document.hidden||!force&&Date.now()-pollAt<10000)return;
- const expected=scope;polling=true;pollAt=Date.now();try{const result=await options.request();if(expected!==String(context().scope||''))return;if(result?.ok!==true)return;
+ const expected=scope,generation=remoteGeneration;polling=true;pollAt=Date.now();try{const result=await options.request();if(expected!==String(context().scope||'')||generation!==remoteGeneration)return;if(result?.ok!==true)return;
  const serverNow=typeof result.serverNow==='string'?Date.parse(result.serverNow):result.serverNow;if(Number.isFinite(serverNow))serverOffset=serverNow-Date.now();
  store.ingest(result);const frame=paint();options.onChange?.(frame.data);
  }catch(_){/* Show the existing march until its authoritative result is known. */}finally{polling=false;}
@@ -277,6 +285,7 @@ Object.assign(api,{
  // a second per-second timer and a second export of all local journeys.
  subscribe(listener){if(typeof listener!=='function')return()=>{};subscribers.add(listener);const frame=capture();try{listener(frame.data,frame.clock);}catch(_){}return()=>subscribers.delete(listener);},
  record(value){checkScope();const march=store.record(value);if(march)paint();return march;},
+ recordCompletions(result){checkScope();const count=store.recordCompletions(result);if(count){remoteGeneration++;paint();}return count;},
  accept(result,requestId){checkScope();const march=store.accept(result,requestId);if(march){paint();void poll(true);}return march;},
  ingest(payload,{kind}={}){checkScope();const serverNow=typeof payload?.serverNow==='string'?Date.parse(payload.serverNow):payload?.serverNow;if(Number.isFinite(serverNow))serverOffset=serverNow-Date.now();const result=store.ingest(payload?.marches||payload,{kind});paint();return result;},poll
 });
