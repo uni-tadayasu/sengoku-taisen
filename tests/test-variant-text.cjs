@@ -79,6 +79,22 @@ test('adjacent text nodes retain their sequence and deleting text removes the fo
  f.emit({type:'childList',target:label,addedNodes:[selector]});f.flush();assert.equal(label.hasAttribute(MARK),true);assert.equal(label.firstChild,base);assert.equal(base.nextSibling,selector);
  selector.remove();f.emit({type:'childList',target:label,addedNodes:[]});f.flush();assert.equal(label.hasAttribute(MARK),false);assert.equal(label.textContent,'葛');assert.equal(label.firstChild,base);f.ui.dispose();
 });
+test('ordinary amount and countdown changes schedule no font frames, while the same node can acquire an IVS',()=>{
+ const f=fixture('<span id="amount">1000</span><span id="time">残り30秒</span>'),amount=f.$('#amount'),time=f.$('#time');
+ for(let frame=0;frame<300;frame++){
+  amount.firstChild.nodeValue=String(1000+frame);f.emit({type:'characterData',target:amount.firstChild});
+  time.textContent=`残り${300-frame}秒`;f.emit({type:'childList',target:time,addedNodes:[time.firstChild]});
+  assert.equal(f.frames.size,0,'Plain single-node text updates do not require a font refresh');
+ }
+ amount.firstChild.nodeValue='葛\u{E0100}西';f.emit({type:'characterData',target:amount.firstChild});assert.equal(f.frames.size,1);f.flush();assert(amount.hasAttribute(MARK));
+ amount.textContent='1200';f.emit({type:'childList',target:amount,addedNodes:[amount.firstChild]});assert.equal(f.frames.size,1);f.flush();assert(!amount.hasAttribute(MARK));f.ui.dispose();
+});
+test('a new ideograph can join a separate existing variation selector after ordinary text changes',()=>{
+ const f=fixture('<span id="name">a</span>'),label=f.$('#name'),base=label.firstChild,selector=f.doc.createTextNode('\u{E0100}');label.appendChild(selector);
+ f.emit({type:'childList',target:label,addedNodes:[selector]});f.flush();assert(!label.hasAttribute(MARK));
+ base.nodeValue='葛';f.emit({type:'characterData',target:base});f.flush();assert(label.hasAttribute(MARK));
+ base.nodeValue='a';f.emit({type:'characterData',target:base});f.flush();assert(!label.hasAttribute(MARK));f.ui.dispose();
+});
 test('programmatic values can refresh explicitly and native reset waits for the default value',()=>{
  const f=fixture('<form id="form"><input id="name" value="徳川"></form>'),input=f.$('#name');input.focus();input.value='葛\u{E0100}西';input.setSelectionRange(3,4);
  f.ui.refresh(input);assert.equal(input.hasAttribute(FIELD_MARK),true);assert.equal(input.value,'葛\u{E0100}西');assert.equal(input.selectionStart,3);assert.equal(input.selectionEnd,4);

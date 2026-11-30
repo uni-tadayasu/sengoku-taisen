@@ -92,6 +92,30 @@ function placeLabel(point,{width,height,obstacles=[],occupied=[],labelWidth=156,
  return best;
 }
 
+// The formation still advances every frame. A clear label can follow it for
+// a few pixels without rescoring all 49 placements against every castle. Test
+// the translated box against the current obstacles/other labels each time;
+// camera changes, new crowding or a six-pixel move trigger the full placement.
+// If no clear placement exists, retain that fallback for at most one pixel;
+// rescoring 49 equally blocked alternatives at subpixel steps adds only jitter.
+function createLabelLayout(){
+ let previous=null;
+ return function layout(point,options={}){
+  const {width,height,occupied=[],labelWidth=156,labelHeight=42}=options;
+  const score=options.scoreObstacles||obstacleScorer(options.obstacles||[]);
+  if(previous&&previous.width===width&&previous.height===height&&previous.labelWidth===labelWidth&&previous.labelHeight===labelHeight&&previous.score===score){
+   const dx=point.x-previous.point.x,dy=point.y-previous.point.y;
+   if(dx*dx+dy*dy<=36){
+    const box={x:clamp(previous.box.x+dx,8,Math.max(8,width-labelWidth-8)),y:clamp(previous.box.y+dy,8,Math.max(8,height-labelHeight-8)),width:labelWidth,height:labelHeight};
+    const blocked=score(box),crowded=occupied.some(other=>overlap(box,other))||overlap(box,{x:point.x-40,y:point.y-72,width:80,height:76});
+    if(!crowded&&(!blocked||previous.blocked>0&&dx*dx+dy*dy<=1))return box;
+   }
+  }
+  const box=placeLabel(point,{...options,scoreObstacles:score});
+  previous={point:{...point},box,width,height,labelWidth,labelHeight,score,blocked:score(box)};return box;
+ };
+}
+
 function soldier(index,leader=false){
  const offset=[[-4,20,.79],[17,5,.79],[38,18,.82],[15,30,1]][index];
  return `<g transform="translate(${offset[0]} ${offset[1]}) scale(${offset[2]})"><g class="sg-march-soldier" style="--march-step-delay:-${index*.19}s"><ellipse class="sg-march-shadow" cx="15" cy="47" rx="12" ry="3"/><g class="sg-march-body"><path class="sg-march-pole" d="M7 36V-6"/><g class="sg-march-banner"><path d="M7-5H19L18 10H7Z"/><path class="sg-march-banner-mark" d="M10-1h6M10 3h6M13-2v9"/></g><g class="sg-march-leg sg-march-leg-back"><path d="m14 31 5 8-3 7"/><path class="sg-march-foot" d="m16 46 5 1"/></g><g class="sg-march-leg sg-march-leg-front"><path d="m14 31-4 8 2 7"/><path class="sg-march-foot" d="m12 46 5 1"/></g><path class="sg-march-sleeve" d="m9 20-5 9 8 2m9-11 5 9 5-5"/><path class="sg-march-armor" d="m9 18 12 1 2 13-4 5H8l-2-5Z"/><path class="sg-march-lacing" d="M8 24h13M7 28h15M8 32h13M13 20v13"/><path class="sg-march-face" d="m11 9 10 1-1 8-5 3-5-5Z"/><path class="sg-march-helmet" d="M6 11 9 4l8-3 7 6 2 5-9 2Z"/><path class="sg-march-neckguard" d="m8 11-2 8 5-1 1-5"/><path class="sg-march-crest" d="m12 6-4-7 7 5 7-5-3 8"/><path class="sg-march-eye" d="m18 13 3-.2"/><g class="sg-march-spear"><path d="m28 43 2-39"/><path class="sg-march-spearhead" d="m28 5 3-10 1 10Z"/></g>${leader?'<path class="sg-march-command-cord" d="m9 21 11 9"/>':''}</g></g></g>`;
@@ -109,6 +133,7 @@ function mount(surface,options={}){
  surface.insertBefore(layer,surface.querySelector?.('[data-map-markers]')||null);
  const attribute=(node,name,value)=>{const text=String(value);if(node.getAttribute(name)!==text)node.setAttribute(name,text);};
  const text=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
+ const style=(node,name,value)=>{if(name.startsWith('--')){if(node.style.getPropertyValue(name)!==value)node.style.setProperty(name,value);}else if(node.style[name]!==value)node.style[name]=value;};
  const active=()=>!destroyed&&surface.isConnected!==false&&!doc.hidden&&intersecting&&!surface.closest?.('[hidden],[inert],dialog:not([open])');
  const screen=point=>{if(!viewport)return null;const value=project(point.lon,point.lat);if(!Array.isArray(value)||!value.every(finite))return null;const {view,width,height}=viewport;return{x:(value[0]-view.x)/view.width*width,y:(value[1]-view.y)/view.height*height};};
  function cancel(){if(frame!==null){caf?.(frame);frame=null;}}
@@ -118,7 +143,7 @@ function mount(surface,options={}){
   const unit=doc.createElement('div');unit.setAttribute('class','sg-march-unit');unit.setAttribute('data-march-unit',row.id);unit.setAttribute('role','img');unit.style.setProperty('--march-color',colors[slot]);unit.style.setProperty('--march-slot',String(slot));
   unit.innerHTML='<i class="sg-march-location" aria-hidden="true"></i><span class="sg-march-figure" aria-hidden="true">'+formationMarkup()+'</span><span class="sg-march-label" aria-hidden="true"><b class="sg-march-number"></b><span class="sg-march-destination"></span><small class="sg-march-progress"></small></span>';
   layer.appendChild(unit);
-  const entry={row,slot,group,full,trail,source,target,leader,unit,figure:unit.querySelector('.sg-march-figure'),label:unit.querySelector('.sg-march-label'),name:unit.querySelector('.sg-march-destination'),counter:unit.querySelector('.sg-march-progress'),samples:[],screenSamples:[],lengths:[],length:0,geometryKey:''};
+  const entry={row,slot,group,full,trail,source,target,leader,unit,figure:unit.querySelector('.sg-march-figure'),label:unit.querySelector('.sg-march-label'),name:unit.querySelector('.sg-march-destination'),counter:unit.querySelector('.sg-march-progress'),samples:[],screenSamples:[],lengths:[],length:0,geometryKey:'',layoutLabel:createLabelLayout()};
   text(unit.querySelector('.sg-march-number'),String(slot+1));return entry;
  }
  function geometry(entry){
@@ -145,18 +170,18 @@ function mount(surface,options={}){
    const advancing=row.timeBasis==='real'?finite(anchor.realNowMs):anchor.running!==false&&finite(anchor.elapsedMs)&&finite(anchor.speed)&&anchor.speed>0;
    const moving=advancing&&!arriving;animate=animate||onscreen&&moving;
    attribute(entry.unit,'data-visible',onscreen?'true':'false');attribute(entry.unit,'data-moving',moving?'true':'false');attribute(entry.unit,'data-progress',progress.toFixed(6));
-   entry.unit.style.transform=`translate3d(${position.x.toFixed(2)}px,${position.y.toFixed(2)}px,0)`;
+   style(entry.unit,'transform',`translate3d(${position.x.toFixed(2)}px,${position.y.toFixed(2)}px,0)`);
    const nextPoint=greatCirclePoint(row.source,row.target,Math.min(1,progress+.001)),next=nextPoint&&screen(nextPoint),direction=next&&Math.abs(next.x-position.x)>.001?next.x>=position.x?1:-1:row.target.lon>=row.source.lon?1:-1;
-   entry.figure.style.setProperty('--march-facing',String(direction));
+   style(entry.figure,'--march-facing',String(direction));
    const step=progress*(entry.lengths.length-1),index=Math.min(Math.floor(step),entry.lengths.length-2),length=index>=0?entry.lengths[index]+(entry.lengths[index+1]-entry.lengths[index])*(step-index):0;
    attribute(entry.trail,'stroke-dasharray',`${length.toFixed(3)} ${(entry.length+1).toFixed(3)}`);
    // Number and label remain separate when different armies share a route.
    const overlap=positioned.filter(other=>Math.abs(other.x-position.x)<65&&Math.abs(other.y-position.y)<55).length;
-   const box=placeLabel(position,{width,height,scoreObstacles:viewport.scoreObstacles,occupied:positioned.map(other=>other.box),labelWidth:compactMedia?.matches?144:156});
-   entry.label.style.transform=`translate(${(box.x-position.x).toFixed(1)}px,${(box.y-position.y).toFixed(1)}px)`;
+   const box=entry.layoutLabel(position,{width,height,scoreObstacles:viewport.scoreObstacles,occupied:positioned.map(other=>other.box),labelWidth:compactMedia?.matches?144:156});
+   style(entry.label,'transform',`translate(${(box.x-position.x).toFixed(1)}px,${(box.y-position.y).toFixed(1)}px)`);
    const linkX=clamp(position.x,box.x,box.x+box.width),linkY=clamp(position.y,box.y,box.y+box.height),far=Math.hypot(linkX-position.x,linkY-position.y)>30;
    attribute(entry.leader,'d',onscreen&&far?`M${position.x.toFixed(1)},${position.y.toFixed(1)}L${linkX.toFixed(1)},${linkY.toFixed(1)}`:'');
-   entry.figure.style.setProperty('--march-fan',overlap?((overlap%2?-1:1)*overlap*12)+'px':'0px');
+   style(entry.figure,'--march-fan',overlap?((overlap%2?-1:1)*overlap*12)+'px':'0px');
    positioned.push({...position,box});
    const percent=Math.floor(progress*100),paused=row.timeBasis==='world'&&clock.running===false;
    text(entry.name,row.targetName);text(entry.counter,arriving?'確認中':paused?'停止 · '+percent+'%':percent+'%');
@@ -192,7 +217,10 @@ function mount(surface,options={}){
    if(destroyed)return;const view=value?.view,width=value?.width,height=value?.height;
    if(!view||![view.x,view.y,view.width,view.height,width,height].every(finite)||view.width<=0||view.height<=0||width<=0||height<=0)return;
    if(!viewport||viewport.width!==width||viewport.height!==height||['x','y','width','height'].some(key=>viewport.view[key]!==view[key]))projectionRevision++;
-   const obstacles=cleanObstacles(value.obstacles);viewport={view:{...view},width,height,scoreObstacles:obstacleScorer(obstacles)};attribute(routes,'viewBox',`0 0 ${width} ${height}`);for(const entry of entries.values())geometry(entry);repaint();
+   const obstacles=cleanObstacles(value.obstacles),sameObstacles=viewport?.obstacles.length===obstacles.length&&obstacles.every((box,index)=>['x','y','width','height'].every(key=>viewport.obstacles[index][key]===box[key]));
+   const sameView=viewport&&viewport.width===width&&viewport.height===height&&['x','y','width','height'].every(key=>viewport.view[key]===view[key]);
+   const scoreObstacles=sameView&&sameObstacles?viewport.scoreObstacles:obstacleScorer(obstacles);
+   viewport={view:{...view},width,height,obstacles,scoreObstacles};attribute(routes,'viewBox',`0 0 ${width} ${height}`);for(const entry of entries.values())geometry(entry);repaint();
   },
   getBounds(){
    const points=[...entries.values()].flatMap(entry=>entry.samples.map(point=>project(point.lon,point.lat))).filter(point=>Array.isArray(point)&&point.length===2&&point.every(finite));
@@ -203,5 +231,5 @@ function mount(surface,options={}){
   destroy(){if(destroyed)return;destroyed=true;cancel();doc.removeEventListener?.('visibilitychange',visibility);media?.removeEventListener?.('change',visibility);observer?.disconnect();entries.clear();layer.remove();}
  };
 }
-const api={mount,greatCirclePoint,routeEndpoints,normalizeMarches,clockAt,progressAt,placeLabel,formationMarkup};global.SengokuMarchMap=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={mount,greatCirclePoint,routeEndpoints,normalizeMarches,clockAt,progressAt,placeLabel,createLabelLayout,formationMarkup};global.SengokuMarchMap=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

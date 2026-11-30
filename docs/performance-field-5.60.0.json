@@ -1,0 +1,34 @@
+{
+  "scenario": {
+    "baselineVersion": "5.59.0",
+    "loadedTargets": 520,
+    "localRefreshes": 60,
+    "regionalSearch": "領主",
+    "measurement": "actual controller in deterministic Node DOM; operation counts; wall time is illustrative and excludes browser layout/paint",
+    "externalRequests": 0
+  },
+  "before": {
+    "groupBuilds": 60,
+    "regionalSorts": 60,
+    "mapUpdates": 60,
+    "mapMounts": 0,
+    "normalizations": 93720,
+    "networkReads": 0,
+    "elapsedMs": 963.626813
+  },
+  "after": {
+    "groupBuilds": 0,
+    "regionalSorts": 0,
+    "mapUpdates": 0,
+    "mapMounts": 0,
+    "normalizations": 120,
+    "networkReads": 0,
+    "elapsedMs": 344.9632509999999
+  },
+  "reductionPercent": {
+    "groupBuilds": 100,
+    "regionalSorts": 100,
+    "mapUpdates": 100,
+    "normalizations": 99.8719590268886
+  }
+}

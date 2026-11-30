@@ -1,0 +1,40 @@
+{
+  "scenario": {
+    "armies": 3,
+    "frames": 300,
+    "clockStepMs": 35,
+    "obstacles": 131,
+    "viewport": {
+      "width": 1200,
+      "height": 800
+    },
+    "trials": 7,
+    "unit": "milliseconds/300 mounted-overlay frames",
+    "comparison": "same routes and progress; no browser layout/paint, live players, saves or requests"
+  },
+  "before": {
+    "elapsedMs": 965.5881470000004,
+    "candidates": 39900,
+    "styles": 3600,
+    "progress": [
+      "0.586777",
+      "0.532308",
+      "0.521084"
+    ]
+  },
+  "after": {
+    "elapsedMs": 84.9015330000002,
+    "candidates": 875,
+    "styles": 902,
+    "progress": [
+      "0.586777",
+      "0.532308",
+      "0.521084"
+    ]
+  },
+  "reductions": {
+    "elapsedMs": 91.20727265928213,
+    "candidates": 97.80701754385966,
+    "styles": 74.94444444444444
+  }
+}

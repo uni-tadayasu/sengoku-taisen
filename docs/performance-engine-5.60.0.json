@@ -1,0 +1,27 @@
+{
+  "scenario": {
+    "officers": 282,
+    "variants": 2073,
+    "facilities": 64,
+    "trials": 7,
+    "metric": "milliseconds per operation; alternating local Node samples",
+    "budget": "All facilities level 1; 50,000 main-army soldiers; automatic payroll pruning.",
+    "render": "20 identical income/evaluation/capacity reads in one synchronous read-only render; facility level 16. Synthetic stress case, not a measured browser frame.",
+    "scope": "No live players, network, browser FPS or whole-site latency measurements."
+  },
+  "automaticGovernorBudget": {
+    "beforeMs": 1314.485557,
+    "afterMs": 40.52189499999986,
+    "reductionPercent": 96.91728107743675,
+    "fullLedgerCalls": {
+      "before": 2072,
+      "after": 2
+    },
+    "fullLedgerReductionPercent": 99.9034749034749
+  },
+  "synchronousRenderBurst": {
+    "beforeMs": 21.879181766666687,
+    "afterMs": 1.2092519000000417,
+    "reductionPercent": 94.47304788224595
+  }
+}

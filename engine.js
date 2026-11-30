@@ -840,6 +840,22 @@
     if(stations.length+dispatches.filter(v=>v.mode==='station'&&v.phase!=='returning').length>COVERT_RULES.stationLimit||!unique(dispatches,'id')||!unique(dispatches,'requestId')||!unique(dispatches,'sequence')||!unique(stations,'id')||!unique(reports,'id')||!unique(incidents,'id')||!unique(history,'requestId')||!unique(history,'sequence')||history.some((v,i)=>i&&v.sequence>=history[i-1].sequence))invalid();
     return{version:1,campaignId,sequence:raw.sequence,reserves,stations,dispatches,reports,incidents,history};
   }
+  // A read scope belongs to one synchronous, read-only UI render. It never
+  // survives an event, request, simulation step or thrown render. Returned
+  // values are isolated so a view cannot corrupt another view's cached result.
+  const READ_SNAPSHOTS=new WeakMap();
+  function cloneReadValue(value){
+    if(!value||typeof value!=='object')return value;
+    if(Array.isArray(value))return value.map(cloneReadValue);
+    return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,cloneReadValue(item)]));
+  }
+  // Keep the gold equation shared by the complete ledger and the automatic
+  // appointment budget. Candidate pruning does not need rice, title, repairs,
+  // health, durability or the other three resource ledgers.
+  function goldProduction(state,buildings,bonus,incomeShares,expanded,branchGold){
+    const extra=EXTRA_FACILITIES.reduce((total,building)=>building.category==='gold'?total+buildings[building.id]*building.effect*bonus(building.id):total,0);
+    return Math.floor((180+buildings.keep*50+buildings.market*180*bonus('market')+extra+incomeShares*INITIAL_CASTLE.income.gold+expanded*15)*(1+state.tech.commerce*.12)*(state.clan==='織田家'?1.15:1))+branchGold;
+  }
   const MARCH_CONTEXT=new WeakMap();
   const BATTLE_PREVIEW_READS=new WeakMap();
   // Candidate troop counts share one synchronous, read-only battlefield. The
@@ -1442,6 +1458,13 @@
       if(id!==ADMIN_ASSETS.castleId)return fail('運営の本拠は江戸城に固定されています。');
       const restored=this.restoreAdminAssets();
       return{ok:true,changed:restored.changed,home:id,message:'運営の本拠は江戸城です。'};
+    }
+    withReadSnapshot(read){
+      const previous=READ_SNAPSHOTS.get(this);
+      if(previous&&previous.state===this.state)return read();
+      READ_SNAPSHOTS.set(this,{state:this.state,values:new Map()});
+      try{return read();}
+      finally{if(previous)READ_SNAPSHOTS.set(this,previous);else READ_SNAPSHOTS.delete(this);}
     }
     baseOfficer(id){return this.officerMap[id]||null;}
     ownsVariant(id,rank){return this.canOwnOfficerVariant(id,rank)&&this.state.officerVariants.includes(`${id}:${rank}`);}
@@ -2150,13 +2173,13 @@
       // Its single facility snapshot is shared only within this synchronous
       // read; jobs, appointments, roles and temporal grants are never cached.
       const s=this.state,b=this.effectiveBuildings(),t=s.tech,governors=this._governorViews(assignments),owned=this.ownedCastleIds().filter(id=>id!==RETIRED_BASE_ID),estateLevel=this._courtEstateLevelAt(),incomeShares=owned.length+(estateLevel>0?1:0)+homeRetainerCount(s)*RETAINER_SHARE,expanded=owned.reduce((sum,id)=>sum+s.castles[id].level-1,Math.max(0,estateLevel-1)),branchIncome=this.branchFacilityBonuses().income;
-      const gold=Math.floor((180+b.keep*50+b.market*180*this._governorBonus('market',governors,assignments)+this._facilityEffect('gold',governors,assignments,b)+incomeShares*INITIAL_CASTLE.income.gold+expanded*15)*(1+t.commerce*.12)*(s.clan==='織田家'?1.15:1))+branchIncome.gold;
+      const gold=goldProduction(s,b,id=>this._governorBonus(id,governors,assignments),incomeShares,expanded,branchIncome.gold);
       const baseRice=Math.floor((b.farm*450*this._governorBonus('farm',governors,assignments)+this._facilityEffect('rice',governors,assignments,b)+incomeShares*INITIAL_CASTLE.income.rice+expanded*20)*(1+t.cultivation*.12)*(s.clan==='北条家'?1.15:1))+branchIncome.rice;
       // Derive the title from the same current progress used by the rank panel;
       // never trust a saved title or amplify gifts, trades, or current reserves.
       // Appointment previews evaluate their proposed governors without changing
       // the live save. Production gets one bonus before upkeep and surplus taper.
-      const evaluation=evaluateState(assignments===s.governors?s:{...s,governors:assignments},{officers:this.roster,isSecondaryOperator:this.isSecondaryOperator});
+      const evaluation=assignments===s.governors?this.evaluation():evaluateState({...s,governors:assignments},{officers:this.roster,isSecondaryOperator:this.isSecondaryOperator});
       const rankRiceBonus={rankId:evaluation.rankId,rankName:evaluation.rankName,rankIndex:evaluation.rankIndex,percent:evaluation.riceBonusPercent,baseRice,amount:Math.floor(baseRice*evaluation.riceBonusPercent/100)},rankedRice=baseRice+rankRiceBonus.amount;
       const gross={gold,rice:rankedRice,wood:Math.floor((b.lumber*170*this._governorBonus('lumber',governors,assignments)+this._facilityEffect('wood',governors,assignments,b)+incomeShares*INITIAL_CASTLE.income.wood+expanded*5)*(1+t.forestry*.15))+branchIncome.wood,stone:Math.floor((b.quarry*130*this._governorBonus('quarry',governors,assignments)+this._facilityEffect('stone',governors,assignments,b)+incomeShares*INITIAL_CASTLE.income.stone+expanded*5)*(1+t.masonry*.15))+branchIncome.stone};
       // A world rule changes production once, after title bonuses and before
@@ -2260,6 +2283,24 @@
       this.state.army=this.state.army.filter(id=>id!==officerId);this.state.governors[buildingId]=officerId;
       return{ok:true,message:`${this.officer(officerId).name}を${BUILDINGS.find(b=>b.id===buildingId).name}の奉行に任命しました。`};
     }
+    _governorBudgetGoldReader(initialAssignments,income){
+      // Only removals from this proposal are evaluated by the callback. Its
+      // private inputs are discarded when the synchronous plan is finished.
+      const s=this.state,buildings=this.effectiveBuildings(),governors=this._governorViews(initialAssignments),owned=this.ownedCastleIds().filter(id=>id!==RETIRED_BASE_ID),estateLevel=this._courtEstateLevelAt(),incomeShares=owned.length+(estateLevel>0?1:0)+homeRetainerCount(s)*RETAINER_SHARE,expanded=owned.reduce((sum,id)=>sum+s.castles[id].level-1,Math.max(0,estateLevel-1)),branchGold=this.branchFacilityBonuses().income.gold;
+      const productionPercent=this.getWorldRuleEffects().production.gold,multiplier=this.getMuromachiProductionMultiplier(),secondary=this.isSecondaryOperator,ownedOfficers=new Set(s.officers),paidBuildings=BUILDINGS.filter(building=>buildings[building.id]>0),fixedUpkeep=income.troopUpkeep.gold+income.facilityUpkeep.gold;
+      const otherShares=Math.max(0,incomeShares-1),otherExpanded=Math.max(0,expanded-(s.castles[MUROMACHI_BASE_ID]?.level-1||0));
+      let otherGold=Math.floor((otherShares*INITIAL_CASTLE.income.gold+otherExpanded*15)*(1+s.tech.commerce*.12)*(s.clan==='織田家'?1.15:1))+branchGold;
+      if(productionPercent)otherGold=Math.floor(otherGold*(100+productionPercent)/100);
+      return assignments=>{
+        let gold=goldProduction(s,buildings,id=>this._governorBonus(id,governors,assignments),incomeShares,expanded,branchGold);
+        if(productionPercent)gold=Math.floor(gold*(100+productionPercent)/100);
+        if(multiplier===1.5&&secondary)gold+=Math.floor(Math.max(0,gold-otherGold)*.5);
+        else if(multiplier!==1)gold=Math.floor(gold*multiplier);
+        const paid=new Set();
+        for(const building of paidBuildings){const id=assignments[building.id];if(typeof id==='string'&&ownedOfficers.has(id)&&this.officerMap[id])paid.add(id);}
+        return gold-fixedUpkeep-paid.size*MAINTENANCE_RULES.governorMonthlyGold;
+      };
+    }
     planGovernorAssignments(){
       if(this.isStaff&&!STAFF_VIEW.get(this))return fail('京都御所の共同拠点を確認してから、奉行を配置してください。');
       const s=this.state,facilities=this.buildingCatalog().filter(b=>this.buildingLevel(b.id)>0);
@@ -2284,25 +2325,27 @@
       // appointment first preserves gold-producing appointments that pay for
       // themselves, including when soldiers already cause an unavoidable deficit.
       const staffingVacantCount=facilityCount-assignments.filter(assignment=>assignment.officerId).length;
-      let projectedIncome=this.income({governors}),budgetLimitedCount=0;
-      const noGovernorRawNetGold=projectedIncome.rawNet.gold<0?this.income({governors:preserved}).rawNet.gold:projectedIncome.rawNet.gold;
-      while(projectedIncome.rawNet.gold<0){
+      let projectedIncome=this.income({governors}),budgetLimitedCount=0,projectedRawNetGold=projectedIncome.rawNet.gold;
+      const budgetGold=projectedRawNetGold<0?this._governorBudgetGoldReader(governors,projectedIncome):null;
+      const noGovernorRawNetGold=budgetGold?budgetGold(preserved):projectedRawNetGold;
+      while(projectedRawNetGold<0){
         let best=null;
         for(const assignment of assignments){
           if(!assignment.officerId)continue;
           const without={...governors};delete without[assignment.buildingId];
-          const income=this.income({governors:without}),improvement=income.rawNet.gold-projectedIncome.rawNet.gold;
+          const rawNetGold=budgetGold(without),improvement=rawNetGold-projectedRawNetGold;
           // Whole-ledger rounding can make two individually neutral removals
           // save one gold together. Cross that plateau only when the current
           // plan is worse than leaving every governor post empty.
-          if(improvement<0||improvement===0&&projectedIncome.rawNet.gold>=noGovernorRawNetGold)continue;
-          if(!best||improvement>best.improvement||improvement===best.improvement&&(assignment.bonus<best.assignment.bonus||assignment.bonus===best.assignment.bonus&&assignment.buildingId<best.assignment.buildingId))best={assignment,income,improvement};
+          if(improvement<0||improvement===0&&projectedRawNetGold>=noGovernorRawNetGold)continue;
+          if(!best||improvement>best.improvement||improvement===best.improvement&&(assignment.bonus<best.assignment.bonus||assignment.bonus===best.assignment.bonus&&assignment.buildingId<best.assignment.buildingId))best={assignment,rawNetGold,improvement};
         }
         if(!best)break;
         delete governors[best.assignment.buildingId];best.assignment.officerId=null;best.assignment.bonus=1;
-        projectedIncome=best.income;budgetLimitedCount++;
+        projectedRawNetGold=best.rawNetGold;budgetLimitedCount++;
       }
-      const projectedNetGold=projectedIncome.net.gold,projectedRawNetGold=projectedIncome.rawNet.gold,monthlySalary=projectedIncome.governorSalary.gold;
+      if(budgetLimitedCount)projectedIncome=this.income({governors});
+      const projectedNetGold=projectedIncome.net.gold,monthlySalary=projectedIncome.governorSalary.gold;
       // An explicit reassignment also returns dormant staff appointments on
       // unbuilt facilities to the candidate pool; saves and reloads never do so.
       const changedCount=[...new Set([...Object.keys(s.governors),...Object.keys(governors)])].filter(id=>(s.governors[id]||null)!==(governors[id]||null)).length;
@@ -3310,6 +3353,17 @@
   SengokuEngine.normalizePlayerProgress=normalizePlayerProgress;
   SengokuEngine.conqueredRegions=conqueredRegions;
   SengokuEngine.officerHealthRules=OFFICER_HEALTH_RULES;
+  // Explicit arguments represent a different preview (governors, army or
+  // historical time), so they deliberately bypass the default-view cache.
+  for(const name of ['evaluation','income','maintenance','troopCapacity','ownedCastleIds','armyStats','armyHealth','collection','branchFacilityBonuses']){
+    const read=SengokuEngine.prototype[name];
+    SengokuEngine.prototype[name]=function(...args){
+      const snapshot=READ_SNAPSHOTS.get(this);
+      if(!snapshot||snapshot.state!==this.state||args.length)return read.apply(this,args);
+      if(!snapshot.values.has(name))snapshot.values.set(name,cloneReadValue(read.call(this)));
+      return cloneReadValue(snapshot.values.get(name));
+    };
+  }
   SengokuEngine.economyRules=ECONOMY_RULES;
   SengokuEngine.maintenanceRulesVersion=1;
   SengokuEngine.normalizeUpkeepState=normalizeUpkeepState;
