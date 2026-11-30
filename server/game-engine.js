@@ -2347,8 +2347,9 @@
       const rules=travelRules();if(!rules)return null;
       if(kind==='roaming')return rules.plan({sourceCastleId:this.state.home,targetCastleId:options.deploymentUnit?.castleId||this.state.home,localOffsetKm:2});
       const branch=kind==='branch'?this.branch(targetId):null,targetCastleId=branch?.parentCastleId||targetId;
-      const sources=this.ownedCastleIds();
-      return rules.nearest(sources,targetCastleId,branch?{branchDirection:branch.direction}:{});
+      const sources=this.ownedCastleIds(),sourceCastleId=options.sourceCastleId??MARCH_CONTEXT.get(this)?.sourceCastleId,routeOptions=branch?{branchDirection:branch.direction}:{};
+      if(sourceCastleId!==undefined)return sources.includes(sourceCastleId)?rules.plan({sourceCastleId,targetCastleId,...routeOptions}):null;
+      return rules.nearest(sources,targetCastleId,routeOptions);
     }
     reservedTroops(){return activeMarches(this.state).reduce((total,m)=>total+(m.kind==='rally'?0:m.troops),0);}
     availableTroopCapacity(){return Math.max(0,this.troopCapacity()-this.reservedTroops());}
@@ -2359,9 +2360,15 @@
     getMarchStatus(id){return this.getMarchStatuses().find(m=>id===undefined||m.id===id)||null;}
     _marchBusy(){return activeMarches(this.state).length>=MAX_CONCURRENT_MARCHES&&!MARCH_CONTEXT.has(this)?{ok:false,code:'MARCH_ACTIVE',message:'進軍は同時に3件までです。部隊の到着後に次の出陣ができます。',march:this.getMarchStatus(),marches:this.getMarchStatuses(),limit:MAX_CONCURRENT_MARCHES}:null;}
     _marchArmyBusy(){const busy=new Set(officerMarchArmy(this.state));return !MARCH_CONTEXT.has(this)&&this.state.army.some(id=>busy.has(id))?{ok:false,code:'OFFICER_MARCHING',message:'軍団に進軍中の武将が含まれています。別の武将で軍団を編成してから出陣してください。'}:null;}
+    _marchSourceGuard(sourceCastleId){return sourceCastleId!==undefined&&(typeof sourceCastleId!=='string'||!this.ownedCastleIds().includes(sourceCastleId))?{ok:false,code:'MARCH_SOURCE_UNAVAILABLE',message:'出発拠点は、現在自分が保有している本拠または占領領地から選んでください。'}:null;}
+    _marchTargetBusy(kind,targetId){
+      if(MARCH_CONTEXT.has(this))return null;
+      const march=activeMarches(this.state).find(m=>m.kind===kind&&(kind==='branch'?m.targetBranchId===targetId:m.targetCastleId===targetId));
+      return march?{ok:false,code:'TARGET_MARCHING',message:this._marchElapsed()>=march.arrivesElapsedMs?'この攻撃先は到着確認中です。戦闘処理が完了してから出陣してください。':'この攻撃先には自分の部隊が進軍中です。別の攻撃先を選んでください。',march:this.getMarchStatus(march.id)}:null;
+    }
     _departMarch(kind,targetId,tactic,troops,options={}){
       const s=this.state,active=activeMarches(s);
-      const matches=m=>m.kind===kind&&(kind==='roaming'?m.encounterId===targetId&&(m.options?.deploymentUnit?.unitId||null)===(options.deploymentUnit?.unitId||options.unitId||null)&&(m.options?.requestId||null)===(options.requestId||null)&&m.options?.campaignId===options.campaignId&&m.options?.sequence===options.sequence&&(m.options?.deploymentUnit?.castleId||null)===(options.deploymentUnit?.castleId||options.castleId||null)&&(m.options?.deploymentUnit?.deploymentRevision||null)===(options.deploymentUnit?.deploymentRevision||options.deploymentRevision||null):kind==='branch'?m.targetBranchId===targetId:m.targetCastleId===targetId)&&m.tactic===tactic&&m.troops===troops;
+      const matches=m=>m.kind===kind&&(kind==='roaming'?m.encounterId===targetId&&(m.options?.deploymentUnit?.unitId||null)===(options.deploymentUnit?.unitId||options.unitId||null)&&(m.options?.requestId||null)===(options.requestId||null)&&m.options?.campaignId===options.campaignId&&m.options?.sequence===options.sequence&&(m.options?.deploymentUnit?.castleId||null)===(options.deploymentUnit?.castleId||options.castleId||null)&&(m.options?.deploymentUnit?.deploymentRevision||null)===(options.deploymentUnit?.deploymentRevision||options.deploymentRevision||null):kind==='branch'?m.targetBranchId===targetId:m.targetCastleId===targetId)&&m.tactic===tactic&&m.troops===troops&&(kind==='roaming'||options.sourceCastleId===undefined||m.sourceCastleId===options.sourceCastleId);
       const cancelled=kind==='roaming'?s.marchHistory.find(m=>m.kind==='roaming'&&m.status==='cancelled'&&m.options?.requestId===options.requestId):null;
       if(cancelled){if(!matches(cancelled))return{ok:false,code:'REQUEST_ID_REUSED',message:'この操作番号は別の出陣に使われています。'};return{ok:true,accepted:false,marching:false,cancelled:true,idempotent:true,march:{...copy(cancelled),requestId:cancelled.options.requestId,timeBasis:'world',remainingMs:0},message:cancelled.message};}
       const old=active.find(m=>m.authority==='local'&&(kind==='roaming'&&m.options?.requestId===options.requestId||matches(m)));
@@ -2374,8 +2381,8 @@
         if(sequence!==r.sequence)return{ok:false,code:'ROAMING_SEQUENCE_CHANGED',message:'出陣記録が更新されています。最新の内容を確認してください。'};
         if((options.unitId!==undefined||options.castleId!==undefined||options.deploymentRevision!==undefined)&&(!validRoamingUnit(options.deploymentUnit,targetId)||options.unitId!==options.deploymentUnit.unitId||options.castleId!==options.deploymentUnit.castleId||options.deploymentRevision!==options.deploymentUnit.deploymentRevision))return{ok:false,code:'ROAMING_MAP_REQUIRED',message:'地図の配置部隊を選び直してください。'};
       }
-      const busy=this._marchBusy()||this._marchArmyBusy();if(busy)return busy;
-      const p=kind==='castle'?this.previewBattle(targetId,tactic,troops):kind==='branch'?this.previewBranchBattle(targetId,tactic,troops):this.previewRoamingBattle(targetId,tactic,troops,options);
+      const busy=(kind!=='roaming'&&(this._marchSourceGuard(options.sourceCastleId)||this._marchTargetBusy(kind,targetId)))||this._marchBusy()||this._marchArmyBusy();if(busy)return busy;
+      const p=kind==='castle'?this.previewBattle(targetId,tactic,troops,options.sourceCastleId):kind==='branch'?this.previewBranchBattle(targetId,tactic,troops,options.sourceCastleId):this.previewRoamingBattle(targetId,tactic,troops,options);
       if(!p.ok)return{ok:false,code:p.code,message:p.message};
       const travel=this._attackTravel(kind,targetId,options);if(!travel)return fail('出陣元と目的地の距離を確認できません。');
       const departedElapsedMs=this._marchElapsed(),commandBefore=s.command,army=[...s.army],seed=Math.floor(this.random()*4294967296)>>>0;
@@ -2389,8 +2396,8 @@
       const destination=kind==='branch'?p.castleName:kind==='roaming'?p.encounter.name:travel.targetName,message=`${travel.sourceName}から${destination}へ${troops.toLocaleString()}人が出陣しました。到着まで${travelRules().formatDuration(travel.durationMs)}（1倍速）。`;
       this.log(message,'march');return{ok:true,accepted:true,marching:true,idempotent:false,march:this.getMarchStatus(march.id),message};
     }
-    departAttack(castleId,tactic='balanced',troops=this.state.troops){return this._departMarch('castle',castleId,tactic,troops);}
-    departBranchAttack(branchId,tactic='balanced',troops=this.state.troops){return this._departMarch('branch',branchId,tactic,troops);}
+    departAttack(castleId,tactic='balanced',troops=this.state.troops,sourceCastleId){return this._departMarch('castle',castleId,tactic,troops,{sourceCastleId});}
+    departBranchAttack(branchId,tactic='balanced',troops=this.state.troops,sourceCastleId){return this._departMarch('branch',branchId,tactic,troops,{sourceCastleId});}
     departRoamingBattle(encounterId,tactic='balanced',troops=Math.min(this.state.troops,this.troopCapacity()),options={}){return this._departMarch('roaming',encounterId,tactic,troops,options);}
     _finishMarch(march,status,message,battle){const record={...copy(march),status,resolvedElapsedMs:this._marchElapsed(),message,...(battle?{battle:copy(battle)}:{})};this.state.marchHistory.unshift(record);this.state.marchHistory=this.state.marchHistory.slice(0,20);return copy(record);}
     _cancelMarch(message,id=this.state.march?.id){const active=activeMarches(this.state),m=active.find(v=>v.id===id);if(!m||m.authority!=='local')return null;this.state.officerHealth=projectOfficerHealth(this.state);setActiveMarches(this.state,active.filter(v=>v.id!==m.id));this.state.troops=Math.min(ASSET_CAP,this.state.troops+m.troops);this.state.resources.rice=Math.min(ASSET_CAP,this.state.resources.rice+m.foodCost);this.state.command=Math.min(this.commandMax(),this.state.command+m.commandCost);this.log(message,'march');return this._finishMarch(m,'cancelled',message);}
@@ -2405,7 +2412,7 @@
       if(s.gameOver||s.castles[m.sourceCastleId]?.owner!==s.clan)return cancel('出陣元を失ったため、部隊は帰還しました。兵と出陣費用を戻しました。');
       if(this._marchElapsed()<m.arrivesElapsedMs)return null;
       if(m.kind!=='roaming'&&s.castles[m.targetCastleId]?.owner!==m.targetOwner)return cancel('到着前に攻撃先の領主が変わったため、部隊は帰還しました。兵と出陣費用を戻しました。');
-      const snapshot=copy(s);s.officerHealth=projectOfficerHealth(s);setActiveMarches(s,activeMarches(s).filter(v=>v.id!==m.id));s.troops+=m.troops;MARCH_CONTEXT.set(this,{...copy(m.profile),seed:m.seed,commandBefore:m.commandBefore,departureSequence:m.options?.sequence});
+      const snapshot=copy(s);s.officerHealth=projectOfficerHealth(s);setActiveMarches(s,activeMarches(s).filter(v=>v.id!==m.id));s.troops+=m.troops;MARCH_CONTEXT.set(this,{...copy(m.profile),sourceCastleId:m.sourceCastleId,seed:m.seed,commandBefore:m.commandBefore,departureSequence:m.options?.sequence});
       let result;
       try{result=m.kind==='castle'?this.attack(m.targetCastleId,m.tactic,m.troops):m.kind==='branch'?this.attackBranch(m.targetBranchId,m.tactic,m.troops):this.battleRoaming(m.encounterId,m.tactic,m.troops,{...m.options,sequence:s.roaming.sequence});}
       catch(error){for(const key of Object.keys(s))delete s[key];Object.assign(s,snapshot);throw error;}
@@ -2435,7 +2442,7 @@
       r.sequence++;r.history.unshift(copy(battle));r.history=r.history.slice(0,20);
       return this._action(`野良兵「${e.name}」に${won?'勝利':'敗北'}。兵${p.expectedLoss.toLocaleString()}人を失い、${won?`金銭${rewards.gold.toLocaleString()}・勾玉${rewards.magatama.toLocaleString()}などを獲得。`:'生存兵は本拠へ帰還。'}`,won?'victory':'defeat',{battle,idempotent:false});
     }
-    previewBattle(castleId,tactic='balanced',troops=this.state.troops){
+    previewBattle(castleId,tactic='balanced',troops=this.state.troops,sourceCastleId){
       const s=this.state,ctx=MARCH_CONTEXT.get(this),c=this.castle(castleId),t=TACTICS.find(t=>t.id===tactic),n=int(troops);
       if(!c)return{ok:false,message:'城が見つかりません。'};if(!t)return{ok:false,message:'戦法を選んでください。'};
       const a=this.armyStats(),foodCost=Math.ceil(n*.3*t.food)+150;
@@ -2458,15 +2465,15 @@
       const condition=c.durability.fortificationFactor,defensePower=(c.troops*(1+c.wall*.11*wallFactor*condition)+c.wall*130*wallFactor*condition)*(s.difficulty==='hard'?1.1:s.difficulty==='easy'?.9:1)*(1+(c.level-1)*.04*condition);
       const ratio=attackPower/Math.max(1,defensePower);
       const chance=ratio>=2.2?.99:ratio<=.45?.02:clamp(.5+Math.log(ratio)*.65,.05,.97);
-      const court=this.courtAttackPermission(s.home,castleId),branchGate=this.parentAttackPermission(castleId),marchGuard=this._marchBusy()||this._marchArmyBusy();let reason='';if(marchGuard)reason=marchGuard.message;else if(s.gameOver)reason='本拠を失っています。';else if(!court.ok)reason=court.message;else if(c.owner===s.clan)reason='この城はすでに自領です。';else if(!branchGate.ok)reason=branchGate.message;else if(!this.canOwnCastle(castleId)&&castleId!==DEPUTY_BASE_ID)reason=castleId===STAFF_BASE_ID?'京都御所はスタッフ専用のため出陣できません。':'この城への出陣条件を満たしていません。';else if((s.treaties[c.owner]||0)>s.turn)reason='同盟期間中の勢力には出陣できません。';else if(!Number.isSafeInteger(troops)||n<300||n>s.troops)reason='出陣兵数は300人以上、現在の兵数以下の整数で指定してください。';else if(!ctx&&s.command<1)reason='指示の回復をお待ちください（1倍速で20秒に1回）。';else if(!ctx&&s.resources.rice<foodCost)reason='出陣に必要な兵糧が足りません。';
-      return{ok:!reason,...(marchGuard?{code:marchGuard.code}:!court.ok?{code:court.code}:!branchGate.ok&&reason===branchGate.message?{code:branchGate.code,branchIds:branchGate.branchIds}:{}),message:reason||'出陣できます。',castleId,castleName:c.name,durability:c.durability,tactic,troops:n,enemyTroops:c.troops,attackPower:Math.round(attackPower),defensePower:Math.round(defensePower),winChance:Math.round(chance*100),foodCost,scouted:(s.scouted[castleId]||0)>s.turn,ratio,tactics:TACTICS,travel:this._attackTravel('castle',castleId)};
+      const travel=this._attackTravel('castle',castleId,{sourceCastleId}),court=this.courtAttackPermission(travel?.sourceCastleId||sourceCastleId||ctx?.sourceCastleId||s.home,castleId),branchGate=this.parentAttackPermission(castleId),marchGuard=this._marchSourceGuard(sourceCastleId)||this._marchTargetBusy('castle',castleId)||this._marchBusy()||this._marchArmyBusy();let reason='';if(marchGuard)reason=marchGuard.message;else if(s.gameOver)reason='本拠を失っています。';else if(!court.ok)reason=court.message;else if(c.owner===s.clan)reason='この城はすでに自領です。';else if(!branchGate.ok)reason=branchGate.message;else if(!this.canOwnCastle(castleId)&&castleId!==DEPUTY_BASE_ID)reason=castleId===STAFF_BASE_ID?'京都御所はスタッフ専用のため出陣できません。':'この城への出陣条件を満たしていません。';else if((s.treaties[c.owner]||0)>s.turn)reason='同盟期間中の勢力には出陣できません。';else if(!Number.isSafeInteger(troops)||n<300||n>s.troops)reason='出陣兵数は300人以上、現在の兵数以下の整数で指定してください。';else if(!ctx&&s.command<1)reason='指示の回復をお待ちください（1倍速で20秒に1回）。';else if(!ctx&&s.resources.rice<foodCost)reason='出陣に必要な兵糧が足りません。';
+      return{ok:!reason,...(marchGuard?{code:marchGuard.code}:!court.ok?{code:court.code}:!branchGate.ok&&reason===branchGate.message?{code:branchGate.code,branchIds:branchGate.branchIds}:{}),message:reason||'出陣できます。',castleId,castleName:c.name,durability:c.durability,tactic,troops:n,enemyTroops:c.troops,attackPower:Math.round(attackPower),defensePower:Math.round(defensePower),winChance:Math.round(chance*100),foodCost,scouted:(s.scouted[castleId]||0)>s.turn,ratio,tactics:TACTICS,travel};
     }
-    previewBranchBattle(branchId,tactic='balanced',troops=this.state.troops){
+    previewBranchBattle(branchId,tactic='balanced',troops=this.state.troops,sourceCastleId){
       const branch=this.branch(branchId),s=this.state;if(!branch)return{ok:false,code:'BRANCH_NOT_FOUND',message:'攻撃する支拠点が見つかりません。'};
-      const parent=this.castle(branch.parentCastleId),base=this.previewBattle(branch.parentCastleId,tactic,troops),defense=this.branchDefense(branchId,tactic,MARCH_CONTEXT.get(this)?.siege??s.tech.siege),court=this.courtAttackPermission(s.home,branch.parentCastleId),guard=this._marchBusy()||this._marchArmyBusy()||this._guard(),t=TACTICS.find(row=>row.id===tactic);let reason='',code;
+      const travel=this._attackTravel('branch',branchId,{sourceCastleId}),parent=this.castle(branch.parentCastleId),base=this.previewBattle(branch.parentCastleId,tactic,troops,sourceCastleId),defense=this.branchDefense(branchId,tactic,MARCH_CONTEXT.get(this)?.siege??s.tech.siege),court=this.courtAttackPermission(travel?.sourceCastleId||sourceCastleId||MARCH_CONTEXT.get(this)?.sourceCastleId||s.home,branch.parentCastleId),guard=this._marchSourceGuard(sourceCastleId)||this._marchTargetBusy('branch',branchId)||this._marchBusy()||this._marchArmyBusy()||this._guard(),t=TACTICS.find(row=>row.id===tactic);let reason='',code;
       if(!court.ok){reason=court.message;code=court.code;}else if(!t)reason='戦法を選んでください。';else if(guard){reason=guard.message;code=guard.code;}else if(branch.level<1){reason='建設中の支拠点には攻撃できません。';code='BRANCH_UNBUILT';}else if(branch.fallen){reason='この支拠点はすでに陥落しています。';code='BRANCH_FALLEN';}else if(parent.owner===s.clan)reason='自分の支拠点には攻撃できません。';else if((s.treaties[parent.owner]||0)>s.turn)reason='同盟期間中の勢力には出陣できません。';else if(!Number.isSafeInteger(troops)||troops<300||troops>s.troops)reason='出陣兵数は300人以上、現在の兵数以下の整数で指定してください。';else if(!MARCH_CONTEXT.has(this)&&s.resources.rice<base.foodCost)reason='出陣に必要な兵糧が足りません。';
       const ratio=(base.attackPower||0)/Math.max(1,defense?.power||1),chance=ratio>=2.2?.99:ratio<=.45?.02:clamp(.5+Math.log(ratio)*.65,.05,.97);
-      return{...base,ok:!reason,code,message:reason||'支拠点へ出陣できます。',branchId,parentCastleId:branch.parentCastleId,castleId:branch.parentCastleId,castleName:branch.name,durability:branch.durability,branchLevel:branch.level,enemyTroops:defense?.force||0,defensePower:defense?.power||0,ratio,winChance:Math.round(chance*100),captured:false,travel:this._attackTravel('branch',branchId)};
+      return{...base,ok:!reason,code,message:reason||'支拠点へ出陣できます。',branchId,parentCastleId:branch.parentCastleId,castleId:branch.parentCastleId,castleName:branch.name,durability:branch.durability,branchLevel:branch.level,enemyTroops:defense?.force||0,defensePower:defense?.power||0,ratio,winChance:Math.round(chance*100),captured:false,travel};
     }
     attackBranch(branchId,tactic='balanced',troops=this.state.troops){
       const p=this.previewBranchBattle(branchId,tactic,troops);if(!p.ok)return{ok:false,code:p.code,message:p.message};const s=this.state,t=TACTICS.find(row=>row.id===tactic),won=this.random()<p.winChance/100,lostRate=won?clamp(.08+.19/Math.max(.5,p.ratio),.08,.32):clamp(.27+.13/Math.max(.4,p.ratio),.27,.65),medic=MARCH_CONTEXT.get(this)?.medic??s.army.some(id=>this.officer(id)?.skill==='medic'),ourLost=Math.min(p.troops,Math.max(30,Math.round(p.troops*lostRate*t.loss*(.92+this.random()*.16)*(medic?.9:1))));this._pay({rice:p.foodCost});s.troops-=ourLost;const durability=this._damageBranchDurability(branchId,{won,ratio:p.ratio});if(won)this._fallBranch(branchId);
@@ -2475,17 +2482,17 @@
     adviseBattle(options={}){
       const invalid=message=>({ok:false,code:'INVALID_BATTLE_ADVICE',message,reasons:[message],alternatives:[]});
       if(!options||typeof options!=='object'||Array.isArray(options))return invalid('戦場と軍師の方針を選んでください。');
-      const {mode='castle',targetId,style='balanced',reserveTroops=0,reserveRice=0,deploymentUnit}=options;
+      const {mode='castle',targetId,style='balanced',reserveTroops=0,reserveRice=0,deploymentUnit,sourceCastleId}=options;
       if(!['castle','branch','roaming'].includes(mode)||typeof targetId!=='string'||!targetId||typeof style!=='string'||!Object.hasOwn(STRATEGY_STYLES,style)||![reserveTroops,reserveRice].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=ASSET_CAP))return invalid('戦場・方針・残す兵と兵糧の数値を確認してください。');
       if(deploymentUnit!==undefined&&(mode!=='roaming'||!validRoamingUnit(deploymentUnit,targetId)||deploymentUnit.available!==undefined&&typeof deploymentUnit.available!=='boolean'))return invalid('地図の配置部隊を選び直してください。');
-      const policy={mode,targetId,style,reserveTroops,reserveRice};
+      const policy={mode,targetId,style,reserveTroops,reserveRice,...(sourceCastleId!==undefined?{sourceCastleId}:{})};
       if(deploymentUnit!==undefined)policy.deploymentUnit=Object.fromEntries(['unitId','castleId','encounterId','deploymentRevision','slot','troops','available'].filter(key=>deploymentUnit[key]!==undefined).map(key=>[key,deploymentUnit[key]]));
       const s=this.state,roaming=mode==='roaming',maxTroops=Math.max(0,Math.min(s.troops-reserveTroops,roaming?this.troopCapacity():ASSET_CAP,roaming?1000000:ASSET_CAP)),minWinChance=roaming?100:STRATEGY_STYLES[style].minWinChance;
       const unavailable=(message,code='BATTLE_UNAVAILABLE')=>({ok:false,mode,targetId,style,policy,maxTroops,minWinChance,code,message,reasons:[message],alternatives:[]});
-      const guard=this._guard();if(guard)return unavailable(guard.message,'BATTLE_GUARD');
+      const guard=(!roaming&&this._marchSourceGuard(sourceCastleId))||this._guard();if(guard)return unavailable(guard.message,guard.code||'BATTLE_GUARD');
       if(maxTroops<300)return unavailable(reserveTroops?'残す兵を確保すると、出陣に必要な300人を用意できません。':'出陣に必要な300人を用意してください。','BATTLE_TROOPS');
       if(s.resources.rice<reserveRice)return unavailable('残す兵糧を確保できるまで出陣を見合わせてください。','BATTLE_RICE');
-      const tactics=roaming?ROAMING_TACTICS:TACTICS,preview=(tactic,troops)=>mode==='branch'?this.previewBranchBattle(targetId,tactic,troops):roaming?this.previewRoamingBattle(targetId,tactic,troops,deploymentUnit!==undefined?{deploymentUnit}:{}):this.previewBattle(targetId,tactic,troops);
+      const tactics=roaming?ROAMING_TACTICS:TACTICS,preview=(tactic,troops)=>mode==='branch'?this.previewBranchBattle(targetId,tactic,troops,sourceCastleId):roaming?this.previewRoamingBattle(targetId,tactic,troops,deploymentUnit!==undefined?{deploymentUnit}:{}):this.previewBattle(targetId,tactic,troops,sourceCastleId);
       const chance=p=>roaming?(p.predictedWin?100:0):p.winChance,candidates=[],medic=s.army.some(id=>this.officer(id)?.skill==='medic')?.9:1;
       let blocked=null;
       // Only existing previews are evaluated: no RNG, state copies that run a
@@ -3143,16 +3150,16 @@
       for(const id of [...new Set(army)].filter(id=>this.state.officers.includes(id))){health.values[id]=Math.max(0,Math.round(health.values[id]*HEALTH_UNITS)-(won?OFFICER_HEALTH_RULES.winCost:OFFICER_HEALTH_RULES.lossCost)*HEALTH_UNITS)/HEALTH_UNITS;const v=p.officers[id]||(p.officers[id]={role:'siege',sorties:0,wins:0,defenses:0,administration:0});v.sorties=Math.min(1000000000,v.sorties+1);if(won)v.wins=Math.min(1000000000,v.wins+1);if(role==='defense')v.defenses=Math.min(1000000000,v.defenses+(won?2:1));}
       return true;
     },
-    battleAnalysis(castleId,tactic='balanced',troops=this.state.troops){
-      const p=this.previewBattle(castleId,tactic,troops);if(!p.attackPower&&!p.defensePower)return{...p,factors:[],notes:[]};const s=this.state,a=this.armyStats(),t=TACTICS.find(t=>t.id===tactic),skills=s.army.map(id=>this.officer(id)?.skill),factors=[];
+    battleAnalysis(castleId,tactic='balanced',troops=this.state.troops,sourceCastleId){
+      const p=this.previewBattle(castleId,tactic,troops,sourceCastleId);if(!p.attackPower&&!p.defensePower)return{...p,factors:[],notes:[]};const s=this.state,a=this.armyStats(),t=TACTICS.find(t=>t.id===tactic),skills=s.army.map(id=>this.officer(id)?.skill),factors=[];
       const add=(label,multiplier)=>factors.push({label,multiplier});add('兵数',Math.max(0,Math.floor(troops)));add('統率・武勇',.55+a.lead*.005+a.valor*.0025);add('士気',.5+s.morale*.007);add('技術研究',1+s.tech.discipline*.06+s.tech.gunnery*.05);add('戦法',t.modifier);add('軍備施設・奉行',1+this._facilityEffect('military'));
       if(skills.includes('commander'))add('指揮の特技',1.04);if(skills.includes('cavalry')&&tactic==='assault')add('騎兵の特技',1.06);if(skills.includes('infantry')&&tactic==='balanced')add('足軽の特技',1.05);if(skills.includes('ranged'))add('遠射の特技',1.04);if(skills.includes('strategist')&&tactic==='ambush')add('軍師の特技',1.08);if(tactic==='ambush')add('伏兵の知略',.7+a.intellect*.005);if(s.clan==='武田家')add('武田家の強み',1.1);if(s.clan==='島津家'&&tactic==='ambush')add('島津家の強み',1.15);if(p.scouted)add('偵察',1.1);if(a.count===0)add('武将未任命',.75);
       const notes=[];if(s.morale<70)notes.push('士気が低下しています。訓練後の戦力と比べてください。');if(new Set(skills).size<skills.length)notes.push('同じ特技は重複して加算されません。別の特技の組み合わせも試せます。');if(!p.scouted)notes.push('偵察で攻撃力を10%高められます。');if(p.defensePower>p.attackPower)notes.push('現在の戦力は相手が上です。兵数・士気・城壁への対策を比較してください。');
       return{...p,factors,notes,army:[...s.army],probabilityNote:'攻城戦は予想勝率に基づく判定です。高い勝率でも勝利を保証しません。'};
     },
-    simulateArmy({castleId,tactic='balanced',troops=this.state.troops,army=this.state.army}={}){
+    simulateArmy({castleId,tactic='balanced',troops=this.state.troops,army=this.state.army,sourceCastleId}={}){
       if(!Array.isArray(army)||army.length>3||new Set(army).size!==army.length||army.some(id=>!this.state.officers.includes(id)))return fail('所持武将から重複なく最大3名を選んでください。');
-      const g=SengokuEngine.fromSave({game:'sengoku-tento',version:2,state:copy(this.state)},this.roster,{isAdmin:this.isAdmin,isStaff:this.isStaff,isDeputy:this.isDeputy,isSento:this.isSento,staffBase:this.isStaff?this.getStaffBase?.():undefined,maintenanceAuthority:this.getMaintenanceAuthority(),courtEstateProjection:this.getCourtEstateProjection()}),assigned=g.assignArmy(army);if(!assigned.ok)return assigned;return{...g.battleAnalysis(castleId,tactic,troops),simulation:true};
+      const g=SengokuEngine.fromSave({game:'sengoku-tento',version:2,state:copy(this.state)},this.roster,{isAdmin:this.isAdmin,isStaff:this.isStaff,isDeputy:this.isDeputy,isSento:this.isSento,staffBase:this.isStaff?this.getStaffBase?.():undefined,maintenanceAuthority:this.getMaintenanceAuthority(),courtEstateProjection:this.getCourtEstateProjection()}),assigned=g.assignArmy(army);if(!assigned.ok)return assigned;return{...g.battleAnalysis(castleId,tactic,troops,sourceCastleId),simulation:true};
     }
   });
   // Record real successful operations only. Previews and repeat delivery of a
@@ -3175,4 +3182,3 @@
   root.SENGOKU_DATA=DATA;root.SengokuEngine=SengokuEngine;
   if(typeof module!=='undefined'&&module.exports)module.exports={SengokuEngine,SENGOKU_DATA:DATA};
 })(typeof window!=='undefined'?window:globalThis);
-

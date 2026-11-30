@@ -9,11 +9,28 @@ export const MARCH_GATE="EXISTS(SELECT 1 FROM battle_marches WHERE id=? AND stat
 export const MAX_ACTIVE_MARCHES=3;
 export function marchDto(row,clock,now=Date.now()){
  if(!row)return null;const payload=JSON.parse(row.payload_json),result=row.result_json?JSON.parse(row.result_json):null;
- return{id:row.id,requestId:row.request_id,kind:row.kind,status:row.status,timeBasis:'world',sourceCastleId:row.source_castle_id,sourceName:payload.marker?.travel?.sourceName||row.source_castle_id,targetCastleId:row.target_castle_id,targetPlayerId:row.target_player_id||null,targetName:row.target_name,distanceKm:Number(row.distance_km),durationMs:Number(row.duration_ms),departedAtMs:Number(row.departed_ms),arrivesAtMs:Number(row.arrives_ms),remainingMs:row.status==='marching'?Math.max(0,Number(row.arrives_ms)-Number(clock.elapsedMs)):0,troops:Number(row.troops),...(payload.rally?{operationId:payload.rally.operationId}:{}),travel:payload.marker?.travel||payload.nativeMarch?.travel||null,...(result?{battle:result.battle||null,message:result.message||'',resolvedAt:result.resolvedAt||null}:{message:'目的地へ進軍しています。到着後に戦況を確認して合戦を行います。'})};
+ return{id:row.id,requestId:row.request_id,kind:row.kind,status:row.status,timeBasis:'world',sourceCastleId:row.source_castle_id,sourceName:payload.marker?.travel?.sourceName||row.source_castle_id,targetCastleId:row.target_castle_id,targetPlayerId:row.target_player_id||null,targetBranchId:marchTargetBranch(row,payload)||null,targetName:row.target_name,distanceKm:Number(row.distance_km),durationMs:Number(row.duration_ms),departedAtMs:Number(row.departed_ms),arrivesAtMs:Number(row.arrives_ms),remainingMs:row.status==='marching'?Math.max(0,Number(row.arrives_ms)-Number(clock.elapsedMs)):0,troops:Number(row.troops),...(payload.rally?{operationId:payload.rally.operationId}:{}),travel:payload.marker?.travel||payload.nativeMarch?.travel||null,...(result?{battle:result.battle||null,message:result.message||'',resolvedAt:result.resolvedAt||null}:{message:'目的地へ進軍しています。到着後に戦況を確認して合戦を行います。'})};
 }
 export async function findMarch(db,actorId,requestId){return S(db,'SELECT * FROM battle_marches WHERE actor_id=? AND request_id=?',actorId,requestId).first();}
 export async function activeMarches(db,actorId){return R(await S(db,"SELECT * FROM battle_marches WHERE actor_id=? AND status='marching' ORDER BY created_at,id",actorId).all());}
 export async function activeMarch(db,actorId){return (await activeMarches(db,actorId))[0]||null;}
+export function marchTargetBranch(row,payload=JSON.parse(row.payload_json)){
+ return payload.marker?.targetBranchId||payload.nativeMarch?.targetBranchId||payload.body?.targetBranchId||(row.kind==='branch'?payload.body?.targetId:'')||'';
+}
+export function marchDestinationKey(march){
+ const kind=march.kind,family=['field','rally'].includes(kind)?'field':['castle','branch'].includes(kind)?'campaign':null;
+ if(!family)return null;
+ return JSON.stringify([family,march.targetPlayerId||'',march.targetCastleId||'',march.targetBranchId||'']);
+}
+function targetMarchCondition(kind){
+ return ['field','rally'].includes(kind)?"kind IN ('field','rally')":['castle','branch'].includes(kind)?"kind IN ('castle','branch')":null;
+}
+const TARGET_BRANCH_SQL="COALESCE(json_extract(payload_json,'$.marker.targetBranchId'),json_extract(payload_json,'$.nativeMarch.targetBranchId'),json_extract(payload_json,'$.body.targetBranchId'),CASE WHEN kind='branch' THEN json_extract(payload_json,'$.body.targetId') END,'')";
+export async function findTargetMarch(db,actorId,{kind,targetCastleId,targetPlayerId=null,targetBranchId=null}){
+ const family=targetMarchCondition(kind);if(!family)return null;
+ return S(db,`SELECT * FROM battle_marches WHERE actor_id=? AND status='marching' AND ${family} AND target_castle_id=? AND COALESCE(target_player_id,'')=? AND ${TARGET_BRANCH_SQL}=? LIMIT 1`,actorId,targetCastleId,targetPlayerId||'',targetBranchId||'').first();
+}
+
 export async function battleMarches(db,actorId,clock,now){
  const active=await activeMarches(db,actorId),history=R(await S(db,"SELECT * FROM battle_marches WHERE actor_id=? AND status<>'marching' ORDER BY created_at DESC,id DESC LIMIT 20",actorId).all());
  return{active:active.map(x=>marchDto(x,clock,now)),history:history.map(x=>marchDto(x,clock,now)),limit:MAX_ACTIVE_MARCHES};
@@ -22,8 +39,10 @@ export function serverMarchMarker(record){
  const payload=JSON.parse(record.payload_json),marker=payload.marker;
  // Legacy server markers can recover the actual departing officers from the
  // immutable battle profile, even if the player's current army has changed.
- const army=marker.army??payload.nativeMarch?.profile?.army??payload.nativeMarch?.army??payload.attackProfile?.army;
- return{...marker,...(Array.isArray(army)?{army:[...army]}:{})};
+ const army=marker.army??payload.nativeMarch?.profile?.army??payload.nativeMarch?.army??payload.attackProfile?.army,targetBranchId=marchTargetBranch(record,payload);
+ // Older campaign markers omitted the branch although the immutable native
+ // march and request retained it. Restore it before exposing the saved army.
+ return{...marker,...(targetBranchId?{targetBranchId}:{}),...(Array.isArray(army)?{army:[...army]}:{})};
 }
 export async function restoreServerMarch(db,actorId,save){
  if(!save)return save;const rows=await activeMarches(db,actorId),current=GameEngine.activeMarches(save.state),byId=new Map(rows.map(row=>[row.id,serverMarchMarker(row)]));
@@ -36,12 +55,14 @@ export async function restoreServerMarch(db,actorId,save){
 export function marchRecord({user,requestId,kind,save,travel,targetPlayerId=null,targetCampaignId=null,targetName,troops,tactic,foodCost,commandCost=1,clock,now,digest,payload={}}){
  const id='bm_'+crypto.randomUUID().replaceAll('-',''),departed=Math.floor(clock.elapsedMs),arrives=departed+travel.durationMs;
  const army=payload.nativeMarch?.profile?.army??payload.nativeMarch?.army??payload.attackProfile?.army??save.state.army;
- const marker={version:1,authority:'server',id,kind,campaignId:save.state.walking.campaignId,cycle:Math.floor(departed/(672*60000)),clan:save.state.clan,sourceCastleId:travel.sourceCastleId,targetCastleId:travel.targetCastleId,...(targetPlayerId?{targetPlayerId}:{}),...(payload.body?.targetBranchId?{targetBranchId:payload.body.targetBranchId}:{}),army:[...army],troops,tactic,foodCost,commandCost,departedElapsedMs:departed,arrivesElapsedMs:arrives,travel};
+ const targetBranchId=payload.nativeMarch?.targetBranchId||payload.body?.targetBranchId||(kind==='branch'?payload.body?.targetId:null);
+ const marker={version:1,authority:'server',id,kind,campaignId:save.state.walking.campaignId,cycle:Math.floor(departed/(672*60000)),clan:save.state.clan,sourceCastleId:travel.sourceCastleId,targetCastleId:travel.targetCastleId,...(targetPlayerId?{targetPlayerId}:{}),...(targetBranchId?{targetBranchId}:{}),army:[...army],troops,tactic,foodCost,commandCost,departedElapsedMs:departed,arrivesElapsedMs:arrives,travel};
  return{id,actor_id:user.id,request_id:requestId,kind,campaign_id:marker.campaignId,source_castle_id:travel.sourceCastleId,target_castle_id:travel.targetCastleId,target_player_id:targetPlayerId,target_campaign_id:targetCampaignId,target_name:targetName,troops,food_cost:foodCost,command_cost:commandCost,departed_ms:departed,arrives_ms:arrives,duration_ms:travel.durationMs,distance_km:travel.distanceKm,status:'marching',request_hash:digest,payload_json:JSON.stringify({...payload,marker}),result_json:null,commit_token:crypto.randomUUID(),revision:0,created_at:now,updated_at:now};
 }
 export function insertMarch(db,row,guard,args){
  const columns=['id','actor_id','request_id','kind','campaign_id','source_castle_id','target_castle_id','target_player_id','target_campaign_id','target_name','troops','food_cost','command_cost','departed_ms','arrives_ms','duration_ms','distance_km','status','request_hash','payload_json','commit_token','created_at','updated_at'];
- return S(db,`INSERT INTO battle_marches(${columns.join(',')}) SELECT ${columns.map(()=>'?').join(',')} WHERE ${guard} AND (SELECT COUNT(*) FROM battle_marches WHERE actor_id=? AND status='marching')<${MAX_ACTIVE_MARCHES} ON CONFLICT DO NOTHING`,...columns.map(k=>row[k]),...args,row.actor_id);
+ const family=targetMarchCondition(row.kind),duplicateGuard=family?` AND NOT EXISTS(SELECT 1 FROM battle_marches WHERE actor_id=? AND status='marching' AND ${family} AND target_castle_id=? AND COALESCE(target_player_id,'')=? AND ${TARGET_BRANCH_SQL}=?)`:'';
+ return S(db,`INSERT INTO battle_marches(${columns.join(',')}) SELECT ${columns.map(()=>'?').join(',')} WHERE ${guard} AND (SELECT COUNT(*) FROM battle_marches WHERE actor_id=? AND status='marching')<${MAX_ACTIVE_MARCHES}${duplicateGuard} ON CONFLICT DO NOTHING`,...columns.map(k=>row[k]),...args,row.actor_id,...(family?[row.actor_id,row.target_castle_id,row.target_player_id||'',marchTargetBranch(row)]:[]));
 }
 export function finishMarchStatement(db,row,status,result,now,parentGate,parentArgs){return S(db,`UPDATE battle_marches SET status=?,result_json=?,revision=revision+1,updated_at=? WHERE id=? AND status='marching' AND revision=? AND ${parentGate}`,status,JSON.stringify({...result,resolvedAt:new Date(now).toISOString()}),now,row.id,row.revision,...parentArgs);}
 export async function advanceReservedMarch(ctx,saved,clock){

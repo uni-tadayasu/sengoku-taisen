@@ -17,7 +17,7 @@ function cleanMarch(value){
  const departedAtMs=value.departedAtMs??value.departedElapsedMs,arrivesAtMs=value.arrivesAtMs??value.arrivesElapsedMs;
  if(!travel||!['marching','resolved','cancelled'].includes(status)||!['world','real'].includes(timeBasis)||!finite(departedAtMs)||!finite(arrivesAtMs)||arrivesAtMs<departedAtMs||arrivesAtMs-departedAtMs>31*86400000)return null;
  if(value.battle!=null&&(typeof value.battle!=='object'||Array.isArray(value.battle)||typeof value.battle.won!=='boolean'))return null;
- return{id:value.id,authority:value.authority==='local'?'local':'server',requestId:id(value.requestId||value.options?.requestId),kind:value.kind,status,phase,timeBasis,travel,...travel,departedAtMs,arrivesAtMs,remainingMs:finite(value.remainingMs)?value.remainingMs:null,troops:finite(value.troops)?Math.floor(value.troops):0,tactic:typeof value.tactic==='string'?value.tactic.slice(0,40):'',campaignId:id(value.campaignId),message:typeof value.message==='string'?value.message.slice(0,1000):'',actorPlayerId:id(String(value.actorPlayerId||value.playerId||'')),returnPendingTroops:finite(value.returnPendingTroops)?Math.floor(value.returnPendingTroops):0,returnPendingSupplies:finite(value.returnPendingSupplies)?Math.floor(value.returnPendingSupplies):0,battle:value.battle?clone(value.battle):null,receipt:value.receipt&&typeof value.receipt==='object'?clone(value.receipt):null};
+ return{id:value.id,authority:value.authority==='local'?'local':'server',requestId:id(value.requestId||value.options?.requestId),kind:value.kind,status,phase,timeBasis,travel,...travel,targetPlayerId:id(value.targetPlayerId),targetBranchId:id(value.targetBranchId),departedAtMs,arrivesAtMs,remainingMs:finite(value.remainingMs)?value.remainingMs:null,troops:finite(value.troops)?Math.floor(value.troops):0,tactic:typeof value.tactic==='string'?value.tactic.slice(0,40):'',campaignId:id(value.campaignId),message:typeof value.message==='string'?value.message.slice(0,1000):'',actorPlayerId:id(String(value.actorPlayerId||value.playerId||'')),returnPendingTroops:finite(value.returnPendingTroops)?Math.floor(value.returnPendingTroops):0,returnPendingSupplies:finite(value.returnPendingSupplies)?Math.floor(value.returnPendingSupplies):0,battle:value.battle?clone(value.battle):null,receipt:value.receipt&&typeof value.receipt==='object'?clone(value.receipt):null};
 }
 function acceptedMarch(result,requestId){
  if(result?.ok!==true||result.accepted!==true||result.marching!==true)return null;
@@ -37,6 +37,32 @@ function remainingMs(march,clock={}){
  if(march.status!=='marching')return 0;
  const now=march.timeBasis==='real'?clock.realNowMs:clock.elapsedMs;
  return finite(now)?Math.max(0,march.arrivesAtMs-now):Math.max(0,march.remainingMs??march.durationMs);
+}
+// A destination remains busy until its authoritative result arrives. Local
+// state markers and server DTOs share this identity, even when names collide.
+function targetStatus(rows,target={},clock={}){
+ const kind=target.kind,castleId=id(target.targetCastleId),branchId=id(target.targetBranchId),playerId=id(target.targetPlayerId);
+ if(!castleId||!['castle','branch','field'].includes(kind)||kind==='branch'&&!branchId||kind==='field'&&!playerId)return null;
+ const byId=new Map();
+ for(const march of Array.isArray(rows)?rows:[]){
+  if(!march||!id(march.id))continue;
+  const previous=byId.get(march.id);
+  if(previous&&['resolved','cancelled'].includes(previous.status)&&(!march.status||march.status==='marching'))continue;
+  byId.set(march.id,march);
+ }
+ const matches=[...byId.values()].filter(march=>{
+  if(march.status&&march.status!=='marching'||march.phase==='returning')return false;
+  if(target.actorPlayerId&&march.actorPlayerId&&march.actorPlayerId!==target.actorPlayerId||target.campaignId&&march.campaignId&&march.campaignId!==target.campaignId)return false;
+  if((march.targetCastleId||march.travel?.targetCastleId)!==castleId)return false;
+  if(kind==='field')return['field','rally'].includes(march.kind)&&march.targetPlayerId===playerId&&(march.targetBranchId||'')===branchId;
+  return march.kind===kind&&(kind==='branch'?march.targetBranchId===branchId:!march.targetBranchId);
+ });
+ if(!matches.length)return null;
+ const remaining=matches.map(march=>{
+  const arrival=march.arrivesAtMs??march.arrivesElapsedMs,now=march.timeBasis==='real'?clock.realNowMs:clock.elapsedMs;
+  return finite(arrival)&&finite(now)?Math.max(0,arrival-now):finite(march.remainingMs)?march.remainingMs:null;
+ }).filter(value=>value!==null),left=remaining.length?Math.min(...remaining):null,label=left===0?'到着確認中':'進軍中';
+ return{marches:matches,count:matches.length,label,remainingMs:left,message:left===0?'この拠点へ向かった部隊の到着と戦果を確認中です。確定まで追加の出陣はできません。':'この拠点にはすでに自分の部隊が進軍中です。到着と戦果の確定をお待ちください。'};
 }
 // Compare arrival order in real waiting time even when a world clock is paused
 // or accelerated. Zero still means confirmation is due, never a settled battle.
@@ -109,7 +135,7 @@ function createStore(){
  };
 }
 const headlessStore=createStore();
-const api={cleanTravel,cleanMarch,acceptedMarch,completedMarch,commandMarch,formatDuration,remainingMs,arrivalDelay,countdown,countdownMarkup,preview,createStore,cleanFilters,filterMarches,progress,waitingLabel,summarize,mainArmyCapacity,boardMarkup,accept:(result,requestId)=>headlessStore.accept(result,requestId),record:value=>headlessStore.record(value),ingest:(payload,options)=>headlessStore.ingest(payload?.marches||payload,options),snapshot:clock=>headlessStore.snapshot(clock),refresh(){},open(){},subscribe(listener){if(typeof listener==='function')listener(headlessStore.snapshot(),{});return()=>{};}};
+const api={cleanTravel,cleanMarch,acceptedMarch,completedMarch,commandMarch,formatDuration,remainingMs,targetStatus,arrivalDelay,countdown,countdownMarkup,preview,createStore,cleanFilters,filterMarches,progress,waitingLabel,summarize,mainArmyCapacity,boardMarkup,accept:(result,requestId)=>headlessStore.accept(result,requestId),record:value=>headlessStore.record(value),ingest:(payload,options)=>headlessStore.ingest(payload?.marches||payload,options),snapshot:clock=>headlessStore.snapshot(clock),refresh(){},open(){},subscribe(listener){if(typeof listener==='function')listener(headlessStore.snapshot(),{});return()=>{};}};
 global.SengokuTravelUI=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(!global.document?.createElement)return;
 const doc=global.document,subscribers=new Set(),countdownNodes=new Set();
@@ -256,4 +282,3 @@ Object.assign(api,{
 // guarded/stopped simulation still updates travel without two permanent timers.
 doc.addEventListener?.('visibilitychange',()=>{if(doc.hidden){previousActive.clear();scheduleRefresh();}else if(options.getContext)refresh();});
 })(typeof window!=='undefined'?window:globalThis);
-

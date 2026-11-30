@@ -70,7 +70,7 @@
   let relocationView=null,relocationBusy=false;
   let branchBookingPending=false;
   let newStartName='',newResidencyMode='lord',newResidencyDirectory=null,newResidencyLoading=false,newResidencyError='',residencyStartPending=false,newGameGeneration=0;
-  let newStartCastle='',game,saveEnabled=true,saveWarning='',currentView='town',filter={q:'',clan:'all',ownership:'all',sort:'lead',direction:'desc',rank:'all',skill:'all',assignment:'all',page:1},selectedCastle='',toastTimer,activeModal='',activeModalContext=null,battleTarget='',battleBranchTarget='',battleTactic='balanced',battleTroops=0,newClan='織田家',mapZoom=1,mapRegion='all',mapQuery='',facilityCategory='all',facilityQuery='',officerSection='archive',gachaOddsRank='D',gachaOddsPage=1,facilityPage=1,territoryPage=1,questPage=1,logPage=1,gachaHistoryPage=1,choicePage=1,choiceMode='army',choiceTarget='',musicPage=1,crestPage=1,crestQuery='';
+  let newStartCastle='',game,saveEnabled=true,saveWarning='',currentView='town',filter={q:'',clan:'all',ownership:'all',sort:'lead',direction:'desc',rank:'all',skill:'all',assignment:'all',page:1},selectedCastle='',toastTimer,activeModal='',activeModalContext=null,battleTarget='',battleBranchTarget='',battleSourceCastleId='',battleTactic='balanced',battleTroops=0,newClan='織田家',mapZoom=1,mapRegion='all',mapQuery='',facilityCategory='all',facilityQuery='',officerSection='archive',gachaOddsRank='D',gachaOddsPage=1,facilityPage=1,territoryPage=1,questPage=1,logPage=1,gachaHistoryPage=1,choicePage=1,choiceMode='army',choiceTarget='',musicPage=1,crestPage=1,crestQuery='';
   let facilityState='all',territoryState='all',questState='all';
   let facilitySort='default',facilityLayout='cards',officerComparison=[];
   try{const prefs=window.SengokuManagement.readPreferences(localStorage,[...new Set(data.buildings.map(row=>row.category))]);facilityQuery=prefs.query;facilityCategory=prefs.category;facilityState=prefs.state;facilitySort=prefs.sort;facilityLayout=prefs.layout;}catch(_){}
@@ -806,11 +806,11 @@
       return await performOperation(operation,payload?.requestId);
     }finally{fieldActionPending=false;refreshLiveControls();window.SengokuTravelUI?.refresh();queueWorldProgress();}
   }
-  async function departCampaign(kind,targetId,tactic,troops,{allowStrategy=false,requestId}={}){
+  async function departCampaign(kind,targetId,tactic,troops,{allowStrategy=false,requestId,sourceCastleId}={}){
     if(!['castle','branch'].includes(kind))return{ok:false,message:'出陣先を確認してください。'};
-    if(syncAccess.linked)return requestField('/marches/campaign',{method:'POST',allowStrategy,data:{kind,targetId,tactic,troops,campaignId:state().walking?.campaignId,...(requestId?{requestId}:{})}});
+    if(syncAccess.linked)return requestField('/marches/campaign',{method:'POST',allowStrategy,data:{kind,targetId,tactic,troops,campaignId:state().walking?.campaignId,...(requestId?{requestId}:{}),...(sourceCastleId?{sourceCastleId}:{})}});
     const before=JSON.parse(JSON.stringify(state()));
-    const result=kind==='branch'?game.departBranchAttack(targetId,tactic,troops):game.departAttack(targetId,tactic,troops);
+    const result=kind==='branch'?game.departBranchAttack(targetId,tactic,troops,sourceCastleId):game.departAttack(targetId,tactic,troops,sourceCastleId);
     if(!result.ok)return result;
     if(!save({allowStrategy})){game.state=before;return{ok:false,message:'出陣を保存できなかったため、出発前の状態に戻しました。'};}
     return result;
@@ -1316,7 +1316,7 @@
   }
 
   let worldMapController=null,worldMapElement=null,worldMapMarchUnsubscribe=null,worldMapMarchGeneration=0,fieldController=null,roamingController=null,covertController=null,courtController=null,courtManagementRequested=false,courtNotificationRequested='',courtNegotiationTarget='';
-  let regionalAttackRegion='all',regionalAttackQuery='';
+  let regionalAttackRegion='all',regionalAttackQuery='',regionalAttackSourceCastleId='',regionalAttackSignature='';
   function campaignOwnerInfo(c){
     const info=window.SengokuTerritoryOwners?.describe?.(c?.id);
     if(info)return info;
@@ -1372,6 +1372,7 @@
       const playerId=window.SengokuSocial?.getUser?.()?.id;
       const marches=(Array.isArray(data?.active)?data.active:[]).filter(m=>['castle','branch','field'].includes(m?.kind)&&m.status==='marching'&&(!m.actorPlayerId||m.actorPlayerId===playerId));
       controller.updateMarches?.(marches,{...clock});
+      if(typeof activeModal!=='undefined'&&activeModal==='regional-attacks')refreshRegionalAttackProgress(data,clock);
     })||null;
   }
   function syncWorldMap(){
@@ -1389,46 +1390,72 @@
     }
   }
   function renderMap(){if(!selectedCastle||selectedCastle==='edo'&&!game.isAdmin)selectedCastle=game.attackTargets().sort((a,b)=>a.troops-b.troops)[0]?.id||state().home;const owned=game.ownedCastles(),estate=courtEstateHolding(),ownedCount=owned.length+(estate&&!owned.some(c=>c.id===staffBaseId)?1:0),reachable=new Set(game.attackTargets().map(c=>c.id));return heading('天下地図','JAPAN · 山河を越えて、天下へ','日本列島の地形と城跡の位置をたどり、領国を広げる。本拠の姿は天守と城郭の育ったほうに連動。数字には育てた種類を表示します。')+`<div class="toolbar map-toolbar"><div class="search-box">${icon('search')}<input id="castle-search" class="input" type="search" value="${esc(mapQuery)}" placeholder="城名・領主名・勢力・国名で探す" aria-label="城を検索"><button type="button" class="button input-list-button" data-action="catalog-input-list" data-kind="territory" data-input-id="castle-search" aria-label="城一覧から検索候補を選ぶ">一覧</button></div><select id="map-region" class="select" aria-label="地図の地方"><option value="all">全国${data.castles.length}城</option>${[...new Set(data.castles.map(c=>c.region))].map(r=>`<option ${mapRegion===r?'selected':''}>${r}</option>`).join('')}</select><button class="button small strategy-map-open" data-action="strategy">${icon('book')}軍師AI<span data-strategy-status>${strategyRun?.active?'実行中':'作戦を考える'}</span></button><button class="button small" data-action="strategy-stop" data-strategy-stop ${strategyRun?.active?'':'hidden'}>自動進軍を停止</button><button class="button small" data-view="covert">${icon('eye')}派遣部隊</button><button class="button small" data-view="court">${icon('scroll')}京都御所</button><button class="button small primary" data-action="regional-attack-open">${icon('swords')}地域から出陣</button><button class="button small" data-action="map-marches">${icon('flag')}進軍を見る</button><button class="button small" data-action="map-home">${icon('castle')}本拠へ</button><button class="button small" data-action="map-fit">${icon('expand')}列島全景</button></div>${territoryOwnerGuide()}${courtEstateMapNotice()}<div class="world-layout world-layout-real"><section class="geographic-map-panel" aria-label="日本列島の地理に基づく天下地図"><div id="world-map" class="geographic-map-host"></div></section><aside id="castle-detail" class="panel castle-detail">${castleDetail(selectedCastle)}</aside></div><div class="section-heading"><h2>${icon('flag')}拠点一覧</h2><small>自領 ${ownedCount}城${estate?'（京都御所の共同領地を含む）':''} · 全国の進軍候補 ${reachable.size}城</small></div><div id="territory-results">${territoryResults()}</div><p class="notice map-data-note">海岸線は現代の地理データ、城は城跡・施設の代表地点に基づきます。戦国期の海岸線や国境を測量復元したものではありません。勢力配置・進軍経路はゲーム設定です。</p>`;}
-  function regionalAttackRows(){
-    const s=state(),reachable=new Set(game.attackTargets().map(c=>c.id)),rows=[];
+  function campaignAttackSources(){
+    const s=state(),sources=game.ownedCastles?.()||data.castles.map(c=>game.castle(c.id)).filter(c=>c&&c.owner===s.clan&&game.canOwnCastle?.(c.id)!==false);
+    return sources.filter(c=>c&&c.owner===s.clan).map(c=>({id:c.id,name:c.name,home:c.id===s.home}));
+  }
+  function campaignSourceOptions(selected=''){
+    const sources=campaignAttackSources();
+    return '<option value=""'+(!selected?' selected':'')+'>自動（最寄りの領地）</option>'+sources.map(c=>`<option value="${esc(c.id)}"${c.id===selected?' selected':''}>${esc(c.name)} · ${c.home?'本拠':'占領領地'}</option>`).join('')+(selected&&!sources.some(c=>c.id===selected)?`<option value="${esc(selected)}" selected disabled>出発拠点を選び直してください</option>`:'');
+  }
+  function campaignMarchContext(snapshot,clock){
+    const s=state(),travel=snapshot||window.SengokuTravelUI?.snapshot?.()||{},world=clock||window.SengokuWorldClock?.snapshot?.()?.clock||{};
+    return{marches:[...(game.getMarchStatuses?.()||[s.march,...(s.marchQueue||[])].filter(Boolean)),...(travel.active||[]),...(travel.history||[])],clock:{...world,elapsedMs:world.elapsedMs??s.turn*60000+(s.realtime?.elapsed||0)*1000},actorPlayerId:String(window.SengokuSocial?.getUser?.()?.id||''),campaignId:s.walking?.campaignId||''};
+  }
+  function campaignTargetMarchStatus(castleId,branchId='',context=campaignMarchContext()){
+    return window.SengokuTravelUI?.targetStatus?.(context.marches,{kind:branchId?'branch':'castle',targetCastleId:castleId,targetBranchId:branchId,actorPlayerId:context.actorPlayerId,campaignId:context.campaignId},context.clock)||null;
+  }
+  function regionalAttackRows(context=campaignMarchContext()){
+    const s=state(),reachable=new Set(game.attackTargets().map(c=>c.id)),rows=[],sources=campaignAttackSources(),sourceReason=regionalAttackSourceCastleId&&!sources.some(c=>c.id===regionalAttackSourceCastleId)?'出発拠点を領有していません。選び直してください。':'';
     for(const base of data.castles){
       const c=game.castle(base.id);if(!c)continue;
-      const branches=game.activeBranches?.(c.id)||[],court=game.courtAttackPermission?.(s.home,c.id);
-      const reason=s.gameOver?'本拠を失っています。':c.owner===s.clan?'自領の拠点です。':game.canOwnCastle?.(c.id)===false?'共通フィールドで出陣条件を確認できます。':court?.ok===false?court.message:!reachable.has(c.id)?'この拠点への出陣条件を満たしていません。':(s.treaties[c.owner]||0)>s.turn?'同盟期間中の勢力です。':'';
-      const common={id:c.id,region:c.region||base.region,province:c.province||base.province,owner:c.owner};
-      const parentReason=reason||(branches.length?'残っている支拠点を先に攻略してください。':'');
-      rows.push({...common,branchId:'',name:c.name,troops:c.troops,level:c.level,selectable:!parentReason,reason:parentReason});
+      const branches=game.activeBranches?.(c.id)||[],source=regionalAttackSourceCastleId||window.SengokuTravel?.nearest?.(sources.map(c=>c.id),c.id)?.sourceCastleId||s.home,court=game.courtAttackPermission?.(source,c.id);
+      const reason=s.gameOver?'本拠を失っています。':sourceReason?sourceReason:c.owner===s.clan?'自領の拠点です。':game.canOwnCastle?.(c.id)===false?'共通フィールドで出陣条件を確認できます。':court?.ok===false?court.message:!reachable.has(c.id)?'この拠点への出陣条件を満たしていません。':(s.treaties[c.owner]||0)>s.turn?'同盟期間中の勢力です。':'';
+      const common={id:c.id,region:c.region||base.region,province:c.province||base.province,owner:c.owner},march=campaignTargetMarchStatus(c.id,'',context);
+      const parentReason=march?.message||sourceReason||reason||(branches.length?'残っている支拠点を先に攻略してください。':'');
+      rows.push({...common,branchId:'',name:c.name,troops:c.troops,level:c.level,selectable:!parentReason,reason:parentReason,march,marchClock:context.clock});
       for(const branch of branches){
-        const direction=({north:'北',east:'東',south:'南',west:'西'})[branch.direction]||'';
-        rows.push({...common,branchId:branch.id,name:window.SengokuBranches?.name?.(game,branch.id)||c.name+'・'+direction+'支拠点',troops:game.branchDefense?.(branch.id)?.force,level:branch.level,selectable:!reason,reason});
+        const direction=({north:'北',east:'東',south:'南',west:'西'})[branch.direction]||'',march=campaignTargetMarchStatus(c.id,branch.id,context),branchReason=march?.message||sourceReason||reason;
+        rows.push({...common,branchId:branch.id,name:window.SengokuBranches?.name?.(game,branch.id)||c.name+'・'+direction+'支拠点',troops:game.branchDefense?.(branch.id)?.force,level:branch.level,selectable:!branchReason,reason:branchReason,march,marchClock:context.clock});
       }
     }
     return rows;
   }
-  function regionalAttackResults(){
-    const rows=regionalAttackRows().filter(row=>(regionalAttackRegion==='all'||row.region===regionalAttackRegion)&&catalogMatches([row.name,row.owner,row.province,row.region].join(' '),regionalAttackQuery));
+  function regionalAttackShape(rows){return JSON.stringify([regionalAttackRegion,regionalAttackQuery,regionalAttackSourceCastleId,campaignAttackSources(),rows.map(row=>[row.id,row.branchId,row.name,row.owner,row.troops,row.level,row.selectable,row.reason,row.march?.label,row.march?.marches.map(m=>[m.id,m.arrivesAtMs??m.arrivesElapsedMs])])]);}
+  function regionalAttackResults(all=regionalAttackRows()){
+    regionalAttackSignature=regionalAttackShape(all);
+    const rows=all.filter(row=>(regionalAttackRegion==='all'||row.region===regionalAttackRegion)&&catalogMatches([row.name,row.owner,row.province,row.region].join(' '),regionalAttackQuery));
     const regions=[...new Set(data.castles.map(c=>c.region))],available=rows.filter(row=>row.selectable).length;
     return `<p class="regional-attack-count" role="status">${rows.length}拠点 · 部隊を選べる拠点 ${available}</p>`+regions.map(region=>{
       const matches=rows.filter(row=>row.region===region).sort((a,b)=>Number(b.selectable)-Number(a.selectable));if(!matches.length)return '';
-      return `<section class="regional-attack-group" aria-label="${esc(region)}の攻撃先"><h3>${esc(region)}<small>${matches.length}拠点</small></h3><div class="regional-attack-list">${matches.map(row=>`<button type="button" class="regional-attack-target" data-action="regional-attack-target" data-id="${esc(row.id)}" data-branch-id="${esc(row.branchId)}"${row.selectable?'':' disabled'}><span class="regional-attack-target-copy"><strong>${esc(row.name)}</strong><span>${esc(row.owner)} · ${esc(row.province)}国</span><small>${row.branchId?'支拠点':'城郭'} Lv.${Number(row.level)||1}${Number.isFinite(row.troops)?' · 守備兵 '+num(row.troops)+'人':''}</small></span><span class="regional-attack-target-state">${row.selectable?'部隊を選ぶ':esc(row.reason)}</span></button>`).join('')}</div></section>`;
+      return `<section class="regional-attack-group" aria-label="${esc(region)}の攻撃先"><h3>${esc(region)}<small>${matches.length}拠点</small></h3><div class="regional-attack-list">${matches.map(row=>`<button type="button" class="regional-attack-target${row.march?' is-marching':''}" data-action="regional-attack-target" data-id="${esc(row.id)}" data-branch-id="${esc(row.branchId)}" data-stable-key="regional-attack-${esc(row.id)}-${esc(row.branchId)}"${row.selectable?'':' disabled'}><span class="regional-attack-target-copy"><strong>${esc(row.name)}</strong><span>${esc(row.owner)} · ${esc(row.province)}国</span><small>${row.branchId?'支拠点':'城郭'} Lv.${Number(row.level)||1}${Number.isFinite(row.troops)?' · 守備兵 '+num(row.troops)+'人':''}</small>${row.march?`<small>${row.march.count}部隊が出陣済み · ${window.SengokuTravelUI?.countdownMarkup?.(row.march.marches[0],row.marchClock)||esc(row.march.label)}</small>`:''}</span><span class="regional-attack-target-state">${row.march?esc(row.march.label):row.selectable?'部隊を選ぶ':esc(row.reason)}</span></button>`).join('')}</div></section>`;
     }).join('')+(rows.length?'':'<p class="notice">この条件に合う拠点はありません。地域や検索語を変更してください。</p>');
+  }
+  function refreshRegionalAttackProgress(snapshot,clock){
+    if(activeModal!=='regional-attacks'||!$('#regional-attack-results'))return;
+    const source=$('#regional-attack-source'),options=campaignSourceOptions(regionalAttackSourceCastleId);
+    if(source&&source._sourceMarkup!==options){patchHTML(source,options);source._sourceMarkup=options;}
+    const rows=regionalAttackRows(campaignMarchContext(snapshot,clock));
+    if(regionalAttackShape(rows)===regionalAttackSignature)return;
+    patchHTML($('#regional-attack-results'),regionalAttackResults(rows));
   }
   function regionalAttackModal(){
     const regions=[...new Set(data.castles.map(c=>c.region))];
     if(regionalAttackRegion!=='all'&&!regions.includes(regionalAttackRegion))regionalAttackRegion='all';
-    modal('地域から出陣','地域と拠点を選び、部隊を決めて出陣',`<section class="regional-attack-picker"><p>自領からの距離や隣接に関係なく、全国の城・支拠点を地域別に選べます。進軍時間は距離に応じて変わります。拠点を選ぶと、出陣部隊・兵数・戦法の選択へ進みます。</p><div class="regional-attack-controls"><label for="regional-attack-region">地域<select id="regional-attack-region" class="select"><option value="all">全国</option>${regions.map(region=>`<option value="${esc(region)}"${region===regionalAttackRegion?' selected':''}>${esc(region)}</option>`).join('')}</select></label><label for="regional-attack-search">城・勢力で探す<input id="regional-attack-search" class="input" type="search" value="${esc(regionalAttackQuery)}" placeholder="城名・勢力・国名"></label></div><button type="button" class="button full" data-action="regional-field-attacks">共通フィールドの領主を選ぶ</button><div id="regional-attack-results">${regionalAttackResults()}</div></section>`,`<button type="button" class="button" data-action="regional-attack-refresh">一覧を更新</button><button type="button" class="button" data-action="close">地図へ戻る</button>`,'regional-attacks');
+    modal('地域から出陣','出発拠点と攻撃先を選び、部隊を決めて出陣',`<section class="regional-attack-picker"><p>本拠・占領領地から、全国の城・支拠点へ出陣できます。選んだ出発拠点からの距離に応じて進軍時間が変わります。進軍中の攻撃先は、到着と戦果が確定するまで追加出陣できません。</p><div class="regional-attack-controls"><label class="regional-attack-origin" for="regional-attack-source">出発拠点<select id="regional-attack-source" class="select">${campaignSourceOptions(regionalAttackSourceCastleId)}</select></label><label for="regional-attack-region">地域<select id="regional-attack-region" class="select"><option value="all">全国</option>${regions.map(region=>`<option value="${esc(region)}"${region===regionalAttackRegion?' selected':''}>${esc(region)}</option>`).join('')}</select></label><label for="regional-attack-search">城・勢力で探す<input id="regional-attack-search" class="input" type="search" value="${esc(regionalAttackQuery)}" placeholder="城名・勢力・国名"></label></div><button type="button" class="button full" data-action="regional-field-attacks">共通フィールドの領主を選ぶ</button><div id="regional-attack-results">${regionalAttackResults()}</div></section>`,`<button type="button" class="button" data-action="regional-attack-refresh">一覧を更新</button><button type="button" class="button" data-action="close">地図へ戻る</button>`,'regional-attacks');
   }
   function updateRegionalAttackFilter(node){
     if(activeModal!=='regional-attacks'||!node)return false;
     if(node.id==='regional-attack-region')regionalAttackRegion=[...new Set(data.castles.map(c=>c.region))].includes(node.value)?node.value:'all';
     else if(node.id==='regional-attack-search')regionalAttackQuery=String(node.value||'').slice(0,120);
+    else if(node.id==='regional-attack-source')regionalAttackSourceCastleId=String(node.value||'');
     else return false;
     patchHTML($('#regional-attack-results'),regionalAttackResults());return true;
   }
   function selectRegionalAttackTarget(id,branchId=''){
     const row=regionalAttackRows().find(row=>row.id===id&&row.branchId===branchId);
     if(!row?.selectable){toast(row?.reason||'拠点の状況が変わりました。攻撃先を選び直してください。');patchHTML($('#regional-attack-results'),regionalAttackResults());return;}
-    battleModal(id,false,branchId);
+    battleModal(id,false,branchId,regionalAttackSourceCastleId);
     const picker=$('#battle-army-picker');picker?.scrollIntoView?.({block:'start',behavior:'instant'});picker?.querySelector?.('button:not([disabled]),select:not([disabled])')?.focus?.({preventScroll:true});
   }
   function territoryRows(query,reachable,s){
@@ -1872,7 +1899,7 @@
   let battleAdviceStyle='balanced',battleAdviceBinding=null;
   let battleAdviceReserves={reserveTroops:0,reserveRice:0};
   function currentBattleAdvice(){
-    return game.adviseBattle({mode:battleBranchTarget?'branch':'castle',targetId:battleBranchTarget||battleTarget,style:battleAdviceStyle,...battleAdviceReserves});
+    return game.adviseBattle({mode:battleBranchTarget?'branch':'castle',targetId:battleBranchTarget||battleTarget,style:battleAdviceStyle,sourceCastleId:battleSourceCastleId||undefined,...battleAdviceReserves});
   }
   function renderBattleAdvisor(){
     const host=$('#battle-advisor-slot');
@@ -1915,9 +1942,23 @@
     const result=applyAttackArmy({...choice,tactic:battleTactic});
     updateBattlePreview({syncArmyInputs:true});toast(result?.message||'部隊を選択できませんでした。',!result?.ok);return result;
   }
-  function battleModal(id,preserve=false,branchId=''){syncMusic('battle');const c=game.castle(id);if(!c)return;battleTarget=id;battleBranchTarget=branchId;if(!preserve){battleTactic='balanced';battleTroops=state().troops;battleAdviceReserves={reserveTroops:0,reserveRice:0};}const p=branchId?game.previewBranchBattle(branchId,battleTactic,battleTroops):game.previewBattle(id,battleTactic,battleTroops),targetName=branchId?window.SengokuBranches?.name?.(game,branchId)||'支拠点':c.name;modal(`${targetName}への出陣`,`${c.owner} · ${c.province}国`,`${branchId?'':window.SengokuArt?.castlePanorama?.(id,'battle-castle-panorama',window.SengokuMusic?.daypart?.()||'day',campaignCastleOwnerAppearance(c))||''}<div class="stat-comparison"><div><small>出陣する兵</small><b id="battle-troop-count" class="large-stat">${num(battleTroops)}</b><small id="battle-army-names">${state().army.map(i=>esc(game.officer(i)?.name)).join('・')||'武将未任命'}</small></div><span class="versus">対</span><div><small>${branchId?'支拠点を守る兵':'城を守る兵'}</small><b id="battle-enemy-count" class="large-stat">${num(branchId?p.enemyTroops:c.troops)}</b><small id="battle-enemy-wall">${branchId?'支拠点 Lv.'+(p.branchLevel||0):'城郭 Lv.'+c.level+' · 城壁 Lv.'+c.wall}</small></div></div>${durabilityMarkup(branchId?game.branch(branchId):c,branchId?'branch':'castle',{label:'相手拠点の耐久'})}<div id="battle-army-picker">${window.SengokuAttackArmy?.markup(game,{tactic:battleTactic,disabled:!saveEnabled||!canMutate()})||''}</div><div id="battle-army-health">${window.SengokuOfficerHealthUI?.armyMarkup(game)||''}</div><div class="form-row"><label for="battle-troops" class="inline-label"><span>出陣兵数</span><span>${num(battleTroops)} / ${num(state().troops)}人</span></label><input id="battle-troops" class="range" type="range" min="${Math.min(300,state().troops)}" max="${state().troops}" step="1" value="${battleTroops}"></div><div id="battle-troop-tools" class="field-troop-tools">${battleTroopTools()}</div><p class="field-caption">等分は今回の兵数を調整し、次の部隊の兵を本隊に残します。</p><label for="battle-tactic">戦法を選ぶ</label><select id="battle-tactic" class="select">${data.tactics.map(t=>`<option value="${t.id}" ${battleTactic===t.id?'selected':''}>${esc(t.name)} — ${esc(t.description)}</option>`).join('')}</select><div id="battle-advisor-slot"></div><div style="margin:18px 0" id="battle-preview">${battlePreview(p)}</div>${branchId?'<p class="branch-battle-note">支拠点を落としてから本城へ進軍します。</p>':''}<div class="notice">出陣は指示1回を使います。合戦では兵を失うことがあります。勝率は戦力差による予測で、勝利の保証ではありません。</div>`,`<button class="button" data-action="close">再考する</button><button id="attack-confirm" class="button primary" data-action="${branchId?'attack-branch':'attack'}" ${!p.ok?'disabled':''}>${icon('swords')}出陣する</button>`,'battle');mountBattleAdvisor();}
+  function currentBattlePreview(){
+    const p=battleBranchTarget?game.previewBranchBattle(battleBranchTarget,battleTactic,battleTroops,battleSourceCastleId||undefined):game.previewBattle(battleTarget,battleTactic,battleTroops,battleSourceCastleId||undefined),march=campaignTargetMarchStatus(battleTarget,battleBranchTarget);
+    return march?{...p,ok:false,code:'TARGET_MARCHING',message:march.message}:p;
+  }
+  function refreshBattleSource(){
+    const select=$('#battle-source');if(!select)return;
+    const markup=campaignSourceOptions(battleSourceCastleId);
+    if(select._sourceMarkup!==markup){patchHTML(select,markup);select._sourceMarkup=markup;}
+    if(select.value!==battleSourceCastleId)select.value=battleSourceCastleId;
+  }
+  function selectBattleSource(node){
+    if(activeModal!=='battle'||node?.id!=='battle-source')return false;
+    battleSourceCastleId=String(node.value||'');updateBattlePreview();return true;
+  }
+  function battleModal(id,preserve=false,branchId='',sourceCastleId=''){syncMusic('battle');const c=game.castle(id);if(!c)return;battleTarget=id;battleBranchTarget=branchId;if(!preserve){battleSourceCastleId=sourceCastleId;battleTactic='balanced';battleTroops=state().troops;battleAdviceReserves={reserveTroops:0,reserveRice:0};}const p=currentBattlePreview(),targetName=branchId?window.SengokuBranches?.name?.(game,branchId)||'支拠点':c.name;modal(`${targetName}への出陣`,`${c.owner} · ${c.province}国`,`${branchId?'':window.SengokuArt?.castlePanorama?.(id,'battle-castle-panorama',window.SengokuMusic?.daypart?.()||'day',campaignCastleOwnerAppearance(c))||''}<div class="stat-comparison"><div><small>出陣する兵</small><b id="battle-troop-count" class="large-stat">${num(battleTroops)}</b><small id="battle-army-names">${state().army.map(i=>esc(game.officer(i)?.name)).join('・')||'武将未任命'}</small></div><span class="versus">対</span><div><small>${branchId?'支拠点を守る兵':'城を守る兵'}</small><b id="battle-enemy-count" class="large-stat">${num(branchId?p.enemyTroops:c.troops)}</b><small id="battle-enemy-wall">${branchId?'支拠点 Lv.'+(p.branchLevel||0):'城郭 Lv.'+c.level+' · 城壁 Lv.'+c.wall}</small></div></div>${durabilityMarkup(branchId?game.branch(branchId):c,branchId?'branch':'castle',{label:'相手拠点の耐久'})}<div class="form-row"><label for="battle-source">出発拠点</label><select id="battle-source" class="select">${campaignSourceOptions(battleSourceCastleId)}</select></div><p class="field-caption">本拠または占領領地から出陣します。出発拠点に応じた距離と移動時間を下に表示します。</p><div id="battle-army-picker">${window.SengokuAttackArmy?.markup(game,{tactic:battleTactic,disabled:!saveEnabled||!canMutate()})||''}</div><div id="battle-army-health">${window.SengokuOfficerHealthUI?.armyMarkup(game)||''}</div><div class="form-row"><label for="battle-troops" class="inline-label"><span>出陣兵数</span><span>${num(battleTroops)} / ${num(state().troops)}人</span></label><input id="battle-troops" class="range" type="range" min="${Math.min(300,state().troops)}" max="${state().troops}" step="1" value="${battleTroops}"></div><div id="battle-troop-tools" class="field-troop-tools">${battleTroopTools()}</div><p class="field-caption">等分は今回の兵数を調整し、次の部隊の兵を本隊に残します。</p><label for="battle-tactic">戦法を選ぶ</label><select id="battle-tactic" class="select">${data.tactics.map(t=>`<option value="${t.id}" ${battleTactic===t.id?'selected':''}>${esc(t.name)} — ${esc(t.description)}</option>`).join('')}</select><div id="battle-advisor-slot"></div><div style="margin:18px 0" id="battle-preview">${battlePreview(p)}</div>${branchId?'<p class="branch-battle-note">支拠点を落としてから本城へ進軍します。</p>':''}<div class="notice">出陣は指示1回を使います。合戦では兵を失うことがあります。勝率は戦力差による予測で、勝利の保証ではありません。</div>`,`<button class="button" data-action="close">再考する</button><button id="attack-confirm" class="button primary" data-action="${branchId?'attack-branch':'attack'}" ${!p.ok?'disabled':''}>${icon('swords')}出陣する</button>`,'battle');mountBattleAdvisor();}
   function battlePreview(p){return `<p class="subtitle" data-battle-march-capacity>進軍中 ${game.getMarchStatuses?.().length??(state().march?1:0)} / ${SengokuEngine.maxConcurrentMarches||3}部隊 · 進軍中の兵と武将は別部隊に使えません。</p>${window.SengokuTravelUI?.preview(p.travel)||''}<div class="battle-chance">予想勝率 <b>${p.winChance}%</b></div><div class="stat-row"><span>自軍戦力 / 敵軍戦力</span><b>${num(p.attackPower)} / ${num(p.defensePower)}</b></div><div class="cost"><span>${icon('wheat')}兵糧 ${num(p.foodCost)}</span>${p.scouted?`<span>${icon('eye')}偵察補正 +10%</span>`:''}</div>${!p.ok?`<p style="color:#e7a194;font-size:13px">${esc(p.message)}</p>`:''}`;}
-  function updateBattlePreview({syncArmyInputs=false}={}){if(!$('#battle-preview'))return;renderBattleArmy({syncInputs:syncArmyInputs});const c=game.castle(battleTarget),s=state(),slider=$('#battle-troops');battleTroops=Math.max(0,Math.min(battleTroops,s.troops));if(slider){slider.min=Math.min(300,s.troops);slider.max=s.troops;if(Number(slider.value)!==battleTroops)slider.value=battleTroops;}const p=battleBranchTarget?game.previewBranchBattle(battleBranchTarget,battleTactic,battleTroops):game.previewBattle(battleTarget,battleTactic,battleTroops);patchHTML($('#battle-preview'),battlePreview(p));$('#battle-troop-count').textContent=num(battleTroops);$('#attack-confirm').disabled=!p.ok;if(c){$('#battle-enemy-count').textContent=num(battleBranchTarget?p.enemyTroops:c.troops);$('#battle-enemy-wall').textContent=battleBranchTarget?`支拠点 Lv.${p.branchLevel||0}`:`城郭 Lv.${c.level} · 城壁 Lv.${c.wall}`;const subtitle=$('#modal .modal-header p');if(subtitle)subtitle.textContent=`${c.owner} · ${c.province}国`;}const label=$('label[for="battle-troops"]');if(label)patchHTML(label,`<span>出陣兵数</span><span>${num(battleTroops)} / ${num(s.troops)}人</span>`);renderBattleAdvisor();}
+  function updateBattlePreview({syncArmyInputs=false}={}){if(!$('#battle-preview'))return;refreshBattleSource();renderBattleArmy({syncInputs:syncArmyInputs});const c=game.castle(battleTarget),s=state(),slider=$('#battle-troops');battleTroops=Math.max(0,Math.min(battleTroops,s.troops));if(slider){slider.min=Math.min(300,s.troops);slider.max=s.troops;if(Number(slider.value)!==battleTroops)slider.value=battleTroops;}const p=currentBattlePreview();patchHTML($('#battle-preview'),battlePreview(p));$('#battle-troop-count').textContent=num(battleTroops);$('#attack-confirm').disabled=!p.ok;if(c){$('#battle-enemy-count').textContent=num(battleBranchTarget?p.enemyTroops:c.troops);$('#battle-enemy-wall').textContent=battleBranchTarget?`支拠点 Lv.${p.branchLevel||0}`:`城郭 Lv.${c.level} · 城壁 Lv.${c.wall}`;const subtitle=$('#modal .modal-header p');if(subtitle)subtitle.textContent=`${c.owner} · ${c.province}国`;}const label=$('label[for="battle-troops"]');if(label)patchHTML(label,`<span>出陣兵数</span><span>${num(battleTroops)} / ${num(s.troops)}人</span>`);renderBattleAdvisor();}
   function branchBattleResult(b){battleResult(b,true);}
   function battleResult(b,branch=false){
     const rewardResult=b.battleMode==='reward'||b.captured===false,captured=b.won&&!rewardResult;
@@ -2485,7 +2526,7 @@
     case 'diplomacy':perform(game.diplomacy(id));break;
     case 'prepare-battle':battleModal(id);break;
     case 'prepare-branch-battle':{const branch=game.branch?.(id);if(branch)battleModal(branch.parentCastleId,false,id);break;}
-    case 'attack-branch':case 'attack':{node.disabled=true;try{const result=await departCampaign(a==='attack-branch'?'branch':'castle',a==='attack-branch'?battleBranchTarget:battleTarget,battleTactic,battleTroops);if(!result.ok){playNote('error');toast(result.message,true);break;}if(result.marching&&!result.idempotent)playNote('dispatch');closeModal();render();window.SengokuTravelUI?.accept(result);toast(logText(result.message||result.march?.message||(result.marching?'出陣しました。到着までの時間は画面下の進軍状況から確認できます。':'到着結果を確認しました。画面下から戦果を確認できます。')));}catch(error){playNote('error');toast(error.message||'出陣を確認できませんでした。',true);}finally{node.disabled=false;refreshLiveControls();}break;}
+    case 'attack-branch':case 'attack':{node.disabled=true;try{const result=await departCampaign(a==='attack-branch'?'branch':'castle',a==='attack-branch'?battleBranchTarget:battleTarget,battleTactic,battleTroops,{sourceCastleId:battleSourceCastleId||undefined});if(!result.ok){playNote('error');toast(result.message,true);break;}if(result.marching&&!result.idempotent)playNote('dispatch');closeModal();render();window.SengokuTravelUI?.accept(result);toast(logText(result.message||result.march?.message||(result.marching?'出陣しました。到着までの時間は画面下の進軍状況から確認できます。':'到着結果を確認しました。画面下から戦果を確認できます。')));}catch(error){playNote('error');toast(error.message||'出陣を確認できませんでした。',true);}finally{node.disabled=false;refreshLiveControls();}break;}
     case 'attack-troops-all':selectBattleTroops();break;
     case 'attack-troops-split':selectBattleTroops(true);break;
     case 'attack-army-auto':selectBattleArmy({kind:'auto'});break;
@@ -2538,9 +2579,9 @@
     case 'start-new':startNewGame();break;
   }});
   document.addEventListener('submit',event=>{const form=event.target.closest?.('[data-branch-troop-form]');if(!form)return;event.preventDefault();submitBranchTroops(form);});
-  document.addEventListener('input',e=>{if(e.target.id==='new-start-name'){newStartName=e.target.value;return;}if(e.isComposing)return;if((e.target.id==='regional-attack-region'||e.target.id==='regional-attack-search')&&updateRegionalAttackFilter(e.target))return;if(updateCatalogSearch(e.target)||updateBranchTroopDraft(e.target))return;if(e.target.id==='art-preview-level')updateArtPreview(Number(e.target.value));if(e.target.id==='battle-troops'){battleTroops=Number(e.target.value);updateBattlePreview();}if(e.target.id==='recruit-amount'){patchHTML($('#recruit-cost'),costHtml(game.recruitTroopCost(Number(e.target.value))));refreshLiveControls();}if(e.target.id==='volume')applyMusicVolume(e.target.value);if(e.target.id==='effects-volume')applyEffectsVolume(e.target.value);});
-  document.addEventListener('compositionend',e=>{if((e.target.id==='regional-attack-region'||e.target.id==='regional-attack-search')&&updateRegionalAttackFilter(e.target))return;updateCatalogSearch(e.target);});
-  document.addEventListener('change',e=>{if((e.target.id==='regional-attack-region'||e.target.id==='regional-attack-search')&&updateRegionalAttackFilter(e.target))return;if(activeModal==='battle'&&e.target.hasAttribute?.('data-attack-army-slot')&&$('#battle-army-picker')?.contains(e.target)){selectBattleArmy({kind:'officer',slot:Number(e.target.dataset.attackArmySlot),id:e.target.value});return;}if(e.target.id==='effects-volume'){applyEffectsVolume(e.target.value);return;}if(e.target.id==='volume'){musicVolumeRetryPending=false;return;}if(updateBranchTroopDraft(e.target))return;if(e.target.hasAttribute?.('data-branch-commander-choice')){window.SengokuBranches?.selectCommander?.(game,e.target.dataset.branchCommanderChoice,e.target.value);refreshBranchDeploymentPanels();return;}if(e.target.dataset?.branchParent){if(window.SengokuBranches?.selectDirection?.(game,e.target.dataset.branchParent,e.target.value)){preserveInteraction($('#main'),render);refreshActiveModal();}return;}if(e.target.dataset?.officerFilter){updateOfficerFilter(e.target.dataset.officerContext,e.target.dataset.officerFilter,e.target.value);return;}if(e.target.id==='relocate-castle-select'&&activeModal==='relocate'){const view=relocationView,row=view.rows.find(c=>c.castleId===e.target.value);view.target=row?.castleId||'';const preview=$('#relocate-destination');if(preview)preview.textContent=relocationRole(view,row);refreshLiveControls();return;}if(e.target.id==='new-start-castle'){newStartCastle=e.target.value;patchHTML($('#start-castle-preview'),startCastlePreview());refreshLiveControls();}if(e.target.id==='gacha-odds-rank'&&data.ranks.includes(e.target.value)){gachaOddsRank=e.target.value;gachaOddsPage=1;patchHTML($('#gacha-individual-list'),individualOddsPage());}if(e.target.id==='facility-category'){facilityCategory=e.target.value;facilityPage=1;saveFacilityPreferences();patchHTML($('#facility-results'),facilitiesResults());}if(e.target.id==='facility-sort'&&window.SengokuManagement.SORTS.includes(e.target.value)){facilitySort=e.target.value;facilityPage=1;saveFacilityPreferences();patchHTML($('#facility-results'),facilitiesResults());refreshLiveControls();}if(e.target.id==='map-region'){mapRegion=e.target.value;territoryPage=1;render();}if(e.target.id==='battle-tactic'){battleTactic=e.target.value;updateBattlePreview();}if(e.target.id==='tips'){settings.tips=e.target.value==='on';safeSettings();render();}});
+  document.addEventListener('input',e=>{if(e.target.id==='new-start-name'){newStartName=e.target.value;return;}if(e.isComposing)return;if((e.target.id==='regional-attack-region'||e.target.id==='regional-attack-search'||e.target.id==='regional-attack-source')&&updateRegionalAttackFilter(e.target))return;if(updateCatalogSearch(e.target)||updateBranchTroopDraft(e.target))return;if(e.target.id==='art-preview-level')updateArtPreview(Number(e.target.value));if(e.target.id==='battle-troops'){battleTroops=Number(e.target.value);updateBattlePreview();}if(e.target.id==='recruit-amount'){patchHTML($('#recruit-cost'),costHtml(game.recruitTroopCost(Number(e.target.value))));refreshLiveControls();}if(e.target.id==='volume')applyMusicVolume(e.target.value);if(e.target.id==='effects-volume')applyEffectsVolume(e.target.value);});
+  document.addEventListener('compositionend',e=>{if((e.target.id==='regional-attack-region'||e.target.id==='regional-attack-search'||e.target.id==='regional-attack-source')&&updateRegionalAttackFilter(e.target))return;updateCatalogSearch(e.target);});
+  document.addEventListener('change',e=>{if(selectBattleSource(e.target))return;if((e.target.id==='regional-attack-region'||e.target.id==='regional-attack-search'||e.target.id==='regional-attack-source')&&updateRegionalAttackFilter(e.target))return;if(activeModal==='battle'&&e.target.hasAttribute?.('data-attack-army-slot')&&$('#battle-army-picker')?.contains(e.target)){selectBattleArmy({kind:'officer',slot:Number(e.target.dataset.attackArmySlot),id:e.target.value});return;}if(e.target.id==='effects-volume'){applyEffectsVolume(e.target.value);return;}if(e.target.id==='volume'){musicVolumeRetryPending=false;return;}if(updateBranchTroopDraft(e.target))return;if(e.target.hasAttribute?.('data-branch-commander-choice')){window.SengokuBranches?.selectCommander?.(game,e.target.dataset.branchCommanderChoice,e.target.value);refreshBranchDeploymentPanels();return;}if(e.target.dataset?.branchParent){if(window.SengokuBranches?.selectDirection?.(game,e.target.dataset.branchParent,e.target.value)){preserveInteraction($('#main'),render);refreshActiveModal();}return;}if(e.target.dataset?.officerFilter){updateOfficerFilter(e.target.dataset.officerContext,e.target.dataset.officerFilter,e.target.value);return;}if(e.target.id==='relocate-castle-select'&&activeModal==='relocate'){const view=relocationView,row=view.rows.find(c=>c.castleId===e.target.value);view.target=row?.castleId||'';const preview=$('#relocate-destination');if(preview)preview.textContent=relocationRole(view,row);refreshLiveControls();return;}if(e.target.id==='new-start-castle'){newStartCastle=e.target.value;patchHTML($('#start-castle-preview'),startCastlePreview());refreshLiveControls();}if(e.target.id==='gacha-odds-rank'&&data.ranks.includes(e.target.value)){gachaOddsRank=e.target.value;gachaOddsPage=1;patchHTML($('#gacha-individual-list'),individualOddsPage());}if(e.target.id==='facility-category'){facilityCategory=e.target.value;facilityPage=1;saveFacilityPreferences();patchHTML($('#facility-results'),facilitiesResults());}if(e.target.id==='facility-sort'&&window.SengokuManagement.SORTS.includes(e.target.value)){facilitySort=e.target.value;facilityPage=1;saveFacilityPreferences();patchHTML($('#facility-results'),facilitiesResults());refreshLiveControls();}if(e.target.id==='map-region'){mapRegion=e.target.value;territoryPage=1;render();}if(e.target.id==='battle-tactic'){battleTactic=e.target.value;updateBattlePreview();}if(e.target.id==='tips'){settings.tips=e.target.value==='on';safeSettings();render();}});
   document.addEventListener('keydown',townSectionKeydown);
   document.addEventListener('keydown',economyResourceKeydown);
   document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('.castle-node')){e.preventDefault();if(e.target.dataset.id==='edo'&&!game.isAdmin){toast('天下地図では、出陣条件を満たす城を選んでください。');return;}selectedCastle=e.target.dataset.id;render();}if(e.key==='Escape'){window.SengokuDomainRecovery?.resetOperatorRecoveryGesture?.();if(activeModal==='gacha-animation'){e.preventDefault();finishGachaPresentation();return;}clearGachaPresentation();activeModal='';activeModalContext=null;}});
@@ -2557,6 +2598,7 @@
     if(!game?.state)return;
     syncDomesticResidence();
     if(currentView==='map')window.SengokuCourtEstate?.ensure?.();
+    if(activeModal==='regional-attacks')refreshRegionalAttackProgress();
     // Closed dialogs retain their DOM for stable reopening. They must not run
     // battle, officer or construction checks during unrelated background ticks.
     const activeNodes=selector=>Array.from(window.SengokuLiveDOM?.nodes?.(selector)||document.querySelectorAll(selector)).filter(node=>{const dialog=node.closest?.('dialog');return node.isConnected!==false&&dialog?.open!==false&&!node.closest?.('[hidden],[inert]')&&!(window.SENGOKU_AT_TITLE===true&&node.closest?.('#app'));});
@@ -2635,8 +2677,8 @@
         case 'scout':{const c=game.castle(id);disabled=!canCommand||!c||c.owner===s.clan||!game.adjacentTargets().some(t=>t.id===id)||(s.scouted[id]||0)>s.turn||!hasResources(game.scoutCost(id));break;}
         case 'diplomacy':{const c=game.castle(id);disabled=!canCommand||!c||c.owner===s.clan||(s.treaties[c.owner]||0)>s.turn||Object.values(s.treaties).filter(t=>t>s.turn).length>=2||!hasResources(game.diplomacyCost(id));break;}
         case 'claim-quest':{const q=game.questStatus(id);disabled=!q.complete||q.claimed;break;}
-        case 'attack':disabled=!game.previewBattle(battleTarget,battleTactic,battleTroops).ok;break;
-        case 'attack-branch':disabled=!game.previewBranchBattle(battleBranchTarget,battleTactic,battleTroops).ok;break;
+        case 'attack':disabled=!currentBattlePreview().ok;break;
+        case 'attack-branch':disabled=!currentBattlePreview().ok;break;
         case 'world-clock-apply':disabled=(!game.isAdmin&&!game.isDeputy)||!window.SengokuWorldClock?.snapshot().ready;break;
         case 'restore-admin-assets':case 'confirm-admin-castle':disabled=!game.isAdmin;break;
         case 'restore-deputy-assets':disabled=!game.isDeputy||!saveEnabled;break;
@@ -2798,6 +2840,7 @@
       if(panel)preserveInteraction(panel,()=>patchHTML(panel,window.SengokuDeputyOfficer?.markup(game)||''));
       return;
     }
+    if($('#modal').open&&activeModal==='regional-attacks'){refreshRegionalAttackProgress();return;}
     if(!$('#modal').open||!activeModalContext)return;
     const context={...activeModalContext},kind=activeModal;
     if(context.domesticBaseId&&context.domesticBaseId!==(game.domesticBaseId?.()||state().home)){closeModal();return;}
@@ -3200,5 +3243,3 @@
   // remain synchronous, without a disabled/enabled flash on every clock poll.
   render();refreshJobTimers();save();window.SengokuWorldClock?.subscribe(()=>{queueWorldProgress();});window.SengokuWorldClock?.start().then(processWorldClock);
 })();
-
-

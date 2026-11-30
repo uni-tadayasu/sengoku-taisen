@@ -153,6 +153,7 @@
 .regional-attack-picker > p { margin: 0 0 16px; line-height: 1.7; }
 .regional-attack-controls { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(0, 2fr); gap: 12px; margin-bottom: 12px; }
 .regional-attack-controls label { display: grid; gap: 6px; min-width: 0; font-size: .875rem; }
+.regional-attack-controls .regional-attack-origin { grid-column: 1 / -1; }
 .regional-attack-controls .select, .regional-attack-controls .input { width: 100%; min-width: 0; font-size: 1rem; }
 .regional-attack-count { margin: 18px 0 12px; font-size: .875rem; color: #badad6; }
 .regional-attack-group { margin: 18px 0; }
@@ -167,6 +168,8 @@
 .regional-attack-target-state { flex: 0 0 auto; max-width: 42%; color: #f2d69a; font-size: .875rem; line-height: 1.5; text-align: right; overflow-wrap: anywhere; }
 .regional-attack-target:disabled { opacity: .78; cursor: default; border-color: #364d49; background: #132321; }
 .regional-attack-target:disabled .regional-attack-target-state { color: #c6d9d3; }
+.regional-attack-target.is-marching:disabled { opacity: 1; border-color: #a78b51; background: #292b22; }
+.regional-attack-target.is-marching:disabled .regional-attack-target-state { color: #f2d69a; font-weight: 700; }
 @media (max-width: 600px) {
   .regional-attack-controls { grid-template-columns: minmax(0, 1fr); }
   .regional-attack-target { padding: 12px; gap: 10px; }

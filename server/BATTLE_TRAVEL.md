@@ -1,8 +1,18 @@
+## Ver.5.50.0 — 出発拠点の選択と進軍先の重複防止
+
+`POST /api/v1/marches/campaign` と `POST /api/v1/field/attack` は任意の `sourceCastleId` を受け付けます。指定できるのは本人が現在保有する本拠・占領領地です。天下地図で省略した場合は従来どおり最寄りの自領、共通フィールドで省略した場合は本拠を使用します。兵は既存の本隊から確保し、駐屯兵の徴用や本拠の移転は行いません。距離・時間・進軍経路と到着時の権限判定には記録された出発拠点を使用し、失った場合は帰還します。
+
+一覧は自軍の対象ごとに「進軍中」または「到着確認中」を表示します。到着予定時刻だけで解除せず、正式な完了・取消を待ちます。同一対象への新たな出陣は `TARGET_MARCHING` で拒否し、原子的な受付条件でも重複を防ぎます。共通フィールドの一致条件は相手領主・城・支拠点、天下地図は城・支拠点です。異なる目標への最大3部隊、同じ受付番号の再送、旧仕様で受付済みの進軍の到着処理を維持します。
+
+進軍DTOは `targetPlayerId`・`targetBranchId` も返します。旧支拠点マーカーは記録された対象から補完します。`sourceIndependentAttackable` と `sourceIndependentAttackReason` は選択出発地による朝廷条件を除いた目標の判定を表し、従来の `attackable` は保持します。最終判定はサーバーで行います。
+
+検証: `scripts/test-march-origins.mjs`、`scripts/test-battle-travel.mjs`、`scripts/test-concurrent-marches.mjs`。
+
 # Ver.4.3.0 — 距離に応じた行軍と到着時の戦闘
 
 ## 対象と時間
 
-129城の地理座標を共有する `travel.js` で、出陣元と目的地の距離を計算する。基本時間は `ceil(15 + distanceKm * 0.5)` 秒。支拠点には親城から方角に応じた局地的な位置差を適用する。遠距離だけを一定秒数へ切り詰める上限は設けない。
+130城の地理座標を共有する `travel.js` で、出陣元と目的地の距離を計算する。基本時間は `ceil(15 + distanceKm * 0.5)` 秒。支拠点には親城から方角に応じた局地的な位置差を適用する。遠距離だけを一定秒数へ切り詰める上限は設けない。
 
 | 出陣 | 保存先 | 時間基準 |
 | --- | --- | --- |
@@ -43,6 +53,6 @@
 
 `0027_battle_marches.sql`、`0028_conquest_marches.sql`、`0080_concurrent_marches.sql` と移行ジャーナルを同じリリースに含める。ブラウザの `travel.js` と `engine.js`、Workerの `travel.js` と `game-engine.js` は同一の実装を使用する。`travel.js` をエンジンより前、`travel-ui.js` を各戦闘画面より前に読み込み、Service Workerのキャッシュにも含める。
 
-APIの配備確認は `/api/v1/health` の `version: "4.3.0"`、`features.attackTravel: true`、`status: "ready"`。移行が未適用なら正常扱いにしない。
+APIの配備確認は `/api/v1/health` の `version: "5.50.0"`、`features.attackTravel: true`、`status: "ready"`。移行が未適用なら正常扱いにしない。
 
 主な検証は `tests/test-travel-engine.cjs`、`tests/test-travel-ui.cjs`、ブラウザの同期橋の検証、Workerの `scripts/test-concurrent-marches.mjs`、`scripts/test-battle-travel.mjs` と `scripts/test-conquest-travel.mjs`。近距離と遠距離、到着境界、保存と再開、同期切り替え、二重送信、同時到着、出陣資格変更、資産の上限と返還、大会の締切を検証する。既存の同期・周回・支拠点・幕府開設の検証も継続する。実際の領主に対する攻撃や公開イベント作成はテストに使わない。

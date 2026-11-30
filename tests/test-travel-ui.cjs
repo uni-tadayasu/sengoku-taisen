@@ -42,6 +42,30 @@ async function flush(){for(let i=0;i<20;i++)await Promise.resolve();}
   host.innerHTML=UI.boardMarkup(reduced,{kind:'covert'});assert.match(host.querySelector('[data-travel-main-capacity]').textContent,/2 \/ 3部隊/);assert.match(host.querySelector('[data-travel-main-capacity]').textContent,/あと1部隊/);
   assert.equal(JSON.stringify(data),before);
  });
+ await test('march normalization preserves exact player and support-base destinations',()=>{
+  const raw=march({targetPlayerId:'rival_player',targetBranchId:'nagoya_north'}),clean=UI.cleanMarch(raw);
+  assert.equal(clean.targetPlayerId,'rival_player');assert.equal(clean.targetBranchId,'nagoya_north');
+  const invalid=UI.cleanMarch({...raw,targetPlayerId:'<script>',targetBranchId:45});assert.equal(invalid.targetPlayerId,'');assert.equal(invalid.targetBranchId,'');
+ });
+ await test('destination status distinguishes players, support bases, scopes and attack kinds',()=>{
+  const field=march({targetPlayerId:'rival',targetBranchId:'odawara_north',actorPlayerId:'self',campaignId:'current'}),target={kind:'field',targetCastleId:'odawara',targetBranchId:'odawara_north',targetPlayerId:'rival',actorPlayerId:'self',campaignId:'current'},clock={elapsedMs:1000};
+  assert.equal(UI.targetStatus([field],target,clock).label,'進軍中');
+  for(const altered of [{targetPlayerId:'another_lord'},{targetBranchId:'odawara_east'},{targetBranchId:''},{targetCastleId:'kiyosu'},{actorPlayerId:'someone_else'},{campaignId:'previous'}])assert.equal(UI.targetStatus([field],{...target,...altered},clock),null);
+  assert.equal(UI.targetStatus([{...field,kind:'rally'}],target,clock).count,1);
+  assert.equal(UI.targetStatus([{...field,phase:'returning'}],target,clock),null);
+  assert.equal(UI.targetStatus([field],{kind:'castle',targetCastleId:'odawara'},clock),null);
+  const branch={id:'branch_march',kind:'branch',targetCastleId:'odawara',targetBranchId:'odawara_north',arrivesElapsedMs:2000};
+  assert.equal(UI.targetStatus([branch],{kind:'branch',targetCastleId:'odawara',targetBranchId:'odawara_north'},clock).remainingMs,1000);
+  assert.equal(UI.targetStatus([branch],{kind:'castle',targetCastleId:'odawara'},clock),null);
+ });
+ await test('a passed arrival remains blocked until completion or cancellation overrides the active marker',()=>{
+  const raw=march({kind:'castle',actorPlayerId:'self'}),target={kind:'castle',targetCastleId:'odawara',actorPlayerId:'self'},before=JSON.stringify(raw),clock={elapsedMs:raw.arrivesAtMs+5000};
+  const pending=UI.targetStatus([raw,raw],target,clock);assert.equal(pending.label,'到着確認中');assert.equal(pending.count,1);assert.equal(pending.remainingMs,0);assert.match(pending.message,/確定まで/);
+  for(const status of ['resolved','cancelled']){
+   const complete={...raw,status};assert.equal(UI.targetStatus([raw,complete],target,clock),null);assert.equal(UI.targetStatus([complete,raw],target,clock),null);
+  }
+  const unknown=UI.targetStatus([{id:'waiting',kind:'castle',targetCastleId:'odawara'}],target,{});assert.equal(unknown.label,'進軍中');assert.equal(unknown.remainingMs,null);assert.equal(JSON.stringify(raw),before);
+ });
  await test('accepted command never fabricates a result and binds to its request',()=>{assert(UI.acceptedMarch(accepted(march()),'request_one'));assert.equal(UI.acceptedMarch(accepted(march()),'different_request'),null);assert.equal(UI.acceptedMarch({ok:true,battle:null,march:march()}),null);assert.equal(UI.cleanMarch(march({kind:'<script>'})),null);const store=UI.createStore();store.reset('owner:story');assert(store.accept(accepted(march())));assert.equal(store.snapshot().active.length,1);assert.equal(store.snapshot().history.length,0);store.ingest({active:[],history:[march({status:'resolved',battle:{won:true,ourLost:100}})]});assert.equal(store.snapshot().active.length,0);assert.equal(store.snapshot().history[0].battle.won,true);store.ingest({active:[march()],history:[]});assert.equal(store.snapshot().active.length,0,'A stale status read cannot turn a finished march back into an active march');assert.equal(store.ingest({active:[{id:'bad'}],history:[]}),false);assert.equal(store.snapshot().history.length,1);store.reset('another:story');assert.deepEqual(store.snapshot(),{active:[],history:[]});});
  await test('local accepted marker is replaced by the engine arrival receipt',()=>{const store=UI.createStore(),raw=march({authority:'local'});store.accept(accepted(raw));store.local([{...raw,status:'resolved',battle:{won:false,ourLost:100}}]);assert.equal(store.snapshot().active.length,0);assert.equal(store.snapshot().history[0].battle.won,false);});
  await test('roaming receipts bind to the departure sequence when three armies arrive in a different order',()=>{
@@ -66,4 +90,3 @@ async function flush(){for(let i=0;i<20;i++)await Promise.resolve();}
  await test('conquest first landing uses staging origin and blocks an already departing landing',()=>{const now=100000,data={season:{status:'active',endsAt:new Date(now+86400000).toISOString()},self:{playerId:'u_self',stagingCastleId:'kiyosu',nextActionAt:null},guild:{troops:12000,supplies:6000,nextAttackAt:null},rules:{travel:{timeBasis:'real'}},castles:[{id:'odawara',name:'小田原城',mine:false,strategic:false,garrison:300,wall:1,protectedUntil:null}],marches:{active:[],history:[]}},form={castleId:'odawara',action:'attack',troops:'2000',tactic:'balanced'};const p=Conquest.battlePreview(data,form,now);assert.equal(p.ok,true);assert.equal(p.travel.sourceCastleId,'kiyosu');assert.equal(p.travel.durationMs,route.durationMs);data.marches.active=[march({kind:'conquest',actorPlayerId:'u_other'})];assert.equal(Conquest.battlePreview(data,form,now).ok,false);data.marches.active=[];data.season.endsAt=new Date(now+1000).toISOString();assert.match(Conquest.battlePreview(data,form,now).message,/到着できません/);});
  console.log(`Travel UI: ${tests} scenarios passed.`);
 })().catch(error=>{console.error(error);process.exitCode=1;});
-

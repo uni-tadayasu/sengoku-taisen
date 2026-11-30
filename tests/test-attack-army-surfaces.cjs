@@ -77,18 +77,18 @@ function fieldFixture(){
 }
 function battleFixture(branch=false){
  const {doc,host}=setup(),g=game(),app=facade(g),ctx=app.c,advice=[];
- Object.assign(ctx,{document:doc,data:Data,SengokuEngine:Engine,battleTarget:'inuyama',battleBranchTarget:'',battleTactic:'balanced',battleTroops:1000,
+ Object.assign(ctx,{document:doc,data:Data,SengokuEngine:Engine,battleTarget:'inuyama',battleBranchTarget:'',battleSourceCastleId:'',battleTactic:'balanced',battleTroops:1000,
   battleAdviceReserves:{reserveTroops:0,reserveRice:0},esc,num:value=>Math.floor(Number(value)||0).toLocaleString('ja-JP'),icon:()=>'',syncMusic(){},durabilityMarkup:()=>'',campaignCastleOwnerAppearance:()=>({}),
   $:selector=>host.querySelector(selector),patchHTML:(node,html,options)=>node&&StableDOM.patch(node,html,options),
   renderBattleAdvisor(){advice.push(copy(g.state.army));},mountBattleAdvisor(){advice.push(copy(g.state.army));},
   modal(title,subtitle,body,footer,id){ctx.activeModal=id;host.innerHTML='<dialog id="modal" open><header class="modal-header"><h2>'+esc(title)+'</h2><p>'+esc(subtitle)+'</p></header><section>'+body+'</section><footer>'+footer+'</footer></dialog>';}});
  Object.assign(ctx.window,{SengokuOfficerHealthUI:Health,SengokuTravelUI:TravelUI,SengokuBranches:{name:()=> '犬山城の北支拠点'}});
- const previewKinds=[],basePreview=g.previewBattle.bind(g);
- g.previewBattle=(...args)=>{previewKinds.push('castle');return basePreview(...args);};
- g.previewBranchBattle=(_id,tactic,troops)=>{previewKinds.push('branch');return{...basePreview('inuyama',tactic,troops),branchLevel:2,enemyTroops:800};};
- vm.runInContext(['battleTroopTools','selectBattleTroops','renderBattleArmy','battleModal','battlePreview','updateBattlePreview','selectBattleArmy'].map(appFunction).join('\n'),ctx);
+ const previewKinds=[],previewArguments=[],basePreview=g.previewBattle.bind(g);
+ g.previewBattle=(...args)=>{previewKinds.push('castle');previewArguments.push(args);return basePreview(...args);};
+ g.previewBranchBattle=(id,tactic,troops,sourceCastleId)=>{previewKinds.push('branch');previewArguments.push([id,tactic,troops,sourceCastleId]);return{...basePreview('inuyama',tactic,troops,sourceCastleId),branchLevel:2,enemyTroops:800};};
+ vm.runInContext(['campaignAttackSources','campaignSourceOptions','campaignMarchContext','campaignTargetMarchStatus','currentBattlePreview','refreshBattleSource','selectBattleSource','battleTroopTools','selectBattleTroops','renderBattleArmy','battleModal','battlePreview','updateBattlePreview','selectBattleArmy'].map(appFunction).join('\n'),ctx);
  ctx.battleModal('inuyama',false,branch?'inuyama_north':'');
- return{doc,host,g,app,c:ctx,advice,previewKinds,node:selector=>host.querySelector(selector)};
+ return{doc,host,g,app,c:ctx,advice,previewKinds,previewArguments,node:selector=>host.querySelector(selector)};
 }
 const tests=[];const test=(name,run)=>tests.push([name,run]);
 
@@ -200,6 +200,16 @@ test('unchanged battle ticks preserve an uncommitted native officer selection wh
  assert.deepEqual(copy(f.g.state.army),originalArmy);assert.equal(f.app.calls.save,0);
  assert(f.g.assignArmy([roster[8].id]).ok);f.c.updateBattlePreview();
  assert.equal(f.node('[data-attack-army-slot="0"]').value,roster[8].id,'an actual authoritative army change must be reflected');
+});
+
+test('the battle dialog selects an occupied departure and keeps its choice through army refreshes',()=>{
+ for(const branch of [false,true]){
+  const f=battleFixture(branch);f.g.state.castles.nagoya.owner=f.g.state.clan;const before=JSON.stringify(f.g.state);f.c.updateBattlePreview();
+  const select=f.node('#battle-source');assert(select);assert.match(select.textContent,/名古屋城 · 占領領地/);select.value='nagoya';assert(f.c.selectBattleSource(select));
+  assert.equal(f.c.battleSourceCastleId,'nagoya');assert.equal(f.previewArguments.at(-1)[3],'nagoya');assert.equal(f.c.currentBattlePreview().travel.sourceCastleId,'nagoya');assert.match(f.node('#battle-preview').textContent,/名古屋城/);assert.equal(JSON.stringify(f.g.state),before,'choosing the origin is a draft-only change');
+  f.c.updateBattlePreview();assert.equal(f.node('#battle-source'),select);assert.equal(select.value,'nagoya');
+  select.value='';assert(f.c.selectBattleSource(select));assert.equal(f.previewArguments.at(-1)[3],undefined,'automatic routing omits an explicit source');
+ }
 });
 
 (async()=>{for(const[name,run]of tests){await run();console.log('PASS '+name);}console.log('Attack army surfaces: '+tests.length+' scenarios passed.');})().catch(error=>{console.error(error);process.exitCode=1;});

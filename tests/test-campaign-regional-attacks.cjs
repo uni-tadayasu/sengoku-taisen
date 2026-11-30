@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const {setup} = require('./helpers/dom-model.cjs');
+const TravelUI = require('../travel-ui.js');
 const source = fs.readFileSync(require.resolve('../app.js'), 'utf8');
 const copy = value => JSON.parse(JSON.stringify(value));
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
@@ -22,7 +23,8 @@ function sourceFunction(name) {
 }
 
 function fixture() {
-  const {doc, host} = setup(), battles = [], messages = [], modals = [], frames = [];
+  const {doc, host} = setup(), battles = [], sources = [], messages = [], modals = [], frames = [], marches = [{id:'busy_army',kind:'castle',status:'marching'}], history = [], clock = {elapsedMs:100000,running:true,speed:1};
+  let resultPatches=0;
   const castles = [
     {id:'home', name:'清洲城', region:'東海', province:'尾張', owner:'自領'},
     {id:'tokai', name:'岡崎城', region:'東海', province:'三河', owner:'徳川家'},
@@ -61,24 +63,26 @@ function fixture() {
     departAttack() { assert.fail('Choosing a target must not launch a march'); },
     assignArmy() { assert.fail('Choosing a target must not select a formation'); },
     previewBattle() { assert.fail('The target list must not use army/resource readiness to remove destinations'); },
-    getMarchStatuses:() => [{id:'busy_army', kind:'castle', status:'marching'}]
+    ownedCastles() { return castles.map(row => this.castle(row.id)).filter(row => row.owner === state.clan && !restricted.has(row.id)); },
+    getMarchStatuses:() => marches
   };
   let armyFocus = null, scrolls = 0;
   const scope = {
     document:doc, console, game, data:{castles, staffBaseId:'kyoto_gosho', deputyBaseId:'kagoshima'}, staffBaseId:'kyoto_gosho',
-    state:() => state, regionalAttackRegion:'all', regionalAttackQuery:'', activeModal:'', startPending:false, saveEnabled:true,
+    state:() => state, regionalAttackRegion:'all', regionalAttackQuery:'', regionalAttackSourceCastleId:'', regionalAttackSignature:'', activeModal:'', startPending:false, saveEnabled:true,
     esc, num:value => String(value ?? 0), icon:() => '', canMutate:() => true,
     $:selector => host.querySelector(selector), catalogMatches:(text, query) => String(text).toLocaleLowerCase('ja-JP').includes(String(query).trim().toLocaleLowerCase('ja-JP')),
     courtEstateHolding:() => null, campaignOwnerInfo:castle => ({label:castle.owner}),
     toast(message) { messages.push(message); },
-    patchHTML(node, html) { if (node) node.innerHTML = html; },
+    patchHTML(node, html) { if (node) {if(node.id==='regional-attack-results')resultPatches++;node.innerHTML = html;} },
     save() { assert.fail('Choosing a target must not persist or change the game'); },
     modal(title, subtitle, body, footer, id) {
       scope.activeModal = id;
       modals.push({title, subtitle, body, footer, id});
       host.innerHTML = '<dialog id="modal" open><header><h2>' + esc(title) + '</h2></header><section class="modal-body">' + body + '</section><footer>' + footer + '</footer></dialog>';
     },
-    battleModal(id, preserve, branchId) {
+    battleModal(id, preserve, branchId, sourceCastleId) {
+      sources.push(sourceCastleId);
       battles.push({id, preserve, branchId});
       host.innerHTML = '<dialog id="modal" open><div id="battle-army-picker"><select><option>現在の部隊</option></select><button>部隊を選ぶ</button></div></dialog>';
       const picker = host.querySelector('#battle-army-picker');
@@ -86,14 +90,16 @@ function fixture() {
       armyFocus = picker.querySelector('select');
     },
     window:{
+      SengokuTravelUI:{...TravelUI,snapshot:()=>({active:[],history})},
+      SengokuWorldClock:{snapshot:()=>({clock})},SengokuSocial:{getUser:()=>({id:'self'})},
       SengokuBranches:{name:(_game, id) => state.branches.find(row => row.id === id)?.name || '支拠点'},
       requestAnimationFrame(callback) { frames.push(callback); return frames.length; }
     }
   };
   vm.createContext(scope);
-  vm.runInContext(['regionalAttackRows', 'regionalAttackResults', 'regionalAttackModal', 'updateRegionalAttackFilter', 'selectRegionalAttackTarget'].map(sourceFunction).join('\n'), scope);
+  vm.runInContext(['campaignAttackSources', 'campaignSourceOptions', 'campaignMarchContext', 'campaignTargetMarchStatus', 'regionalAttackRows', 'regionalAttackShape', 'regionalAttackResults', 'refreshRegionalAttackProgress', 'regionalAttackModal', 'updateRegionalAttackFilter', 'selectRegionalAttackTarget'].map(sourceFunction).join('\n'), scope);
   return {
-    scope, doc, host, game, state, castles, adjacent, restricted, courtDenied, battles, messages, modals,
+    scope, doc, host, game, state, castles, adjacent, restricted, courtDenied, battles, sources, messages, modals, marches, history, clock, resultPatches:()=>resultPatches,
     rows:() => scope.regionalAttackRows(),
     open:() => scope.regionalAttackModal(),
     results() { const html = scope.regionalAttackResults(); host.innerHTML = html; return html; },
@@ -224,6 +230,46 @@ test('picker validation and escaped display text keep input changes local to the
   assert.equal(f.scope.updateRegionalAttackFilter({id:'unrelated', value:'四国'}), false);
   f.scope.activeModal = 'battle'; assert.equal(f.scope.updateRegionalAttackFilter({id:'regional-attack-region', value:'四国'}), false);
   assert.deepEqual({region:f.scope.regionalAttackRegion, query:f.scope.regionalAttackQuery}, before);
+});
+
+test('only this destination is disabled while its own army is marching or awaiting a result', () => {
+  const f=fixture(),march={id:'same_destination',kind:'castle',status:'marching',targetCastleId:'tokai',actorPlayerId:'self',departedAtMs:90000,arrivesAtMs:110000,timeBasis:'world',remainingMs:10000,travel:{sourceCastleId:'home',targetCastleId:'tokai',sourceName:'清洲城',targetName:'岡崎城',distanceKm:10,durationMs:20000}};
+  f.marches.push(march);f.open();
+  const active=buttons(f).find(button=>button.dataset.id==='tokai');
+  assert.equal(active.disabled,true);assert.match(active.textContent,/進軍中/);assert.match(active.textContent,/到着まで/);
+  assert.equal(row(f,'shikoku').selectable,true);assert.equal(row(f,'same_tokai').selectable,true);
+  f.select('tokai');assert.equal(f.battles.length,0);assert.match(f.messages[0],/進軍中/);
+  const patches=f.resultPatches(),search=f.host.querySelector('#regional-attack-search');search.focus();
+  f.clock.elapsedMs+=1000;f.scope.refreshRegionalAttackProgress();assert.equal(f.resultPatches(),patches,'remaining seconds do not rebuild the target list');
+  f.clock.elapsedMs=110001;f.scope.refreshRegionalAttackProgress();assert.equal(row(f,'tokai').march.label,'到着確認中');assert.match(buttons(f).find(button=>button.dataset.id==='tokai').textContent,/到着確認中/);assert.equal(f.doc.activeElement,search);
+  f.history.push({...march,status:'resolved',battle:{won:false}});f.scope.refreshRegionalAttackProgress();assert.equal(row(f,'tokai').selectable,true);assert.equal(buttons(f).find(button=>button.dataset.id==='tokai').disabled,false);
+});
+
+test('sibling support bases, other owners and field journeys do not block an independent campaign target', () => {
+  const f=fixture();f.marches.push({id:'north_march',kind:'branch',targetCastleId:'parent',targetBranchId:'parent_north'},{id:'another_player',kind:'castle',targetCastleId:'tokai',actorPlayerId:'someone_else'},{id:'field_march',kind:'field',targetCastleId:'shikoku',targetPlayerId:'rival'});f.open();
+  assert.equal(row(f,'parent','parent_north').selectable,false);assert.match(row(f,'parent','parent_north').march.label,/進軍中/);
+  assert.equal(row(f,'parent','parent_east').selectable,true);assert.equal(row(f,'tokai').selectable,true);assert.equal(row(f,'shikoku').selectable,true);
+  f.marches[1].status='cancelled';assert.equal(row(f,'parent','parent_north').selectable,true);
+});
+
+test('a march that starts after opening the list blocks stale selection without changing resources', () => {
+  const f=fixture();f.open();assert.equal(row(f,'tokai').selectable,true);
+  f.marches.push({id:'just_started',kind:'castle',targetCastleId:'tokai'});const before=JSON.stringify(f.state);f.select('tokai');
+  assert.equal(f.battles.length,0);assert.equal(JSON.stringify(f.state),before);assert.equal(buttons(f).find(button=>button.dataset.id==='tokai').disabled,true);
+});
+
+test('an occupied departure is selectable and retained into the battle dialog without moving the home or army', () => {
+  const f=fixture();f.state.castles.shikoku.owner=f.state.clan;f.open();const before=JSON.stringify(f.state),select=f.host.querySelector('#regional-attack-source');
+  assert(select);assert.match(select.textContent,/自動（最寄りの領地）/);assert.match(select.textContent,/高松城 · 占領領地/);assert(!select.querySelector('[value="tokai"]'));
+  assert(f.filter('regional-attack-source','shikoku'));f.select('tokai');assert.deepEqual(f.sources,['shikoku']);assert.equal(JSON.stringify(f.state),before);
+  assert.equal(f.state.home,'home');
+});
+
+test('loss of the selected departure rejects the stale target and asks for a fresh origin', () => {
+  const f=fixture();f.state.castles.shikoku.owner=f.state.clan;f.open();f.filter('regional-attack-source','shikoku');
+  f.state.castles.shikoku.owner='新しい領主';const before=JSON.stringify(f.state);f.select('tokai');assert.equal(f.battles.length,0);assert.match(f.messages[0],/出発拠点/);assert.equal(JSON.stringify(f.state),before);
+  f.scope.refreshRegionalAttackProgress();assert.match(f.host.querySelector('#regional-attack-source').textContent,/選び直してください/);
+  assert(f.filter('regional-attack-source',''));assert.equal(row(f,'tokai').selectable,true);
 });
 
 for (const [name, run] of tests) { run(); console.log('PASS ' + name); }

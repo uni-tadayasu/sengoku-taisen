@@ -21,6 +21,14 @@ function setup(){
 let tests=0;async function test(name,run){await run();tests++;console.log('PASS '+name);}
 (async()=>{
  await test('linked manual departure uses the campaign API and clears network pending before arrival',async()=>{const h=setup(),r=await h.ctx.departCampaign('castle','odawara','balanced',1000);assert.equal(h.control.localCalls,0);assert.equal(h.sent[0].route,'/marches/campaign');assert.equal(h.sent[0].data.campaignId,'campaign_one');assert.equal(h.sent[0].data.expectedRevision,1);assert.equal(r.battle,null);assert.equal(h.ctx.state().march.id,'march_one');assert.equal(h.ctx.state().command,2);assert.equal(h.ctx.fieldActionPending,false);assert.equal(h.pending().length,0);assert.equal(h.accepted.length,1);});
+ await test('an explicit occupied origin reaches the campaign API unchanged while automatic routing omits it',async()=>{
+  const chosen=setup();await chosen.ctx.departCampaign('castle','odawara','balanced',1000,{sourceCastleId:'nagoya'});assert.equal(chosen.sent[0].data.sourceCastleId,'nagoya');assert.equal(chosen.ctx.state().home,'kiyosu');
+  const automatic=setup();await automatic.ctx.departCampaign('castle','odawara','balanced',1000);assert(!Object.hasOwn(automatic.sent[0].data,'sourceCastleId'));
+ });
+ await test('an occupied origin reaches the local engine without relocating the home',async()=>{
+  const h=setup(),calls=[];h.ctx.syncAccess.linked=false;h.ctx.game.departAttack=(...args)=>{calls.push(args);return{ok:true,accepted:true,marching:true,march:{id:'origin_test'}};};
+  const before=clone(h.ctx.state());const result=await h.ctx.departCampaign('castle','odawara','siege',700,{sourceCastleId:'nagoya'});assert(result.ok);assert.deepEqual(calls,[['odawara','siege',700,'nagoya']]);assert.deepEqual(clone(h.ctx.state()),before);assert.equal(h.sent.length,0);
+ });
  await test('lost departure response preserves the original request and replay avoids another debit',async()=>{const h=setup();let saved,first=true;h.control.onPost=async body=>{if(first){first=false;saved=h.receipt(body);h.control.serverState={...clone(h.ctx.state()),command:2,troops:1000,march:{id:'march_one',authority:'server'}};throw Error('response lost');}assert.equal(body.requestId,saved.march.requestId);return{...saved,idempotent:true};};await assert.rejects(h.ctx.departCampaign('castle','odawara','balanced',1000),/response lost/);assert.equal(h.pending().length,1);assert.equal(h.ctx.state().command,2);const r=await h.ctx.departCampaign('castle','odawara','balanced',1000);assert.equal(r.idempotent,true);assert.equal(h.pending().length,0);assert.equal(h.sent[0].data.requestId,h.sent[1].data.requestId);assert.equal(h.ctx.state().command,2);});
  await test('arrival and cancellation replays clear uncertain campaign, field, roaming and rally commands',async()=>{
   for(const [route,kind,payload] of [['/marches/campaign','castle',{kind:'castle',targetId:'odawara',tactic:'balanced',troops:1000,campaignId:'campaign_one'}],['/field/attack','field',{targetPlayerId:'enemy',targetCastleId:'odawara',tactic:'balanced',troops:1000}],['/roaming/battle','roaming',{encounterId:'ashigaru',unitId:'unit_one',castleId:'odawara',tactic:'balanced',troops:1000,campaignId:'campaign_one',sequence:0}],['/alliance/rally/launch','rally',{operationId:'operation_one'}]])for(const status of ['resolved','cancelled']){
@@ -54,4 +62,3 @@ let tests=0;async function test(name,run){await run();tests++;console.log('PASS 
  });
  console.log(`Travel bridge: ${tests} scenarios passed; no live requests.`);
 })().catch(error=>{console.error(error);process.exitCode=1;});
-

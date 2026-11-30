@@ -31,7 +31,7 @@ test('departure escrows every soldier and cost without battle, capture, reward o
   assert.equal(g.state.troops,before.troops-1500);assert.equal(g.state.resources.rice,before.resources.rice-preview.foodCost);assert.equal(g.state.command,before.command-1);
   assert.equal(g.state.castles[id].owner,before.castles[id].owner);assert.deepEqual(g.state.stats,before.stats);assert.equal(g.state.lastBattle,null);assert.equal(g.state.marchHistory.length,0);
   assert.deepEqual(g.state.progress,before.progress);assert.equal(g.income().upkeep,beforeUpkeep);
-  const after=stableSave(g),again=g.departAttack(id,'balanced',1500);assert(again.idempotent);assert.equal(stableSave(g),after);assert.equal(g.departAttack(id,'assault',1500).code,'OFFICER_MARCHING');assert.equal(g.attack(id,'balanced',300).ok,false);
+  const after=stableSave(g),again=g.departAttack(id,'balanced',1500);assert(again.idempotent);assert.equal(stableSave(g),after);assert.equal(g.departAttack(id,'assault',1500).code,'TARGET_MARCHING');assert.equal(g.attack(id,'balanced',300).ok,false);
 });
 
 test('arrival occurs on the exact simulated boundary once and returns survivors',()=>{
@@ -134,4 +134,3 @@ test('covert hiring includes traveling parties and cycle cancellation returns al
 });
 
 console.log(`Travel engine: ${tests} tests passed.`);
-
