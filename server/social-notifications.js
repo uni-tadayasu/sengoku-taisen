@@ -47,6 +47,11 @@ export function socialNotificationStatement(db,event,now,gate='1=1',args=[]){
 
 export function socialNotificationAccess(alias='n'){
  const pair=`((f.user_a=${alias}.user_id AND f.user_b=${alias}.actor_id) OR (f.user_b=${alias}.user_id AND f.user_a=${alias}.actor_id))`;
+ // The named subquery keeps the complete consent proof inside its own SELECT.
+ // Repeating that proof inline under the recipient/delivery EXISTS exceeds
+ // D1's expression depth; every live role and consent check still runs here.
+ const reaccession=`EXISTS(WITH current_consent AS (SELECT c.id,c.target_id,c.requester_id,c.revision,c.status FROM court_reaccession_consents c WHERE ${consentValidSql('c')})
+  SELECT 1 FROM current_consent c WHERE c.id=${alias}.source_id AND c.target_id=${alias}.user_id AND c.requester_id=${alias}.actor_id AND c.revision=${alias}.source_revision AND c.status='pending')`;
  return `${active(alias+'.user_id')} AND ${active(alias+'.actor_id')} AND (${alias}.actor_id IS NULL OR ${alias}.user_id<>${alias}.actor_id)
  AND (${alias}.audience='person' OR EXISTS(SELECT 1 FROM guild_members gm JOIN guilds g ON g.id=gm.guild_id WHERE gm.user_id=${alias}.user_id AND gm.guild_id=${alias}.guild_id AND COALESCE((SELECT epoch FROM voice_membership_epochs WHERE user_id=gm.user_id),0)=${alias}.membership_epoch
   AND (${alias}.audience='member' OR (g.owner_id=gm.user_id AND ${alias}.role_stamp='owner:'||gm.user_id) OR (${alias}.audience='officer' AND EXISTS(SELECT 1 FROM guild_officers go WHERE go.user_id=gm.user_id AND go.guild_id=gm.guild_id AND ${alias}.role_stamp='officer:'||go.appointed_at)))))
@@ -62,7 +67,7 @@ export function socialNotificationAccess(alias='n'){
   AND EXISTS(SELECT 1 FROM guild_members gm WHERE gm.user_id=w.actor_id AND gm.guild_id=w.guild_id AND COALESCE((SELECT epoch FROM voice_membership_epochs WHERE user_id=gm.user_id),0)=w.actor_epoch))
  WHEN ${alias}.kind IN ('trade-offer','trade-accepted','trade-rejected','trade-cancelled') THEN EXISTS(SELECT 1 FROM trades t WHERE t.id=${alias}.source_id AND (t.sender_id=${alias}.user_id OR t.recipient_id=${alias}.user_id)
   AND t.status=CASE ${alias}.kind WHEN 'trade-offer' THEN 'pending' WHEN 'trade-accepted' THEN 'accepted' WHEN 'trade-rejected' THEN 'rejected' ELSE 'cancelled' END)
- WHEN ${alias}.kind='court-reaccession-request' THEN EXISTS(SELECT 1 FROM court_reaccession_consents c WHERE c.id=${alias}.source_id AND c.target_id=${alias}.user_id AND c.requester_id=${alias}.actor_id AND c.revision=${alias}.source_revision AND c.status='pending' AND ${consentValidSql('c')})
+ WHEN ${alias}.kind='court-reaccession-request' THEN ${reaccession}
  WHEN ${alias}.kind IN ('court-negotiation-proposed','court-negotiation-countered','court-negotiation-accepted','court-negotiation-rejected','court-negotiation-cancelled') THEN EXISTS(SELECT 1 FROM court_negotiations c WHERE c.id=${alias}.source_id AND c.revision=${alias}.source_revision AND ((c.lord_id=${alias}.user_id AND c.warrior_id=${alias}.actor_id) OR (c.warrior_id=${alias}.user_id AND c.lord_id=${alias}.actor_id))
   AND c.status=CASE ${alias}.kind WHEN 'court-negotiation-accepted' THEN 'accepted' WHEN 'court-negotiation-rejected' THEN 'rejected' WHEN 'court-negotiation-cancelled' THEN 'cancelled' ELSE 'pending' END)
  WHEN ${alias}.kind='court-vassal-ended' THEN EXISTS(SELECT 1 FROM court_vassal_endings e WHERE e.negotiation_id=${alias}.source_id AND ((e.lord_id=${alias}.user_id AND e.vassal_id=${alias}.actor_id) OR (e.vassal_id=${alias}.user_id AND e.lord_id=${alias}.actor_id)))

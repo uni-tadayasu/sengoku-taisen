@@ -13,11 +13,11 @@ const LABELS = {gold:'金銭',rice:'兵糧',wood:'木材',stone:'石材'};
 const zero = () => ({production:{gold:0,rice:0,wood:0,stone:0},constructionCostPercent:0,recruitCostPercent:0});
 const CHANGED = '全拠点の天下令・身分・保存が更新されました。最新の案を確認してください。';
 const ACCESS = '天下令を決められるのは、現在の上皇・法皇本人だけです。';
-const HOLDER = `SELECT r.* FROM court_retirement_holders r WHERE r.retired_at<=?
+const HOLDER = `SELECT r.* FROM court_retirement_holders r WHERE r.source<>'secondary' AND r.retired_at<=?
  AND (r.ordained_at IS NULL OR r.ordained_at<=?)
  AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=r.user_id AND b.active=1)
  AND NOT EXISTS(SELECT 1 FROM player_expulsions e WHERE e.user_id=r.user_id AND e.pending=1)
- ORDER BY r.retired_at,r.user_id LIMIT 1`;
+ ORDER BY (r.kind='cloistered-emperor') DESC,r.retired_at,r.user_id LIMIT 1`;
 
 export const WORLD_RULE_CATEGORIES = [
  {id:'economy',name:'生産方針',options:[

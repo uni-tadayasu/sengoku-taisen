@@ -9,11 +9,11 @@ const NAMES={gold:'金銭',rice:'兵糧',wood:'木材',stone:'石材',magatama:'
 const CAP=GameEngine.ASSET_CAP;
 const ACCESS='全国徴税を行えるのは、現在の法皇本人だけです。';
 const CHANGED='法皇・徴税対象・資産の状態が変わりました。最新の見積を確認してください。';
-const HOLDER_WHERE=`r.retired_at<=? AND (r.ordained_at IS NULL OR r.ordained_at<=?)
+const HOLDER_WHERE=`r.source<>'secondary' AND r.retired_at<=? AND (r.ordained_at IS NULL OR r.ordained_at<=?)
  AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=r.user_id AND b.active=1)
  AND NOT EXISTS(SELECT 1 FROM player_expulsions e WHERE e.user_id=r.user_id AND e.pending=1)`;
-const CURRENT_SQL=`SELECT r.* FROM court_retirement_holders r WHERE ${HOLDER_WHERE} ORDER BY r.retired_at,r.user_id LIMIT 1`;
-const CURRENT_ID_SQL=`SELECT json_array(r.user_id,r.succession_id,r.kind) FROM court_retirement_holders r WHERE ${HOLDER_WHERE} ORDER BY r.retired_at,r.user_id LIMIT 1`;
+const CURRENT_SQL=`SELECT r.* FROM court_retirement_holders r WHERE ${HOLDER_WHERE} ORDER BY (r.kind='cloistered-emperor') DESC,r.retired_at,r.user_id LIMIT 1`;
+const CURRENT_ID_SQL=`SELECT json_array(r.user_id,r.succession_id,r.kind) FROM court_retirement_holders r WHERE ${HOLDER_WHERE} ORDER BY (r.kind='cloistered-emperor') DESC,r.retired_at,r.user_id LIMIT 1`;
 const GATE='EXISTS(SELECT 1 FROM insei_tax_requests WHERE actor_id=? AND request_id=? AND commit_token=?)';
 const zero=()=>Object.fromEntries(KEYS.map(key=>[key,0]));
 const path=key=>key==='magatama'?'$.state.magatama':'$.state.resources.'+key;

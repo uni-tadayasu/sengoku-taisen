@@ -1,3 +1,4 @@
+import {canAdminAll} from './operator-access.js';
 // Appointed court offices never confer account or staff privileges.
 // A revision binds each confirmation to the complete six-seat directory.
 import {courtEstateSnapshotStatements} from './court-estate-ledger.js';
@@ -19,12 +20,12 @@ const ALL_PLAYERS_TARGET='ps.save_json IS NOT NULL AND NOT EXISTS(SELECT 1 FROM 
 const GATE='EXISTS(SELECT 1 FROM court_office_requests WHERE actor_id=? AND request_id=? AND commit_token=?)';
 const castleName=id=>globalThis.SENGOKU_DATA?.castles?.find(c=>c.id===id)?.name||id;
 const person=row=>({id:row.user_id||row.id,name:row.name,homeCastleId:row.home,homeCastleName:castleName(row.home)});
-function requireAdmin(ctx){if(!ctx.user.is_admin)ctx.helpers.fail(403,'ADMIN_REQUIRED','太政官の任命・解任は、運営の太政大臣だけが行えます。');}
+function requireAdmin(ctx){if(!canAdminAll(ctx.user))ctx.helpers.fail(403,'ADMIN_REQUIRED','太政官の任命・解任は、運営の太政大臣だけが行えます。');}
 const appointmentScope=authority=>authority==='cloistered-emperor'?'all-players':'external';
 const targetFilter=(ctx,access)=>access.officeAuthority.kind==='cloistered-emperor'?{sql:ALL_PLAYERS_TARGET,args:[ctx.user.id]}:{sql:TARGET,args:[]};
 async function authorizeManager(ctx,access){
  if(ctx.path==='/admin/court/offices')requireAdmin(ctx);
- if(ctx.user.is_admin){access.officeAuthority={kind:'chancellor'};return;}
+ if(canAdminAll(ctx.user)){access.officeAuthority={kind:'chancellor'};return;}
  const holder=await stmt(ctx.db,"SELECT succession_id,ordained_at FROM court_retirement_holders WHERE user_id=? AND kind='cloistered-emperor'",ctx.user.id).first();
  if(!holder)ctx.helpers.fail(403,'COURT_OFFICE_AUTHORITY_REQUIRED','任命官職の任命・解任は、太政大臣または在任中の法皇が行えます。');
  // Sento residence alone includes unordained retired emperors. Bind the

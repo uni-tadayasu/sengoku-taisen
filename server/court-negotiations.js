@@ -19,7 +19,8 @@ const unexpelled=id=>`NOT EXISTS(SELECT 1 FROM player_expulsions ne WHERE ne.use
 // Sento home alone grants negotiation authority. Only server time is inlined.
 const sqlTime=now=>{if(!Number.isSafeInteger(now)||now<0)throw Error('Invalid negotiation time');return String(now);};
 const retiredLordEligible=(id,at)=>`EXISTS(SELECT 1 FROM court_retirement_holders nr WHERE nr.user_id=${id} AND nr.kind IN ('retired-emperor','cloistered-emperor') AND nr.retired_at<=${at} AND (nr.ordained_at IS NULL OR nr.ordained_at<=${at}))`;
-const lordEligible=(id,at)=>`(EXISTS(SELECT 1 FROM court_lineages nl WHERE nl.user_id=${id}) OR ${retiredLordEligible(id,at)}) AND ${active(id)} AND ${saved(id)} AND ${unexpelled(id)} AND NOT EXISTS(SELECT 1 FROM court_vassals nv WHERE nv.vassal_id=${id})`;
+const muromachiSubject=id=>`EXISTS(SELECT 1 FROM muromachi_subjects ms JOIN secondary_operator_state so ON so.user_id=ms.lord_id AND so.term_id=ms.term_id WHERE ms.target_id=${id})`;
+const lordEligible=(id,at)=>`(EXISTS(SELECT 1 FROM court_lineages nl WHERE nl.user_id=${id}) OR ${retiredLordEligible(id,at)}) AND ${active(id)} AND ${saved(id)} AND ${unexpelled(id)} AND NOT ${muromachiSubject(id)} AND NOT EXISTS(SELECT 1 FROM court_vassals nv WHERE nv.vassal_id=${id})`;
 const warriorEligible=id=>`${active(id)} AND ${unexpelled(id)}
  AND NOT EXISTS(SELECT 1 FROM court_lineages nl WHERE nl.user_id=${id})
  AND NOT EXISTS(SELECT 1 FROM court_retained_memberships nm WHERE nm.user_id=${id})
@@ -28,7 +29,8 @@ const warriorEligible=id=>`${active(id)} AND ${unexpelled(id)}
  AND NOT EXISTS(SELECT 1 FROM deputy_operator_state nd WHERE nd.user_id=${id})
  AND ${id}<>COALESCE((SELECT value FROM settings WHERE key='adminUserId'),'')
  AND NOT EXISTS(SELECT 1 FROM court_vassals nv WHERE nv.vassal_id=${id} OR nv.lord_id=${id})
- AND EXISTS(SELECT 1 FROM player_saves ns WHERE ns.user_id=${id} AND ns.save_json IS NOT NULL AND COALESCE(json_extract(ns.save_json,'$.state.gameOver'),0)=0 AND json_extract(ns.save_json,'$.state.home') NOT IN ('edo','kyoto_gosho','kagoshima','sento_gosho'))
+ AND NOT ${muromachiSubject(id)}
+ AND EXISTS(SELECT 1 FROM player_saves ns WHERE ns.user_id=${id} AND ns.save_json IS NOT NULL AND COALESCE(json_extract(ns.save_json,'$.state.gameOver'),0)=0 AND json_extract(ns.save_json,'$.state.home') NOT IN ('edo','kyoto_gosho','kagoshima','sento_gosho','muromachi_dono'))
  AND NOT EXISTS(SELECT 1 FROM castle_residents nr JOIN castle_seats nc ON nc.castle_id=nr.castle_id WHERE nr.user_id=${id} AND nc.lord_user_id IS NOT NULL AND nc.lord_user_id<>${id})`;
 const selectSql=now=>`SELECT n.*,nl.name AS lord_name,nw.name AS warrior_name,nw.clan AS warrior_clan,cl.house_id,cl.imperial_house_name,
  (${lordEligible('n.lord_id',sqlTime(now))}) AS lord_eligible,(${warriorEligible('n.warrior_id')} AND ${shogunateServiceAllowedSql('n.lord_id','n.warrior_id')}) AS warrior_eligible
@@ -39,11 +41,14 @@ const selectSql=now=>`SELECT n.*,nl.name AS lord_name,nw.name AS warrior_name,nw
 export function courtRelationsSql(id){
  return `json_object('suzerain',json((SELECT json_object('id',cr_person.id,'name',cr_person.name,'houseId',cl.house_id,'imperialHouseName',cl.imperial_house_name) FROM court_vassals v JOIN users cr_person ON cr_person.id=v.lord_id LEFT JOIN court_lineages cl ON cl.user_id=cr_person.id WHERE v.vassal_id=${id} AND ${active('cr_person.id')} AND ${shogunateServiceAllowedSql('v.lord_id','v.vassal_id')})),
  'vassals',json(COALESCE((SELECT json_group_array(json(p.person)) FROM (SELECT json_object('id',cr_person.id,'name',cr_person.name,'clan',cr_person.clan) AS person FROM court_vassals v JOIN users cr_person ON cr_person.id=v.vassal_id WHERE v.lord_id=${id} AND ${active('cr_person.id')} AND ${shogunateServiceAllowedSql('v.lord_id','v.vassal_id')} ORDER BY v.created_at,v.vassal_id LIMIT 50) p),'[]')),
- 'vassalCount',(SELECT COUNT(*) FROM court_vassals v JOIN users cr_person ON cr_person.id=v.vassal_id WHERE v.lord_id=${id} AND ${active('cr_person.id')} AND ${shogunateServiceAllowedSql('v.lord_id','v.vassal_id')}))`;
+ 'vassalCount',(SELECT COUNT(*) FROM court_vassals v JOIN users cr_person ON cr_person.id=v.vassal_id WHERE v.lord_id=${id} AND ${active('cr_person.id')} AND ${shogunateServiceAllowedSql('v.lord_id','v.vassal_id')}),
+ 'muromachiSuzerain',json((SELECT json_object('id',mp.id,'name',mp.name) FROM muromachi_subjects ms JOIN secondary_operator_state so ON so.user_id=ms.lord_id AND so.term_id=ms.term_id JOIN users mp ON mp.id=ms.lord_id WHERE ms.target_id=${id} AND ${active('mp.id')})),
+ 'muromachiVassals',json(COALESCE((SELECT json_group_array(json(p.person)) FROM (SELECT json_object('id',mp.id,'name',mp.name,'clan',mp.clan) AS person FROM muromachi_subjects ms JOIN secondary_operator_state so ON so.user_id=ms.lord_id AND so.term_id=ms.term_id JOIN users mp ON mp.id=ms.target_id WHERE ms.lord_id=${id} AND ${active('mp.id')} ORDER BY ms.created_at,ms.target_id LIMIT 50)p),'[]')),
+ 'muromachiVassalCount',(SELECT COUNT(*) FROM muromachi_subjects ms JOIN secondary_operator_state so ON so.user_id=ms.lord_id AND so.term_id=ms.term_id JOIN users mp ON mp.id=ms.target_id WHERE ms.lord_id=${id} AND ${active('mp.id')}))`;
 }
 export function publicCourtRelations(row){
- const value=row?.court_relations_json?JSON.parse(row.court_relations_json):null,s=value?.suzerain;
- return {suzerain:s?{id:s.id,name:s.name,houseName:HOUSES[s.houseId]||null,imperialHouseName:s.imperialHouseName||null}:null,vassals:value?.vassals||[],vassalCount:Number(value?.vassalCount)||0};
+ const value=row?.court_relations_json?JSON.parse(row.court_relations_json):null,s=value?.muromachiSuzerain||value?.suzerain;
+ return {suzerain:s?{id:s.id,name:s.name,houseName:HOUSES[s.houseId]||null,imperialHouseName:s.imperialHouseName||null}:null,vassals:[...(value?.muromachiVassals||[]),...(value?.vassals||[])].slice(0,50),vassalCount:(Number(value?.vassalCount)||0)+(Number(value?.muromachiVassalCount)||0)};
 }
 function dto(row,viewer){
  const pending=row.status==='pending',opponent=row.offered_by!==viewer,eligible=!!row.lord_eligible&&!!row.warrior_eligible;

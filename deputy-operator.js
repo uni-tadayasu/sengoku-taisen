@@ -28,7 +28,7 @@ function create(options={}){
  let root=null,lastHTML='',stamp='',epoch=0,sequence=0,disposed=false;
  const empty=()=>({authorized:false,ownerId:null,revision:0,deputy:null,loaded:false,loading:false,sending:false,query:'',results:[],confirm:null,pending:null,error:'',status:''});
  let state=empty();
- const context=()=>{const u=getUser(),c=getContext();return{ownerId:u?.id?String(u.id):null,allowed:!!u?.id&&u.isAdmin===true&&u.isBanned!==true,stamp:JSON.stringify([u?.id||null,u?.isAdmin===true,u?.isBanned===true,c?.epoch??null,c?.privilegeEpoch??null])};};
+ const context=()=>{const u=getUser(),c=getContext();return{ownerId:u?.id?String(u.id):null,allowed:!!u?.id&&(u.isAdmin===true||u.isSecondaryOperator===true)&&u.canOperate!==false&&u.isBanned!==true,stamp:JSON.stringify([u?.id||null,u?.isAdmin===true,u?.isSecondaryOperator===true,u?.isBanned===true,c?.epoch??null,c?.privilegeEpoch??null])};};
  const key=owner=>STORE+encodeURIComponent(owner);
  function validPending(record,owner){const p=person(record?.target),b=record?.body;if(record?.ownerId!==owner||!p||p.id===owner||p.isAdmin||!b||!ID.test(String(b.requestId||''))||b.targetPlayerId!==p.id||!['appoint','dismiss'].includes(b.action)||!count(b.expectedRevision))return null;return{ownerId:owner,target:p,body:{targetPlayerId:p.id,action:b.action,requestId:b.requestId,expectedRevision:b.expectedRevision}};}
  function readPending(owner){try{return validPending(JSON.parse(storage.getItem(key(owner))||'null'),owner);}catch{return null;}}

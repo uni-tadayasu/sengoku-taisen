@@ -1,3 +1,4 @@
+import {canAdminAll} from './operator-access.js';
 // The Emperor nominates an eligible royal; only the Chancellor can
 // certify that nomination and atomically perform the completed abdication.
 import {courtImperialAppointmentCandidateSql,courtImperialAppointmentTermSql,courtImperialMemberTerm,isCourtImperialFamily} from './court-lineage.js';
@@ -24,7 +25,7 @@ async function emperor(ctx){
  return access;
 }
 function admin(ctx){
- if(!ctx.user.is_admin)ctx.helpers.fail(403,'ADMIN_REQUIRED','皇位継承を認証・却下できるのは、太政大臣だけです。');
+ if(!canAdminAll(ctx.user))ctx.helpers.fail(403,'ADMIN_REQUIRED','皇位継承を認証・却下できるのは、太政大臣だけです。');
  return ctx.helpers.roleCommitGuard(ctx.user);
 }
 async function checkAccess(ctx,guard){
@@ -77,7 +78,7 @@ async function directory(ctx,isAdmin){
  ]);
  if(!rows(result[0]).length){await checkAccess(ctx,access.guard);ctx.helpers.fail(409,'COURT_SUCCESSION_ACCESS_CHANGED',ACCESS_MESSAGE);}
  const pending=rows(result[1]),history=rows(result[2]),shown=history.slice(0,20);register(ctx,access.guard,[...pending,...shown]);
- const capacity=await courtRetirementCapacity(ctx.db),retirementPreview=pending[0]?.retirement_json?JSON.parse(pending[0].retirement_json):capacity.shared.available?{kind:'retired-emperor',title:'上皇'}:{kind:'imperial',title:'皇族'},common={ok:true,approvalRequired:true,capacity,retirementPreview,history:shown.map(dto),historyHasMore:history.length>20,serverNow:iso(ctx.now)};
+ const capacity=await courtRetirementCapacity(ctx.db),retirementPreview=pending[0]?.retirement_json?JSON.parse(pending[0].retirement_json):capacity.retired.available?{kind:'retired-emperor',title:'上皇'}:{kind:'imperial',title:'皇族'},common={ok:true,approvalRequired:true,capacity,retirementPreview,history:shown.map(dto),historyHasMore:history.length>20,serverNow:iso(ctx.now)};
  if(isAdmin)return{...common,canApprove:true,pending:pending.map(dto)};
  return{...common,canNominate:true,canAbdicate:false,sourceAppointmentToken:access.token,pending:pending[0]?dto(pending[0]):null,candidates:rows(result[3]).map(row=>({id:row.id,name:row.name,termId:row.term_id,memberKind:row.member_kind,requiresAccessionConsent:!!row.retirement_kind,retirementKind:row.retirement_kind||null,imperialHouseName:row.imperial_house_name||null,homeCastleId:row.home,homeCastleName:globalThis.SENGOKU_DATA.castles.find(c=>c.id===row.home)?.name||row.home}))};
 }

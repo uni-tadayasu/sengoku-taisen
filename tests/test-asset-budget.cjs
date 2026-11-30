@@ -263,7 +263,12 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // Measured: 4,368,176 raw / 1,188,684 gzip, +64,385 / +5,436 over v5.54.1
 // (1.5% / 0.46%), all in the stylesheet; no media or dependencies are added.
 // Keep under 1.2 KB raw / 1 KB gzip headroom. Bytes are not a latency claim.
-const rawBudget=4369300,gzipBudget=1189600;
+// v5.56 adds Muromachi authority, eight unlimited facilities, timed production,
+// the retired-emperor screen and appointment controls on the v5.55 renderer.
+// Measured: 4443199 raw / 1204539 gzip, +75023 / +15855 bytes
+// over v5.55. The on-demand SVG crest is separate; no runtime dependency added.
+// Keep modest measured headroom without claiming device loading latency.
+const rawBudget=4444500,gzipBudget=1205500;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');

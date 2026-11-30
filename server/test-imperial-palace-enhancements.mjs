@@ -64,11 +64,13 @@ try{
   const current=await lease(h,retired),body={deviceId:retired.deviceId,revision:current.revision,save:current.save,maintenanceRevision:current.maintenanceAuthority.revision,courtEstateProof:oldProjection.proof};
   const rejected=(await h.api('/sync',{method:'PUT',token:retired.token,body,expected:409})).data;assert.equal(rejected.error.code,'COURT_ESTATE_REFRESH_REQUIRED');
  });
- await scope('ordination retains the same inherited stats while royal fallback receives neither residence nor enhancements',async h=>{
+ await scope('ordination retains inherited stats and frees the independent upper seat; an occupied upper seat still causes royal fallback',async h=>{
   const{admin,retired,successor}=await setup(h),before=engine(await snapshot(h,retired)).courtEstateCombatEffects();await ordain(h,retired);const cloistered=await snapshot(h,retired);assert.equal(cloistered.user.isSento,true);assert.deepEqual(engine(cloistered).courtEstateCombatEffects(),before);
   assert.equal((await h.api('/court/estate',{token:retired.token,expected:403})).data.error.code,'COURT_ESTATE_REQUIRED');
   const third=await fixture(h,'仙洞検証の次代',{staff:true,startCastle:'odawara'}),nomination=await nominateSuccessor(h,successor,third);await certifySuccessor(h,admin,nomination.nomination);
-  const returned=await snapshot(h,successor);assert.equal(returned.entitlements.sentoGosho,false);assert.notEqual(returned.save.state.home,'sento_gosho');assert.equal(engine(returned).courtEstateCombatEffects(),null);assert(!returned.courtEstateProjection?.enhancementWindows?.length);
+  const independent=await snapshot(h,successor);assert.equal(independent.entitlements.sentoGosho,true);assert.equal(independent.save.state.home,'sento_gosho');assert.notEqual(engine(independent).courtEstateCombatEffects(),null);
+  const fourth=await fixture(h,'仙洞検証の第四代',{staff:true,startCastle:'yonezawa'}),nextNomination=await nominateSuccessor(h,third,fourth);await certifySuccessor(h,admin,nextNomination.nomination);
+  const returned=await snapshot(h,third);assert.equal(returned.entitlements.sentoGosho,false);assert.notEqual(returned.save.state.home,'sento_gosho');assert.equal(engine(returned).courtEstateCombatEffects(),null);assert(!returned.courtEstateProjection?.enhancementWindows?.length);
  });
  await scope('untrusted save flags cannot acquire Sento or change the verified return address',async h=>{
   const{retired}=await setup(h),p=await fixture(h,'仙洞を自己申告する一般領主',{startCastle:'yonezawa'}),ordinary=await lease(h,p),forged=structuredClone(ordinary.save);forged.state.home='sento_gosho';forged.state.cycle.home='sento_gosho';forged.state.castles.sento_gosho.owner=forged.state.clan;forged.state.isSento=true;forged.state.isRetiredEmperor=true;

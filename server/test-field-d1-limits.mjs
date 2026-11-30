@@ -3,6 +3,7 @@ import {spawnSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {harness,settleFieldMarch} from './test-support.mjs';
 import {fixture,post,row,save,makeImperial,nominateSuccessor,certifySuccessor} from './test-court-support.mjs';
+import {GameEngine} from './game-runtime.js';
 
 // Compile the real request SQL under the documented D1 limits, including
 // nested schema views. Node's default SQLite limits are much more permissive.
@@ -25,9 +26,16 @@ function snapshotTables(h){
 }
 const get=async(h,p,path)=>(await h.api(path,{token:p?.token})).data;
 const lease=async(h,p)=>(await h.api('/sync/lease',post(p,{deviceId:p.deviceId}))).data;
-async function sovereign(h,{deputy=false}={}){
+async function sovereign(h,{deputy=false,secondary=false}={}){
  const admin=await fixture(h,'出陣通信検証の太政大臣',{admin:true});
- const actor=await fixture(h,'出陣通信検証の法皇',{startCastle:'inuyama',...(deputy?{score:35000}:{})});
+ const actor=await fixture(h,secondary?'出陣通信検証の上皇':'出陣通信検証の法皇',{startCastle:'inuyama',...(deputy?{score:35000}:{})});
+ if(secondary){
+  const current=await get(h,admin,'/admin/secondary-operator');
+  await h.api('/admin/secondary-operator',post(admin,{targetPlayerId:actor.user.id,action:'appoint',expectedRevision:current.revision,requestId:crypto.randomUUID()}));
+  const appointed=await lease(h,actor);assert.equal(appointed.user.isSecondaryOperator,true);assert.equal(appointed.user.isSento,false);assert.equal(appointed.save.state.home,'muromachi_dono');
+  const field=await get(h,actor,'/field/me');assert.equal(field.attack.unitType,'kuge');assert.equal(field.attack.unitName,'公家');assert.equal(field.attack.attackMultiplier,2);
+  return{admin,actor};
+ }
  if(deputy){
   const current=await get(h,admin,'/admin/deputy');
   await h.api('/admin/deputy',post(admin,{targetPlayerId:actor.user.id,action:'appoint',expectedRevision:current.revision,requestId:crypto.randomUUID()}));
@@ -56,18 +64,18 @@ const originalFetch=globalThis.fetch;globalThis.fetch=async()=>{throw Error('Fie
 const originalRandom=crypto.getRandomValues;
 crypto.getRandomValues=function(value){return value instanceof Uint32Array&&value.length===1?value.fill(0):originalRandom.call(crypto,value);};
 try{
- for(const deputy of [false,true]){
+ for(const role of [{name:'cloistered'},{name:'cloistered-deputy',deputy:true},{name:'muromachi-secondary',secondary:true}]){
   const h=harness();
   try{
-   const{admin,actor}=await sovereign(h,{deputy});
+   const{deputy=false,secondary=false}=role,{admin,actor}=await sovereign(h,role);
    const region=globalThis.SENGOKU_DATA.regionConquest.regions.find(item=>item.region==='東海');
    const defender=await fixture(h,'統一地域を守る任命中納言',{startCastle:'kiyosu',holdings:region.castleIds});
    h.sql.prepare('INSERT INTO court_office_appointments(office_id,user_id,appointment_token,appointed_by,appointed_at) VALUES(?,?,?,?,?)').run('chunagon',defender.user.id,crypto.randomUUID(),admin.user.id,h.now);
    const target=(await get(h,actor,'/field?limit=100')).targets.find(item=>item.playerId===defender.user.id&&item.targetCastleId==='okazaki');
    assert(target);assert.equal(target.attackable,true);assert.equal(target.regionProtected,true);assert.equal(target.capturable,true);assert.equal(target.battleMode,'capture');
-   assert.equal((await get(h,actor,'/court/retirement')).retirement.kind,'cloistered-emperor');
+   assert.equal((await get(h,actor,'/court/retirement')).retirement.kind,secondary?'retired-emperor':'cloistered-emperor');
    const body={targetPlayerId:defender.user.id,targetCastleId:'okazaki',troops:3000,tactic:'balanced',requestId:crypto.randomUUID(),deviceId:actor.deviceId,expectedRevision:row(h,actor).revision};
-   const scenario={name:deputy?'cloistered-deputy':'cloistered',tables:snapshotTables(h),operations:[]};scenarios.push(scenario);
+   const scenario={name:role.name,tables:snapshotTables(h),operations:[]};scenarios.push(scenario);
    h.beforeStatement=(sql,params)=>{capture(sql,params);scenario.operations.push({batch:false,statements:[{sql,params}]});};
    h.beforeBatch=items=>{
     if(items.some(item=>item.sql.startsWith('INSERT INTO battle_marches')))departures++;
@@ -83,6 +91,13 @@ try{
    assert.equal(retry.idempotent,true);assert.equal(retry.march.id,departure.march.id);assert.deepEqual(row(h,actor),reservedRow,'Departure replay cannot reserve troops or charge food twice');
    const battle=await settleFieldMarch(h,actor,departure);
    assert.equal(battle.won,true);assert.equal(battle.battleMode,'capture');assert.equal(battle.capture.captured,true);assert.equal(battle.capture.kind,'territory');assert(battle.defenderLost.troops>0);assert(battle.durability);assert(battle.loot.gold>0);
+   if(secondary){
+    const profile=JSON.parse(record.payload_json).attackProfile,ranks=[.9,.95,1,1.08,1.16,1.25,1.35,1.5],names=['D','C','B','A','S','SS','SSS','U'];
+    assert.equal(profile.kugeMultiplier,2);
+    const scores=profile.army.map(id=>(Math.max(...names.map((rank,i)=>profile.officerVariants.includes(id+':'+rank)?ranks[i]:0))||1)*GameEngine.officerCombatFactor(profile,id)),rankPower=profile.army.length?Math.round(scores.reduce((total,power)=>total+power,0)/profile.army.length*1000)/1000:.75;
+    const ordinary=body.troops*(.7+.5*profile.morale/100)*(1+profile.tech.discipline*.06+profile.tech.gunnery*.05)*rankPower*(1+(profile.palaceCombatEffects?.military||0));
+    assert.equal(battle.analysis.attackPower,Math.max(1,Math.round(ordinary*2)),'Muromachi nobles apply exactly twice the otherwise identical soldier power');
+   }
    const defended=save(h,defender).state;
    assert.equal(defended.home,'kiyosu');assert.deepEqual(defended.cycle.protectedRegions,['東海']);
    assert(defended.cycle.releasedCastles.includes('okazaki'));assert.equal(save(h,actor).state.castles.okazaki.owner,save(h,actor).state.clan);
@@ -92,19 +107,19 @@ try{
    assert.equal(receipt.idempotent,true);assert.equal(receipt.battle.id,battle.id);assert.deepEqual(row(h,actor),actorReceipt);assert.deepEqual(row(h,defender),defenderReceipt);
    assert.equal(h.sql.prepare('SELECT COUNT(*) AS n FROM field_requests WHERE actor_id=? AND request_id=?').get(actor.user.id,body.requestId).n,1);
    assert.equal(h.sql.prepare('SELECT COUNT(*) AS n FROM field_battles WHERE id=?').get(battle.id).n,1);
-   assert.equal(save(h,actor).state.home,'sento_gosho');if(deputy)assert.equal(save(h,actor).state.castles.kagoshima.owner,save(h,actor).state.clan);
+   assert.equal(save(h,actor).state.home,secondary?'muromachi_dono':'sento_gosho');if(deputy)assert.equal(save(h,actor).state.castles.kagoshima.owner,save(h,actor).state.clan);
    scenario.expected=[
     {sql:'SELECT * FROM player_saves WHERE user_id IN (?,?) ORDER BY user_id',params:[actor.user.id,defender.user.id]},
     {sql:'SELECT * FROM battle_marches WHERE id=?',params:[departure.march.id]},
     {sql:'SELECT * FROM field_battles WHERE id=?',params:[battle.id]},
     {sql:'SELECT * FROM field_requests WHERE actor_id=? AND request_id=?',params:[actor.user.id,body.requestId]}
    ].map(query=>({...query,rows:h.sql.prepare(query.sql).all(...query.params)}));
-   checks++;console.log('PASS '+(deputy?'Kagoshima-retaining ':'')+'cloistered sovereign captures a unified office-holder territory and replays without duplicate transfers or charges');
+   checks++;console.log('PASS '+(secondary?'Muromachi sovereign with double-power nobles':deputy?'Kagoshima-retaining cloistered sovereign':'cloistered sovereign')+' captures a unified office-holder territory and replays without duplicate transfers or charges');
   }finally{calls+=h.calls;h.close();}
  }
 }finally{globalThis.fetch=originalFetch;crypto.getRandomValues=originalRandom;}
 
-assert.equal(departures,2);assert.equal(arrivals,2);
+assert.equal(departures,3);assert.equal(arrivals,3);
 const migrations=JSON.parse(readFileSync(new URL('./drizzle/meta/_journal.json',import.meta.url),'utf8')).entries.map(entry=>readFileSync(new URL('./drizzle/'+entry.tag+'.sql',import.meta.url),'utf8'));
 const python=spawnSync('python3',['-c',`
 import json, sqlite3, sys

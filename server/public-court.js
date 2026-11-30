@@ -56,15 +56,15 @@ export async function resolvePublicCourtOffices(db,payload,now=Date.now()){
    EXISTS(SELECT 1 FROM court_retirement_holders c WHERE c.user_id=u.id AND c.ordained_at<=?) AS cloistered_emperor,
    EXISTS(SELECT 1 FROM court_regent g WHERE g.id=1 AND g.user_id=u.id AND g.appointed_at<=?
     AND NOT EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=u.id)) AS regent,
-   EXISTS(SELECT 1 FROM court_vassals v WHERE v.vassal_id=u.id AND v.created_at<=?
+   (EXISTS(SELECT 1 FROM muromachi_subjects ms JOIN secondary_operator_state so ON so.user_id=ms.lord_id AND so.term_id=ms.term_id WHERE ms.target_id=u.id AND NOT EXISTS(SELECT 1 FROM player_bans pb WHERE pb.user_id=ms.lord_id AND pb.active=1)) OR EXISTS(SELECT 1 FROM court_vassals v WHERE v.vassal_id=u.id AND v.created_at<=?
     AND NOT EXISTS(SELECT 1 FROM player_expulsions e WHERE e.user_id=v.vassal_id AND e.pending=1)
     AND ${shogunateServiceAllowedSql('v.lord_id','v.vassal_id')}
-    AND v.lord_id=(SELECT r.user_id FROM court_retirement_holders r
-     WHERE r.kind IN ('retired-emperor','cloistered-emperor') AND r.retired_at<=?
+    AND EXISTS(SELECT 1 FROM court_retirement_holders r
+     WHERE r.user_id=v.lord_id AND r.kind IN ('retired-emperor','cloistered-emperor') AND r.retired_at<=?
       AND (r.ordained_at IS NULL OR r.ordained_at<=?)
       AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=r.user_id AND b.active=1)
       AND NOT EXISTS(SELECT 1 FROM player_expulsions e WHERE e.user_id=r.user_id AND e.pending=1)
-     ORDER BY r.retired_at,r.user_id LIMIT 1)) AS inji
+    ))) AS inji
    FROM users u LEFT JOIN staff_members sm ON sm.user_id=u.id
    WHERE u.id IN (${page.map(()=>'?').join(',')})
     AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=u.id AND b.active=1)`,now,now,now,now,now,now,now,now,now,...page));

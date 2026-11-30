@@ -15,7 +15,8 @@ export const CITY_HONORS=Object.freeze([
 ].map(Object.freeze));
 export const CASTLE_LORD_HONOR=Object.freeze({id:'castle_lord',cityName:'一般拠点',title:'城主の紋章'});
 export const CLOISTERED_EMPEROR_HONOR=Object.freeze({id:'cloistered_emperor',cityName:'法皇',title:'法皇 菊花御紋'});
-const PUBLIC_HONORS=Object.freeze([CLOISTERED_EMPEROR_HONOR,...CITY_HONORS,CASTLE_LORD_HONOR]);
+export const RETIRED_EMPEROR_HONOR=Object.freeze({id:'retired_emperor',cityName:'上皇',title:'上皇 室町御紋'});
+const PUBLIC_HONORS=Object.freeze([RETIRED_EMPEROR_HONOR,CLOISTERED_EMPEROR_HONOR,...CITY_HONORS,CASTLE_LORD_HONOR]);
 const regularCastleIds=JSON.stringify(RESIDENCY_CASTLES.map(castle=>castle.id));
 const SKIP=new Set(['save','state','entitlements','staffBase','appearance','courtOffice','cityHonors']);
 const FIELDS=[
@@ -90,10 +91,10 @@ export async function resolvePublicCityHonors(db,payload,now,{getWorldClock,even
     AND NOT EXISTS(SELECT 1 FROM player_expulsions pe WHERE pe.user_id=u.id AND pe.pending=1)`,
    // The shared retirement view binds the ordination to the certified
    // abdication and excludes a holder who has returned to the throne.
-   `SELECT u.id AS player_id,'cloistered_emperor' AS city_id FROM users u
+   `SELECT u.id AS player_id,CASE WHEN ih.kind='retired-emperor' THEN 'retired_emperor' ELSE 'cloistered_emperor' END AS city_id FROM users u
     JOIN court_retirement_holders ih ON ih.user_id=u.id
-    WHERE u.id IN(SELECT id FROM visible) AND ih.kind='cloistered-emperor'
-    AND ih.retired_at<=? AND ih.ordained_at<=?
+    WHERE u.id IN(SELECT id FROM visible) AND ih.kind IN ('cloistered-emperor','retired-emperor')
+    AND ih.retired_at<=? AND (ih.ordained_at IS NULL OR ih.ordained_at<=?)
     AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=u.id AND b.active=1)
     AND NOT EXISTS(SELECT 1 FROM player_expulsions pe WHERE pe.user_id=u.id AND pe.pending=1)`
   ];

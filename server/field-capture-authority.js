@@ -6,7 +6,7 @@ const houseIds=NOBLE_HOUSES.map(house=>"'"+house.id+"'").join(',');
 export function nobleTerritoryCaptureEligible(user){
  if(!user||user.ban_active||user.expulsion_pending)return false;
  const lineage=publicCourtLineage(user);
- return !!user.is_sento||lineage?.class==='kuge'||lineage?.class==='imperial';
+ return !!user.is_sento||!!user.is_secondary_operator||lineage?.class==='kuge'||lineage?.class==='imperial';
 }
 // Match publicCourtLineage and the verified retirement holder view. Compare
 // false as well as true so identity changes cannot race an accepted battle.

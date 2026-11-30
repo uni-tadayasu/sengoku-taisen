@@ -18,14 +18,14 @@ const term=user=>user.court_retained_term||(kyotoService(user)?user.staff_term||
 export const courtImperialFamilySql=userId=>`(EXISTS(SELECT 1 FROM court_lineages ic_lineage WHERE ic_lineage.user_id=${userId} AND ic_lineage.imperial_house_name IS NOT NULL AND length(trim(ic_lineage.imperial_house_name))>0)
  OR EXISTS(SELECT 1 FROM court_retirement_history ic_history WHERE ic_history.actor_id=${userId}))`;
 export const courtImperialMemberTermSql=userId=>`COALESCE((SELECT COALESCE(ic_staff.term_id,'legacy:'||ic_staff.appointed_at) FROM staff_members ic_staff WHERE ic_staff.user_id=${userId}),(SELECT ic_member.term_id FROM court_retained_memberships ic_member WHERE ic_member.user_id=${userId}))`;
-export const courtImperialCandidateSql=(userId,termSql=null)=>`${courtImperialFamilySql(userId)} AND ${courtImperialMemberTermSql(userId)} IS NOT NULL${termSql?` AND ${courtImperialMemberTermSql(userId)}=${termSql}`:''}`;
+export const courtImperialCandidateSql=(userId,termSql=null)=>`NOT EXISTS(SELECT 1 FROM secondary_operator_state so WHERE so.user_id=${userId}) AND ${courtImperialFamilySql(userId)} AND ${courtImperialMemberTermSql(userId)} IS NOT NULL${termSql?` AND ${courtImperialMemberTermSql(userId)}=${termSql}`:''}`;
 export const isCourtImperialFamily=user=>!!user.imperial_heritage||!!BY_ID[user.court_house_id]&&typeof user.imperial_house_name==='string'&&!!user.imperial_house_name.trim();
 export const courtImperialMemberTerm=user=>user.is_staff?user.staff_term||null:user.court_retained_term||null;
 // A retired sovereign may be invited back without first changing palace
 // membership. This token is only a candidacy proof; it creates no staff role.
 // Voluntary accession continues to use the ordinary membership helpers above.
 export const courtImperialAppointmentTermSql=userId=>`COALESCE(${courtImperialMemberTermSql(userId)},(SELECT 'retirement:'||ic_retired.succession_id FROM court_retirement_holders ic_retired WHERE ic_retired.user_id=${userId}))`;
-export const courtImperialAppointmentCandidateSql=(userId,termSql=null)=>`${courtImperialFamilySql(userId)} AND ${courtImperialAppointmentTermSql(userId)} IS NOT NULL${termSql?` AND ${courtImperialAppointmentTermSql(userId)}=${termSql}`:''}`;
+export const courtImperialAppointmentCandidateSql=(userId,termSql=null)=>`NOT EXISTS(SELECT 1 FROM secondary_operator_state so WHERE so.user_id=${userId}) AND ${courtImperialFamilySql(userId)} AND ${courtImperialAppointmentTermSql(userId)} IS NOT NULL${termSql?` AND ${courtImperialAppointmentTermSql(userId)}=${termSql}`:''}`;
 // Retained-home members enter palace service on coronation. The established
 // staff synchronizer preserves their personal campaign for their abdication.
 export function courtImperialAdmissionStatement(db,userId,memberTerm,appointedBy,now,elapsedMs,gate,args){

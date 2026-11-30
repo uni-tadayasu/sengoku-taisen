@@ -61,3 +61,14 @@
 .voice-person-name .city-honor[data-city-honor="cloistered_emperor"]{--city-honor-size:24px}
 .field-map-owner-identity .city-honor[data-city-honor="cloistered_emperor"]{--city-honor-size:22px}
 @media(max-width:600px){.city-honor[data-city-honor="cloistered_emperor"]{--city-honor-size:28px}.lord-public-name .city-honor[data-city-honor="cloistered_emperor"]{--city-honor-size:32px}.voice-person-name .city-honor[data-city-honor="cloistered_emperor"]{--city-honor-size:24px}.field-map-owner-identity .city-honor[data-city-honor="cloistered_emperor"]{--city-honor-size:22px}}
+
+/* The retired Emperor's Muromachi crest remains between the portrait and name.
+   A fixed square keeps the jeweled openwork sharp without animation or reflow. */
+.city-honor[data-city-honor="retired_emperor"]{--city-honor-size:32px;border-radius:50%;background:transparent}
+.city-honor[data-city-honor="retired_emperor"] img{filter:drop-shadow(0 1px 1px #000c)}
+.city-honor[data-city-honor="retired_emperor"] .city-honor-fallback{border-color:#ffe4a0;background:#162f48;color:#fff1bf;box-shadow:inset 0 0 0 2px #cfb57388}
+.lord-public-name .city-honor[data-city-honor="retired_emperor"]{--city-honor-size:36px}
+.voice-person-name .city-honor[data-city-honor="retired_emperor"]{--city-honor-size:24px}
+.field-map-owner-identity .city-honor[data-city-honor="retired_emperor"]{--city-honor-size:22px}
+@media(max-width:600px){.city-honor[data-city-honor="retired_emperor"]{--city-honor-size:28px}.lord-public-name .city-honor[data-city-honor="retired_emperor"]{--city-honor-size:32px}.voice-person-name .city-honor[data-city-honor="retired_emperor"]{--city-honor-size:24px}.field-map-owner-identity .city-honor[data-city-honor="retired_emperor"]{--city-honor-size:22px}}
+@media(forced-colors:active){.city-honor[data-city-honor="retired_emperor"]{outline:1px solid CanvasText;outline-offset:1px}.city-honor[data-city-honor="retired_emperor"] img{filter:none}}

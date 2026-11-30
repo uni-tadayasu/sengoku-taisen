@@ -47,7 +47,7 @@
  }
  function relationsMarkup(player){
   const value=relations(player);if(!value.suzerain&&!value.vassalCount)return '';
-  const linked=entry=>`<button type="button" class="lord-profile-name" data-public-profile="${escape(entry.id)}" aria-label="${escape(entry.name)}の公開プロフィールを見る">${escape(entry.name)}</button>${slot(entry)}`;
+  const linked=entry=>`<span class="player-evaluation-person">${global.SengokuAvatar?.markup?.(entry,'inline')||''}${global.SengokuCityHonors?.slot?.(entry.id)||''}<button type="button" class="lord-profile-name" data-public-profile="${escape(entry.id)}" aria-label="${escape(entry.name)}の公開プロフィールを見る">${escape(entry.name)}</button>${slot(entry)}</span>`;
   const lord=value.suzerain,house=lord&&(lord.imperialHouseName||lord.houseName||lord.clan);
   return `<section class="lord-public-relations" aria-label="領主同士の主従関係"><h3>主従関係</h3>${lord?`<p>主君：${linked(lord)}${house?' · '+escape(house):''}</p>`:''}${value.vassalCount?`<p>支配下の領主：${value.vassalCount.toLocaleString('ja-JP')}人</p><ul>${value.vassals.map(member=>`<li>${linked(member)}${member.clan?' · '+escape(member.clan):''}</li>`).join('')}</ul>${value.vassalCount>value.vassals.length?'<p>このプロフィールには最大50人を表示しています。</p>':''}`:''}</section>`;
  }

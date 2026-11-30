@@ -23,9 +23,10 @@ function castleScene(id,daypart='day',appearance=null){
  const castle=castles.get(id);if(!castle)return null;
  // The imperial residence uses the existing common palace illustration.
  // Resolve its own identity first; access to this art grants no residence rights.
- if(id===(data.retiredBaseId||'sento_gosho')){
+ if([data.retiredBaseId||'sento_gosho',data.muromachiBaseId||'muromachi_dono'].includes(id)){
   const palace=castleScene(data.staffBaseId||'kyoto_gosho',daypart,appearance);if(!palace)return null;
-  return{...palace,id,name:castle.name,sharedIllustrationOf:palace.id,free:true,caption:castle.name+' · '+palace.label+'の御所絵巻',description:'上皇・法皇の拠点を表す共通の御所イラストです。',alt:palace.label+'の御所を描いた、仙洞御所のゲーム用共通イラスト'};
+  const muromachi=id===(data.muromachiBaseId||'muromachi_dono');
+  return{...palace,id,name:castle.name,sharedIllustrationOf:palace.id,free:true,caption:castle.name+' · '+palace.label+'の御所絵巻',description:muromachi?'室町殿の上皇専用拠点を表す、共通の御所イラストです。':'上皇・法皇の拠点を表す共通の御所イラストです。',alt:palace.label+'の御所を描いた、'+castle.name+'のゲーム用共通イラスト'};
  }
  const free=id==='kagoshima'||(data.majorCityIds||['edo','kyoto_gosho','nijo','osaka','nagoya']).includes(id);
  // The caller supplies the castle owner's verified public appearance. Never
@@ -76,10 +77,10 @@ function sheetCell(name,index,columns,rows){
  return {url:previewUrl(name),x:(index%columns)/(columns-1)*100,y:Math.floor(index/columns)/(rows-1)*100,size:columns*100+'% '+rows*100+'%'};
 }
 function castleGrowthInfo(id,{castleLevel=1,keepLevel,home=false}={}){
- const limit=['kyoto_gosho','sento_gosho'].includes(id)?128:id==='edo'?64:(data.majorCityIds||['nijo','osaka','nagoya']).includes(id)?48:32;
+ const limit=id===(data.muromachiBaseId||'muromachi_dono')?Number.MAX_SAFE_INTEGER:['kyoto_gosho','sento_gosho'].includes(id)?128:id==='edo'?64:(data.majorCityIds||['nijo','osaka','nagoya']).includes(id)?48:32;
  const numeric=value=>(typeof value==='number'||typeof value==='string'&&value.trim())&&Number.isFinite(Number(value))?Number(value):NaN;
  const castle=Math.max(1,Math.min(limit,Math.round(numeric(castleLevel)||1))),rawKeep=numeric(keepLevel);
- const keep=home&&Number.isSafeInteger(rawKeep)&&rawKeep>=1?(id==='sento_gosho'?rawKeep:Math.min(32,rawKeep)):null,level=Math.max(castle,keep||1),source=keep>castle?'天守':'城郭';
+ const keep=home&&Number.isSafeInteger(rawKeep)&&rawKeep>=1?(['sento_gosho',data.muromachiBaseId||'muromachi_dono'].includes(id)?rawKeep:Math.min(32,rawKeep)):null,level=Math.max(castle,keep||1),source=keep>castle?'天守':'城郭';
  // Presentation only: neither completed level is promoted to the other.
  return{castleLevel:castle,keepLevel:keep,level,source,label:source+' Lv.'+level,summary:(home?(keep===null?'天守 未取得':'天守 Lv.'+keep)+' · ':'')+'城郭 Lv.'+castle};
 }
@@ -92,7 +93,7 @@ function tileInfo(kind,id,variant,appearance=null){
   return{small,native,portraitShape:true,url:`assets/illustrations/officers-${rank}-${String(Math.floor(o.index/32)+1).padStart(2,'0')}.webp?v=${officerArtRevision}`,x:(cell%8)/7*100,y:Math.floor(cell/8)/3*100,name:o.name,rank};
  }
  const item=(kind==='castle'?castles:facilities).get(id);if(!item)return null;
- const limit=kind!=='castle'?32:['kyoto_gosho','sento_gosho'].includes(id)?128:id==='edo'?64:(data.majorCityIds||['edo','kyoto_gosho','nijo','osaka','nagoya']).includes(id)?48:32;
+ const limit=kind!=='castle'?32:id===(data.muromachiBaseId||'muromachi_dono')?Number.MAX_SAFE_INTEGER:['kyoto_gosho','sento_gosho'].includes(id)?128:id==='edo'?64:(data.majorCityIds||['edo','kyoto_gosho','nijo','osaka','nagoya']).includes(id)?48:32;
  const level=Math.max(1,Math.min(limit,Math.round(Number(variant)||1))),artLevel=Math.min(32,level),cell=artLevel-1;
  const special=kind==='castle'&&castleScene(id,'day',appearance);
  if(special)return{special:true,scenery:special.scenery,small:{url:special.small,x:50,y:50,size:'cover'},native:{url:special.native,x:50,y:50,size:'cover'},url:special.src,x:50,y:50,name:special.name,level,artLevel,finalStage:level>32};

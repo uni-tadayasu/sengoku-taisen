@@ -27,6 +27,9 @@ async function scope(name,fn,{throughMigration=Infinity}={}){
 }
 
 await scope('migration retains an existing pending army and changes only the slot constraint',async h=>{
+ // Keep the pre-0080 march index while supplying the current worker's unrelated role schema.
+ const currentRoles=readFileSync(new URL('./drizzle/0081_muromachi_secondary_operator.sql',import.meta.url),'utf8');
+ for(const sql of currentRoles.split('--> statement-breakpoint').map(x=>x.trim()).filter(Boolean))h.sql.exec(sql);
  const p=await player(h,'移行する領主'),t=await player(h,'移行先','inuyama'),accepted=await depart(h,p,t);
  const before=h.sql.prepare('SELECT * FROM battle_marches WHERE id=?').get(accepted.march.id),saved=row(h,p).save_json;
  const migration=readFileSync(new URL('./drizzle/0080_concurrent_marches.sql',import.meta.url),'utf8');

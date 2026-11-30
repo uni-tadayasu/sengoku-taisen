@@ -1,5 +1,26 @@
 # 戦国VS（SENGOKU VS）通信API
 
+## 室町殿・サブサブ運営・上皇（v5.56.0）
+
+`GET /admin/secondary-operator` は運営本人に単独の任命枠と現在の版を返します。`POST /admin/secondary-operator` は `{action:"appoint"|"dismiss",targetPlayerId,requestId,expectedRevision}` を受け取り、任命・解雇と受付記録を同時に確定します。運営本人だけが任免できます。任命された本人の非公開DTOは `isSecondaryOperator:true,canAdminAll:true` を返し、元の `isAdmin` は変更しません。保存データの値から権限を取得することはできません。
+
+室町殿は `muromachi_dono`。上皇の専用拠点で、一般の入城・家臣参加・占領・支拠点建設の対象外です。8施設の成長と普請は `state.muromachiDevelopment` に保存し、従来の個人施設と分けて保全します。正一位は任命による位階として返し、実際の総合評価点数は維持します。上皇と法皇は各1席、合計2席を持ちます。
+
+`GET /muromachi` は現在の任命期間 `termId`、儀式・抑制令の状態、支配下の領主、検索対象、8施設、直近の受付記録を返します。`POST /muromachi/action` の基本入力は `{action,requestId,termId,confirmed:true}` です。
+
+| action | 追加入力 | 効果 |
+| --- | --- | --- |
+| `ritual` | なし | 室町殿の生産のみ1.5倍、実時間10分 |
+| `suppress` | なし | 発動時の他の武士の生産を半減、実時間10分 |
+| `subjugate` | `targetPlayerId` | 京都御所・公家・皇族・任命官職などの朝廷関係者を支配下にする |
+| `ninja` | `targetPlayerId`, `amounts:{gold,rice,wood,stone}` | 指定量の資源を対象から本人へ一括移転 |
+
+`deviceId` は同期応答を求める場合に指定できます。同じ命令の再送は同じ受付記録を返し、同じ番号で内容を変えた要求は拒否します。任命期間、保存の版、現在の対象資格と資源量を確定時にも照合します。効果中の重複発動は拒否し、10分経過後は繰り返し発動できます。
+
+経済効果はサーバーが発行する `courtEstateProjection.muromachiEffects` に履歴付きで投影します。各区間は `kind,startedAt,expiresAt,startElapsedMs,endElapsedMs,multiplier` を持ち、開始・終了で時間を分割して生産を計算します。実時間と共通時計の変更・停止を対応付け、留守中の生産にも正しい区間だけを適用します。クライアントが保存へ追加した効果は採用しません。
+
+公開の本人表示は `cityHonors` の `retired_emperor` を利用し、領主アイコンと名前の間に専用紋章を表示します。対人出陣のDTOは公家軍の `unitType:"kuge",unitName:"公家",attackMultiplier:2` を返します。管理権限を公開人物DTOへ追加しません。DB移行は `0081_muromachi_secondary_operator.sql` です。
+
 ## マップ上の全軍の一括帰還（v5.53.0）
 
 `GET /branches` は従来の `troopRecall` に加え、`mapTroopRecall` を返します。`mapTroopRecall` は本拠、通常兵・特殊派遣兵の人数、帰還後の本隊、帰還先付きの `sources`、実行可否と理由、64桁のSHA-256確認キー `confirmationKey` を含みます。キーは本人・戦役・本拠・部隊内訳・兵数・各台帳の更新状態に結び付き、クライアントから兵数を指定できません。

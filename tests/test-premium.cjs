@@ -362,12 +362,12 @@ test('shop views and explicit checkout starts are measured without fabricated su
 
 test('castle preview selects distinct named art without granting or changing equipment', async () => {
   const entries = catalog.getCastleScenes();
-  assert.equal(entries.length, 130);
+  assert.equal(entries.length, 131);
   assert.equal(entries.filter(item => !item.included).length, 123);
-  assert.deepEqual(entries.filter(item => item.included).map(item => item.id).sort(), ['edo','kagoshima','kyoto_gosho','nagoya','nijo','osaka','sento_gosho']);
+  assert.deepEqual(entries.filter(item => item.included).map(item => item.id).sort(), ['edo','kagoshima','kyoto_gosho','muromachi_dono','nagoya','nijo','osaka','sento_gosho']);
   const s = setup(); s.ui.open(); await drain();
   const picker = s.get('[data-premium-castle-select]');
-  assert(picker); assert.equal(picker.querySelectorAll('option').length, 130);
+  assert(picker); assert.equal(picker.querySelectorAll('option').length, 131);
   picker.value = 'matsumoto'; s.get('[data-premium-catalog]').dispatch('change', picker);
   assert.match(s.get('[data-premium-landscape]').getAttribute('src'), /castle-scenes\/matsumoto-720\.webp$/);
   assert.match(s.get('[data-premium-preview-title]').textContent, /松本城/);

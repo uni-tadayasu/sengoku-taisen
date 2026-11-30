@@ -126,6 +126,8 @@ try{
   for(const sql of readFileSync(new URL('./drizzle/0021_audio_calls.sql',import.meta.url),'utf8').split('--> statement-breakpoint').map(v=>v.trim()).filter(Boolean))h.sql.exec(sql);
   await h.api('/health',{expected:503});
   for(const sql of readFileSync(new URL('./drizzle/0051_operations_voice_term.sql',import.meta.url),'utf8').split('--> statement-breakpoint').map(v=>v.trim()).filter(Boolean))h.sql.exec(sql);
+  await h.api('/health',{expected:503});
+  h.sql.exec("ALTER TABLE voice_sessions ADD COLUMN secondary_term TEXT NOT NULL DEFAULT ''");
   assert.equal(count(h,'voice_membership_epochs'),2);assert.equal((await join(h,a)).data.participants.length,1);assert.equal((await join(h,b)).data.participants.length,2);assert.equal((await h.api('/health')).data.status,'ready');
  });
 }finally{globalThis.fetch=originalFetch;}

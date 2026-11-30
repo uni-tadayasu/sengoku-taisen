@@ -3,18 +3,30 @@
 import {courtImperialAdmissionStatement,courtImperialAppointmentCandidateSql} from './court-lineage.js';
 import {courtEstateSnapshotStatements} from './court-estate-ledger.js';
 const S=(db,sql,...args)=>db.prepare(sql).bind(...args);
-export const courtSuccessionSourceValidSql=n=>`EXISTS(SELECT 1 FROM court_leader l JOIN staff_members sm ON sm.user_id=l.user_id WHERE l.id=1 AND l.user_id=${n}.emperor_id AND l.appointment_token=${n}.source_appointment_token AND l.term_id=${n}.source_staff_term AND COALESCE(sm.term_id,'legacy:'||sm.appointed_at)=${n}.source_staff_term)
- AND ${n}.emperor_id<>COALESCE((SELECT value FROM settings WHERE key='adminUserId'),'')
- AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=${n}.emperor_id AND b.active=1)
- AND COALESCE((SELECT revision FROM player_bans b WHERE b.user_id=${n}.emperor_id),0)=${n}.source_moderation_epoch
- AND NOT EXISTS(SELECT 1 FROM court_succession_requests r WHERE r.source_appointment_token=${n}.source_appointment_token)`;
-export const courtSuccessionTargetValidSql=n=>`${courtImperialAppointmentCandidateSql(`${n}.successor_id`,`${n}.target_staff_term`)}
- AND ${n}.successor_id<>COALESCE((SELECT value FROM settings WHERE key='adminUserId'),'')
- AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=${n}.successor_id AND b.active=1)
- AND COALESCE((SELECT revision FROM player_bans b WHERE b.user_id=${n}.successor_id),0)=${n}.target_moderation_epoch`;
+function allSql(conditions){
+ if(conditions.length===1)return '('+conditions[0]+')';
+ const middle=Math.floor(conditions.length/2);
+ return '('+allSql(conditions.slice(0,middle))+' AND '+allSql(conditions.slice(middle))+')';
+}
+export const courtSuccessionSourceValidSql=n=>allSql([
+ `EXISTS(SELECT 1 FROM court_leader l JOIN staff_members sm ON sm.user_id=l.user_id WHERE ${allSql([
+  'l.id=1',`l.user_id=${n}.emperor_id`,`l.appointment_token=${n}.source_appointment_token`,
+  `l.term_id=${n}.source_staff_term`,`COALESCE(sm.term_id,'legacy:'||sm.appointed_at)=${n}.source_staff_term`
+ ])})`,
+ `${n}.emperor_id<>COALESCE((SELECT value FROM settings WHERE key='adminUserId'),'')`,
+ `NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=${n}.emperor_id AND b.active=1)`,
+ `COALESCE((SELECT revision FROM player_bans b WHERE b.user_id=${n}.emperor_id),0)=${n}.source_moderation_epoch`,
+ `NOT EXISTS(SELECT 1 FROM court_succession_requests r WHERE r.source_appointment_token=${n}.source_appointment_token)`
+]);
+export const courtSuccessionTargetValidSql=n=>allSql([
+ courtImperialAppointmentCandidateSql(`${n}.successor_id`,`${n}.target_staff_term`),
+ `${n}.successor_id<>COALESCE((SELECT value FROM settings WHERE key='adminUserId'),'')`,
+ `NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=${n}.successor_id AND b.active=1)`,
+ `COALESCE((SELECT revision FROM player_bans b WHERE b.user_id=${n}.successor_id),0)=${n}.target_moderation_epoch`
+]);
 // Keep source and target proofs separate when nested inside a reaccession
 // notification, whose surrounding predicates also count toward D1's depth.
-export const courtSuccessionValidSql=n=>`${n}.invalidated_reason IS NULL AND (${courtSuccessionSourceValidSql(n)}) AND (${courtSuccessionTargetValidSql(n)})`;
+export const courtSuccessionValidSql=n=>allSql([`${n}.invalidated_reason IS NULL`,courtSuccessionSourceValidSql(n),courtSuccessionTargetValidSql(n)]);
 
 export function successionCoronationStatements(db,{row,actorId,requestId,nonce,now,clock,gate,args,completedDigest,admission=null}){
  const completed={retiredPlayerId:row.emperor_id,retiredPlayerName:row.emperor_name,successorPlayerId:row.successor_id,successorPlayerName:row.successor_name,retiredAt:now};

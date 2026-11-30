@@ -2,7 +2,7 @@ import {GameEngine,GAME_OFFICERS} from './game-runtime.js';
 import {withCourtEstateGuard} from './court-estate-guard.js';
 import {ensureResidency,initialResidencyStatements} from './residency.js';
 const S=(db,sql,...args)=>db.prepare(sql).bind(...args),R=result=>result?.results||[];
-const BASE='kagoshima',ADMIN="EXISTS(SELECT 1 FROM settings WHERE key='adminUserId' AND value=?)";
+const BASE='kagoshima',ADMIN="EXISTS(SELECT 1 FROM users manager WHERE manager.id=? AND (manager.id=COALESCE((SELECT value FROM settings WHERE key='adminUserId'),'') OR EXISTS(SELECT 1 FROM secondary_operator_state WHERE user_id=manager.id)))";
 const GATE='EXISTS(SELECT 1 FROM deputy_role_requests WHERE actor_id=? AND request_id=? AND commit_token=?)';
 const iso=value=>value==null?null:new Date(Number(value)).toISOString();
 
@@ -25,7 +25,7 @@ async function change(ctx){
   if(await prior())return respond(true);
   const target=await h.getUser(db,targetId);if(!target)h.fail(404,'PLAYER_NOT_FOUND','対象の領主が見つかりません。');
   if(target.is_admin)h.fail(400,'INVALID_TARGET','運営本人をサブ運営には変更できません。');
-  if(appoint&&(target.is_staff||target.ban_active||target.expulsion_pending))h.fail(409,'DEPUTY_TARGET_INELIGIBLE','京都御所の役職・BAN・追放後の拠点未選択を解消してから任命してください。');
+  if(appoint&&(target.is_secondary_operator||target.is_staff||target.ban_active||target.expulsion_pending))h.fail(409,'DEPUTY_TARGET_INELIGIBLE','京都御所の役職・BAN・追放後の拠点未選択を解消してから任命してください。');
   const state=await S(db,'SELECT * FROM deputy_operator_state WHERE id=1').first();
   if(Number(state.revision)!==body.expectedRevision||appoint&&state.user_id||!appoint&&state.user_id!==targetId)h.fail(409,'DEPUTY_CHANGED',appoint?'現在のサブ運営を解雇してから、新しいサブ運営を任命してください。':'サブ運営の在任状況が変わりました。最新の状態を確認してください。');
   await ensureResidency(db,now);
@@ -42,7 +42,7 @@ async function change(ctx){
   const normalized=h.normalizeGameSave(raw,target,now,{reading:true,clock});
    const courtEstate=await h.courtEstateContext(db,target,normalized,clock,now);
    Object.assign(targetRole,withCourtEstateGuard(targetRole,courtEstate));
-   const engine=GameEngine.fromSave(normalized,GAME_OFFICERS,{isSento:!!target.is_sento,isDeputy:appoint,deputyReturnHome:originalHome,courtEstateProjection:courtEstate.projection});
+   const engine=GameEngine.fromSave(normalized,GAME_OFFICERS,{isSecondaryOperator:!!target.is_secondary_operator,isSento:!!target.is_sento,isDeputy:appoint,deputyReturnHome:originalHome,courtEstateProjection:courtEstate.projection});
   if(!appoint&&backup){const old=JSON.parse(backup.save_json).state.castles[engine.state.home],home=engine.state.castles[engine.state.home];if(old)for(const key of ['wall','level'])home[key]=Math.min(key==='level'?engine.castleLevelLimit(engine.state.home):32,Math.max(home[key],old[key]));}
   const save=h.normalizeGameSave(JSON.parse(engine.exportSave()),future,now,{reading:true,clock});save.savedAt=iso(now);save.state.realtime.running=clock.running&&!save.state.gameOver;
   const receipt={targetPlayerId:targetId,action:body.action,revision:body.expectedRevision+1,homeCastleId:save.state.home,createdAt:iso(now)};
