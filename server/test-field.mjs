@@ -83,7 +83,9 @@ try {
   const replay=await attack(a,request);assert(replay.idempotent);assert.partialDeepStrictEqual(replay.battle,battle);assert.equal(replay.revision,3);assert.equal(battles(),1);assert.deepEqual(dbSave(a),afterA);assert.deepEqual(dbSave(b),afterB);
   assert.equal((await attack(a,{...request,targetPlayerId:c.user.id},409)).error.code,'REQUEST_ID_REUSED');
   assert.equal((await attack(a,attackBody(a,c,3),409)).error.code,'ATTACK_COOLDOWN');
-  const cSynced=await upload(c);assert.equal((await attack(c,attackBody(c,b,cSynced.revision),409)).error.code,'TARGET_PROTECTED');
+  const immediatelyAvailable=(await api('/field?limit=100',{token:c.token})).data;
+  assert.equal(immediatelyAvailable.rules.defenderProtectionMs,0);
+  const recentDefender=immediatelyAvailable.players.find(p=>p.playerId===b.user.id);assert.equal(recentDefender.attackable,true);assert.equal(recentDefender.protectedUntilElapsedMs,0);assert.equal(battle.defenderProtectedUntilElapsedMs,0);
   await lease(b.token,b.deviceId);assert.equal((await api('/sync',write(b.token,b.deviceId,1,beforeB,409))).data.error.code,'REVISION_CONFLICT');
   assert.deepEqual(dbSave(b),afterB,'a stale active defender cannot erase the raid');
   assert.equal((await me(a)).battles[0].id,battle.id);assert.equal((await me(b)).battles[0].id,battle.id);assert.equal((await me(c)).battles.length,0);
@@ -125,8 +127,9 @@ try {
   tick(Math.max(...concurrent.map(x=>x.march.remainingMs)));
   const statuses=async()=>Promise.all(actors.map(p=>api('/marches?deviceId='+p.deviceId,{token:p.token})));
   await statuses();const results=await statuses();
-  assert.deepEqual(results.map(x=>x.data.history[0].status).sort(),['cancelled','resolved']);
-  assert.equal(battles(),beforeConcurrent+1);assert.equal((await snapshot(d)).revision,2,'the defender changes exactly once');
+  assert.deepEqual(results.map(x=>x.data.history[0].status),['resolved','resolved']);
+  assert.equal(battles(),beforeConcurrent+2);assert.equal((await snapshot(d)).revision,3,'both attacks commit against successive defender revisions');
+  assert(results.every(x=>x.data.history[0].battle.defenderProtectedUntilElapsedMs===0));
   const x=await player('原子更新の攻撃領主','ogaki'),y=await player('原子更新の守備領主','odani'),rollbackRequest=attackBody(x,y,1),beforeY=dbSave(y),beforeRollback=battles();
   const reserved=await attack(x,rollbackRequest),escrow=dbSave(x);tick(reserved.march.remainingMs);
   const realBatch=db.batch.bind(db);
@@ -189,6 +192,6 @@ try {
   const publicRecovered=(await api('/field',{token:a.token})).data.players.find(p=>p.playerId===admin.user.id);
   assert.equal(recovered.home,'osaka');assert.equal(publicRecovered.homeCastleId,recovered.home,'revoked-operator map location matches the same owned-castle migration as sync');
   database.prepare("UPDATE settings SET value=? WHERE key='adminUserId'").run(admin.user.id);
-  console.log(JSON.stringify({ok:true,calls:h.calls,battles:battles(),checks:['independent castle lords and public privacy','operator Edo remains uncapturable and permits reward battles','independent public/self keep and castle levels','safe keep fallback and 1–32 bounds','shared staff keep, role changes and operator priority','keep development preserved before and after cycle settlement','active writer and revision checks','server-owned outcome and bounded losses/loot','atomic updates of both saves','replay idempotence and payload reuse rejection','defender stale-save rejection','common-clock cooldown and protection','two-sided consent, rejection, cancellation and expiry','attack-versus-consent race','competing raids on one defender','transaction rollback and safe retry','current snapshot on delayed replay','looping calendar settles territory and clears prior diplomacy','global pause blocks attacks','revoked-role public base agrees with sync migration']},null,2));
+  console.log(JSON.stringify({ok:true,calls:h.calls,battles:battles(),checks:['independent castle lords and public privacy','operator Edo remains uncapturable and permits reward battles','independent public/self keep and castle levels','safe keep fallback and 1–32 bounds','shared staff keep, role changes and operator priority','keep development preserved before and after cycle settlement','active writer and revision checks','server-owned outcome and bounded losses/loot','atomic updates of both saves','replay idempotence and payload reuse rejection','defender stale-save rejection','common-clock attacker cooldown without defender protection','two-sided consent, rejection, cancellation and expiry','attack-versus-consent race','competing raids on one defender','transaction rollback and safe retry','current snapshot on delayed replay','looping calendar settles territory and clears prior diplomacy','global pause blocks attacks','revoked-role public base agrees with sync migration']},null,2));
 }finally{h.close();}
 

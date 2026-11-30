@@ -129,12 +129,6 @@ async function playerTarget(ctx,targetSpec,clock,action,term=null){
   if(snapshot.activeBranches.length)h.fail(409,'BRANCHES_REQUIRED','大都市拠点へ反撃する前に、残っている支拠点をすべて陥落させてください。');
   const relation=await h.fieldRelation(db,user.id,target.id);if(h.fieldRelationStatus(relation,user.id,clock.elapsedMs)==='allied')h.fail(409,'ALLIED_TARGET','同盟期間中の相手には反撃できません。');
   const [a,b]=[user.id,target.id].sort();guards.sql+=' AND NOT EXISTS(SELECT 1 FROM field_relations WHERE user_a=? AND user_b=? AND status=\'allied\' AND expires_elapsed_ms>? AND updated_elapsed_ms>=?)';guards.args.push(a,b,clock.elapsedMs,Math.floor(clock.elapsedMs/cycleMs)*cycleMs);
-  const shieldPalace=targetSpec.castleId==='kyoto_gosho'?1:0;
-  const shield=await stmt(db,`SELECT MAX(elapsed) AS elapsed FROM (
-   SELECT occurred_elapsed_ms AS elapsed FROM field_battles WHERE defender_id=? OR (?=1 AND json_extract(result_json,'$.castleId')='kyoto_gosho')
-   UNION ALL SELECT occurred_elapsed_ms FROM covert_battles WHERE defender_id=? OR (?=1 AND json_extract(result_json,'$.castleId')='kyoto_gosho'))`,target.id,shieldPalace,target.id,shieldPalace).first();
-  if(shield?.elapsed!==null&&Number(shield.elapsed)+60000>clock.elapsedMs)h.fail(409,'TARGET_PROTECTED','相手は襲撃後の保護期間です。共通時間で60秒お待ちください。');
-  for(const table of ['field_battles','covert_battles']){guards.sql+=` AND NOT EXISTS(SELECT 1 FROM ${table} WHERE (defender_id=? OR (?=1 AND json_extract(result_json,'$.castleId')='kyoto_gosho')) AND occurred_elapsed_ms>?)`;guards.args.push(target.id,shieldPalace,clock.elapsedMs-60000);}
  }
  guards.sql+=' AND '+protection.guard.sql+' AND '+support.guard.sql;guards.args.push(...protection.guard.args,...support.guard.args);
  return{target,row,save,snapshot,canonicalTarget,guards,rewardOnly,protection,support,journey,cpuLosses,residencyTerm:residency.term};

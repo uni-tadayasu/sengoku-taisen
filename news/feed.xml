@@ -9,6 +9,17 @@
     <ttl>60</ttl>
     <atom:link href="https://www.kasai-solutions-inc.com/news/feed.xml" rel="self" type="application/rss+xml"/>
     <item>
+      <title>Ver.5.46.1｜共通フィールドの戦後保護を廃止</title>
+      <link>https://www.kasai-solutions-inc.com/news/#v5-46-1</link>
+      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-46-1</guid>
+      <dc:date>2026-11-30</dc:date>
+      <description>共通フィールドで戦闘後に守備側へ付いていた60秒間の保護をなくしました。戦闘直後でも、通常の出陣条件を満たす部隊はその拠点へ攻撃できます。
+
+戦闘直後の追加攻撃に対応：通常の襲撃・支拠点戦・京都御所への攻撃・派遣部隊の反撃で、戦後保護を理由とする待機や到着時の帰還が発生しなくなります。
+
+古い保護時間による表示を解消：過去の戦闘履歴や旧形式の保護終了時刻があっても、戦後保護の残り時間や攻撃不可表示には使いません。共通フィールドの案内と攻略ガイドも更新しました。</description>
+    </item>
+    <item>
       <title>Ver.5.46.0｜攻撃画面で部隊を選択・最大3部隊の進軍を準備</title>
       <link>https://www.kasai-solutions-inc.com/news/#v5-46-0</link>
       <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-46-0</guid>
@@ -482,21 +493,6 @@ PC・スマートフォン・タブレットで仙洞御所を操作：城下町
 各領主の占領領地を表示：共通フィールドに通常城の占領領地を追加。同じ城に複数の領主の領地がある場合も、領主ごとに選んで確認できます。本拠・占領領地・共同領地を見分けて絞り込めます。
 
 共同普請できる本人に京都御所を表示：本拠が一般の城でも、京都御所を共同普請できる領主は、共通フィールドから京都御所を確認し、共同普請を開けます。本人の現在の資格を確認して表示し、元の本拠は保持します。</description>
-    </item>
-    <item>
-      <title>Ver.5.21.0｜城名のそばに領主名。誰の領地かひと目で確認</title>
-      <link>https://www.kasai-solutions-inc.com/news/#v5-21-0</link>
-      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-21-0</guid>
-      <dc:date>2026-11-28</dc:date>
-      <description>天下地図と共有フィールドの地図札に領主名を表示し、拠点一覧・詳細で現在の持ち主を確認できるようになりました。
-
-地図札で領主を確認：城名と領主名を2行で表示。自分・同盟・他の領主・共同領地を文字と色で区別し、支拠点にも親城の領主を表示します。
-
-一覧・詳細・領主名検索：天下地図の拠点一覧と詳細に公開領主の欄を追加。城名に加えて領主名でも拠点を検索できます。共有フィールドの一覧と詳細でも誰の領地かを明記します。
-
-現在の領主と共同領地を区別：一般拠点は現在の領主名簿から表示し、家臣を城主と取り違えません。同じ都市の複数領主と、京都御所の共同領地を区別します。未取得の拠点を空き拠点とは表示しません。
-
-公開領主と戦役の勢力：公開領主は共有フィールドの持ち主、戦役の自領・勢力は個人の進行として表示します。改名や領主交代に応じて更新し、長い名前は詳細で確認できます。</description>
     </item>
   </channel>
 </rss>

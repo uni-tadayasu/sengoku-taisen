@@ -127,7 +127,22 @@ try{
 
   const stored=row(h,d).save_json;await h.api('/covert/retaliate',post(p,request));assert.equal(row(h,d).save_json,stored);assert.equal(count(h,'covert_battles'),1);assert.equal(count(h,'mail_campaigns'),mailBefore+1);
   assert.equal(save(h,p).state.covert.stations[0].count,beforeP.state.covert.stations[0].count-b.ourLost);
-  const third=await fixture(h,'保護検証',{home:'inuyama'});const denied=await h.api('/field/attack',post(third,{targetPlayerId:d.user.id,targetCastleId:'kiyosu',troops:1000,tactic:'balanced',requestId:crypto.randomUUID(),deviceId:third.deviceId,expectedRevision:row(h,third).revision},409));assert.equal(denied.data.error.code,'TARGET_PROTECTED');
+  const third=await fixture(h,'戦後の追撃',{home:'inuyama'}),counterAt=h.now;
+  const departure=(await h.api('/field/attack',post(third,{targetPlayerId:d.user.id,targetCastleId:'kiyosu',troops:1000,tactic:'balanced',requestId:crypto.randomUUID(),deviceId:third.deviceId,expectedRevision:row(h,third).revision}))).data;
+  assert(departure.marching);assert.equal(h.now,counterAt,'field attack starts immediately after a covert counterattack');
+  const followup=await settleFieldMarch(h,third,departure);assert.equal(followup.defenderPlayerId,d.user.id);assert.equal(followup.defenderProtectedUntilElapsedMs,0);
+ });
+ await scope('recent field and covert battles do not block eligible counterattacks',async h=>{
+  const p=await fixture(h,'連続反撃元',{admin:true}),a=await fixture(h,'第一の契機',{home:'kawagoe'}),b=await fixture(h,'第二の契機',{home:'okazaki'}),d=await fixture(h,'連続反撃先'),raider=await fixture(h,'直前の襲撃',{home:'inuyama'});
+  const stationId=await armed(h,p,{kind:'player',playerId:d.user.id,castleId:'kiyosu'}),first=await incoming(h,a,p),second=await incoming(h,b,p);
+  const recent=await incoming(h,raider,d,'kiyosu');assert.equal(recent.defenderProtectedUntilElapsedMs,0);await align(h,p);
+  const began=h.now,beforeRevision=row(h,d).revision;
+  const one=await op(h,p,'retaliate',{stationId,incidentId:first.id});
+  const two=await op(h,p,'retaliate',{stationId,incidentId:second.id});
+  assert.equal(h.now,began,'both counterattacks resolve without advancing the post-battle clock');
+  assert(one.result.battle);assert(two.result.battle);
+  assert.equal(h.sql.prepare('SELECT COUNT(*) AS n FROM covert_battles WHERE defender_id=?').get(d.user.id).n,2);
+  assert.equal(row(h,d).revision,beforeRevision+2);assert.equal(count(h,'covert_battles'),2);
  });
  await scope('Edo and Kyoto retain ownership and troops while actual counterattack loot is debited',async h=>{
   const opPlayer=await fixture(h,'江戸防衛',{admin:true}),staff=await fixture(h,'京都御所防衛'),attacker=await fixture(h,'反撃側',{home:'akutagawa',holdings:['nijo']}),raider=await fixture(h,'機会作成',{home:'kawagoe'});

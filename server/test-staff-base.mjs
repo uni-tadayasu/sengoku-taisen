@@ -156,7 +156,7 @@ try{
   assert.equal(attackerAfter.resources[key],attackerArrival.state.resources[key]+amount,key+' credits the same amount to the attacker');
  }
  assert.equal(player(a).revision,battle.defenderRevision);assert.deepEqual(defenderAfter.castles,defenderArrival.state.castles);assert.deepEqual(defenderAfter.buildings,defenderArrival.state.buildings);assert.equal(defenderAfter.troops,defenderArrival.state.troops);assert.equal(defenderAfter.magatama,defenderArrival.state.magatama);
- assert.equal(battle.defenderProtectedUntilElapsedMs,battle.occurredElapsedMs+60000);
+ assert.equal(battle.defenderProtectedUntilElapsedMs,0);
  assert.deepEqual(baseRow(),protectedBeforeAttack.base,'Victory cannot change the shared facilities or their revision');assert.deepEqual(player(b),protectedBeforeAttack.b,'Another staff member keeps their entire private save and revision');
  for(const before of protectedBeforeAttack.backups){
   const after=sql.prepare('SELECT * FROM staff_campaign_backups WHERE user_id=?').get(before.user_id);
@@ -165,14 +165,14 @@ try{
   if(defenderArrival.personal)for(const key of ['level','wall','troops'])assert.equal(personal.castles[personal.home][key],defenderArrival.personal.castle[key],'Target personal home '+key+' retains ordinary progress');
  }
  const afterReward=(await api('/field?limit=100',{token:ordinary.token})).data;
- for(const p of [a,b]){const target=afterReward.players.find(row=>row.playerId===p.user.id);assert.equal(target.attackable,false);assert.equal(target.protectedUntilElapsedMs,battle.defenderProtectedUntilElapsedMs,'The Kyoto palace protection period also covers another staff member');}
+ for(const p of [a,b]){const target=afterReward.players.find(row=>row.playerId===p.user.id);assert.equal(target.attackable,true);assert.equal(target.protectedUntilElapsedMs,0,'A Kyoto battle never protects either staff member');}
  for(const p of [a,b]){await api('/sync/lease',post(p.token,{deviceId:p.deviceId}));await align(p);}
  const actorBefore=balances(a),targetBefore=player(ordinary),battleCount=sql.prepare('SELECT COUNT(*) n FROM field_battles').get().n,fieldRequestCount=sql.prepare('SELECT COUNT(*) n FROM field_requests').get().n;
  h.beforeBatch=statements=>{if(!statements.some(s=>s.sql.includes('INSERT INTO battle_marches')))return;h.beforeBatch=null;sql.prepare('INSERT INTO staff_members(user_id,appointed_by,appointed_at,term_id,appointed_elapsed_ms) VALUES(?,?,?,?,?)').run(ordinary.user.id,operator.user.id,h.now,'target-promoted-before-attack',baseState().updatedElapsedMs);};
  const promotedRace=await api('/field/attack',post(a.token,{targetPlayerId:ordinary.user.id,troops:300,tactic:'balanced',requestId:crypto.randomUUID(),deviceId:a.deviceId,expectedRevision:player(a).revision},409));
  assert.equal(h.beforeBatch,null,'The target is promoted as the march reservation commits');assert.equal(promotedRace.data.error.code,'MARCH_STATE_CHANGED');
  assert.deepEqual(balances(a),actorBefore);assert.deepEqual(player(ordinary),targetBefore);assert.equal(sql.prepare('SELECT COUNT(*) n FROM field_battles').get().n,battleCount);assert.equal(sql.prepare('SELECT COUNT(*) n FROM field_requests').get().n,fieldRequestCount);sql.prepare('DELETE FROM staff_members WHERE user_id=?').run(ordinary.user.id);
- checks.push('Kyoto palace victory transfers half the targeted member resources, preserves other staff saves and shared facilities, shares its protection period, and rejects a staff promotion at departure with 409');
+ checks.push('Kyoto palace victory transfers half the targeted member resources, preserves other staff saves and shared facilities without granting post-battle protection, and rejects a staff promotion at departure with 409');
 
  const oldSource=await staffBase(b),oldReplay=body(b,'building','market'),accepted=(await upgrade(b,oldReplay)).data;await assign(b,'dismiss');
  await api('/staff/base',{token:b.token,expected:403});await upgrade(b,oldReplay,403);const dismissed=await sync(b);assert.equal(dismissed.user.isStaff,false);assert.equal(dismissed.staffBase,null);assert.equal(dismissed.save.state.home,'himeji');
