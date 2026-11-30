@@ -282,6 +282,8 @@ function mount(container,options={}){
   // choices. Only the first measured mount uses this; live updates and later
   // resizes keep the camera the player is currently exploring.
   let firstSize=true,tooltipKey=null,lastView=opts.restoreView===false?null:stored?.camera||null,routePoints=null,routeRegion='',routeContent='',countText='',presentationVersion=0,chromeScaleKey='';
+  const seaLabels=[[134.3,39.1,'日 本 海'],[143.1,33.1,'太 平 洋'],[126.4,29.2,'東 シ ナ 海'],[144.3,45.5,'オホーツク海']].map(([lon,lat,name])=>{const [x,y]=project(lon,lat);return{x,y,name,size:name.length>6?14:18};});
+  const seaMarkup=seaLabels.map(({x,y,name})=>`<text x="${x}" y="${y}" text-anchor="middle">${name}</text>`).join('');
   const sourceList=(geography.sources||[]).map(source=>{const url=safeUrl(source.url||source.href);return url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(source.label||source.name||'地図出典')}</a>`:'';}).filter(Boolean).join('<span>·</span>');
   const terrainEntries=Array.isArray(geography.terrain)?geography.terrain:geography.terrain?.images||geography.terrain?.layers||[geography.terrain].filter(Boolean);
   const terrainHtml=terrainEntries.map(layer=>{
@@ -294,11 +296,12 @@ function mount(container,options={}){
   const watchOpener=enableWatch?`<button type="button" class="sg-watch-opener" data-watch-open aria-controls="${id}-watch" aria-expanded="false">注目城</button>`:'';
   const watchPanel=enableWatch?`<section class="sg-watch-panel" data-watch-panel id="${id}-watch" aria-label="注目城" hidden><header><h3>注目城</h3><button type="button" data-watch-close>閉じる</button></header><button type="button" data-watch-toggle aria-pressed="false"></button><p role="status" data-watch-status></p><ul data-watch-list></ul></section>`:'';
   container.classList.add('sg-map-host');
-  container.innerHTML=`<div class="sg-map"><div class="sg-map-surface" tabindex="0" role="group" aria-label="${esc(opts.surfaceLabel||'日本の実地形と城の地図。矢印キーで移動、プラス・マイナスで拡大縮小、Homeで本拠へ。')}"><svg class="sg-map-geography" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="${id}-sea" x1="0" y1="0" x2=".7" y2="1"><stop stop-color="#153b49"/><stop offset=".55" stop-color="#0b2739"/><stop offset="1" stop-color="#061b2e"/></linearGradient><linearGradient id="${id}-land" x1="0" y1="0" x2=".4" y2="1"><stop stop-color="#82906c"/><stop offset=".5" stop-color="#708366"/><stop offset="1" stop-color="#526f55"/></linearGradient><clipPath id="${id}-clip"><path d="${landPath}" fill-rule="evenodd"/></clipPath></defs><rect data-map-ocean fill="url(#${id}-sea)"/><g data-map-grid class="sg-map-grid"></g><path class="sg-map-coast-shadow" d="${landPath}" fill-rule="evenodd"/><path class="sg-map-land" d="${landPath}" fill="url(#${id}-land)" fill-rule="evenodd"/><g class="sg-map-relief" data-map-terrain clip-path="url(#${id}-clip)">${terrainHtml}</g><path class="sg-map-prefectures" d="${geometryPath(geography.boundaries||geography.prefectures)}"/><path class="sg-map-lakes" d="${geometryPath(geography.lakes)}"/><path class="sg-map-rivers" d="${geometryPath(geography.rivers)}"/><path class="sg-map-coastline" d="${geometryPath(geography.coastline)||landPath}" fill-rule="evenodd"/><g data-map-routes class="sg-map-routes"></g><g data-map-seas class="sg-map-seas"></g></svg><div class="sg-map-markers" data-map-markers></div></div><div class="sg-map-heading"><span class="sg-map-heading-label">${esc(opts.eyebrow||'JAPAN · TERRAIN MAP')}</span><strong>${esc(opts.title||'日本列島')}<span data-map-region></span></strong><span class="sg-map-heading-detail" data-map-count></span>${watchOpener}</div>${watchPanel}<div class="sg-map-north" title="北が上の地図">${icon('north')}<span>N</span></div><div class="sg-map-zoom">${button('zoom-in','地図を拡大','plus')}${button('zoom-out','地図を縮小','minus')}<span class="sg-map-control-divider"></span>${button('home','本拠を中心に表示','home')}${button('selected',opts.selectedLabel||'選択した城を中心に表示','focus')}${button('nation','日本列島の全景','fit')}</div><div class="sg-map-layers" role="group" aria-label="地図の表示">${button('terrain','地形の陰影を表示','layers',terrain)}${button('labels',opts.labelsLabel||'城名・領主名を表示','label',labels)}${button('routes','ゲームの進軍経路を表示','route',routes)}</div><div class="sg-map-tooltip" data-map-tooltip hidden></div><div class="sg-map-bottom"><div class="sg-map-legend"><span class="sg-map-legend-own">${esc(opts.legend?.own||'自領')}</span><span class="sg-map-legend-ally">${esc(opts.legend?.ally||'同盟')}</span><span class="sg-map-legend-reachable">${esc(opts.legend?.reachable||'進軍可能')}</span><span class="sg-map-legend-other">${esc(opts.legend?.other||'他勢力')}</span></div><div class="sg-map-scale"><span data-map-scale-label></span><i data-map-scale-bar></i></div></div><div class="sg-map-footer"><span class="sg-map-instruction">ドラッグで移動 · スクロール／ピンチで拡大</span><span data-map-position></span><span class="sg-map-sources">${sourceList}</span></div><span class="sg-map-sr" data-map-live role="status" aria-live="polite"></span></div>`;
+  container.innerHTML=`<div class="sg-map"><div class="sg-map-surface" tabindex="0" role="group" aria-label="${esc(opts.surfaceLabel||'日本の実地形と城の地図。矢印キーで移動、プラス・マイナスで拡大縮小、Homeで本拠へ。')}"><svg class="sg-map-geography" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="${id}-sea" x1="0" y1="0" x2=".7" y2="1"><stop stop-color="#153b49"/><stop offset=".55" stop-color="#0b2739"/><stop offset="1" stop-color="#061b2e"/></linearGradient><linearGradient id="${id}-land" x1="0" y1="0" x2=".4" y2="1"><stop stop-color="#82906c"/><stop offset=".5" stop-color="#708366"/><stop offset="1" stop-color="#526f55"/></linearGradient><clipPath id="${id}-clip"><path d="${landPath}" fill-rule="evenodd"/></clipPath></defs><rect data-map-ocean fill="url(#${id}-sea)"/><g data-map-grid class="sg-map-grid"><path></path></g><path class="sg-map-coast-shadow" d="${landPath}" fill-rule="evenodd"/><path class="sg-map-land" d="${landPath}" fill="url(#${id}-land)" fill-rule="evenodd"/><g class="sg-map-relief" data-map-terrain clip-path="url(#${id}-clip)">${terrainHtml}</g><path class="sg-map-prefectures" d="${geometryPath(geography.boundaries||geography.prefectures)}"/><path class="sg-map-lakes" d="${geometryPath(geography.lakes)}"/><path class="sg-map-rivers" d="${geometryPath(geography.rivers)}"/><path class="sg-map-coastline" d="${geometryPath(geography.coastline)||landPath}" fill-rule="evenodd"/><g data-map-routes class="sg-map-routes"></g><g data-map-seas class="sg-map-seas">${seaMarkup}</g></svg><div class="sg-map-markers" data-map-markers></div></div><div class="sg-map-heading"><span class="sg-map-heading-label">${esc(opts.eyebrow||'JAPAN · TERRAIN MAP')}</span><strong>${esc(opts.title||'日本列島')}<span data-map-region></span></strong><span class="sg-map-heading-detail" data-map-count></span>${watchOpener}</div>${watchPanel}<div class="sg-map-north" title="北が上の地図">${icon('north')}<span>N</span></div><div class="sg-map-zoom">${button('zoom-in','地図を拡大','plus')}${button('zoom-out','地図を縮小','minus')}<span class="sg-map-control-divider"></span>${button('home','本拠を中心に表示','home')}${button('selected',opts.selectedLabel||'選択した城を中心に表示','focus')}${button('nation','日本列島の全景','fit')}</div><div class="sg-map-layers" role="group" aria-label="地図の表示">${button('terrain','地形の陰影を表示','layers',terrain)}${button('labels',opts.labelsLabel||'城名・領主名を表示','label',labels)}${button('routes','ゲームの進軍経路を表示','route',routes)}</div><div class="sg-map-tooltip" data-map-tooltip hidden></div><div class="sg-map-bottom"><div class="sg-map-legend"><span class="sg-map-legend-own">${esc(opts.legend?.own||'自領')}</span><span class="sg-map-legend-ally">${esc(opts.legend?.ally||'同盟')}</span><span class="sg-map-legend-reachable">${esc(opts.legend?.reachable||'進軍可能')}</span><span class="sg-map-legend-other">${esc(opts.legend?.other||'他勢力')}</span></div><div class="sg-map-scale"><span data-map-scale-label></span><i data-map-scale-bar></i></div></div><div class="sg-map-footer"><span class="sg-map-instruction">ドラッグで移動 · スクロール／ピンチで拡大</span><span data-map-position></span><span class="sg-map-sources">${sourceList}</span></div><span class="sg-map-sr" data-map-live role="status" aria-live="polite"></span></div>`;
   const surface=container.querySelector('.sg-map-surface'),svg=container.querySelector('.sg-map-geography'),markerLayer=container.querySelector('[data-map-markers]'),tooltip=container.querySelector('[data-map-tooltip]'),ocean=container.querySelector('[data-map-ocean]');
   // The map owns this subtree for its lifetime. Keep direct references so
   // camera frames do not repeatedly walk the terrain and marker DOM.
   const parts=Object.fromEntries(['terrain','grid','routes','seas','scale-label','scale-bar','region','count','live','position'].map(name=>[name,container.querySelector('[data-map-'+name+']')]));
+  const gridPath=parts['grid'].firstElementChild,seaNodes=Array.from(parts['seas'].childNodes).filter(node=>node.nodeType===1);
   const controls=Object.fromEntries(['labels','routes','terrain','zoom-in','zoom-out'].map(action=>[action,container.querySelector('[data-map-action="'+action+'"]')]));
   const mapRoot=container.querySelector('.sg-map');
   const marchChrome=opts.showMarches===true?['heading','north','zoom','layers','bottom','footer'].map(name=>container.querySelector('.sg-map-'+name)).filter(Boolean):[];
@@ -346,7 +349,7 @@ function mount(container,options={}){
     if(!bounds)return false;setView(fitBounds(bounds,width,height,target==='nation'?28:66),{animate});return true;
   }
   function hideTooltip(){tooltip.hidden=true;tooltipKey=null;}
-  const layerSources=new WeakMap();
+  const layerSources=new WeakMap(),styleSources=new WeakMap();
   function refreshPoints(){
     presentationVersion++;
     chromeDirty=true;
@@ -371,6 +374,13 @@ function mount(container,options={}){
     node.innerHTML=html;layerSources.set(node,html);
   }
   function paintText(node,value){if(node.textContent!==value)node.textContent=value;}
+  function paintStyle(node,name,value){
+    // CSSOM normalizes fractional lengths. Remember the map-owned source so
+    // an identical camera or marker label does not repeat a normalized write.
+    let source=styleSources.get(node);if(!source){source=new Map();styleSources.set(node,source);}
+    if(source.get(name)===value)return;source.set(name,value);
+    if(name.startsWith('--'))node.style.setProperty(name,value);else node.style[name]=value;
+  }
   function paintAttribute(node,name,value){if(node.getAttribute(name)!==value)node.setAttribute(name,value);}
   function showTooltip(marker){
     if(dragged||destroyed)return;tooltipKey=marker.key;
@@ -407,7 +417,7 @@ function mount(container,options={}){
       keys.add(marker.key);let entry=markersByKey.get(marker.key);
       if(!entry){const button=global.document.createElement('button');button.type='button';button.className='sg-map-marker';button.dataset.mapMarker=marker.key;button.innerHTML='<span class="sg-map-marker-symbol"></span><span class="sg-map-marker-label"><span class="sg-map-marker-name"></span><span class="sg-map-marker-owner" hidden></span></span>';markerLayer.appendChild(button);const label=button.lastElementChild;entry={node:button,marker,labelName:label.firstElementChild,labelOwner:label.lastElementChild};markersByKey.set(marker.key,entry);}
       entry.marker=marker;const button=entry.node,symbol=button.firstElementChild,label=button.lastElementChild;
-      button.style.left=marker.sx+'px';button.style.top=marker.sy+'px';button.style.zIndex=String(marker.priority);
+      paintStyle(button,'left',marker.sx+'px');paintStyle(button,'top',marker.sy+'px');paintStyle(button,'zIndex',String(marker.priority));
       // Normal symbols and explicitly stable local artwork depend on the
       // latest map data, not on a drag frame. update() invalidates even in-place
       // source edits. Callbacks that depend on camera geometry remain live.
@@ -420,14 +430,14 @@ function mount(container,options={}){
         for(const name of flags)button.classList.add(name);
         entry.flags=nextFlags;
       }
-      if(marker.branch){button.style.setProperty('--branch-distance',marker.branchDistance+'px');button.style.setProperty('--branch-link-angle',marker.branchAngle+'deg');}
+      if(marker.branch){paintStyle(button,'--branch-distance',marker.branchDistance+'px');paintStyle(button,'--branch-link-angle',marker.branchAngle+'deg');}
       if(button.disabled!==Boolean(marker.disabled))button.disabled=Boolean(marker.disabled);paintAttribute(button,'aria-label',presentation.label);paintAttribute(button,'title',presentation.label);paintAttribute(button,'data-owner-relation',ownerRelation(marker));
       if(!marker.cluster)paintAttribute(button,'aria-pressed',String(marker.selected));else if(button.hasAttribute('aria-pressed'))button.removeAttribute('aria-pressed');
       // Artwork loading adds attributes and a background to the live DOM.
       // Compare the source markup so panning/refreshing does not restart it.
       if(entry.symbolContent!==presentation.html){symbol.innerHTML=presentation.html;entry.symbolContent=presentation.html;}
       if(label.hidden===Boolean(marker.label))label.hidden=!marker.label;
-      if(marker.label){paintText(entry.labelName,String(marker.name||''));paintText(entry.labelOwner,ownership);entry.labelOwner.hidden=!ownership;label.style.width=marker.label.width+'px';label.style.height=marker.label.height+'px';label.style.left=`calc(50% + ${marker.label.x}px)`;label.style.top=`calc(50% + ${marker.label.y}px)`;paintAttribute(label,'title',castleIdentity(marker));}
+      if(marker.label){paintText(entry.labelName,String(marker.name||''));paintText(entry.labelOwner,ownership);if(entry.labelOwner.hidden!==!ownership)entry.labelOwner.hidden=!ownership;paintStyle(label,'width',marker.label.width+'px');paintStyle(label,'height',marker.label.height+'px');paintStyle(label,'left',`calc(50% + ${marker.label.x}px)`);paintStyle(label,'top',`calc(50% + ${marker.label.y}px)`);paintAttribute(label,'title',castleIdentity(marker));}
     }
     for(const [key,entry]of markersByKey)if(!keys.has(key)){if(global.document.activeElement===entry.node)surface.focus({preventScroll:true});entry.node.remove();markersByKey.delete(key);}
     if(tooltipKey){const entry=markersByKey.get(tooltipKey);if(entry)showTooltip(entry.marker);else hideTooltip();}
@@ -456,15 +466,18 @@ function mount(container,options={}){
   function render(){
     if(destroyed)return;if(frame)caf(frame);frame=0;paintAttribute(svg,'viewBox',`${view.x} ${view.y} ${view.width} ${view.height}`);
     for(const [name,value]of Object.entries({x:view.x,y:view.y,width:view.width,height:view.height}))paintAttribute(ocean,name,String(value));
-    parts['terrain'].style.display=terrain?'':'none';
+    paintStyle(parts['terrain'],'display',terrain?'':'none');
     const zoom=baseView.width/view.width,nw=unproject(view.x,view.y),se=unproject(view.x+view.width,view.y+view.height),step=zoom>10?.5:zoom>3?1:2,grid=[];
     for(let lon=Math.ceil(nw[0]/step)*step;lon<se[0]&&grid.length<100;lon+=step){const x=project(lon,36)[0];grid.push(`M${x},${view.y}V${view.y+view.height}`);}
     for(let lat=Math.ceil(se[1]/step)*step;lat<nw[1]&&grid.length<100;lat+=step){const y=project(135,lat)[1];grid.push(`M${view.x},${y}H${view.x+view.width}`);}
-    paintLayer(parts['grid'],`<path d="${grid.join('')}"/>`);
+    // The geographic grid keeps one SVG path; changing its geometry must not
+    // replace DOM subtrees or wake artwork/control observers during a drag.
+    paintAttribute(gridPath,'d',grid.join(''));
     paintLayer(parts['routes'],routeMarkup());
-    const seas=[[134.3,39.1,'日 本 海'],[143.1,33.1,'太 平 洋'],[126.4,29.2,'東 シ ナ 海'],[144.3,45.5,'オホーツク海']];
-    paintLayer(parts['seas'],seas.map(([lon,lat,name])=>{const [x,y]=project(lon,lat);return`<text x="${x}" y="${y}" font-size="${view.width/width*(name.length>6?14:18)}" text-anchor="middle">${name}</text>`;}).join(''));
-    renderMarkers();const scale=scaleForView(view,width);paintText(parts['scale-label'],scale.label);parts['scale-bar'].style.width=scale.pixels+'px';
+    // Sea positions and text are geographic constants. Only zoom/resize can
+    // change their font size; panning preserves the four mounted text nodes.
+    for(let index=0;index<seaNodes.length;index++)paintAttribute(seaNodes[index],'font-size',String(view.width/width*seaLabels[index].size));
+    renderMarkers();const scale=scaleForView(view,width);paintText(parts['scale-label'],scale.label);paintStyle(parts['scale-bar'],'width',scale.pixels+'px');
     // Older browsers cannot observe legend wrapping as the scale width varies.
     // They retain full geometry checks only for scale-changing camera frames.
     const nextScaleKey=scale.label+'|'+scale.pixels;if(!chromeResizeObserver&&nextScaleKey!==chromeScaleKey)chromeDirty=true;chromeScaleKey=nextScaleKey;

@@ -259,7 +259,7 @@ function regionalAttackTargets(players,castles=global.SENGOKU_DATA?.castles||[])
     return[player,...(player.branches||[]).filter(branch=>branch.level>0&&!branch.fallen).map(branch=>branchTarget(player,branch.id))].map(target=>({target,targetId:targetKey(player),branchId:target.targetBranchId||'',region,province,castleName:castle?.name||targetCastleName(player)}));
   }).sort((a,b)=>rank(a.region)-rank(b.region)||a.castleName.localeCompare(b.castleName,'ja')||String(a.target.name).localeCompare(String(b.target.name),'ja')||a.targetId.localeCompare(b.targetId)||a.branchId.localeCompare(b.branchId));
 }
-function makeCache(){return{players:[],total:0,nextCursor:null,loadedPages:0,me:null,rules:rulesFor(),clock:null,lastFetched:0,loading:false,promise:null,busy:false,error:'',selectedId:'',selectedBranchId:'',castleFilter:'',query:'',filter:'all',page:1,regionalOpen:false,attackRegion:'all',attackQuery:'',attackPage:1,tab:'base',relationshipPage:1,battlePage:1,troops:'',tactic:'balanced',sourceCastleId:'',advisorStyle:'balanced',confirm:null,lastBattle:null,watchers:new Set()};}
+function makeCache(){return{players:[],total:0,nextCursor:null,loadedPages:0,me:null,rules:rulesFor(),clock:null,lastFetched:0,loading:false,promise:null,readGeneration:0,busy:false,error:'',selectedId:'',selectedBranchId:'',castleFilter:'',query:'',filter:'all',page:1,regionalOpen:false,attackRegion:'all',attackQuery:'',attackPage:1,tab:'base',relationshipPage:1,battlePage:1,troops:'',tactic:'balanced',sourceCastleId:'',advisorStyle:'balanced',confirm:null,lastBattle:null,watchers:new Set()};}
 function mount(container,options={}){
   if(!container?.querySelector)return null;if(mounted.has(container)){const existing=mounted.get(container);existing.update(options);return existing;}
   let opts={stateKey:'shared-field',...options},key='',cache=null,map=null,destroyed=false,timer=null,detailHost=null,detailMarkup=null,detailArmySignature=null,homeSelectionPending=true;
@@ -489,11 +489,23 @@ function mount(container,options={}){
     if(map)map.update(mapOptions);else map=global.SengokuWorldMap?.mount?.(container.querySelector('[data-field-map]'),mapOptions)||null;
     global.SengokuDesktopFit?.refresh?.();
   }
-  async function refresh({append=false,background=false}={}){
-    if(destroyed)return;if(cache.promise)return cache.promise;if(typeof opts.request!=='function'){cache.error='共有フィールドへ接続できません。ページを再読み込みしてください。';notify();return;}
+  async function refresh({append=false,background=false,force=false}={}){
+    if(destroyed)return;if(cache.promise&&!force)return cache.promise;if(typeof opts.request!=='function'){cache.error='共有フィールドへ接続できません。ページを再読み込みしてください。';notify();return;}
     const target=cache,identity=opts.identity,request=opts.request,cursor=append?target.nextCursor:null;if(append&&!cursor)return;
+    // A committed command must not join a read started before the command.
+    // Keep the last visible pages while retiring every older read's writes.
+    const generation=++target.readGeneration,currentRead=()=>target.readGeneration===generation;
     const showLoading=!background||!target.lastFetched;
     if(showLoading){target.loading=true;target.error='';notify();}
+    const applyMe=value=>{
+      target.me=value;if(Number.isSafeInteger(value.residencyRevision))global.SengokuResidency?.observe?.(value,{playerId:String(identity?.id||''),revision:value.residencyRevision});
+      if(target.lastBattle)target.lastBattle=value.battles?.find(b=>b.id===target.lastBattle.id)||target.lastBattle;
+      target.rules=rulesFor(value.rules||target.rules);target.clock=value.clock||target.clock;
+    };
+    const updateOwnBase=()=>{
+      const self=normalizePlayers([target.me?.self]).find(player=>player.playerId===identity?.id);
+      if(self)target.players=target.players.map(player=>targetKey(player)===targetKey(self)?normalizePlayers([{...player,...target.me.self}])[0]:player);
+    };
     const readPlayers=async()=>{
       // A background refresh must cover the pages the player has already
       // opened. Replacing them with page one reset their selected lord, page
@@ -505,22 +517,32 @@ function mount(container,options={}){
         if(next&&seen.has(next))throw Error('本拠一覧の続きを確認できませんでした。もう一度更新してください。');
         if(next)seen.add(next);
         payload=await request('/field?limit=25'+(next?'&cursor='+encodeURIComponent(next):''),{method:'GET'});
+        if(!currentRead())return null;
         if(!Array.isArray(payload?.players)&&!Array.isArray(payload?.targets))throw Error('本拠一覧の応答を確認できませんでした。');
         players.push(...normalizePlayers(payload));pages++;next=payload.nextCursor??null;
       }while(next&&pages<wanted);
       return{payload,players:[...new Map(players.map(p=>[targetKey(p),p])).values()],pages,nextCursor:next};
     };
     const promise=Promise.resolve().then(async()=>{
-      const results=await Promise.allSettled([readPlayers(),!append&&identity?.id?request('/field/me',{method:'GET'}):Promise.resolve(null)]);
+      if(!currentRead())return;
+      const readMe=async()=>{
+        const value=!append&&identity?.id?await request('/field/me',{method:'GET'}):null;
+        // Following a command, show the authoritative private army and home
+        // immediately, without waiting for every previously opened public page.
+        if(force&&value&&currentRead()){applyMe(value);updateOwnBase();for(const callback of target.watchers)callback();}
+        return value;
+      };
+      const results=await Promise.allSettled([readPlayers(),readMe()]);
+      if(!currentRead())return;
       // Commit once the entire requested range is available. A later-page
       // failure must not temporarily shrink the list to the completed prefix.
       if(results[0].status==='fulfilled'){const {payload,players:fresh,pages,nextCursor}=results[0].value;target.players=append?[...new Map([...target.players,...fresh].map(p=>[targetKey(p),p])).values()]:fresh;target.loadedPages=append?target.loadedPages+pages:pages;target.total=Math.max(new Set(target.players.map(p=>p.playerId)).size,integer(payload.total));target.nextCursor=nextCursor;target.rules=rulesFor(payload.rules);target.clock=payload.clock||target.clock;target.lastFetched=Date.now();target.error='';}
       else target.error=results[0].reason?.message||'本拠を取得できませんでした。「更新」から再接続できます。';
-      if(results[1].status==='fulfilled'&&results[1].value){target.me=results[1].value;if(Number.isSafeInteger(target.me.residencyRevision))global.SengokuResidency?.observe?.(target.me,{playerId:String(identity?.id||''),revision:target.me.residencyRevision});if(target.lastBattle)target.lastBattle=target.me.battles?.find(b=>b.id===target.lastBattle.id)||target.lastBattle;target.rules=rulesFor(target.me.rules||target.rules);target.clock=target.me.clock||target.clock;}
+      if(results[1].status==='fulfilled'&&results[1].value){if(!force)applyMe(results[1].value);else{target.rules=rulesFor(target.me.rules||target.rules);target.clock=target.me.clock||target.clock;updateOwnBase();}}
       else if(results[1].status==='rejected'){target.me=null;target.error=results[1].reason?.message||'あなたの出陣準備を確認できませんでした。';}
       const relationships=new Map((target.me?.relationships||[]).map(rel=>[rel.targetPlayerId,rel]));
       for(const player of target.players){const rel=relationships.get(player.playerId);if(rel)player.relationship=rel.status;}
-    }).catch(error=>{target.error=error.message||'共有フィールドへ再接続してください。';}).finally(()=>{target.loading=false;target.promise=null;for(const callback of target.watchers)callback();});
+    }).catch(error=>{if(currentRead())target.error=error.message||'共有フィールドへ再接続してください。';}).finally(()=>{if(!currentRead())return;target.loading=false;target.promise=null;for(const callback of target.watchers)callback();});
     target.promise=promise;return promise;
   }
   function schedule(){if(timer!==null)global.clearTimeout(timer);timer=null;if(!destroyed&&!doc.hidden)timer=global.setTimeout(async()=>{timer=null;await refresh({background:true});schedule();},15000);}

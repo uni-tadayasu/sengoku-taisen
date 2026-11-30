@@ -112,5 +112,42 @@ let checks=0;async function test(name,run){await run();checks++;console.log('PAS
   resolve({ok:true,serverNow:123,active:[],history:[march('old_unit',{authority:'server',status:'resolved',battle:{won:true}})]});for(let i=0;i<10;i++)await Promise.resolve();
   const data=f.ui.snapshot();assert.equal(data.active[0].id,'new_unit');assert.equal(data.history.length,0);assert.equal(f.counts.arrivals,0);
  });
+ await test('recall receipts update every travel subscriber immediately without an extra server request',async()=>{
+  let resolve,requests=0;const reply=new Promise(done=>{resolve=done;});
+  const army=march('recalled_army',{authority:'server'}),covert=march('recalled_covert',{kind:'covert',authority:'server',phase:'returning'}),later=march('unrelated_journey',{kind:'rally',authority:'server'});
+  const f=fixture({rows:[],context:{scope:'owner:one',started:true,linked:true,ready:true},request:()=>{requests++;return reply;}});
+  f.ui.ingest({active:[army,covert,later],history:[]});let latest;const unsubscribe=f.ui.subscribe(data=>{latest=data;});
+  const result={completedMarches:[{...army,status:'cancelled',message:'一括帰還'}],completedDispatches:[{status:'cancelled',march:covert,message:'派遣元へ帰還'}]};
+  assert.equal(f.ui.recordCompletions(result),2);assert.equal(requests,1);
+  assert.deepEqual(Array.from(latest.active,row=>row.id),['unrelated_journey']);
+  assert.equal(latest.history.length,2);assert(latest.history.every(row=>row.status==='cancelled'));
+  f.ui.refresh();assert.equal(f.ui.snapshot().history.length,2,'canonical history can be bounded or omit a receipt without undoing its completion');
+  resolve({ok:true,active:[army,covert],history:[]});for(let i=0;i<12;i++)await Promise.resolve();
+  const data=f.ui.snapshot();assert.deepEqual(Array.from(data.active,row=>row.id),['unrelated_journey'],'a pre-command poll must not remove a later unrelated journey or revive recalled ones');
+  assert.equal(data.history.length,2);assert.equal(requests,1,'recall needs no status poll to remove completed markers');unsubscribe();
+ });
+ await test('an older empty poll cannot erase command receipts and allow a delayed active row to revive them',async()=>{
+  let resolve;const reply=new Promise(done=>{resolve=done;});
+  const unit=march('bounded_history',{authority:'local'}),f=fixture({rows:[],context:{scope:'owner:one',started:true,linked:true,ready:true},request:()=>reply});
+  assert.equal(f.ui.recordCompletions({completedMarches:[{...unit,status:'cancelled'}],completedDispatches:[]}),1);
+  resolve({ok:true,active:[],history:[]});for(let i=0;i<12;i++)await Promise.resolve();
+  assert.equal(f.ui.snapshot().history.length,1);
+  f.ui.ingest({active:[unit],history:[]});const data=f.ui.snapshot();assert.equal(data.active.length,0);assert.equal(data.history[0].status,'cancelled');
+  f.context.scope='owner:next';f.ui.refresh();assert.equal(f.ui.snapshot().history.length,0,'completion receipts do not escape the account/campaign scope');
+ });
+ await test('a terminal covert receipt takes precedence over an observed returning leg',()=>{
+  const f=fixture({rows:[]}),returning=march('covert_return',{kind:'covert',authority:'server',phase:'returning'});
+  f.ui.ingest({active:[returning],history:[]});
+  assert.equal(f.ui.recordCompletions({completedMarches:[],completedDispatches:[{status:'cancelled',march:{...returning,phase:'outbound'}}]}),1);
+  assert.equal(f.ui.snapshot().active.length,0);assert.equal(f.ui.snapshot().history[0].status,'cancelled');
+ });
+ await test('malformed or still-marching completion batches cannot retire any journeys',()=>{
+  const unit=march('safe_active',{authority:'server'}),f=fixture({rows:[]});f.ui.ingest({active:[unit],history:[]});
+  for(const result of [null,{completedMarches:[{...unit,status:'cancelled'}]},
+   {completedMarches:[{...unit,status:'cancelled'}],completedDispatches:[{status:'cancelled',march:{id:'broken'}}]},
+   {completedMarches:[unit],completedDispatches:[]}]){
+   assert.equal(f.ui.recordCompletions(result),0);assert.equal(f.ui.snapshot().active[0].id,'safe_active');assert.equal(f.ui.snapshot().history.length,0);
+  }
+ });
  console.log(`${checks} travel work/continuity checks passed. 60 ticks: 60 local reads, 0 document rescans; unchanged counters: 0 DOM text writes.`);
 })().catch(error=>{console.error(error);process.exitCode=1;});

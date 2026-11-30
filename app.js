@@ -1,7 +1,7 @@
 /* 戦国VS — browser interface, offline persistence and original procedural audio. */
 (() => {
   'use strict';
-  const $ = s => document.querySelector(s);
+  const $ = s => /^#[A-Za-z_][\w-]*$/.test(s)?document.getElementById(s.slice(1)):document.querySelector(s);
   const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const num = v => Math.floor(Number(v)||0).toLocaleString('ja-JP');
   function patchHTML(host,html,options={}){if(!host)return;if(window.SengokuStableDOM){const result=window.SengokuStableDOM.patch(host,html,options);if(result.artwork)window.SengokuArt?.schedule?.(host);return result;}if(host.innerHTML!==html)host.innerHTML=html;}
@@ -646,7 +646,17 @@
   }
   async function requestBranches(route,{method='GET',data:payload}={}){
     const action=route.slice('/branches/'.length);if(!(method==='GET'&&route==='/branches'||method==='POST'&&['build','upgrade','repair','build-facility','upgrade-facility','transfer-troops','recall-all-troops','recall-all-map-troops','assign-commander','remove-commander','auto-assign-commanders','auto-assign-officers'].includes(action)&&route==='/branches/'+action))throw Error('支拠点の操作を確認してください。');
-    if(syncAccess.linked){const api=window.SengokuSocial?.branchRequest;if(!api)throw Error('支拠点に接続できません。');if(method==='GET')return api(route,{method});const actor=String(window.SengokuSocial?.getUser?.()?.id||''),epoch=roleEpoch,campaign=state().walking?.campaignId;const current=await api('/branches',{method:'GET'});if(actor!==String(window.SengokuSocial?.getUser?.()?.id||'')||epoch!==roleEpoch||campaign!==state().walking?.campaignId)throw Object.assign(Error('領主の進行が変わったため支拠点の操作を取り消しました。'),{code:'STALE_IDENTITY'});if(typeof current.campaignId!=='string'||!Number.isSafeInteger(current.sequence))throw Error('支拠点の最新情報を確認できませんでした。');return requestField(route,{method,data:{...payload,campaignId:current.campaignId,sequence:current.sequence}});}
+    if(syncAccess.linked){
+      const api=window.SengokuSocial?.branchRequest;if(!api)throw Error('支拠点に接続できません。');if(method==='GET')return api(route,{method});
+      const actor=String(window.SengokuSocial?.getUser?.()?.id||''),epoch=roleEpoch,campaign=state().walking?.campaignId;
+      // The all-map review already read this exact branch sequence. Preserve
+      // it with the confirmed troop plan; the server rejects any later change.
+      const reviewed=action==='recall-all-map-troops'&&payload?.campaignId===campaign&&Number.isSafeInteger(payload?.sequence)&&payload.sequence>=0;
+      const current=reviewed?payload:await api('/branches',{method:'GET'});
+      if(actor!==String(window.SengokuSocial?.getUser?.()?.id||'')||epoch!==roleEpoch||campaign!==state().walking?.campaignId)throw Object.assign(Error('領主の進行が変わったため支拠点の操作を取り消しました。'),{code:'STALE_IDENTITY'});
+      if(typeof current.campaignId!=='string'||!Number.isSafeInteger(current.sequence))throw Error('支拠点の最新情報を確認できませんでした。');
+      return requestField(route,{method,data:{...payload,campaignId:current.campaignId,sequence:current.sequence}});
+    }
     if(method==='GET')return{ok:true,campaignId:state().walking?.campaignId,mapTroopRecall:game.mapTroopRecallQuote?.(),branchState:{branches:state().branches||[]}};
     if(['transfer-troops','recall-all-troops','recall-all-map-troops','assign-commander','remove-commander','auto-assign-commanders','auto-assign-officers'].includes(action)){
       if(!canMutate()||!saveEnabled)throw Error(syncMessage());
@@ -788,7 +798,15 @@
         if(isCourtNegotiation||isRelease||isCampaign||isExpansion||isAttack||isTrade||isEvent||isRoaming||isCovert||isBranch){pendingRecord={...pendingRecord,committed:true,...(Number.isSafeInteger(result.revision)?{committedRevision:result.revision}:{})};localStorage.setItem(pendingKey,JSON.stringify(pendingRecord));}
         if(isCourtNoble){const adopted=await sync.acceptSnapshot?.(result,{reason:'court-noble-exchange'});verifyIdentity();if(!adopted?.ok)throw Object.assign(Error('公家の交換結果を同期しています。同じ受付番号で再確認してください。'),{code:'COURT_NOBLE_RECONCILE_PENDING',retryable:true});}
         const needsReconcile=()=>(isCourtNegotiation||isRelease||isCampaign||isExpansion||isAttack||isTrade||isEvent||isRoaming||isCovert||isBranch)&&!Number.isSafeInteger(result.revision)||Number.isSafeInteger(result.revision)&&(!Number.isSafeInteger(sync.getStatus().revision)||sync.getStatus().revision<result.revision)||isStaff&&(!Number.isSafeInteger(result.staffBase?.revision)||!staffConstructionReady()||game.getStaffBase().revision<result.staffBase.revision);
-        let reconciled=await sync.refresh();verifyIdentity();verifyStaff();if((isGuild||isStaff||isCourtNegotiation||isRelease||isCampaign||isExpansion||isAttack||isTrade||isEvent||isRoaming||isCovert||isBranch)&&needsReconcile()){reconciled=await sync.refresh();verifyIdentity();verifyStaff();}
+        let reconciled;
+        // A successful map recall returns the complete committed save. Apply
+        // that authoritative result now instead of waiting for another GET.
+        // Older servers and incomplete replies retain the normal sync path.
+        if(value.route==='/branches/recall-all-map-troops'&&result?.ok===true&&result.save?.state?.walking?.campaignId===branchCampaign&&String(result.user?.id||'')===String(user.id)&&Number.isSafeInteger(result.revision)&&typeof sync.acceptSnapshot==='function'){
+          reconciled=await sync.acceptSnapshot(result,{reason:'map-troop-recall'});verifyIdentity();verifyStaff();
+        }
+        if(!reconciled?.ok||needsReconcile()){reconciled=await sync.refresh();verifyIdentity();verifyStaff();}
+        if((isGuild||isStaff||isCourtNegotiation||isRelease||isCampaign||isExpansion||isAttack||isTrade||isEvent||isRoaming||isCovert||isBranch)&&needsReconcile()){reconciled=await sync.refresh();verifyIdentity();verifyStaff();}
         if((isGuild||isStaff||isCourtNegotiation||isRelease||isCampaign||isExpansion||isAttack||isTrade||isEvent||isRoaming||isCovert||isBranch)&&(!reconciled?.ok||needsReconcile())){const error=Error(isCourtNoble?'公家の交換結果を同期しています。「前の交換結果を確認」から同じ受付番号で再確認してください。':isCourtNegotiation?'交渉の成立と対価を同期しています。同じ受付番号で結果を再確認してください。':isRelease?'城を手放した結果を同期しています。同じ受付番号で結果を再確認してください。':isCourtEstate?'京都御所の共同普請を同期しています。同じ受付番号で結果を再確認してください。':isGovernance?'政務の結果を同期しています。「結果を確認」から同じ操作を再確認できます。':isRewards?'招集・報酬の結果を同期しています。「前の操作の結果を確認」から同じ受付番号で再確認できます。':isBranch?'支拠点の結果を同期しています。同じ操作を再確認すると元の受付番号で確認します。':isCovert?'派遣部隊の結果を同期しています。通信回復後に同じ操作を再確認してください。兵と資源を二重には消費しません。':isStaff?'共同普請の結果を確認しています。通信回復後に同じ操作を再試行してください。二重には支払いません。':isTrade?'交易の結果を保存先に確認しています。通信回復後に同じ操作を再試行してください。資産を二重には移動しません。':isGuild?'資産の操作結果を保存先に確認しています。通信回復後に同じ操作を再試行してください。二重には移動しません。':(isEvent||isRoaming)?'合戦結果と指令の残数を同期しています。通信回復後に同じ出陣を再確認してください。指令を二重には消費しません。':'前の合戦の結果を保存先に確認しています。通信回復後に出陣を再試行してください。結果の反映を確認してから次の出陣へ進みます。');error.code=isCourtNoble?'COURT_NOBLE_RECONCILE_PENDING':isCourtNegotiation?'COURT_NEGOTIATION_RECONCILE_PENDING':isRelease?'FIELD_RELEASE_RECONCILE_PENDING':isCourtEstate?'COURT_ESTATE_RECONCILE_PENDING':isGovernance?'GOVERNANCE_RECONCILE_PENDING':isRewards?'REWARDS_RECONCILE_PENDING':isBranch?'BRANCH_RECONCILE_PENDING':isStaff?'STAFF_RECONCILE_PENDING':isTrade?'TRADE_RECONCILE_PENDING':isGuild?'GUILD_RECONCILE_PENDING':isEvent?'EVENT_RECONCILE_PENDING':isRoaming?'ROAMING_RECONCILE_PENDING':isCovert?'COVERT_RECONCILE_PENDING':'FIELD_RECONCILE_PENDING';throw error;}
         clearPending();verifyGuild();verifyStaff();const march=window.SengokuTravelUI?.commandMarch(result,pendingRecord.requestId);if(march)window.SengokuTravelUI?.record(march);return isCourtNoble||isCourtNegotiation||isRelease||isRoaming||isCovert||isGovernance||isCourtEstate?{...result,effectiveRequestId:pendingRecord.requestId}:result;
       }catch(error){if(isGovernance&&!received&&!pendingRecord?.committed&&['INSEI_ONMYOJI_HOLDER_REQUIRED','INSEI_ONMYOJI_CHANGED','INSEI_ONMYOJI_TARGET_CHANGED','INSEI_ONMYOJI_SHORTAGE','INSEI_ONMYOJI_CAP','INSEI_TAX_HOLDER_REQUIRED','INSEI_TAX_CHANGED','INSEI_TAX_QUOTE_CHANGED','INSEI_TAX_CAP','INSEI_TAX_EMPTY','INSEI_HOLDER_REQUIRED','INSEI_CHANGED','INSEI_REFRESH_REQUIRED','INSEI_QUOTE_CHANGED','INSEI_PROGRESS_OVERFLOW','INSEI_RULES_CHANGED','INSEI_RULES_QUOTE_CHANGED','INSEI_RULES_SELECTED','INSEI_RULES_UNRESOLVED','INSEI_DAY_CHANGED','INSEI_POLICY_SELECTED','INSEI_POLICY_LIMIT','INSEI_SHORTAGE','INSEI_CLAIMED','INSEI_REWARD_CAP','INSEI_AUTHORITY_CAP'].includes(error.code)&&error.retryable!==true)clearPending();if(isCourtNoble&&!received&&!pendingRecord?.committed&&['COURT_NOBLE_ACCESS_REQUIRED','COURT_NOBLE_OWNED','COURT_NOBLE_SHORTAGE','COURT_NOBLE_MEMBER_REQUIRED','COURT_NOBLE_ACCESS_CHANGED','COURT_NOBLE_ALREADY_OWNED','COURT_MEMBERSHIP_REQUIRED'].includes(error.code)&&error.retryable!==true)clearPending();if(isCourtEstate&&!received&&!pendingRecord?.committed&&['COURT_ESTATE_REQUIRED','COURT_ESTATE_ACCESS_CHANGED'].includes(error.code)&&error.retryable!==true)clearPending();if(!received&&!pendingRecord?.committed&&(value.route!=='/insei/onmyoji'||['INVALID_INPUT','REQUEST_ID_REUSED'].includes(error.code))&&error.status&&error.status<500&&(!(isCovert||isRoaming||isCourtNegotiation||isRelease||isBranch||isCampaign||isRewards||isGovernance||isCourtEstate||isCourtNoble)||![401,403,408,429].includes(Number(error.status))&&error.retryable!==true&&!['COURT_NEGOTIATION_SYNC_REQUIRED','COURT_NEGOTIATION_IDENTITY_REQUIRED','MARCH_SYNC_REQUIRED','MARCH_IDENTITY_REQUIRED','MARCH_CAMPAIGN_REQUIRED','BRANCH_SYNC_REQUIRED','BRANCH_IDENTITY_REQUIRED','BRANCH_CAMPAIGN_REQUIRED','COVERT_SYNC_REQUIRED','COVERT_IDENTITY_REQUIRED','COVERT_CAMPAIGN_REQUIRED','ROAMING_SYNC_REQUIRED','ROAMING_IDENTITY_REQUIRED','ROAMING_CAMPAIGN_REQUIRED','STALE_IDENTITY'].includes(error.code)))clearPending();if(sent&&String(social.getUser?.()?.id)===String(user.id))try{await sync.refresh();}catch(_){}throw error;}
@@ -1550,7 +1568,8 @@
       const response=await requestBranches('/branches',{method:'GET'}),quote=response?.mapTroopRecall;
       if(scope!==armyPlanScope()||view!==currentView||previousModal!==activeModal||serial!==mapRecallLoadSequence)return;
       if(!quote||typeof quote.ok!=='boolean'||typeof quote.confirmationKey!=='string'||!quote.confirmationKey||quote.homeCastleId!==state().home||!Array.isArray(quote.sources)||quote.commandCost!==1||![quote.totalTroops,quote.specialTroops,quote.totalReturnedTroops,quote.destinationBefore,quote.destinationAfter].every(value=>Number.isSafeInteger(value)&&value>=0))throw Error('全軍の帰還内容を確認できませんでした。最新の進行を同期してからお試しください。');
-      const review={scope,key:quote.confirmationKey,homeCastleId:quote.homeCastleId,localKey:game.mapTroopRecallQuote?.()?.confirmationKey,quote,attempted:false,error:''};
+      const branchMeta=syncAccess.linked&&response.campaignId===state().walking?.campaignId&&Number.isSafeInteger(response.sequence)&&response.sequence>=0?{campaignId:response.campaignId,sequence:response.sequence}:null;
+      const review={scope,key:quote.confirmationKey,homeCastleId:quote.homeCastleId,localKey:game.mapTroopRecallQuote?.()?.confirmationKey,quote,branchMeta,attempted:false,error:''};
       mapRecallLoading=false;
       modal('マップ上の全軍を帰還','自分の部隊の人数と帰還先をご確認ください。',window.SengokuBranches.renderMapTroopRecallReview(quote)+'<p class="notice" data-map-troop-recall-status role="status" hidden></p>',`<button type="button" class="button" data-action="close">やめる</button><button type="button" class="button" data-action="review-map-troop-recall">内容を更新</button><button type="button" class="button gold" data-action="confirm-map-troop-recall">全軍を帰還させる</button>`,'map-troop-recall',review);
     }catch(error){if(scope===armyPlanScope()&&serial===mapRecallLoadSequence)toast(error.message||'部隊の確認に失敗しました。',true);}
@@ -1562,12 +1581,13 @@
     if(activeModal!=='map-troop-recall'||reason){toast(reason||'帰還する部隊を確認してください。',true);refreshLiveControls();return;}
     stopStrategy();branchBookingPending=true;review.attempted=true;review.error='';refreshLiveControls();
     try{
-      const result=await requestBranches('/branches/recall-all-map-troops',{method:'POST',data:{homeCastleId:review.homeCastleId,confirmationKey:review.key}});
+      const result=await requestBranches('/branches/recall-all-map-troops',{method:'POST',data:{homeCastleId:review.homeCastleId,confirmationKey:review.key,...review.branchMeta}});
       if(!result?.ok)throw Object.assign(Error(result?.message||'全軍の帰還を確定できませんでした。'),{code:result?.code,status:400});
       if(review.scope!==armyPlanScope())return;
+      window.SengokuTravelUI?.recordCompletions?.(result.result||result);
       if(activeModal==='map-troop-recall'&&activeModalContext===review)closeModal();
       preserveInteraction($('#main'),render);refreshActiveModal();window.SengokuTravelUI?.refresh?.();
-      if(currentView==='field')await fieldController?.refresh?.({background:true});
+      if(currentView==='field')Promise.resolve(fieldController?.refresh?.({background:true,force:true})).catch(()=>{});
       window.SengokuTroopGarrisons?.refreshIdentity?.();
       toast(result.result?.message||result.message||'マップ上の自分の部隊を帰還させました。');
     }catch(error){
@@ -1738,9 +1758,24 @@
   function saveOfficerPreferences(){try{localStorage.setItem(officerPreferencesKey,JSON.stringify({archive:normalizeOfficerFilter(filter),army:normalizeOfficerFilter(choiceFilters.army,'army'),governor:normalizeOfficerFilter(choiceFilters.governor,'governor')}));}catch(_){} }
   function filterOfficerList(list,options,{rankMatches=false}={}){
     const normalize=value=>String(value??'').normalize('NFKC').replace(/德/g,'徳').replace(/\s+/g,'').toLocaleLowerCase('ja'),query=normalize(options.q),s=state(),ranks={D:0,C:1,B:2,A:3,S:4,SS:5,SSS:6,U:7},assigned=new Set(Object.values(s.governors)),army=new Set(s.army),stationed=new Set((s.branches||[]).flatMap(branch=>branch.commanders||[])),owned=new Set(s.officers),clan=options.clan&&options.clan!=='all'?normalize(options.clan):'',direction=options.direction==='asc'?1:-1;
-    const result=list.filter(Boolean).filter(o=>(!query||normalize([o.name,o.clan,o.region,o.skillName||'',skillNames[o.skill]||''].join(' ')).includes(query))&&(!clan||normalize(o.clan)===clan)&&(!rankMatches||!options.rank||options.rank==='all'||o.rank===options.rank)&&(!options.skill||options.skill==='all'||o.skill===options.skill)&&(!options.assignment||options.assignment==='all'||options.assignment==='army'&&army.has(o.id)||options.assignment==='governor'&&assigned.has(o.id)||options.assignment==='branch'&&stationed.has(o.id)||options.assignment==='idle'&&owned.has(o.id)&&!army.has(o.id)&&!assigned.has(o.id)&&!stationed.has(o.id))&&(!options.ownership||options.ownership==='all'||(options.ownership==='owned')===(o.variantOwned??game.ownsVariant(o.id,o.rank))));
+    // Cache text only, never ownership, abilities or assignments. A returned
+    // officer view is new on every read; validate its source fields so changed
+    // ranks, role-specific names/skills and catalog edits remain immediate.
+    const index=filterOfficerList.searchIndex||(filterOfficerList.searchIndex=new Map());
+    const metadata=o=>{
+      const label=skillNames[o.skill]||'',skillName=o.skillName||'',key=String(o.id);
+      let row=index.get(key);
+      if(!row||row.name!==o.name||row.clan!==o.clan||row.region!==o.region||row.skillName!==skillName||row.label!==label){
+        row={name:o.name,clan:o.clan,region:o.region,skillName,label,text:normalize([o.name,o.clan,o.region,skillName,label].join(' ')),clanText:normalize(o.clan)};
+        if(index.size>=512&&!index.has(key))index.delete(index.keys().next().value);
+        index.set(key,row);
+      }
+      return row;
+    };
+    const result=list.filter(o=>o&&(!query||metadata(o).text.includes(query))&&(!clan||metadata(o).clanText===clan)&&(!rankMatches||!options.rank||options.rank==='all'||o.rank===options.rank)&&(!options.skill||options.skill==='all'||o.skill===options.skill)&&(!options.assignment||options.assignment==='all'||options.assignment==='army'&&army.has(o.id)||options.assignment==='governor'&&assigned.has(o.id)||options.assignment==='branch'&&stationed.has(o.id)||options.assignment==='idle'&&owned.has(o.id)&&!army.has(o.id)&&!assigned.has(o.id)&&!stationed.has(o.id))&&(!options.ownership||options.ownership==='all'||(options.ownership==='owned')===(o.variantOwned??game.ownsVariant(o.id,o.rank))));
     const value=o=>options.sort==='rarity'?ranks[o.rank]??0:options.sort==='total'?o.lead+o.valor+o.intellect+o.politics:Number(o[options.sort])||0;
-    return result.sort((a,b)=>(options.sort==='name'?a.name.localeCompare(b.name,'ja'):(value(a)-value(b)))*direction||a.name.localeCompare(b.name,'ja')||String(a.id).localeCompare(String(b.id)));
+    const compare=filterOfficerList.compare||(filterOfficerList.compare=new Intl.Collator('ja').compare);
+    return result.sort((a,b)=>(options.sort==='name'?compare(a.name,b.name):(value(a)-value(b)))*direction||compare(a.name,b.name)||String(a.id).localeCompare(String(b.id)));
   }
   function officerFilterToolbar(context,options){
     const archive=context==='archive',prefix=archive?'officer':'choice',clans=[...new Set(roster.map(o=>o.clan))].sort((a,b)=>a.localeCompare(b,'ja'));
@@ -2699,7 +2734,8 @@
     // battle, officer or construction checks during unrelated background ticks.
     const activeNodes=selector=>Array.from(window.SengokuLiveDOM?.nodes?.(selector)||document.querySelectorAll(selector)).filter(node=>{const dialog=node.closest?.('dialog');return node.isConnected!==false&&dialog?.open!==false&&!node.closest?.('[hidden],[inert]')&&!(window.SENGOKU_AT_TITLE===true&&node.closest?.('#app'));});
     const readmissionName=$('#new-start-name');if(readmissionName)readmissionName.disabled=residencyStartPending;
-    const s=state(),canCommand=s.command>0&&!s.gameOver,writable=canMutate(),recruitInput=$('#recruit-amount'),recruitIncome=recruitInput?game.income():null,recruitBudget=recruitInput?game.recruitmentBudget(recruitIncome):null;
+    const recruitCandidate=$('#recruit-amount'),recruitVisible=recruitCandidate&&recruitCandidate.isConnected!==false&&recruitCandidate.closest?.('dialog')?.open!==false&&!recruitCandidate.closest?.('[hidden],[inert]')&&!(window.SENGOKU_AT_TITLE===true&&recruitCandidate.closest?.('#app'));
+    const s=state(),canCommand=s.command>0&&!s.gameOver,writable=canMutate(),recruitInput=recruitVisible?recruitCandidate:null,recruitIncome=recruitInput?game.income():null,recruitBudget=recruitInput?game.recruitmentBudget(recruitIncome):null;
     const actionNodes=activeNodes('[data-action]'),recruitReasons=activeNodes('[data-recruit-reason]');
     const officerChecks=new Map(),recruitIds=[...new Set([...actionNodes.filter(node=>node.dataset.action==='recruit-officer').map(node=>node.dataset.id),...recruitReasons.map(node=>node.dataset.recruitReason)])].filter(Boolean);
     // Quote only the mounted, visible recruitment choices, once per refresh.

@@ -59,6 +59,7 @@
     let identity = '', generation = 0, pending = null, mutation = false, disposed = false;
     let timer = null, expiryTimer = null, serverTime = 0, receivedAt = 0;
     let context = initial('anonymous');
+    const backgroundActive = () => !global.document?.hidden && global.navigator?.onLine !== false;
 
     function initial(status, user = null, error = '') {
       return { status, user, ready: false, products: [], appearance: emptyAppearance(), supporterRewards: { periods: [] }, rerollPass: null, portalUrl: '', serverNow: null, error };
@@ -100,10 +101,12 @@
     function schedule() {
       if (options.noTimers || disposed) return;
       clearTimeout(timer); clearTimeout(expiryTimer);
-      if (context.user && !global.document?.hidden) timer = setTimeout(() => { refresh().catch(() => {}); }, 30000);
+      timer = expiryTimer = null;
+      if (!backgroundActive()) return;
+      if (context.user) timer = setTimeout(() => { timer = null; if (backgroundActive()) refresh().catch(() => {}); }, 30000);
       const expiry = context.products.filter(p => p.owned && p.expiresAt).map(p => Date.parse(p.expiresAt) - elapsedServerTime()).filter(t => t > 0);
       if (context.rerollPass?.active && Date.parse(context.rerollPass.nextResetAt) > elapsedServerTime()) expiry.push(Date.parse(context.rerollPass.nextResetAt) - elapsedServerTime());
-      if (expiry.length) expiryTimer = setTimeout(() => { notify(); refresh().catch(() => {}); }, Math.min(...expiry, 2147483000) + 10);
+      if (expiry.length) expiryTimer = setTimeout(() => { expiryTimer = null; if (backgroundActive()) { notify(); refresh().catch(() => {}); } }, Math.min(...expiry, 2147483000) + 10);
     }
     function ensureIdentity() {
       const who = currentIdentity();
@@ -144,6 +147,7 @@
         context = initial(who.banned ? 'banned' : who.pending ? 'loading' : 'anonymous', who.user);
         notify(); schedule(); return snapshot();
       }
+      if (!backgroundActive()) { schedule(); return snapshot(); }
       if (mutation) return snapshot();
       if (pending) return pending;
       const ownGeneration = ++generation, ownIdentity = identity;
@@ -230,6 +234,14 @@
       } catch (_) { return false; }
     }
     function refreshIdentity() { ensureIdentity(); return refresh(); }
+    function visibilityChanged() {
+      if (disposed) return Promise.resolve(snapshot());
+      schedule();
+      if (!backgroundActive()) return Promise.resolve(snapshot());
+      // Expiry can pass while timers are suspended. Invalidate the visible
+      // appearance immediately, then obtain a fresh authenticated response.
+      notify(); return refresh();
+    }
     function disconnect() {
       const who = currentIdentity(); generation++; pending = null; mutation = false;
       context = initial(who.banned ? 'banned' : who.user ? 'offline' : 'anonymous', who.user, who.user ? '通信に接続できません。接続を確認して購入状況を更新してください。' : '');
@@ -237,7 +249,7 @@
     }
     function subscribe(listener) { if (typeof listener !== 'function') return () => {}; subscribers.add(listener); listener(snapshot()); return () => subscribers.delete(listener); }
     function dispose() { disposed = true; generation++; clearTimeout(timer); clearTimeout(expiryTimer); subscribers.clear(); choiceRequests.clear(); context = initial('anonymous'); }
-    return { getContext: () => { ensureIdentity(); return snapshot(); }, getAppearance: () => { ensureIdentity(); return snapshot().appearance; }, refresh, refreshIdentity, subscribe, checkout, equip, claimSupporterReward, trackEvent, disconnect, dispose, openRegistration: () => social()?.open?.('profile') };
+    return { getContext: () => { ensureIdentity(); return snapshot(); }, getAppearance: () => { ensureIdentity(); return snapshot().appearance; }, refresh, refreshIdentity, visibilityChanged, subscribe, checkout, equip, claimSupporterReward, trackEvent, disconnect, dispose, openRegistration: () => social()?.open?.('profile') };
   }
   function productAsset(id) {
     if (rewardId(id)) return 'assets/premium/supporter-' + id.slice(14, 16) + '-' + id.split('-')[2] + '-v1.svg';
@@ -263,7 +275,7 @@
   global.SengokuPremiumRuntime = Object.assign(runtime, { assets, cleanAppearance, nameMarkup, ownershipLabel, productAsset });
   if (typeof module !== 'undefined' && module.exports) module.exports = { createRuntime, cleanAppearance, cleanSupporterRewards, cleanRerollPass, nameMarkup, ownershipLabel, productAsset, assets };
   if (global.document) {
-    const resume = () => { if (!global.document.hidden) runtime.refresh().catch(() => {}); };
+    const resume = () => { runtime.visibilityChanged().catch(() => {}); };
     const start = () => {
       resume();
       const productId = new URLSearchParams(global.location?.search || '').get('premium');

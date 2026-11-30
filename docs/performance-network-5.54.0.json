@@ -1,0 +1,75 @@
+{
+  "scenario": {
+    "comparison": "same deterministic in-flight account GET bursts and premium clocks; actual baseline/current modules in local Node VM",
+    "sharedRoutes": [
+      "/me",
+      "/config",
+      "/music"
+    ],
+    "independentFeatureReads": "separate requests preserve each controller lifecycle",
+    "baselineVersion": "5.53.0",
+    "observedMetric": "operation counts, not physical-device latency or real production traffic",
+    "externalRequests": 0,
+    "backgroundSeconds": 60
+  },
+  "measurements": {
+    "overlappingReaders2": {
+      "before": {
+        "requests": 2,
+        "jsonDecodes": 2,
+        "metadataPasses": 2,
+        "nextRefreshRequests": 1
+      },
+      "after": {
+        "requests": 1,
+        "jsonDecodes": 1,
+        "metadataPasses": 1,
+        "nextRefreshRequests": 1
+      }
+    },
+    "overlappingReaders20": {
+      "before": {
+        "requests": 20,
+        "jsonDecodes": 20,
+        "metadataPasses": 20,
+        "nextRefreshRequests": 1
+      },
+      "after": {
+        "requests": 1,
+        "jsonDecodes": 1,
+        "metadataPasses": 1,
+        "nextRefreshRequests": 1
+      }
+    }
+  },
+  "premium": {
+    "hidden": {
+      "before": {
+        "initialTimers": 2,
+        "suspendedTimers": 2,
+        "backgroundRequestsIn60Seconds": 1,
+        "expiredAppearanceRemoved": true
+      },
+      "after": {
+        "initialTimers": 2,
+        "suspendedTimers": 0,
+        "backgroundRequestsIn60Seconds": 0,
+        "expiredAppearanceRemoved": true
+      }
+    },
+    "offline": {
+      "before": {
+        "initialTimers": 2,
+        "suspendedTimers": 1,
+        "backgroundRequestsIn60Seconds": 2,
+        "expiredAppearanceRemoved": true
+      },
+      "after": {
+        "initialTimers": 2,
+        "suspendedTimers": 0,
+        "backgroundRequestsIn60Seconds": 0,
+        "expiredAppearanceRemoved": true
+      }
+    }
+  }
+}

@@ -66,6 +66,22 @@ test('a linked preview flushes progress, reads all server sources, and posts onl
  assert.deepEqual(h.posts[0],{route:'/branches/recall-all-map-troops',options:{method:'POST',data:{homeCastleId:'edo',confirmationKey:serverKey}}});
  gate.resolve({ok:true,result:{message:'帰還が完了しました。'}});await task;assert.equal(h.control.closed,1);assert.equal(h.c.branchBookingPending,false);assert.deepEqual(h.toasts,[{message:'帰還が完了しました。',error:undefined}]);
 });
+test('the confirmed review forwards its own authoritative branch sequence',async()=>{
+ const h=interaction({linked:true}),campaignId=h.c.game.state.walking.campaignId;
+ h.control.onRead=async()=>({ok:true,campaignId,sequence:12,mapTroopRecall:quote(h.c.game)});
+ await h.c.openMapTroopRecall();await h.c.confirmMapTroopRecall();
+ assert.equal(h.posts.length,1);assert.equal(h.posts[0].options.data.campaignId,campaignId);assert.equal(h.posts[0].options.data.sequence,12);assert.equal(h.posts[0].options.data.confirmationKey,h.dialogs[0].review.key);
+});
+test('confirmed recall reports success without waiting for public field pages and requests a fresh read',async()=>{
+ for(const fail of [false,true]){
+  const h=interaction({linked:true}),gate=deferred(),refreshes=[];h.c.currentView='field';
+  h.c.fieldController={refresh:options=>{refreshes.push(copy(options));return gate.promise;}};
+  await h.c.openMapTroopRecall();let done=false;const task=h.c.confirmMapTroopRecall().then(()=>{done=true;});
+  for(let i=0;i<20&&!done;i++)await Promise.resolve();
+  assert(done,'A public map refresh must not hold the committed recall result');assert.equal(h.c.branchBookingPending,false);assert.equal(h.control.closed,1);assert.equal(h.toasts.length,1);assert.equal(h.toasts[0].error,undefined);assert.deepEqual(refreshes,[{background:true,force:true}]);
+  if(fail)gate.reject(Error('Public map unavailable'));else gate.resolve();await task;await Promise.resolve();assert.equal(h.toasts.length,1,'An unrelated map read cannot turn a confirmed recall into a failed command');
+ }
+});
 test('late preview responses cannot open under another player, campaign, screen or modal',async()=>{
  for(const change of [h=>h.control.user={id:'other'},h=>h.c.roleEpoch++,h=>h.c.game.state.walking.campaignId='another',h=>h.c.currentView='town',h=>h.c.activeModal='settings']){
   const h=interaction({linked:true}),gate=deferred();h.control.onRead=()=>gate.promise;const task=h.c.openMapTroopRecall();for(let i=0;i<5&&!h.reads.length;i++)await Promise.resolve();assert.equal(h.reads.length,1);change(h);gate.resolve({ok:true,mapTroopRecall:quote(h.c.game)});await task;assert.equal(h.dialogs.length,0);assert.equal(h.posts.length,0);assert.equal(h.c.mapRecallLoading,false);

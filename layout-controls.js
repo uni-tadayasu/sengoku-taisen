@@ -210,6 +210,13 @@
     watchLayoutNodes(); watchDialogs();
   }
   function schedule() { if (initialized && !pending) pending = raf(refresh); }
+  function scheduleScroll() {
+    // Only floating editor handles change position when these panes scroll.
+    // Normal play keeps its existing preferences without scanning every layout
+    // panel/dialog on each scroll frame. If the input mode changed mid-edit,
+    // refresh still performs the one necessary pass that hides the editor.
+    if (editing) schedule();
+  }
   function setValue(key, value, descriptor) {
     if (!desktopActive()) return;
     const bounds = descriptor?.bounds || limits(key, descriptor?.container);
@@ -290,7 +297,7 @@
     listen(global, 'blur', () => finishDrag(false));
     listen(global, 'resize', () => { finishDrag(false); headerWidth = 0; schedule(); });
     listen(global.visualViewport, 'resize', () => { finishDrag(false); headerWidth = 0; schedule(); });
-    listen(main, 'scroll', schedule, { passive: true }); listen(sidebar, 'scroll', schedule, { passive: true });
+    listen(main, 'scroll', scheduleScroll, { passive: true }); listen(sidebar, 'scroll', scheduleScroll, { passive: true });
     listen(doc, 'visibilitychange', () => { if (doc.hidden) finishDrag(false); else schedule(); });
     listen(doc, 'keydown', event => { if (event.key === 'Escape' && editing && !blocked()) { if (drag) finishDrag(false); else close(); } });
     if (global.ResizeObserver) resizeObserver = new global.ResizeObserver(schedule);

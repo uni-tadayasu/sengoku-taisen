@@ -1,7 +1,7 @@
 // One authoritative snapshot and one receipt-gated transaction cover every
 // personal map deployment. No browser-supplied count becomes an inventory.
 import {GameEngine} from './game-runtime.js';
-import {activeMarches,serverMarchMarker,finishMarchStatement} from './marches.js';
+import {serverMarchMarker,finishMarchStatement} from './marches.js';
 import {rallyMarchCancellation} from './alliance.js';
 import {externalTroopSnapshotStatements} from './maintenance.js';
 
@@ -22,15 +22,15 @@ function exactRows(table,predicate,args,keys,fields,values){
 }
 
 export async function mapTroopRecallContext(db,userId,campaignId,save){
- const [marches,covert,external]=await Promise.all([
-  activeMarches(db,userId),
-  S(db,'SELECT * FROM covert_states WHERE actor_id=? AND campaign_id=?',userId,campaignId).first(),
-  db.batch([
-   S(db,'SELECT * FROM vacant_garrisons WHERE actor_id=? AND campaign_id=? AND troops>0 ORDER BY castle_id',userId,campaignId),
-   S(db,"SELECT * FROM alliance_units WHERE owner_id=? AND state<>'claimed' AND campaign_retired=0 AND troops>0 ORDER BY id",userId)
-  ])
+ // The confirmation describes one coherent inventory. D1's ordered atomic
+ // batch also avoids three separate database requests for the same read.
+ const inventory=await db.batch([
+  S(db,"SELECT * FROM battle_marches WHERE actor_id=? AND status='marching' ORDER BY created_at,id",userId),
+  S(db,'SELECT * FROM covert_states WHERE actor_id=? AND campaign_id=?',userId,campaignId),
+  S(db,'SELECT * FROM vacant_garrisons WHERE actor_id=? AND campaign_id=? AND troops>0 ORDER BY castle_id',userId,campaignId),
+  S(db,"SELECT * FROM alliance_units WHERE owner_id=? AND state<>'claimed' AND campaign_retired=0 AND troops>0 ORDER BY id",userId)
  ]);
- const vacant=R(external[0]),alliance=R(external[1]);
+ const marches=R(inventory[0]),covert=R(inventory[1])[0]||null,vacant=R(inventory[2]),alliance=R(inventory[3]);
  const current=GameEngine.activeMarches(save.state),markers=new Map(marches.map(row=>[row.id,serverMarchMarker(row)]));
  const restored=current.filter(m=>markers.has(m.id)).map(m=>{const marker=markers.get(m.id);markers.delete(m.id);return marker;});
  GameEngine.setActiveMarches(save.state,[...restored,...markers.values(),...current.filter(m=>m.authority!=='server'&&!marches.some(row=>row.id===m.id))]);

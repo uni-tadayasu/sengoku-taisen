@@ -1,0 +1,52 @@
+{
+  "version": "5.54.0",
+  "baselineVersion": "5.53.0",
+  "baselineCommit": "d195584b7a333545dfec04a96e1852ef222ab1c3",
+  "measurementKind": "Deterministic mounted-DOM mutation counts; not browser FPS, real-device latency or a whole-game speed claim",
+  "reproduction": {
+    "current": "node tests/test-map-camera-work.cjs",
+    "comparison": [
+      "git show d195584b7a333545dfec04a96e1852ef222ab1c3:world-map.js > /tmp/sengoku-map-5.53.0.js",
+      "node tests/test-map-camera-work.cjs /tmp/sengoku-map-5.53.0.js"
+    ]
+  },
+  "scenario": {
+    "viewports": [[320, 568], [768, 1024], [1440, 900]],
+    "markers": 2,
+    "cameraFramesPerViewport": {
+      "unchangedCamera": 60,
+      "keyboardPan": 60,
+      "wheelZoom": 60,
+      "touchPinch": 20
+    },
+    "additionalSnapshotsPerViewport": ["Orientation change", "Owner-label update"],
+    "identicalBaselineSnapshots": 606,
+    "snapshotFields": ["Camera", "Grid geometry", "Sea text", "Sea coordinates", "Sea font sizes", "Marker positions", "Marker priorities", "Label offsets", "Accessible marker descriptions"]
+  },
+  "subtreeReplacements": {
+    "before": 660,
+    "after": 0,
+    "reductionPercent": 100,
+    "details": "Five existing SVG elements stay mounted: one geographic grid path and four sea labels. Grid geometry and sea font size still update immediately when needed."
+  },
+  "trackedStyleWrites": {
+    "before": 9600,
+    "after": 1740,
+    "reductionPercent": 81.875,
+    "details": "Counts writes to the existing map DOM; only changed marker positions, label offsets or scale sizes are assigned."
+  },
+  "unchangedCameraStyleWrites": {
+    "frames": 180,
+    "before": 2880,
+    "after": 0
+  },
+  "correctnessCoverage": [
+    "Exact equality with the previous mounted-map output across all 606 snapshots",
+    "Keyboard panning, wheel zoom and two-pointer pinch",
+    "Portrait/landscape resize",
+    "Fresh ownership and accessible label updates",
+    "Retained castle artwork and geographic DOM",
+    "Map/control listeners and scheduled frames released on destruction",
+    "Existing clustering, home centering, camera retention and march overlay checks pass"
+  ]
+}

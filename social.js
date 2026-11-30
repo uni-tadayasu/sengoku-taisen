@@ -12,7 +12,10 @@ s.guildSection='chat';s.guildTreasury={guildId:null,balance:null,ledger:[],curso
 let achievementTimer=null,achievementBusy=false,achievementGeneration=0;
 s.achievements={events:[],cursor:null,loaded:false,error:'',serverNow:null,expanded:false};
 const guildRoleName=role=>({owner:'盟主',officer:'副盟主',member:'メンバー'})[role]||'メンバー';
-const busy=new Set(),controllers=new Set();
+const busy=new Set(),controllers=new Set(),pendingReads=new Map();
+// These singleton reads belong to this module's lifecycle. Feature controllers
+// retire their own views independently, so their reads retain separate requests.
+const sharedReadPaths=new Set(['/me','/config','/music']);
 let recovery=null,recoveryEpoch=0,recoveryHeld=false,adminRecoveryRequestId=null;
 let operatorRecoveryEntry=null,operatorRecoveryEntryEpoch=0;
 let mailStatusBusy=false,meGeneration=0,chatReadSequence=0,viewRefreshGeneration=0,pendingViewRefresh=null;
@@ -140,7 +143,34 @@ function refreshOperatorRecoveryAccess(){
 }
 function getPublicCourtIdentity(){return s.connected&&!recoveryHeld&&!s.accountBanned&&!s.accountAccessPending&&s.identity&&s.user&&!s.user.isBanned&&String(s.identity.id)===String(s.user.id)?String(s.user.id):'';}
 function connected(value){const changed=s.connected!==value;s.connected=value;if(!value){global.SengokuPremiumRuntime?.disconnect?.();global.SengokuPublicCourt?.forget?.(s.identity?.id);}if(changed)global.SengokuPublicCourt?.refresh?.();refreshOperatorRecoveryAccess();header();}
-async function api(route,{method='GET',data,auth=true,token,background=false,keepalive=false,identityEpoch}={}){
+async function api(route,options={}){
+ const method=options.method===undefined?'GET':options.method;
+ // The visible profile and background status can request the same account DTO.
+ // Share only the in-flight read; a later refresh always reaches the server.
+ // Commands invalidate both sides of their boundary, including reads which
+ // began while the command was still being processed.
+ if(method!=='GET'){
+  pendingReads.clear();
+  try{return await requestAPI(route,options);}finally{pendingReads.clear();}
+ }
+ // Sync/recovery and voice signalling have their own ordering contracts.
+ // Explicit credentials must never join a request for the active account.
+ if(!sharedReadPaths.has(String(route).split('?')[0])||options.token!==undefined||options.data!==undefined||options.keepalive)return requestAPI(route,options);
+ const key=JSON.stringify([base(),route,options.auth===undefined||Boolean(options.auth),options.identityEpoch!==undefined,options.identityEpoch??authEpoch,authEpoch,accountEpoch,privilegeEpoch,guildEpoch,contentEpoch,avatarMutationEpoch,nameMutationEpoch,s.identity?.id??null,recoveryHeld]);
+ let entry=pendingReads.get(key);
+ if(!entry){
+  if(pendingReads.size>=64)pendingReads.delete(pendingReads.keys().next().value);
+  entry={users:0,promise:requestAPI(route,options)};pendingReads.set(key,entry);
+  const release=()=>{if(pendingReads.get(key)===entry)pendingReads.delete(key);};
+  entry.promise.then(release,release);
+ }
+ entry.users++;
+ const result=await entry.promise;
+ // Callers may annotate a DTO. When a read is shared, isolate every caller
+ // before any of their continuations can alter another view's response.
+ return entry.users>1?(typeof global.structuredClone==='function'?global.structuredClone(result):JSON.parse(JSON.stringify(result))):result;
+}
+async function requestAPI(route,{method='GET',data,auth=true,token,background=false,keepalive=false,identityEpoch}={}){
  const origin=base();if(!origin)throw Error('通信機能は現在利用できません。ゲーム本体は引き続き遊べます。');
  if(s.accountBanned&&auth&&!(method==='GET'&&(route==='/me'||/^\/sync\?/.test(route))))throw accountBannedError();
  if(s.accountAccessPending&&auth&&!(method==='GET'&&(route==='/me'||/^\/sync\?/.test(route))))throw accountAccessError();
@@ -811,7 +841,7 @@ async function loadChat(){
 async function loadGuild(){if(!s.user)return null;const epoch=authEpoch,membershipEpoch=guildEpoch,owner=String(s.identity?.id),guildId=String(s.user.guildId||''),r=await api(guildId?'/guild':'/guilds');if(epoch!==authEpoch||membershipEpoch!==guildEpoch||owner!==String(s.identity?.id)||guildId!==String(s.user?.guildId||''))return null;s.guild=r.guild||null;s.members=r.members||[];if(r.guilds)s.guilds=r.guilds;applyPlayerEvaluations([...s.members.filter(p=>Object.hasOwn(p,'evaluation')).map(p=>({playerId:p.id,evaluation:p.evaluation,...(Object.hasOwn(p,'appearance')?{appearance:p.appearance}:{})})),...(r.guilds||[]).filter(g=>Object.hasOwn(g,'ownerEvaluation')).map(g=>({playerId:g.ownerId,evaluation:g.ownerEvaluation,...(Object.hasOwn(g,'ownerAppearance')?{appearance:g.ownerAppearance}:{})}))]);refreshGuildMembers();refreshGuildIcon();return r;}
 async function loadMail(){const r=await api('/mail');s.mail=r.mail||[];applyPlayerEvaluations(s.mail.flatMap(mail=>mail.participants||[]));}
 function schedulePoll(){clearTimeout(pollTimer);pollTimer=null;if(!s.accountBanned&&!s.accountAccessPending&&!disposed&&s.open&&s.user&&!['news','online','sync','recovery','recent-logins','guild-rankings'].includes(s.tab)&&!(s.tab==='guild'&&s.guildSection==='treasury')&&!document.hidden)pollTimer=setTimeout(()=>refresh({silent:true}),5000);}
-function cancelViewRefresh(){viewRefreshGeneration++;pendingViewRefresh=null;}
+function cancelViewRefresh(){pendingReads.clear();viewRefreshGeneration++;pendingViewRefresh=null;}
 function refreshViewScope(){return JSON.stringify([authEpoch,accountEpoch,s.identity?.id,s.tab,s.tab==='guild'?s.guildSection:null,s.tab==='admin'?s.adminSection:null,s.tab==='friends'?s.friendId:null]);}
 async function refresh({view=false,silent=false}={}){
  const requested={generation:view?++viewRefreshGeneration:viewRefreshGeneration,scope:refreshViewScope(),silent};
@@ -846,7 +876,7 @@ async function refresh({view=false,silent=false}={}){
  }catch(e){if(!current())return;if(!silent&&e.code!=='STALE_IDENTITY')toast(e.message,true);if(e.status===401){acceptUser(null);s.error='領主情報を確認できませんでした。保存した領主データから再接続してください。';render();}}
  finally{pollBusy=false;const next=pendingViewRefresh;pendingViewRefresh=null;if(next&&next.generation===viewRefreshGeneration&&next.scope===refreshViewScope()&&!disposed&&s.open&&!document.hidden)await refresh({view:true,silent:next.silent});else schedulePoll();}
 }
-function open(tab='world'){if(disposed)return;if(tab!=='recovery')resetOperatorRecoveryEntry();if(tab==='promotion'&&getPromotionContext().canOperate&&global.SengokuPromotionAdmin){close();return global.SengokuPromotionAdmin.open();}global.SengokuPromotionAdmin?.close?.();if(s.accountBanned||s.accountAccessPending)tab='profile';if(tab==='moderation'&&hasOperations()&&global.SengokuModeration){close();return global.SengokuModeration.open();}if(tab==='letters'&&global.SengokuLetters){close();return global.SengokuLetters.openInbox();}if(tab==='trade'&&global.SengokuTrade){close();return global.SengokuTrade.openBox();}pauseRecentLogins();pauseGuildLists();clearTimeout(pollTimer);pollTimer=null;s.open=true;s.tab=tabs().some(t=>t.id===tab)?tab:'world';s.error='';render();if(!dialog.open)dialog.showModal();refresh({view:true});if(s.user&&!s.configLoaded&&!s.accountBanned)loadConfig();}
+function open(tab='world'){if(disposed)return;pendingReads.clear();if(tab!=='recovery')resetOperatorRecoveryEntry();if(tab==='promotion'&&getPromotionContext().canOperate&&global.SengokuPromotionAdmin){close();return global.SengokuPromotionAdmin.open();}global.SengokuPromotionAdmin?.close?.();if(s.accountBanned||s.accountAccessPending)tab='profile';if(tab==='moderation'&&hasOperations()&&global.SengokuModeration){close();return global.SengokuModeration.open();}if(tab==='letters'&&global.SengokuLetters){close();return global.SengokuLetters.openInbox();}if(tab==='trade'&&global.SengokuTrade){close();return global.SengokuTrade.openBox();}pauseRecentLogins();pauseGuildLists();clearTimeout(pollTimer);pollTimer=null;s.open=true;s.tab=tabs().some(t=>t.id===tab)?tab:'world';s.error='';render();if(!dialog.open)dialog.showModal();refresh({view:true});if(s.user&&!s.configLoaded&&!s.accountBanned)loadConfig();}
 function openNotification(destination){
  if(destination==='courtNegotiations'){close();return global.SengokuBridge?.openCourtNegotiations?.();}
  if(destination==='courtReaccession'){close();return global.SengokuBridge?.openCourt?.({notification:'courtReaccession'});}
@@ -859,7 +889,7 @@ function openNotification(destination){
  return open(tab);
 }
 function close(){resetOperatorRecoveryEntry();global.SengokuPromotionAdmin?.close?.();s.open=false;cancelViewRefresh();disposeVoiceView();destroyAvatarEditor();destroyGuildIconEditor();pauseRecentLogins();pauseGuildLists();clearTimeout(onlineTimer);onlineTimer=null;clearTimeout(pollTimer);pollTimer=null;clearConfirm();if(dialog.open)dialog.close();}
-async function selectTab(tab){if(tab!=='recovery')resetOperatorRecoveryEntry();if(tab==='letters'&&global.SengokuLetters){close();await global.SengokuLetters.openInbox();return;}if(tab==='trade'&&global.SengokuTrade){close();await global.SengokuTrade.openBox();return;}pauseRecentLogins();pauseGuildLists();clearTimeout(pollTimer);pollTimer=null;clearTimeout(onlineTimer);onlineTimer=null;s.tab=tabs().some(t=>t.id===tab)?tab:'world';s.openedMail=null;render();await refresh({view:true});}
+async function selectTab(tab){pendingReads.clear();if(tab!=='recovery')resetOperatorRecoveryEntry();if(tab==='letters'&&global.SengokuLetters){close();await global.SengokuLetters.openInbox();return;}if(tab==='trade'&&global.SengokuTrade){close();await global.SengokuTrade.openBox();return;}pauseRecentLogins();pauseGuildLists();clearTimeout(pollTimer);pollTimer=null;clearTimeout(onlineTimer);onlineTimer=null;s.tab=tabs().some(t=>t.id===tab)?tab:'world';s.openedMail=null;render();await refresh({view:true});}
 function downloadJSON(filename,data){const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 async function claimGift(mailId){
  const epoch=authEpoch;
@@ -1113,7 +1143,7 @@ function exportRecoveryBackup(){
 }
 function pageClick(event){const button=event.target.closest('[data-action="community"]');if(button){event.preventDefault();open(button.dataset.communityTab||'world');}}
 function lettersUpdated(event){if(String(event.detail?.ownerId||'')!==String(s.user?.id||''))return;s.unreadLetters=Math.max(0,Number(event.detail?.count)||0);header();}
-function visibility(){if(document.hidden){resetOperatorRecoveryEntry();if(s.tab==='recovery')render();}pauseMusicBroadcast();achievementGeneration++;achievementBusy=false;clearTimeout(achievementTimer);achievementTimer=null;pauseRecentLogins();pauseGuildLists();clearTimeout(onlineTimer);onlineTimer=null;clearTimeout(configTimer);clearTimeout(pollTimer);configTimer=pollTimer=null;if(!document.hidden&&!disposed){loadConfig();loadMusicBroadcast();loadAchievements();if(s.open)refresh({silent:true});}}
+function visibility(){pendingReads.clear();if(document.hidden){resetOperatorRecoveryEntry();if(s.tab==='recovery')render();}pauseMusicBroadcast();achievementGeneration++;achievementBusy=false;clearTimeout(achievementTimer);achievementTimer=null;pauseRecentLogins();pauseGuildLists();clearTimeout(onlineTimer);onlineTimer=null;clearTimeout(configTimer);clearTimeout(pollTimer);configTimer=pollTimer=null;if(!document.hidden&&!disposed){loadConfig();loadMusicBroadcast();loadAchievements();if(s.open)refresh({silent:true});}}
 function init(){
  if(disposed||document.getElementById('community-modal'))return;const interruptedRecovery=restoreStoredIdentity();
  const pending=readJSON(CLAIMKEY,{});if(pending&&typeof pending==='object'&&!Array.isArray(pending))s.pending=Object.fromEntries(Object.entries(pending).filter(([k,v])=>k.length<240&&typeof v==='string'&&v.length<180));

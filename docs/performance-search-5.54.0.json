@@ -1,0 +1,29 @@
+{
+  "scenario": {
+    "officers": 281,
+    "queries": [
+      "徳川",
+      "武",
+      "武田",
+      "救護",
+      "伊達",
+      "東海",
+      ""
+    ],
+    "trials": 9,
+    "iterationsPerTrial": 300,
+    "unit": "milliseconds/seven-query-sequence",
+    "comparison": "Same officer views; alternating warmed samples in local Node; excludes view creation, DOM, network and device FPS."
+  },
+  "measurement": {
+    "beforeMs": 5.332003323333332,
+    "afterMs": 1.6098488266666664,
+    "reductionPercent": 69.80780526482755
+  },
+  "repeatedSearches": {
+    "queries": 60,
+    "beforeNormalizations": 16920,
+    "afterNormalizations": 60,
+    "normalizationReductionPercent": 99.64539007092199
+  }
+}
