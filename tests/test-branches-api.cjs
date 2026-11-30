@@ -71,4 +71,10 @@ test('automatic commander assignment keeps exact target scope and rejects spoofe
   h.status.writable=false;await assert.rejects(h.api.branchRequest('/branches/auto-assign-commanders',{method:'POST',data:payload}),error=>error.code==='BRANCH_SYNC_REQUIRED');assert.equal(h.calls.length,1);
  }
 });
+test('bulk recall transports the confirmed home with authentication and rejects non-command routes and stale writers',async()=>{
+ const h=harness(),quote=new(require('../engine.js').SengokuEngine)({seed:17}).troopRecallQuote(),payload={homeCastleId:quote.homeCastleId,confirmationKey:quote.confirmationKey,requestId:'bulk-recall-order',campaignId:body.campaignId,sequence:3,deviceId:body.deviceId,expectedRevision:7};
+ await h.api.branchRequest('/branches/recall-all-troops',{method:'POST',data:payload,auth:false,token:'forged'});assert.equal(h.calls.length,1);assert.equal(h.calls[0].url,'https://fixture.invalid/api/v1/branches/recall-all-troops');assert.deepEqual(h.calls[0].body,payload);assert.equal(h.calls[0].headers.Authorization,'Bearer '+TOKEN);
+ for(const[route,method]of [['/branches/recall-all-troops','GET'],['/branches/recall-all-troops?playerId=other','POST'],['/branches/recall-all-troops/kiyosu','POST']])await assert.rejects(h.api.branchRequest(route,{method,data:payload}),error=>error.status===400);
+ h.status.writable=false;await assert.rejects(h.api.branchRequest('/branches/recall-all-troops',{method:'POST',data:payload}),error=>error.code==='BRANCH_SYNC_REQUIRED');assert.equal(h.calls.length,1);
+});
 (async()=>{for(const[name,run]of tests){await run();console.log('PASS '+name);}console.log(tests.length+' real branch transport checks passed. No live requests.');})().catch(error=>{console.error(error);process.exitCode=1;});

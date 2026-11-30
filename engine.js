@@ -1620,6 +1620,36 @@
       const message=`${source.name}から${destination.name}へ兵${troops.toLocaleString()}人を移しました。`;
       return this._action(message,'army',{...quote,message,troopTransferSequence:s.troopTransferSequence});
     }
+    troopRecallQuote(options={}){
+      const s=this.state,status=this.troopTransferStatus(),home=this.castle(s.home),sources=status.endpoints.filter(row=>row.kind!=='army'&&row.canSource&&Number.isSafeInteger(row.troops)&&row.troops>0);
+      const totalTroops=sources.reduce((total,row)=>total+row.troops,0),capacity=this.troopTransportCapacity(),availableCapacity=Math.max(0,capacity-s.troops),confirmationKey=JSON.stringify([s.home,status.sequence,s.troops,sources.map(row=>[row.id,row.troops]).sort((a,b)=>a[0].localeCompare(b[0]))]);
+      let code='',reason='';
+      if(options?.homeCastleId!==undefined&&options.homeCastleId!==s.home){code='TROOP_HOME_CHANGED';reason='本拠が変更されました。撤収先を確認してから、もう一度操作してください。';}
+      else if(options?.confirmationKey!==undefined&&options.confirmationKey!==confirmationKey){code='TROOP_RECALL_CHANGED';reason='兵の配置が確認時から変わりました。撤収する兵の内容を更新して、もう一度確認してください。';}
+      else if(!home||!this.canOwnCastle(s.home)||home.owner!==s.clan){code='TROOP_HOME_UNAVAILABLE';reason='兵を撤収する本拠を確認してください。';}
+      else if(!totalTroops){code='NO_TROOPS_TO_RECALL';reason='自領の城・支拠点に撤収できる兵はいません。';}
+      else if(totalTroops>availableCapacity){code='TROOP_CAPACITY';reason='進軍中の兵が帰還する枠を含めると、本拠の本隊の保有上限を超えるため、全員を撤収できません。配置中の兵はそのまま残ります。';}
+      else if(status.sequence>=1000000000){code='TROOP_SEQUENCE_LIMIT';reason='兵の移動記録が上限に達しました。';}
+      else{const guard=this._guard();if(guard){code='TROOP_RECALL_UNAVAILABLE';reason=guard.message;}}
+      const ok=!reason;
+      return{ok,code,reason,message:reason,confirmationKey,homeCastleId:s.home,homeName:home?.name||s.home,sources,totalTroops,sourceCount:sources.length,castleCount:sources.filter(row=>row.kind==='castle').length,branchCount:sources.filter(row=>row.kind==='branch').length,destinationBefore:s.troops,destinationAfter:s.troops+(ok?totalTroops:0),capacity,availableCapacity,commandCost:1,cost:{},troopTransferSequence:status.sequence};
+    }
+    recallAllTroops(options={}){
+      const quote=this.troopRecallQuote(options);if(!quote.ok)return quote;
+      const s=this.state;
+      for(const source of quote.sources){if(source.kind==='castle')s.castles[source.castleId].troops=0;else s.branches.find(row=>'branch:'+row.id===source.id).stationedTroops=0;}
+      s.troops=quote.destinationAfter;s.troopTransferSequence=quote.troopTransferSequence+1;
+      // Explicit withdrawals must also debit a retained personal-home backup;
+      // refreshing the shared court projection must never restore these troops.
+      const view=STAFF_VIEW.get(this),origin=STAFF_ORIGIN.get(this),home=view?.personalHome||origin?.home;
+      if(home&&quote.sources.some(source=>source.kind==='castle'&&source.castleId===home)){
+        const current=s.castles[home];if(view)view.personalHomeCastle.troops=current.troops;if(origin?.homeCastle)origin.homeCastle.troops=current.troops;
+        if(s.staffService?.personalHome===home&&s.staffService.personalHomeCastle)s.staffService.personalHomeCastle.troops=current.troops;
+      }
+      this._pruneBranches();
+      const message=`自領の${quote.sourceCount.toLocaleString()}か所から兵${quote.totalTroops.toLocaleString()}人を${quote.homeName}の本隊へ撤収しました。`;
+      return this._action(message,'army',{...quote,message,troopTransferSequence:s.troopTransferSequence});
+    }
     branchQuote(parentCastleId,direction){
       const status=this.branchStatus(parentCastleId),site=BRANCH_BY_ID[parentCastleId+'_'+direction];
       const record=status.branches.find(row=>row.id===site?.id),level=record?.level||0;

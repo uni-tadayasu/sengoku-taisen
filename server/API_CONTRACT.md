@@ -1,5 +1,13 @@
 # 戦国VS（SENGOKU VS）通信API
 
+## 全領土の兵の本拠一括撤収（v5.51.0）
+
+`GET /branches` の `troopRecall` は現在の本拠・対象拠点・合計兵数・保有枠・実行可否を返します。`POST /branches/recall-all-troops` は標準の `requestId`, `deviceId`, `expectedRevision`, `campaignId`, `sequence` と、確認画面で確認した `homeCastleId` と `troopRecall.confirmationKey` を必須とします。所有中の城（本拠の守備兵を含む）と支拠点・帰還待機中の支拠点の駐留兵を、本拠に属する `state.troops` へまとめます。
+
+指令1回・資材0・即時の操作です。共同守備兵・進軍中の兵・空城の配置兵・足軽や公家の派遣は移動しません。進軍中の帰還予約を含む保有上限に全員が収まる場合だけ、源泉の兵数・本隊・指令・移動sequence・保存revisionを原子的に更新します。上限超過、対象なし、本拠変更、操作端末・戦役・役職・revisionの変更では兵を移動しません。
+
+既存の支拠点操作台帳を使用し、保存上のactionは `transfer-troops` に分類します。要求のハッシュには `recall-all-troops` と確認済み本拠・兵配置の確認キーを含め、個別移動との混同を防ぎます。確認キーは本拠・本隊兵数・全撤収元のIDと兵数・移動sequenceに結び付き、確認から確定までに配置が変われば `TROOP_RECALL_CHANGED` として再確認を求めます。同じ受付の再送は元の確定結果を返します。追加DB移行は不要です。`features.bulkTroopRecall:true` が対応を示します。
+
 ## 復興保護の撤廃（API v5.44.1）
 
 短時間の連続攻撃による復興保護は発動しません。過去に保存された `pvp_protection.recovery_until` が未来の値でも、対象一覧、対人出陣、到着時の合戦、部隊の反撃を制限しません。攻撃件数の集計と復興保護期限の更新は行いません。

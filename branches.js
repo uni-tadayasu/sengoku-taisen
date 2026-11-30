@@ -174,6 +174,23 @@ function troopCost(q){
  const labels={gold:'金銭',rice:'兵糧',wood:'木材',stone:'石材',magatama:'勾玉'},resources=Object.entries(q.cost||{}).filter(([key,value])=>labels[key]&&Number(value)>0).map(([key,value])=>labels[key]+' '+num(value));
  return `移動に指令${num(q.commandCost??1)}回${resources.length?' · '+resources.join(' · '):' · 資材の消費なし'}`;
 }
+function troopRecallReason(game,helpers={},currentQuote){
+ if(helpers.writable===false)return helpers.writableReason||'保存と接続を確認してから撤収できます。';
+ const q=currentQuote||game.troopRecallQuote?.();
+ return q?.ok?'':q?.reason||q?.message||'撤収できる兵を確認してください。';
+}
+function troopRecallKey(quote){
+ return quote?.confirmationKey||'';
+}
+function renderTroopRecall(game,scope='army',helpers={}){
+ const q=game.troopRecallQuote?.();if(!q)return'';
+ const surface=helpers.surface==='modal'?'modal':'map',key='troop-recall-'+surface+'-'+scope,reason=troopRecallReason(game,helpers,q),visibleReason=displayReason(reason,()=>troopRecallReason(game,{...helpers,writable:true},q));
+ return `<section class="troop-recall" data-stable-key="${esc(key)}" data-troop-recall-panel="${esc(scope)}" data-troop-recall-surface="${surface}" aria-labelledby="${esc(key)}-title"><h3 id="${esc(key)}-title">全領土の兵を本拠へ</h3><p>自領の城・支拠点の駐留兵を、${esc(q.homeName)}の本隊へまとめます。</p><dl class="troop-recall-summary"><div><dt>撤収する兵</dt><dd>${num(q.totalTroops)}<small>人</small></dd></div><div><dt>対象拠点</dt><dd>${num(q.sourceCount)}<small>か所</small></dd></div></dl><button type="button" class="button gold full" data-action="review-troop-recall" aria-haspopup="dialog" aria-describedby="${esc(key)}-reason"${reason?' disabled':''}>全領土から本拠点へ撤収</button><p class="troop-recall-cost">指令${num(q.commandCost??1)}回 · 資材の消費なし</p><p class="troop-recall-reason" id="${esc(key)}-reason" role="status"${visibleReason?'':' hidden'}>${esc(visibleReason)}</p></section>`;
+}
+function renderTroopRecallReview(quote){
+ const q=quote||{},sources=q.sources||[];
+ return `<section class="troop-recall-review"><p>全領土の駐留兵を、本拠「<strong>${esc(q.homeName)}</strong>」の本隊へ撤収します。</p><dl class="troop-recall-summary"><div><dt>撤収する兵</dt><dd>${num(q.totalTroops)}<small>人</small></dd></div><div><dt>撤収後の本隊</dt><dd>${num(q.destinationAfter)}<small>人</small></dd></div></dl><details class="troop-recall-sources" data-stable-key="troop-recall-sources"><summary>対象${num(q.sourceCount)}拠点の内訳</summary><ul>${sources.map(row=>`<li><span>${esc(row.name)}</span><strong>${num(row.troops)}人</strong></li>`).join('')}</ul></details><p>本拠の守備兵も本隊へ合流します。撤収元の城・支拠点の駐留兵は0人になります。</p><p class="troop-recall-cost">指令${num(q.commandCost??1)}回 · 資材の消費なし · すぐに撤収</p><p class="troop-recall-scope">進軍中の部隊、空城への配置兵、足軽・公家の派遣は対象外です。</p></section>`;
+}
 function renderTroopTransfer(game,parentId,helpers={}){
  if(!own(game,parentId)||!game.troopTransferStatus||!game.troopTransferQuote)return'';
  const endpoints=troopEndpoints(game),draft=troopTransferSelection(game,parentId),q=troopTransferQuote(game,parentId),source=endpoints.find(row=>row.id===draft.from),destination=endpoints.find(row=>row.id===draft.to),reason=troopTransferReason(game,parentId,helpers,q),visibleReason=displayReason(reason,()=>troopTransferReason(game,parentId,{...helpers,writable:true},q)),max=Math.max(0,Number(q.maxTroops)||0),surface=helpers.surface==='modal'?'modal':'map',key='branch-troop-'+surface+'-'+parentId;
@@ -189,6 +206,7 @@ function renderTroopTransfer(game,parentId,helpers={}){
  const roster=endpoints.map(row=>`<li data-stable-key="${esc(key+'-stock-'+row.id)}"><div><strong>${esc(row.name)}</strong>${row.reason?`<small>${esc(row.reason)}</small>`:''}</div><span><b>${num(row.troops)}</b><small> / ${num(row.capacity)}人</small></span></li>`).join('');
  return `<section class="branch-troop-transfer" data-stable-key="${esc(key)}" data-branch-troop-panel="${esc(parentId)}" data-branch-troop-surface="${surface}" aria-labelledby="${esc(key)}-title">
   <header class="branch-troop-heading"><span class="branch-troop-eyebrow">兵を配置し、守りを整える</span><h3 id="${esc(key)}-title">兵の配置・移動</h3><p>配置した兵は、その拠点に駐留します。別の拠点へ移すか、移動先に「本隊」を選んで戻せます。</p><p class="branch-troop-cycle-note">時代開始時の本拠以外にある城の守備兵は、時代の切り替わりに領地とともにリセットされます。残す兵は切り替わり前に本隊へ戻してください。支拠点の駐留兵は「帰還待機」から撤収できます。</p></header>
+  ${renderTroopRecall(game,parentId,helpers)}
   <details class="branch-troop-roster" data-stable-key="${esc(key)}-roster"><summary>現在の兵の配置 <span>${num(endpoints.length)}か所</span></summary><ul>${roster}</ul></details>
   <form class="branch-troop-form" data-branch-troop-form data-branch-troop-parent="${esc(parentId)}" novalidate>
    <div class="branch-troop-route">${[['from','移動元',source],['to','移動先',destination]].map(([side,label,endpoint])=>`<div class="branch-troop-location"><label for="${esc(key+'-'+side)}">${label}</label><select id="${esc(key+'-'+side)}" name="${side}" data-stable-key="${esc(key+'-'+side)}" data-branch-troop-field="${side}" data-branch-troop-parent="${esc(parentId)}" aria-describedby="${esc(key+'-'+side+'-stock')}">${options(side)}</select><p id="${esc(key+'-'+side+'-stock')}" class="branch-troop-stock">${stock(endpoint)}</p>${endpoint&&!endpointAllowed(endpoint,side)?`<p class="branch-troop-location-reason">${esc(endpointReason(endpoint,side))}</p>`:''}</div>`).join('')}</div>
@@ -223,5 +241,5 @@ function renderBranches(game,parentId,helpers={}){
 function render(game,parentId,helpers={}){return renderTroopTransfer(game,parentId,helpers)+renderBranches(game,parentId,helpers);}
 function mapBranches(game){return parents.flatMap(parentId=>(game.branchStatus?.(parentId)?.branches||[]).map(branch=>({id:branch.id,parentCastleId:parentId,direction:branch.direction,name:branch.name||name(game,branch.id),level:branch.level,durability:branch.durability,fallen:branch.fallen===true,building:!!branch.job,facilityBuilding:!!branch.job?.facilityId,own:own(game,parentId)})));}
 function mapAppearance(marker){if(!marker?.branch)return null;return{html:`<span class="branch-map-art${marker.fallen?' is-fallen':''}">${art(marker.parentCastleId,marker.direction,marker.level,'branch-map-castle-art')}<span class="branch-map-direction">${esc(directions[marker.direction]||'')}</span><b>${marker.fallen?'陥落':marker.level?'Lv.'+num(marker.level):'普請'}</b></span>`,label:`${marker.name} ${marker.fallen?'陥落':marker.facilityBuilding?'施設普請中':marker.building?'普請中':'防衛中'} Lv.${num(marker.level)}。本城の${directions[marker.direction]||''}側を示す配置`};}
-const api={render,renderCommanders,renderAutoCommanders,autoCommanderReason,commanderSelection,selectCommander,commanderReason,renderTroopTransfer,troopTransferSelection,setTroopTransferSelection,troopTransferQuote,troopTransferReason,renderFacilities,facilityReason,jobName,name,selection,selectDirection,transferSelection,quote,mapBranches,mapAppearance};global.SengokuBranches=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={render,renderCommanders,renderAutoCommanders,autoCommanderReason,commanderSelection,selectCommander,commanderReason,renderTroopTransfer,renderTroopRecall,renderTroopRecallReview,troopRecallReason,troopRecallKey,troopTransferSelection,setTroopTransferSelection,troopTransferQuote,troopTransferReason,renderFacilities,facilityReason,jobName,name,selection,selectDirection,transferSelection,quote,mapBranches,mapAppearance};global.SengokuBranches=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

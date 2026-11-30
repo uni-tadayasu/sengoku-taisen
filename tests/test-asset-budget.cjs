@@ -237,7 +237,11 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // No media, fonts or runtime dependencies are added. Keep 1,157 raw /
 // 811 gzip bytes of headroom; this is a measured feature allowance,
 // not a claim about device-specific loading latency.
-const rawBudget=4265000,gzipBudget=1173000;
+// v5.51.0 adds atomic territory troop recall, confirmed-plan binding and
+// accessible army/map review controls. Measured 4,275,338 raw / 1,175,068 gzip,
+// +11,495 / +2,879 bytes over v5.50.1; no new media or dependencies.
+// Keep less than 1.2 KB headroom in each measured bundle budget.
+const rawBudget=4276500,gzipBudget=1176000;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
