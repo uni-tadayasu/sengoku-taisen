@@ -1,7 +1,7 @@
 {
   "baseline": "339ce5c5b4ef40cb769e2925b473bf12aa141eb3",
   "version": "5.60.0",
-  "scope": "Shipped JavaScript bundles only; not latency, all assets or network measurements.",
+  "scope": "Shipped entry CSS and JavaScript bundles only; excludes images and fonts. Not latency or network measurements.",
   "files": [
     {
       "file": "game-layout.bundle.css",
