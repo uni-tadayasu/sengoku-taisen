@@ -219,7 +219,12 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // gzip bytes, +20,352 / +5,793 from v5.45 (about 0.48% / 0.50%).
 // No media, fonts or runtime dependencies are added. Keep 1,239 raw /
 // 1,141 gzip bytes of headroom; byte growth does not measure loading latency.
-const rawBudget=4225000,gzipBudget=1162500;
+// v5.47 reuses the march layer on the campaign map and adds regional target
+// selection to both maps. Measured: 4,242,819 raw / 1,166,255 gzip bytes,
+// +19,317 / +4,975 over v5.46.1 (about 0.46% / 0.43%). No media, fonts or
+// runtime dependencies are added. Keep 681 raw / 1,245 gzip bytes of
+// headroom; these measurements do not establish a loading-time claim.
+const rawBudget=4243500,gzipBudget=1167500;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');

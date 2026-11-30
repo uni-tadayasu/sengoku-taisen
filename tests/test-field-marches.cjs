@@ -43,10 +43,24 @@ test('support-base offsets match the existing two-kilometre travel destination',
  assert.equal(M.routeEndpoints({sourceCastleId:'__proto__',targetCastleId:'edo'},Travel.coordinates),null);
  assert.equal(M.routeEndpoints({sourceCastleId:'kiyosu',targetCastleId:'edo',branchDirection:'up'},Travel.coordinates),null);
 });
-test('normalized rows include only three distinct valid active field marches',()=>{
- const rows=M.normalizeMarches([make('one'),make('one'),make('done',{status:'resolved'}),make('local',{kind:'castle'}),make('bad',{arrivesAtMs:1}),make('two'),make('three'),make('four')],Travel.coordinates);
+test('normalized rows include only three distinct valid active combat marches',()=>{
+ const rows=M.normalizeMarches([make('one'),make('one'),make('done',{status:'resolved'}),make('unknown_kind',{kind:'unknown'}),make('bad',{arrivesAtMs:1}),make('two'),make('three'),make('four')],Travel.coordinates);
  assert.deepEqual(rows.map(row=>row.id),['one','two','three']);assert.equal(rows[0].troops,3000);assert.equal(rows[0].targetName,'小田原城');
  assert.deepEqual(M.normalizeMarches([make('unknown',{travel:{...route,targetCastleId:'unknown'}}),make('<unsafe>')],Travel.coordinates),[]);
+});
+test('mixed campaign and field armies preserve their kinds and branch destinations without changing authority',()=>{
+ for(const branchDirection of ['north','east','south','west']){
+  const travel=Travel.plan({sourceCastleId:'kiyosu',targetCastleId:'odawara',branchDirection});
+  const active=[make('castle_army',{kind:'castle'}),make('branch_army',{kind:'branch',travel}),make('field_army')];
+  const input=[make('covert_dispatch',{kind:'covert'}),make('resolved_castle',{kind:'castle',status:'resolved'}),make('cancelled_branch',{kind:'branch',status:'cancelled'}),...active,make('fourth_army',{kind:'castle'})],before=JSON.stringify(input);
+  const rows=M.normalizeMarches(input,Travel.coordinates);
+  assert.deepEqual(rows.map(row=>[row.id,row.kind]),[['castle_army','castle'],['branch_army','branch'],['field_army','field']]);
+  const destination=rows[1].target,castle=Travel.coordinates.odawara;
+  assert.equal(Math.sign(destination.lat-castle.lat),branchDirection==='north'?1:branchDirection==='south'?-1:0);
+  assert.equal(Math.sign(destination.lon-castle.lon),branchDirection==='east'?1:branchDirection==='west'?-1:0);
+  near(Math.round(Travel.distance(rows[1].source,destination)*1000)/1000,travel.distanceKm);
+  assert.equal(JSON.stringify(input),before,'drawing data does not modify march records');
+ }
 });
 test('elapsed time continuously determines position before departure, halfway and at arrival',()=>{
  const march=make();assert.equal(M.progressAt(march,{elapsedMs:0}).progress,0);
@@ -70,7 +84,7 @@ test('a mounted unit advances without changing the route, terrain, or its DOM id
  assert.equal(march.status,'marching');assert.equal(march.remainingMs,undefined,'visual movement never rewrites authority');f.overlay.destroy();
 });
 test('simultaneous troops retain distinct numbers and nodes after arrival-order changes',()=>{
- const f=fixture(),clock={elapsedMs:1000+route.durationMs*.4,running:true,speed:1},rows=[make('one'),make('two'),make('three')];f.overlay.update({marches:rows,clock});
+ const f=fixture(),clock={elapsedMs:1000+route.durationMs*.4,running:true,speed:1},rows=[make('one',{kind:'castle'}),make('two',{kind:'branch'}),make('three')];f.overlay.update({marches:rows,clock});
  const nodes=f.host.querySelectorAll('[data-march-unit]');assert.equal(nodes.length,3);assert.equal(f.frames.size,1,'one animation frame is shared by all armies');
  assert.deepEqual(nodes.map(node=>node.querySelector('.sg-march-number').textContent),['1','2','3']);assert.equal(new Set(nodes.map(node=>node.querySelector('.sg-march-label').style.transform)).size,3);
  f.overlay.update({marches:[rows[2],rows[0],rows[1]],clock});assert.deepEqual(f.host.querySelectorAll('[data-march-unit]'),nodes);

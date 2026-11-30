@@ -1,4 +1,4 @@
-/* Common-field march artwork. This read-only layer never settles a battle. */
+/* Shared field/campaign march artwork. This read-only layer never settles a battle. */
 (function(global){
 'use strict';
 const RAD=Math.PI/180,MAX_MARCHES=3,FRAME_MS=1000/30,MAX_DURATION=31*86400000;
@@ -38,13 +38,13 @@ function normalizeMarches(input,coordinates=global.SengokuTravel?.coordinates||{
  const seen=new Set(),rows=[];
  for(const value of Array.isArray(input)?input:[]){
   if(rows.length>=MAX_MARCHES)break;
-  if(!value||value.kind!=='field'||value.status!=='marching'||!validId(value.id)||seen.has(value.id)||!['world','real'].includes(value.timeBasis))continue;
+  if(!value||!['castle','branch','field'].includes(value.kind)||value.status!=='marching'||!validId(value.id)||seen.has(value.id)||!['world','real'].includes(value.timeBasis))continue;
   const departed=value.departedAtMs,arrives=value.arrivesAtMs;
   if(!finite(departed)||departed<0||!finite(arrives)||arrives<departed||arrives-departed>MAX_DURATION)continue;
   const endpoints=routeEndpoints(value,coordinates);if(!endpoints)continue;
   const travel=value.travel||value,distance=travel.distanceKm??value.distanceKm;
   if(!finite(distance)||distance<0||distance>25000)continue;
-  const row={id:value.id,kind:'field',status:'marching',phase:value.phase==='returning'?'returning':'outbound',timeBasis:value.timeBasis,departedAtMs:departed,arrivesAtMs:arrives,remainingMs:finite(value.remainingMs)&&value.remainingMs>=0?value.remainingMs:null,distanceKm:distance,troops:finite(value.troops)?Math.max(0,Math.floor(value.troops)):0,sourceName:cleanName(value.sourceName||travel.sourceName,coordinates[endpoints.sourceCastleId].name),targetName:cleanName(value.targetName||travel.targetName,coordinates[endpoints.targetCastleId].name),...endpoints};
+  const row={id:value.id,kind:value.kind,status:'marching',phase:value.phase==='returning'?'returning':'outbound',timeBasis:value.timeBasis,departedAtMs:departed,arrivesAtMs:arrives,remainingMs:finite(value.remainingMs)&&value.remainingMs>=0?value.remainingMs:null,distanceKm:distance,troops:finite(value.troops)?Math.max(0,Math.floor(value.troops)):0,sourceName:cleanName(value.sourceName||travel.sourceName,coordinates[endpoints.sourceCastleId].name),targetName:cleanName(value.targetName||travel.targetName,coordinates[endpoints.targetCastleId].name),...endpoints};
   seen.add(row.id);rows.push(row);
  }
  return rows;

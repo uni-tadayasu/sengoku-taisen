@@ -2,13 +2,13 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const {setup}=require('./helpers/dom-model.cjs');
 const source=fs.readFileSync(require.resolve('../app.js'),'utf8');
-function sourceFunction(name){const start=source.indexOf('  function '+name+'(');assert(start>=0,name);const lineEnd=source.indexOf('\n',start),line=source.slice(start,lineEnd);if(name==='syncWorldMap')return line;const end=source.indexOf('\n  }',start);assert(end>start,name);return source.slice(start,end+4);}
+function sourceFunction(name){const start=source.indexOf('  function '+name+'(');assert(start>=0,name);const lineEnd=source.indexOf('\n',start),line=source.slice(start,lineEnd);if(line.endsWith('}'))return line;const end=source.indexOf('\n  }',start);assert(end>start,name);return source.slice(start,end+4);}
 function fixture({desktop=true,navigation=true,mainPresent=true}={}){
  const {doc,host}=setup(),events=[],renders=[],state={home:'home',clan:'自領',castles:{home:{owner:'自領'},remote:{owner:'他領'},next:{owner:'自領'}},treaties:[],turn:2};
  host.id='main';host.innerHTML='<div id="world-map"></div>';doc.documentElement=doc.createElement('html');if(desktop)doc.documentElement.classList.add('sengoku-desktop-fit');
  let top=180,left=40;Object.defineProperty(host,'scrollTop',{get:()=>top,set:value=>{events.push('main-top');top=value;}});Object.defineProperty(host,'scrollLeft',{get:()=>left,set:value=>{events.push('main-left');left=value;}});host.scrollIntoView=()=>events.push('fallback-reveal');
  const controller={camera:'prior',options:null,fit(target,animated){events.push('fit:'+target);this.camera=target;assert.equal(animated,false);},update(options){events.push('update-map');this.options=options;},destroy(){events.push('destroy-map');}};
- const scope={document:doc,console,Set,Map,Promise,currentView:'town',selectedCastle:'remote',mapRegion:'north',interactionEpoch:0,worldMapController:null,worldMapElement:null,staffBaseId:'court',history:{state:{fixture:true},replaceState(value,title,hash){events.push('history:'+hash);}},
+ const scope={document:doc,console,Set,Map,Promise,currentView:'town',startPending:false,selectedCastle:'remote',mapRegion:'north',interactionEpoch:0,worldMapController:null,worldMapElement:null,worldMapMarchUnsubscribe:null,worldMapMarchGeneration:0,staffBaseId:'court',history:{state:{fixture:true},replaceState(value,title,hash){events.push('history:'+hash);}},
   state:()=>state,data:{buildings:[],castles:[{id:'home',name:'本拠'},{id:'remote',name:'対象城'},{id:'next',name:'新本拠'}]},
   game:{castle:id=>Object.hasOwn(state.castles,id)?{id,...state.castles[id]}:null,adjacentTargets:()=>[],canOwnCastle:()=>true},
   closeModal:()=>events.push('close-modal'),syncMusic:()=>events.push('music'),$:selector=>selector==='#main'&&!mainPresent?null:doc.querySelector(selector),
@@ -16,7 +16,7 @@ function fixture({desktop=true,navigation=true,mainPresent=true}={}){
   window:{SengokuWorldMap:{mount(container,options){events.push('mount-map');controller.options=options;return controller;}},scrollTo(options){assert.deepEqual({...options},{top:0,left:0,behavior:'instant'});events.push('window-top');},...(navigation?{SengokuNavigation:{revealView:view=>events.push('reveal:'+view)}}:{})}
  };
  scope.render=()=>{events.push('render');renders.push({view:scope.currentView,selected:scope.selectedCastle,region:scope.mapRegion,top,left});scope.syncWorldMap();};
- vm.createContext(scope);vm.runInContext(['go','followHint','syncWorldMap'].map(sourceFunction).join('\n'),scope);
+ vm.createContext(scope);vm.runInContext(['go','followHint','destroyWorldMap','subscribeWorldMapMarches','syncWorldMap'].map(sourceFunction).join('\n'),scope);
  return{scope,events,renders,state,host,controller,go:(view,opts)=>scope.go(view,opts),background:()=>scope.render()};
 }
 const tests=[],test=(name,run)=>tests.push([name,run]);
