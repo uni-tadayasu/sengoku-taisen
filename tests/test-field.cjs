@@ -160,7 +160,7 @@ test('the three cities are capturable under ordinary, operator and staff defende
   for(const castle of ['nijo','osaka','nagoya'])for(const role of [{},{isAdmin:true},{isStaff:true}]){
     const p=target('other',role.isAdmin?'edo':role.isStaff?'kyoto_gosho':'kiyosu',castle,role),context={...ready(),rules:modernRules,player:p};
     const valid=F.attackValidation(context);assert.equal(valid.ok,true);assert.equal(valid.battleMode,'capture');assert.equal(valid.payload.targetCastleId,castle);
-    for(const alter of [c=>c.player={...p,playerId:'me'},c=>c.access={writable:false},c=>c.access={writable:true,fieldPending:true},c=>c.me={...c.me,relationships:[{targetPlayerId:'other',status:'allied'}]},c=>c.player={...p,attackable:false,attackReason:'戦後の保護'},c=>c.rules={}]){
+    for(const alter of [c=>c.player={...p,playerId:'me'},c=>c.access={writable:false},c=>c.access={writable:true,fieldPending:true},c=>c.me={...c.me,relationships:[{targetPlayerId:'other',status:'allied'}]},c=>c.player={...p,attackable:false,attackReason:'支拠点を先に攻略してください。'},c=>c.rules={}]){
       const denied={...context};alter(denied);assert.equal(F.attackValidation(denied).ok,false);
     }
   }
@@ -371,7 +371,12 @@ async function pvpUiTest(){
   const select=key=>send('select-player',{targetId:key});
   const receipt=(castle,mode,won=true)=>({ok:true,battle:{id:'battle-'+castle,attackerPlayerId:'me',defenderPlayerId:mode==='reward'?'operator':'enemy',attackerName:'あなた',defenderName:'相手',castleId:castle,castleName:{edo:'江戸城',kyoto_gosho:'京都御所',sento_gosho:'仙洞御所',kagoshima:'鹿児島城',nijo:'二条城',osaka:'大坂城'}[castle],battleMode:mode,won,troops:1000,attackerLost:100,defenderLost:{troops:0,garrison:0},loot:{gold:mode==='capture'?70:0,rice:0,wood:0,stone:0},rewards:{gold:mode==='reward'&&won?500:0,rice:0,wood:0,stone:0},capture:{captured:mode==='capture'&&won,castleId:castle,newlyOwned:true,defenderHomeCastleId:'odawara',defenderHomeCastleName:'小田原城'}}});
   try{
-    await controller.refresh();await select('enemy:nijo');assert(detail().includes('二条城'));assert(detail().includes('所領'));assert(detail().includes('城郭上限 Lv.48'));
+    // Old snapshots may still carry a future defender timer; it no longer hides
+    // the attack form or shows a countdown, even with legacy rules in the reply.
+    targets=targets.map(value=>({...value,protectedUntilElapsedMs:999999999}));rules.defenderProtectionMs=60000;
+    await controller.refresh();await select('me:kiyosu');assert(!detail().includes('戦後の保護'));
+    await select('enemy:odawara');assert(detail().includes('field-attack-box'));assert(!detail().includes('戦後の保護'));
+    await select('enemy:nijo');assert(detail().includes('二条城'));assert(detail().includes('所領'));assert(detail().includes('城郭上限 Lv.48'));
     await send('attack');assert.equal(requests.length,0,'An attack always needs a confirmation for this exact target');
     await send('confirm-attack');assert(detail().includes('二条城へ出陣しますか'));assert(detail().replace(/<[^>]*>/g,'').includes('守備する領主：領主enemy · 占領戦'));
     await select('enemy:osaka');await send('attack');assert.equal(requests.length,0,'A confirmation for one city cannot authorize another city of the same lord');
@@ -381,7 +386,7 @@ async function pvpUiTest(){
     resolve(receipt('osaka','capture'));await pending;assert(detail().includes('城を占領'));assert(detail().includes('大坂城'));assert(detail().includes('data-field-reward-kind="loot"'));
     await select('operator:edo');assert(!/占領不可|報酬戦/.test(detail()));assert(detail().includes('勝利すると報酬を獲得')); assert(detail().includes('城郭上限 Lv.64'));await send('confirm-attack');assert(detail().includes('江戸城へ出陣しますか'));
     nextReply=receipt('edo','reward',false);await send('attack');assert.equal(requests.at(-1).data.targetCastleId,'edo');assert(detail().includes('合戦から撤退'));assert(detail().includes('勝利報酬はありません'));
-    await select('staff:kyoto_gosho');nextReply={ok:false,error:{message:'戦後の保護期間です。'}};await send('confirm-attack');await send('attack');assert.equal(messages.at(-1).error,true);assert(!detail().includes('field-battle-report'));
+    await select('staff:kyoto_gosho');nextReply={ok:false,error:{message:'世界の共通時間が停止中です。'}};await send('confirm-attack');await send('attack');assert.equal(messages.at(-1).error,true);assert(!detail().includes('field-battle-report'));
     nextReply={ok:true,accepted:true,marching:true,march:{id:'field-trip',kind:'field',status:'marching',sourceCastleId:'kiyosu',targetCastleId:'kyoto_gosho',distanceKm:120,durationMs:60000,departedAtMs:0,arrivesAtMs:60000}};
     await send('confirm-attack');await send('attack');
     assert.equal(messages.at(-1).error,false);

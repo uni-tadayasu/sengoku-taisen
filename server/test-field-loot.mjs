@@ -107,12 +107,34 @@ try{
     const battle=results[0].history.find(x=>x.id===sent.march.id).battle;verifyTransfer(h,a,d,{battle,beforeA,beforeD,rowD});assert.equal(count(h,'field_battles'),1);assert.equal(count(h,'field_requests'),1);assert.equal(count(h,'mail_campaigns'),2);
     const committed=[row(h,a),row(h,d)],retries=await Promise.all([postAttack(h,a,body),postAttack(h,a,body)]);assert(retries.every(r=>r.data.idempotent));assert.deepEqual([row(h,a),row(h,d)],committed);
   });
-  await scope('competing arrivals cannot debit a protected castle twice',async h=>{
-    const d=await fixture(h,'同時襲撃の運営',{admin:true}),a=await fixture(h,'同時攻め手甲'),b=await fixture(h,'同時攻め手乙');
-    const sent=await force(true,()=>Promise.all([a,b].map(p=>postAttack(h,p,request(h,p,d)))));h.now+=Math.max(...sent.map(r=>r.data.march.remainingMs));
+  await scope('competing arrivals each transfer half the remaining resources once without a post-battle shield',async h=>{
+    const d=await fixture(h,'同時襲撃の運営',{admin:true}),a=await fixture(h,'同時攻め手甲'),b=await fixture(h,'同時攻め手乙'),actors=[a,b],requests=actors.map(p=>request(h,p,d));
+    const sent=await force(true,()=>Promise.all(actors.map((p,i)=>postAttack(h,p,requests[i]))));h.now+=Math.max(...sent.map(r=>r.data.march.remainingMs));
+    const beforeDefender=await transit(h,d),beforeAttackers=await Promise.all(actors.map(p=>transit(h,p))),beforeRevision=row(h,d).revision;
     let entered=0,release;const wait=new Promise(resolve=>release=resolve);h.beforeBatch=async statements=>{if(!statements[0]?.sql.includes('INSERT INTO field_requests'))return;if(++entered===2){h.beforeBatch=null;release();}await wait;};
-    const beforeRevision=row(h,d).revision;await Promise.all([status(h,a),status(h,b)]);const done=await Promise.all([status(h,a),status(h,b)]);
-    assert.equal(entered,2);assert.deepEqual(done.map(x=>x.history[0].status).sort(),['cancelled','resolved']);assert.equal(count(h,'field_battles'),1);assert.equal(row(h,d).revision,beforeRevision+1);
+    await Promise.all(actors.map(p=>status(h,p)));const done=await Promise.all(actors.map(p=>status(h,p))),receipts=done.map((r,i)=>r.history.find(x=>x.id===sent[i].data.march.id));
+    assert.equal(entered,2);assert.deepEqual(receipts.map(x=>x.status),['resolved','resolved']);assert.equal(count(h,'field_battles'),2);assert.equal(row(h,d).revision,beforeRevision+2);
+    const ordered=receipts.map(x=>x.battle).sort((x,y)=>x.defenderRevision-y.defenderRevision),remaining={...beforeDefender.resources};
+    assert.deepEqual(ordered.map(x=>x.defenderRevision),[beforeRevision+1,beforeRevision+2]);
+    for(const battle of ordered){
+      assert.equal(battle.won,true);assert.equal(battle.defenderProtectedUntilElapsedMs,0);
+      const index=actors.findIndex(p=>p.user.id===battle.attackerPlayerId);assert(index>=0);
+      for(const key of keys){
+        const expected=Math.min(Math.floor(remaining[key]/2),100000000-beforeAttackers[index].resources[key]);
+        assert.equal(battle.loot[key],expected,key+' uses the balance left by the previous committed attack');
+        remaining[key]-=expected;
+        assert.equal(save(h,actors[index]).state.resources[key],beforeAttackers[index].resources[key]+expected,key+' credits this attack exactly once');
+      }
+    }
+    for(const key of keys){
+      assert.equal(save(h,d).state.resources[key],remaining[key],key+' subtracts both committed transfers');
+      assert.equal(save(h,d).state.resources[key]+actors.reduce((sum,p)=>sum+save(h,p).state.resources[key],0),beforeDefender.resources[key]+beforeAttackers.reduce((sum,s)=>sum+s.resources[key],0),key+' is conserved across all three players');
+    }
+    assert.equal(count(h,'field_requests'),2);assert.equal(count(h,'mail_campaigns'),4);
+    const committed=[row(h,d),...actors.map(p=>row(h,p))],replayed=await Promise.all(actors.flatMap((p,i)=>[postAttack(h,p,requests[i]),postAttack(h,p,requests[i])]));
+    assert(replayed.every(r=>r.data.idempotent));await Promise.all(actors.map(p=>status(h,p)));
+    assert.deepEqual([row(h,d),...actors.map(p=>row(h,p))],committed,'duplicate requests and arrival polls cannot apply either transfer again');
+    assert.equal(count(h,'field_battles'),2);assert.equal(count(h,'field_requests'),2);assert.equal(count(h,'mail_campaigns'),4);
   });
   for(const kind of ['ordinary','operator','staff','deputy'])await scope(kind+' player counterattack shares the conserved half-resource policy and durable history',async h=>{
     const admin=await fixture(h,'反撃検証の運営'+kind,{admin:true}),d=kind==='operator'?admin:await fixture(h,'反撃検証の標的'+kind,{staff:kind==='staff'});
