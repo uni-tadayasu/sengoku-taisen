@@ -40,7 +40,7 @@ function enter(){
  started=true;enterButton.disabled=true;
  const app=byId('app');
  app.hidden=false;app.inert=false;app.removeAttribute('aria-hidden');
- document.body.classList.remove('at-title');
+ document.body.classList.remove('at-title');document.documentElement?.classList?.remove('sengoku-at-title');
  title.hidden=true;global.SENGOKU_AT_TITLE=false;
  setSkipTarget(false);
  global.SengokuBridge?.syncMusic?.();
@@ -67,7 +67,7 @@ function updateTitleAction(){
  }
  enterButton.disabled=false;
 }
-function home(){screenEpoch++;artworkGeneration++;const status=byId('art-load-status');if(status)status.hidden=true;setSkipTarget(true);global.SENGOKU_AT_TITLE=true;started=false;document.body.classList.add('at-title');byId('app').inert=true;byId('app').setAttribute('aria-hidden','true');title.hidden=false;updateTitleAction();global.SengokuBridge?.syncMusic?.();enterButton.focus({preventScroll:true});}
+function home(){screenEpoch++;artworkGeneration++;const status=byId('art-load-status');if(status)status.hidden=true;setSkipTarget(true);global.SENGOKU_AT_TITLE=true;started=false;document.body.classList.add('at-title');document.documentElement?.classList?.add('sengoku-at-title');byId('app').inert=true;byId('app').setAttribute('aria-hidden','true');title.hidden=false;updateTitleAction();global.SengokuBridge?.syncMusic?.();enterButton.focus({preventScroll:true});}
 function init(){title=byId('launch-screen');enterButton=byId('launch-enter');overlay=byId('game-loading');overlay.addEventListener('cancel',e=>e.preventDefault());
  // Only the named start button enters the game. Touching artwork or the
  // continuation summary must not accidentally start a campaign.

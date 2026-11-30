@@ -213,7 +213,7 @@ html.sengoku-desktop-fit #main .town-status-panels .objective p { font-size: 16p
 
 /* A smaller header leaves more height for the scene without reducing text. */
 @media (min-width: 1001px) {
-  html.sengoku-desktop-fit:not([data-layout-header]) body:has(#main[data-view="town"]) .topbar { min-height: 78px; padding-top: 8px; padding-bottom: 8px; }
+  html.sengoku-desktop-fit:not([data-layout-header]) body[data-main-view="town"]:is(*,#main) .topbar { min-height: 78px; padding-top: 8px; padding-bottom: 8px; }
 }
 @container game-content (max-width: 700px) {
   html.sengoku-desktop-fit #main .town-workspace.dashboard-grid { grid-template-columns: minmax(0,1fr) 220px; gap: 10px; }

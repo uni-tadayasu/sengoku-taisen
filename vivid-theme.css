@@ -24,50 +24,53 @@
   --danger: #ffafb1;
 }
 
-body:has(#main[data-view="map"]) {
+/* app.js mirrors #main[data-view] onto body[data-main-view]. A body:has()
+   restyled the whole page on every DOM update; `:is(*,#main)` always matches
+   and keeps the previous specificity (1,1,1) of body:has(#main[...]). */
+body[data-main-view="map"]:is(*,#main) {
   --section-accent: #67dbaf;
   --section-rgb: 103, 219, 175;
   --section-solid: #146350;
   --section-deep: #102d2a;
   --section-secondary: #acd6a4;
 }
-body:has(#main[data-view="field"]) {
+body[data-main-view="field"]:is(*,#main) {
   --section-accent: #70bfff;
   --section-rgb: 112, 191, 255;
   --section-solid: #215c96;
   --section-deep: #142b43;
   --section-secondary: #8ee0e5;
 }
-body:has(#main[data-view="officers"]),
-body:has(#main[data-view="gacha"]) {
+body[data-main-view="officers"]:is(*,#main),
+body[data-main-view="gacha"]:is(*,#main) {
   --section-accent: #c8a0ff;
   --section-rgb: 200, 160, 255;
   --section-solid: #684294;
   --section-deep: #2b2040;
   --section-secondary: #efacca;
 }
-body:has(#main[data-view="crests"]) {
+body[data-main-view="crests"]:is(*,#main) {
   --section-accent: #ffac86;
   --section-rgb: 255, 172, 134;
   --section-solid: #934530;
   --section-deep: #36211e;
   --section-secondary: #f4d28a;
 }
-body:has(#main[data-view="army"]) {
+body[data-main-view="army"]:is(*,#main) {
   --section-accent: #ff939f;
   --section-rgb: 255, 147, 159;
   --section-solid: #9c3b50;
   --section-deep: #361d2b;
   --section-secondary: #f6c490;
 }
-body:has(#main[data-view="research"]) {
+body[data-main-view="research"]:is(*,#main) {
   --section-accent: #71dbe5;
   --section-rgb: 113, 219, 229;
   --section-solid: #176274;
   --section-deep: #102c37;
   --section-secondary: #a6c8ff;
 }
-body:has(#main[data-view="council"]) {
+body[data-main-view="council"]:is(*,#main) {
   --section-accent: #a9b4ff;
   --section-rgb: 169, 180, 255;
   --section-solid: #49578e;

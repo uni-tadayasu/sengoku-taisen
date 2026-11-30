@@ -14,8 +14,9 @@
  }
  function update(){
   frame=0;if(!button)return;
-  button.hidden=blocked()||!targets().some(node=>node.scrollTop>=threshold);
-  if(button.hidden)return;
+  const hidden=blocked()||!targets().some(node=>node.scrollTop>=threshold);
+  if(button.hidden!==hidden){button.hidden=hidden;flag(!hidden);}
+  if(hidden)return;
   // Only avoid controls which actually overlap this corner. The desktop
   // sidebar is on the opposite side; the touch dock spans the whole width.
   const height=global.innerHeight,width=global.innerWidth;
@@ -27,6 +28,9 @@
   }
   button.style.setProperty('--scroll-top-bottom',Math.ceil(bottom)+'px');
  }
+ // chronicle-game.css reserves footer space from this flag; a document-wide
+ // :has() for the button restyled the whole page on every DOM update.
+ function flag(shown){const list=doc.body?.classList;if(list?.toggle&&list.contains('scroll-top-shown')!==shown)list.toggle('scroll-top-shown',shown);}
  function refresh(){if(started&&!frame)frame=raf(update);}
  function toTop(){
   if(!button||button.hidden||blocked())return;
@@ -50,7 +54,7 @@
   if(global.MutationObserver){observer=new global.MutationObserver(records=>{if(records.some(record=>record.type==='attributes'||record.target===doc.body||record.target===doc.querySelector('#main')))refresh();});observer.observe(doc.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open']});}
   refresh();
  }
- function destroy(){started=false;if(frame)caf(frame);frame=0;observer?.disconnect();observer=null;for(const remove of removers.splice(0))remove();button?.remove();button=null;}
+ function destroy(){started=false;if(frame)caf(frame);frame=0;observer?.disconnect();observer=null;for(const remove of removers.splice(0))remove();button?.remove();button=null;flag(false);}
  global.SengokuScrollTop={refresh,destroy};
  if(doc.readyState==='loading')listen(doc,'DOMContentLoaded',start,{once:true});else start();
 })(window);

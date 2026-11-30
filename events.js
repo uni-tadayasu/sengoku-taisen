@@ -547,7 +547,7 @@
     const updateText = (node, value) => { if (node && node.textContent !== value) node.textContent = value; };
     function navStatus(state) {
       const currentEvents = state.publicEvents.filter(event => active(event, controller?.serverTime() ?? Date.now()));
-      for (const node of doc?.querySelectorAll?.('[data-events-status]') || []) { updateText(node, currentEvents.length ? '開催中' : ''); node.hidden = !currentEvents.length; }
+      for (const node of doc?.querySelectorAll?.('[data-events-status]') || []) { updateText(node, currentEvents.length ? '開催中' : ''); if (node.hidden !== !currentEvents.length) node.hidden = !currentEvents.length; }
     }
     function ticks(state = controller.getState()) {
       navStatus(state); if (!dialog?.open || !state.event) return;

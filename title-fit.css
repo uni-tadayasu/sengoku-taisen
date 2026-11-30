@@ -1,5 +1,5 @@
 /* The title is its own scroll surface. All links remain usable while game art is fetched. */
-html:has(body.at-title), body.at-title { overflow: hidden; }
+html.sengoku-at-title:is(*,body), body.at-title { overflow: hidden; }
 body.at-title #app { display: none; }
 #launch-screen.launch-screen {
   --paper: #fff2d8; --gilt: #e4bd77; --navy: #101b2b; --line: #ad936752;

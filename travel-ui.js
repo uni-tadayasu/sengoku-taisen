@@ -195,8 +195,11 @@ function changeFilter(event){
  if(!['query','kind','order'].includes(key)||event.isComposing)return;
  filters=cleanFilters({...filters,[key]:node.value});selectedReport=null;paint();
 }
+// travel-ui.css keys the compact dock spacing off this flag instead of a
+// document-wide :has(), which restyled every page element on each update.
+function syncLauncherFlag(){const shown=Boolean(launcher&&!launcher.hidden),list=doc.body?.classList;if(list?.toggle&&list.contains('travel-launcher-shown')!==shown)list.toggle('travel-launcher-shown',shown);}
 function ensure(){
- if(!launcher){launcher=doc.createElement('button');launcher.type='button';launcher.className='travel-launcher';launcher.setAttribute('aria-haspopup','dialog');launcher.setAttribute('aria-label','進軍中の部隊と戦果を確認');launcher.addEventListener('click',open);doc.body.appendChild(launcher);}
+ if(!launcher){launcher=doc.createElement('button');launcher.type='button';launcher.className='travel-launcher';launcher.setAttribute('aria-haspopup','dialog');launcher.setAttribute('aria-label','進軍中の部隊と戦果を確認');launcher.addEventListener('click',open);doc.body.appendChild(launcher);syncLauncherFlag();}
  if(!dialog){
   dialog=doc.createElement('dialog');dialog.className='travel-dialog';dialog.setAttribute('aria-labelledby','travel-title');
   dialog.innerHTML=`<header><div><small>作戦状況</small><h2 id="travel-title">進軍と戦果</h2></div><button type="button" class="button small" data-travel-close>閉じる</button></header><div class="travel-tools"><div class="travel-summary" aria-label="部隊の状況"><div><span>移動中の兵</span><strong data-travel-summary="troops">0人</strong></div><div><span>帰還中</span><strong data-travel-summary="returning">0隊</strong></div><div><span>到着を確認中</span><strong data-travel-summary="awaiting">0隊</strong></div></div><div class="travel-stage-tabs" role="group" aria-label="移動状況で絞り込み">${Object.entries(stages).map(([key,label])=>`<button type="button" data-travel-stage="${key}" aria-pressed="${key==='all'}">${label}<span data-travel-stage-count="${key}"></span></button>`).join('')}</div><div class="travel-filters"><div class="travel-search"><label for="travel-query">城・任務を検索</label><input id="travel-query" type="search" maxlength="100" placeholder="出発地・目的地の城名" data-travel-filter="query" autocomplete="off"><button type="button" class="button small" data-travel-input-list aria-label="出発地・目的地の一覧から選ぶ">一覧</button></div><label><span>任務</span><select data-travel-filter="kind"><option value="all">すべての任務</option>${Object.entries(kinds).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></label><label><span>並び順</span><select data-travel-filter="order">${Object.entries(orders).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></label><button type="button" class="button small" data-travel-reset>絞り込み解除</button></div></div><div class="travel-body"></div>`;
@@ -242,7 +245,7 @@ function renderSummary(data,clock){
 }
 function render(frame){
  ensure();if(doc.hidden)return;
- const {current,data,clock}=frame;launcher.hidden=current.started===false||global.SENGOKU_AT_TITLE===true||!data.active.length&&!data.history.length;
+ const {current,data,clock}=frame,launcherHidden=current.started===false||global.SENGOKU_AT_TITLE===true||!data.active.length&&!data.history.length;if(launcher.hidden!==launcherHidden){launcher.hidden=launcherHidden;syncLauncherFlag();}
  const capacity=mainArmyCapacity(data.active),other=data.active.length-capacity.active;
  if(!launcher.hidden)text(launcher,data.active.length?`${capacity.active?'進軍中 '+capacity.active+' / '+capacity.maximum+'部隊'+(other?' · ほか'+other+'隊':''):'移動中 '+other+'隊'} · ${countdown(data.active[0],clock)}`:'到着した部隊の結果を確認');
  const active=updateCountdowns(data,clock);

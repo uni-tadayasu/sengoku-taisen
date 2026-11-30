@@ -266,37 +266,27 @@ function fixture(markup, {intersection = true} = {}) {
   f.win.SengokuAmbientMotion.destroy(); f.stopped('fallback destroy');
 }
 
-// Follow each animation to its keyframes. Every continuous effect must be a
-// decorative pseudo with compositor-only properties; text and controls never
-// animate or repaint their borders. Check the emitted CSS, not source wording.
+// The decorative network is painted once. A continuously moving full-screen
+// layer forces a whole-page redraw (and every backdrop blur) on each frame, so
+// neither the atmosphere nor the admitted panel layers may animate or
+// transition. Check the emitted CSS, not source wording.
 const sheet = fs.readFileSync(require.resolve('../ambient-motion.css'), 'utf8');
 const {code, warnings} = transformSync(sheet, {loader: 'css', minifyWhitespace: true});
 assert.deepEqual(warnings, []);
-const scopes = [], keyframes = new Map(), animations = [];
+assert(!/@keyframes/.test(code), 'No keyframes for the static network.');
+assert(!/(?:^|[;{])(?:animation|transition)(?:-[\w-]+)?:/.test(code), 'No continuous or transitional ambient work.');
+const scopes = [], decorated = [];
 for (const [, body, delimiter] of code.matchAll(/([^{}]*)([{}])/g)) {
   if (delimiter === '{') { scopes.push(body.trim()); continue; }
-  const frame = scopes.find(scope => scope.startsWith('@keyframes '));
-  if (frame) {
-    const name = frame.slice('@keyframes '.length);
-    if (!keyframes.has(name)) keyframes.set(name, new Set());
-    for (const match of body.matchAll(/(?:^|;)([\w-]+):/g)) keyframes.get(name).add(match[1]);
-  } else {
-    const animation = /(?:^|;)animation:([^;]+)/.exec(body);
-    if (animation) {
-      const selector = scopes.at(-1), media = scopes.slice(0, -1).join(' ');
-      for (const preference of ['prefers-reduced-motion:no-preference', 'forced-colors:none', 'prefers-contrast:no-preference']) assert(media.includes(preference), selector + ' must honor ' + preference);
-      assert(selector.includes('data-ambient-running=true'), selector + ': lifecycle gate');
-      animations.push({selector, name: animation[1].split(' ')[0]});
-    }
+  if (/(?:^|;)background:/.test(body)) {
+    const selector = scopes.at(-1), media = scopes.slice(0, -1).join(' ');
+    for (const preference of ['prefers-reduced-motion:no-preference', 'forced-colors:none', 'prefers-contrast:no-preference']) assert(media.includes(preference), selector + ' must honor ' + preference);
+    assert(selector.includes('data-ambient-running=true'), selector + ': lifecycle gate');
+    assert(selector.includes('::'), 'Only decorative pseudo layers carry the network.');
+    if (!selector.includes('.ambient-atmosphere')) assert(selector.includes('data-ambient-visible=true'), 'Panel backgrounds require intersection admission.');
+    decorated.push(selector);
   }
   scopes.pop();
 }
-assert(animations.length > 0);
-for (const {selector, name} of animations) {
-  assert(keyframes.has(name), 'Missing keyframes for ' + name);
-  assert(selector.includes('::'), 'Only decorative pseudo layers may animate.');
-  assert([...keyframes.get(name)].every(property => ['transform', 'opacity'].includes(property)),
-    'No continuous border, shadow, filter, background-position or layout repaint.');
-  if (!selector.includes('.ambient-atmosphere')) assert(selector.includes('data-ambient-visible=true'), 'Panel backgrounds require intersection admission.');
-}
-console.log('PASS ambient network panel budgets (8 desktop / 4 touch), unobserved controls, offscreen reuse, observer/timer cleanup, no clock polling, focus/input continuity, preference lifecycle, dialog priority and compositor-only decorative motion.');
+assert.equal(decorated.length, 2, 'The atmosphere and admitted panels keep their static network.');
+console.log('PASS ambient network panel budgets (8 desktop / 4 touch), unobserved controls, offscreen reuse, observer/timer cleanup, no clock polling, focus/input continuity, preference lifecycle, dialog priority and a static decorative network without per-frame work.');

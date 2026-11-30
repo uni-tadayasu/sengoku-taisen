@@ -255,7 +255,15 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // Measured: 4,303,388 raw / 1,183,085 gzip, +6,586 / +2,071 over v5.53
 // (0.15% / 0.18%), no new media or dependencies. Keep less than 1.2 KB raw /
 // 1 KB gzip headroom for this explicit small runtime-work allowance.
-const rawBudget=4304500,gzipBudget=1184000;
+// v5.55 trades stylesheet bytes for style work: game-layout.bundle.css files
+// each rightmost :is()/:where() list under keyed selectors
+// (tools/index-css-selectors.cjs), so browsers stop testing about 550 rules
+// against every element on every style recalculation. Page-level state flags
+// replace document-wide :has() rules, and the ambient network no longer moves.
+// Measured: 4,368,176 raw / 1,188,684 gzip, +64,385 / +5,436 over v5.54.1
+// (1.5% / 0.46%), all in the stylesheet; no media or dependencies are added.
+// Keep under 1.2 KB raw / 1 KB gzip headroom. Bytes are not a latency claim.
+const rawBudget=4369300,gzipBudget=1189600;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
