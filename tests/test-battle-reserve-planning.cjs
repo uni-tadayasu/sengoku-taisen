@@ -14,7 +14,7 @@ function openBattle(mode){
  if(mode==='branch')g.state.branches=[{id:'nijo_north',parentCastleId:'nijo',direction:'north',level:2,fallen:false}];
  const {host,$,doc}=setup(),notes=[];
  const context={
-  game:g,data:g.data,state:()=>g.state,battleTactic:'',battleTroops:0,battleTarget:'',battleBranchTarget:'',activeModal:'',
+  game:g,SengokuEngine:Engine,saveEnabled:true,canMutate:()=>true,data:g.data,state:()=>g.state,battleTactic:'',battleTroops:0,battleTarget:'',battleBranchTarget:'',activeModal:'',
   $,num:n=>String(n),esc:n=>String(n),icon:()=>'',durabilityMarkup:()=>'',battlePreview:()=>'',syncMusic(){},
   window:{SengokuBattleAdvisor:advisor},updateBattlePreview(){context.applied++;},applied:0,
   toast:text=>notes.push(text),modal(_title,_subtitle,body,footer,kind){host.innerHTML=body+footer;context.activeModal=kind;}
