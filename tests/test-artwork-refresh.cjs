@@ -17,7 +17,7 @@ function portraitRanks(){
  vm.runInContext(fs.readFileSync(path.join(game,'officers-data.js'),'utf8'),scope);
  vm.runInContext(source,scope);
  const ranks=scope.SENGOKU_RANKS,roster=scope.SENGOKU_OFFICERS;
- for(const officer of roster)for(const rank of officer.courtNoble||officer.cloisteredReward?[officer.rank]:ranks){
+ for(const officer of roster)for(const rank of officer.courtNoble||officer.cloisteredReward||officer.secondaryReward?[officer.rank]:ranks){
   const html=scope.SengokuArt.portrait({...officer,rank});
   assert(html.includes(`aria-hidden="true">${rank}</b>`));
   assert(html.includes(`${rank}ランク`));

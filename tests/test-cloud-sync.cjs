@@ -100,6 +100,21 @@
   if(mode==='forced'){const result=await svc.request(id)('/sync?deviceId='+owner.sync.getDevice().id);await owner.sync.acceptSnapshot(result,{reason:'conflict'});}else await owner.sync.refresh();
   check(owner.state().resources.gold===100&&owner.applied.at(-1).meta.backup&&owner.applied.at(-1).meta.reason!=='cloistered-reward',mode+' keeps full canonical recovery rather than admitting unrelated local changes');owner.sync.stop();
  }
+ // Gotoba and the existing cloistered award may arrive together on a
+ // read-only snapshot while the writer has unsent actions. Merge both exact
+ // additions, preserve injury and economics, and never infer either receipt.
+ for(const mode of ['secondary-only','both','invalid-secondary']){
+  const clock=new Clock(),svc=server(clock),id='secondary-merge-'+mode,owner=client(clock,svc,id,{state:rewardState()}),gotoba='special_gotoba_joko',pair=gotoba+':U';
+  await owner.start();owner.mutate(s=>{s.resources.gold=117;});
+  const addGotoba=save=>{const s=save.state;if(!s.officers.includes(gotoba))s.officers.push(gotoba);if(!s.officerVariants.includes(pair))s.officerVariants.push(pair);if(!Object.hasOwn(s.officerHealth.values,gotoba))s.officerHealth.values[gotoba]=100;};
+  svc.intercept(async call=>{const result=await call.process();if(result.save){if(mode==='both'){award(result.save);result.cloisteredReward=clone(rewardReceipt);}addGotoba(result.save);result.secondaryReward={officerId:gotoba,rank:'U',earned:mode!=='invalid-secondary',earnedAt:mode==='invalid-secondary'?null:1000};if(call.opts?.method==='PUT'){if(mode==='both')award(svc.get(call.id).save);addGotoba(svc.get(call.id).save);}}return result;});
+  await owner.sync.refresh();
+  if(mode==='invalid-secondary'){check(owner.state().resources.gold===100&&owner.applied.at(-1).meta.backup,'unverified Gotoba never enables an additive merge');owner.sync.stop();continue;}
+  check(owner.state().resources.gold===117&&owner.state().officerVariants.includes(pair)&&owner.applied.at(-1).meta.backup===false,'verified '+mode+' awards preserve unsent resources');
+  if(mode==='both')check(owner.state().officerVariants.includes(rewardPair)&&owner.applied.at(-1).meta.reason==='imperial-rewards','both permanent grants share one exact-baseline merge');
+  owner.mutate(s=>{s.officerHealth.values[gotoba]=61;});await owner.sync.flush();await owner.sync.refresh();
+  check(owner.state().officerHealth.values[gotoba]===61&&owner.state().officers.filter(value=>value===gotoba).length===1&&svc.get(id).save.state.resources.gold===117,'Gotoba retry preserves injury, one copy, and the writer progress');owner.sync.stop();
+ }
  // A household may gain or lose members without changing this personal save.
  {
   const clock=new Clock(),svc=server(clock),owner=client(clock,svc);

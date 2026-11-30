@@ -225,13 +225,18 @@ function cleanMembership(value,{detail=false}={}){
 }
 function cleanLineage(value){
  if(value==null)return null;
- const house=value.houseId,name=value.imperialHouseName,requirement=value.requirement;
+ const house=value.houseId,name=value.imperialHouseName,requirement=value.requirement,fixed=value.houseFixed===true;
+ if(value.houseFixed!==undefined&&typeof value.houseFixed!=='boolean'||fixed&&(house!=='kujo'||name!==null||value.class===null||value.needsHouseSelection||value.canChooseHouse||value.canCreateImperialHouse))throw Error('固定された家柄の最新状況を確認できませんでした。');
  if(![null,'kuge','imperial'].includes(value.class)||house!==null&&!nobleHouseId(house)||value.houseName!==(house===null?null:nobleHouses[house])||name!==null&&!validImperialName(name)||name!==null&&!nobleHouseId(house)||value.class!=='imperial'&&name!==null||typeof value.needsHouseSelection!=='boolean'||value.needsHouseSelection&&house!==null||!Number.isSafeInteger(value.revision)||value.revision<0||value.termId!==null&&!courtTerm(value.termId)||typeof value.canChooseHouse!=='boolean'||typeof value.canCreateImperialHouse!=='boolean'||value.canChooseHouse&&(value.class!=='kuge'||!value.needsHouseSelection||!courtTerm(value.termId))||value.canCreateImperialHouse&&(value.class!=='kuge'||!nobleHouseId(house)||name!==null||!courtTerm(value.termId))||!requirement||requirement.officeId!=='sadaijin'||requirement.officeName!=='左大臣'||!Number.isSafeInteger(requirement.minMerit)||requirement.minMerit<1)throw Error('家柄と宮家の最新状況を確認できませんでした。');
- return{class:value.class,houseId:house,houseName:house===null?null:nobleHouses[house],originalClan:typeof value.originalClan==='string'?cleanText(value.originalClan,80):null,imperialHouseName:name,needsHouseSelection:value.needsHouseSelection,revision:value.revision,termId:value.termId,canChooseHouse:value.canChooseHouse,canCreateImperialHouse:value.canCreateImperialHouse,reason:cleanText(value.reason,400),requirement:{officeId:'sadaijin',officeName:'左大臣',minMerit:requirement.minMerit}};
+ return{class:value.class,houseId:house,houseName:house===null?null:nobleHouses[house],originalClan:typeof value.originalClan==='string'?cleanText(value.originalClan,80):null,imperialHouseName:name,needsHouseSelection:value.needsHouseSelection,...(fixed?{houseFixed:true}:{}),revision:value.revision,termId:value.termId,canChooseHouse:value.canChooseHouse,canCreateImperialHouse:value.canCreateImperialHouse,reason:cleanText(value.reason,400),requirement:{officeId:'sadaijin',officeName:'左大臣',minMerit:requirement.minMerit}};
 }
 function cleanLineageResult(value,pending){
  const lineage=cleanLineage(value?.lineage),receipt=value?.receipt,choosing=pending.kind==='house',action=choosing?'choose-house':'create-imperial-house';
- if(value?.ok!==true||typeof value.idempotent!=='boolean'||!lineage||!receipt||receipt.requestId!==pending.data.requestId||receipt.action!==action||receipt.houseId!==pending.houseId||receipt.name!==(choosing?null:pending.data.name)||!Number.isSafeInteger(receipt.revision)||receipt.revision!==pending.data.expectedRevision+1||receipt.revision>lineage.revision||lineage.houseId!==receipt.houseId)throw Error('家柄・宮家の受付結果が一致しません。同じ受付番号で再確認してください。');
+ // A recovered pre-appointment receipt retains the accepted original family;
+ // the separate current status may now project the fixed Kujo appointment.
+ // A newly accepted choice must still match its current family exactly.
+ const recoveredFixedHouse=value?.idempotent===true&&lineage?.houseFixed===true&&lineage.houseId==='kujo';
+ if(value?.ok!==true||typeof value.idempotent!=='boolean'||!lineage||!receipt||receipt.requestId!==pending.data.requestId||receipt.action!==action||receipt.houseId!==pending.houseId||receipt.name!==(choosing?null:pending.data.name)||!Number.isSafeInteger(receipt.revision)||receipt.revision!==pending.data.expectedRevision+1||receipt.revision>lineage.revision||lineage.houseId!==receipt.houseId&&!recoveredFixedHouse)throw Error('家柄・宮家の受付結果が一致しません。同じ受付番号で再確認してください。');
  return{lineage,receipt:{requestId:receipt.requestId,action,houseId:receipt.houseId,name:receipt.name,revision:receipt.revision}};
 }
 function cleanProvisionalEmperor(value){

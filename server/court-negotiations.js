@@ -1,6 +1,6 @@
 // A family is a public identity. Negotiated service never grants account,
 // castle, army or palace permissions; both players retain their own campaigns.
-import {NOBLE_HOUSES} from './court-lineage.js';
+import {NOBLE_HOUSES,MUROMACHI_HOUSE_ID} from './court-lineage.js';
 import {socialNotificationStatement} from './social-notifications.js';
 import {advanceReservedMarch} from './marches.js';
 import {ensureResidency,prepareResidencyCpuLosses} from './residency.js';
@@ -32,17 +32,20 @@ const warriorEligible=id=>`${active(id)} AND ${unexpelled(id)}
  AND NOT ${muromachiSubject(id)}
  AND EXISTS(SELECT 1 FROM player_saves ns WHERE ns.user_id=${id} AND ns.save_json IS NOT NULL AND COALESCE(json_extract(ns.save_json,'$.state.gameOver'),0)=0 AND json_extract(ns.save_json,'$.state.home') NOT IN ('edo','kyoto_gosho','kagoshima','sento_gosho','muromachi_dono'))
  AND NOT EXISTS(SELECT 1 FROM castle_residents nr JOIN castle_seats nc ON nc.castle_id=nr.castle_id WHERE nr.user_id=${id} AND nc.lord_user_id IS NOT NULL AND nc.lord_user_id<>${id})`;
-const selectSql=now=>`SELECT n.*,nl.name AS lord_name,nw.name AS warrior_name,nw.clan AS warrior_clan,cl.house_id,cl.imperial_house_name,
+const selectSql=now=>`SELECT n.*,nl.name AS lord_name,nw.name AS warrior_name,nw.clan AS warrior_clan,
+ CASE WHEN lord_secondary.user_id IS NULL THEN cl.house_id ELSE '${MUROMACHI_HOUSE_ID}' END AS house_id,
+ CASE WHEN lord_secondary.user_id IS NULL THEN cl.imperial_house_name END AS imperial_house_name,
  (${lordEligible('n.lord_id',sqlTime(now))}) AS lord_eligible,(${warriorEligible('n.warrior_id')} AND ${shogunateServiceAllowedSql('n.lord_id','n.warrior_id')}) AS warrior_eligible
- FROM court_negotiations n JOIN users nl ON nl.id=n.lord_id JOIN users nw ON nw.id=n.warrior_id LEFT JOIN court_lineages cl ON cl.user_id=n.lord_id`;
+ FROM court_negotiations n JOIN users nl ON nl.id=n.lord_id JOIN users nw ON nw.id=n.warrior_id LEFT JOIN court_lineages cl ON cl.user_id=n.lord_id
+ LEFT JOIN secondary_operator_state lord_secondary ON lord_secondary.user_id=n.lord_id`;
 
 // One bounded projection per already-selected identity, with no negotiation
 // amounts, request IDs, saved states or campaign metadata in the public DTO.
 export function courtRelationsSql(id){
- return `json_object('suzerain',json((SELECT json_object('id',cr_person.id,'name',cr_person.name,'houseId',cl.house_id,'imperialHouseName',cl.imperial_house_name) FROM court_vassals v JOIN users cr_person ON cr_person.id=v.lord_id LEFT JOIN court_lineages cl ON cl.user_id=cr_person.id WHERE v.vassal_id=${id} AND ${active('cr_person.id')} AND ${shogunateServiceAllowedSql('v.lord_id','v.vassal_id')})),
+ return `json_object('suzerain',json((SELECT json_object('id',cr_person.id,'name',cr_person.name,'houseId',CASE WHEN cr_secondary.user_id IS NULL THEN cl.house_id ELSE '${MUROMACHI_HOUSE_ID}' END,'imperialHouseName',CASE WHEN cr_secondary.user_id IS NULL THEN cl.imperial_house_name END) FROM court_vassals v JOIN users cr_person ON cr_person.id=v.lord_id LEFT JOIN court_lineages cl ON cl.user_id=cr_person.id LEFT JOIN secondary_operator_state cr_secondary ON cr_secondary.user_id=cr_person.id WHERE v.vassal_id=${id} AND ${active('cr_person.id')} AND ${shogunateServiceAllowedSql('v.lord_id','v.vassal_id')})),
  'vassals',json(COALESCE((SELECT json_group_array(json(p.person)) FROM (SELECT json_object('id',cr_person.id,'name',cr_person.name,'clan',cr_person.clan) AS person FROM court_vassals v JOIN users cr_person ON cr_person.id=v.vassal_id WHERE v.lord_id=${id} AND ${active('cr_person.id')} AND ${shogunateServiceAllowedSql('v.lord_id','v.vassal_id')} ORDER BY v.created_at,v.vassal_id LIMIT 50) p),'[]')),
  'vassalCount',(SELECT COUNT(*) FROM court_vassals v JOIN users cr_person ON cr_person.id=v.vassal_id WHERE v.lord_id=${id} AND ${active('cr_person.id')} AND ${shogunateServiceAllowedSql('v.lord_id','v.vassal_id')}),
- 'muromachiSuzerain',json((SELECT json_object('id',mp.id,'name',mp.name) FROM muromachi_subjects ms JOIN secondary_operator_state so ON so.user_id=ms.lord_id AND so.term_id=ms.term_id JOIN users mp ON mp.id=ms.lord_id WHERE ms.target_id=${id} AND ${active('mp.id')})),
+ 'muromachiSuzerain',json((SELECT json_object('id',mp.id,'name',mp.name,'houseId','${MUROMACHI_HOUSE_ID}','imperialHouseName',NULL) FROM muromachi_subjects ms JOIN secondary_operator_state so ON so.user_id=ms.lord_id AND so.term_id=ms.term_id JOIN users mp ON mp.id=ms.lord_id WHERE ms.target_id=${id} AND ${active('mp.id')})),
  'muromachiVassals',json(COALESCE((SELECT json_group_array(json(p.person)) FROM (SELECT json_object('id',mp.id,'name',mp.name,'clan',mp.clan) AS person FROM muromachi_subjects ms JOIN secondary_operator_state so ON so.user_id=ms.lord_id AND so.term_id=ms.term_id JOIN users mp ON mp.id=ms.target_id WHERE ms.lord_id=${id} AND ${active('mp.id')} ORDER BY ms.created_at,ms.target_id LIMIT 50)p),'[]')),
  'muromachiVassalCount',(SELECT COUNT(*) FROM muromachi_subjects ms JOIN secondary_operator_state so ON so.user_id=ms.lord_id AND so.term_id=ms.term_id JOIN users mp ON mp.id=ms.target_id WHERE ms.lord_id=${id} AND ${active('mp.id')}))`;
 }

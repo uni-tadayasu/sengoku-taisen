@@ -327,6 +327,8 @@ html:not(.sengoku-desktop-fit) #main .town-status-panels > .panel:last-child { g
 
 /* Match the historical castle panorama on touch screens before it decodes. */
 #main .town-scene[data-town-castle="kagoshima"],
+#main .town-scene[data-town-scenery="muromachi"],
 #main .town-scene[data-town-scenery="heritage"] { aspect-ratio:16/9; }
 html.sengoku-desktop-fit #main .town-scene[data-town-castle="kagoshima"],
+html.sengoku-desktop-fit #main .town-scene[data-town-scenery="muromachi"],
 html.sengoku-desktop-fit #main .town-scene[data-town-scenery="heritage"] { aspect-ratio:auto; }

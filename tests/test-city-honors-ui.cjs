@@ -152,7 +152,7 @@ test('the ceremonial vector is self-contained, accessible and small enough for l
 });
 
 test('the retired Emperor crest is exclusive to accepted public honors and never inferred from an operator flag',()=>{
- const h=setup(),id='u_muromachi',crest='assets/branding/retired-emperor-crest.svg';
+ const h=setup(),id='u_muromachi',crest='assets/branding/retired-emperor-crest.svg?v=badge-5580-imperial';
  assert(!h.api.slot({id,isSecondaryOperator:true,isRetiredEmperor:true,courtOffice:{kind:'retired-emperor',title:'上皇'},cityHonors:[award('retired_emperor')]}).includes('<img'));
  h.avatar.observe({save:{state:{id,home:'muromachi_dono',cityHonors:[award('retired_emperor')]}},state:{id,cityHonors:[award('retired_emperor')]},entitlements:{id,cityHonors:[award('retired_emperor')]},appearance:{id,cityHonors:[award('retired_emperor')]}});
  assert.equal(h.api.resolve(id).length,0);
@@ -161,7 +161,7 @@ test('the retired Emperor crest is exclusive to accepted public honors and never
  h.avatar.observe({player:{id:'u_houou',cityHonors:[award('cloistered_emperor')]}});assert(!h.api.slot('u_houou').includes(crest),'the Houou retains its own separate crest');
 });
 test('the Muromachi crest remains between avatar and name and takes one compact marker slot',()=>{
- const h=setup(),id='u_muromachi',crest='assets/branding/retired-emperor-crest.svg';
+ const h=setup(),id='u_muromachi',crest='assets/branding/retired-emperor-crest.svg?v=badge-5580-imperial';
  h.scope.SengokuPremiumRuntime={nameMarkup:name=>'<b data-premium-product="phoenix-medallion">'+name+'</b>'};h.scope.SengokuPublicCourt={slot:()=>'<i data-court-seal="moon">上皇</i>'};vm.runInContext(read('field.js'),h.scope);
  h.avatar.observe({id,cityHonors:[award('nagoya'),award('castle_lord'),award('retired_emperor')]});
  const person={playerId:id,name:'室町殿の領主',homeCastleId:'muromachi_dono',homeCastleName:'室町殿',level:10,defenseTroops:1000},row=h.scope.SengokuField.publicRow(person);
@@ -174,7 +174,7 @@ test('the Muromachi crest remains between avatar and name and takes one compact 
  assert(relationships.indexOf('data-player-avatar')<relationships.indexOf(crest));assert(relationships.indexOf(crest)<relationships.indexOf('class="lord-profile-name"'));
 });
 test('dismissal removes the retired crest in place and delayed appointment replies cannot restore it',()=>{
- const h=setup(),id='u_muromachi',crest='assets/branding/retired-emperor-crest.svg';h.avatar.observe({id,cityHonors:[award('retired_emperor')]});const first=h.node(id),second=h.node(id),focus=h.scope.document.activeElement,before=JSON.stringify([h.draft,h.scroll]);
+ const h=setup(),id='u_muromachi',crest='assets/branding/retired-emperor-crest.svg?v=badge-5580-imperial';h.avatar.observe({id,cityHonors:[award('retired_emperor')]});const first=h.node(id),second=h.node(id),focus=h.scope.document.activeElement,before=JSON.stringify([h.draft,h.scroll]);
  h.avatar.observe({id,cityHonors:[award('retired_emperor')]});assert.equal(first.writes,0);assert.equal(second.writes,0);
  const old=h.avatar.beginRequest(),newer=h.avatar.beginRequest();h.avatar.observe({id,cityHonors:[award('castle_lord')]},{requestSequence:newer});
  for(const el of [first,second]){assert(!el.innerHTML.includes(crest));assert(el.innerHTML.includes('castle-lord-crest.svg'));}
