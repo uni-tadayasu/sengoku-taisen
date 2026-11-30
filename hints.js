@@ -293,7 +293,7 @@
     // (at least 300 soldiers), and do not spend the upkeep reserve on a sortie.
     if (hasCommand && !ricePressure && s.morale>=75 && army.length && s.troops>=600 && !s.won) {
       const troops = Math.floor((s.troops-Math.max(300,Math.ceil(s.troops*.2)))/100)*100;
-      const previews = troops>=300 ? game.adjacentTargets().map(c => game.previewBattle(c.id,'balanced',troops)).filter(p => p.ok && p.winChance>=80 && resources.rice-p.foodCost>=reserveRice).sort((a,b) => b.winChance-a.winChance || a.defensePower-b.defensePower || (a.castleId<b.castleId?-1:a.castleId>b.castleId?1:0)) : [];
+      const previews = troops>=300 ? game.attackTargets().map(c => game.previewBattle(c.id,'balanced',troops)).filter(p => p.ok && p.winChance>=80 && resources.rice-p.foodCost>=reserveRice).sort((a,b) => b.winChance-a.winChance || a.defensePower-b.defensePower || (a.castleId<b.castleId?-1:a.castleId>b.castleId?1:0)) : [];
       if (previews.length) {
         const p=previews[0];
         add({id:'battle:'+p.castleId,priority:60,tone:'advice',category:'battle',title:p.castleName+'の戦況を確認',

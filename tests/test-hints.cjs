@@ -480,12 +480,12 @@ test('training respects morale and reserves, and an optimized governor plan stop
   assert.equal(has(build(governors), 'governors'), false);
 });
 
-test('battle advice is an affordable adjacent preview with reserves, a real probability and a loss warning', () => {
+test('battle advice is an affordable nationwide preview with reserves, a real probability and a loss warning', () => {
   const game = developed();
   game.state.troops = 8000;
   const result = build(game), battle = result.items.find(item => item.id.startsWith('battle:'));
   assert(battle);
-  assert(game.adjacentTargets().some(castle => castle.id === battle.action.id));
+  assert(game.attackTargets().some(castle => castle.id === battle.action.id));
   assert(!['edo', 'kyoto_gosho'].includes(battle.action.id));
   assert(Number.isSafeInteger(battle.troops) && battle.troops >= 300);
   assert(game.state.troops - battle.troops >= Math.max(300, Math.ceil(game.state.troops * .2)));
@@ -500,12 +500,33 @@ test('battle advice is an affordable adjacent preview with reserves, a real prob
   assert.doesNotMatch(battle.title + battle.reason, /必ず勝|確実に勝|確勝|勝利確定|100[%％]/);
 });
 
+test('battle advice considers a distant castle when nearby castles are too strong', () => {
+  const game = developed();
+  game.state.troops = 8000;
+  const neighbors = new Set(game.adjacentTargets().map(castle => castle.id));
+  const distant = game.attackTargets().find(castle => !neighbors.has(castle.id) && game.previewBattle(castle.id, 'balanced', 6400).ok);
+  assert(distant, 'A legal non-adjacent destination is available');
+  for (const target of game.attackTargets()) {
+    game.state.castles[target.id].troops = 1000000;
+    game.state.castles[target.id].wall = 32;
+    game.state.castles[target.id].level = game.castleLevelLimit(target.id);
+  }
+  Object.assign(game.state.castles[distant.id], {troops: 100, wall: 1, level: 1});
+  const before = JSON.stringify(game.state);
+  const battle = build(game).items.find(item => item.id.startsWith('battle:'));
+  assert(battle, 'The advisor can find the remote opportunity');
+  assert.equal(battle.action.id, distant.id);
+  assert.equal(neighbors.has(battle.action.id), false);
+  assert.equal(game.previewBattle(battle.action.id, 'balanced', battle.troops).ok, true);
+  assert.equal(JSON.stringify(game.state), before, 'Evaluating a remote target is read-only');
+});
+
 test('allied, overwhelming, unaffordable and already unified targets never receive sortie advice', () => {
   for (const scenario of ['allied', 'overwhelming', 'food', 'small-army', 'unified']) {
     const game = developed();
     game.state.troops = 8000;
-    if (scenario === 'allied') for (const target of game.adjacentTargets()) game.state.treaties[target.owner] = game.state.turn + 6;
-    if (scenario === 'overwhelming') for (const target of game.adjacentTargets()) {
+    if (scenario === 'allied') for (const target of game.attackTargets()) game.state.treaties[target.owner] = game.state.turn + 6;
+    if (scenario === 'overwhelming') for (const target of game.attackTargets()) {
       game.state.castles[target.id].troops = 1000000;
       game.state.castles[target.id].wall = 32;
       game.state.castles[target.id].level = game.castleLevelLimit(target.id);
@@ -516,7 +537,7 @@ test('allied, overwhelming, unaffordable and already unified targets never recei
       for (const castle of data.castles) if (game.canOwnCastle(castle.id)) game.state.castles[castle.id].owner = game.state.clan;
       game.state.won = true;
       // Kagoshima is the deputy's protected castle: still attackable for rewards, never ownable.
-      assert.deepEqual(game.adjacentTargets().map(target => target.id), ['kagoshima']);
+      assert.deepEqual(game.attackTargets().map(target => target.id), ['kagoshima']);
       assert.equal(game.canOwnCastle('kagoshima'), false);
     }
     assert.equal(build(game).items.some(item => item.id.startsWith('battle:')), false, scenario);

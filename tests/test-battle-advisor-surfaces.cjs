@@ -41,8 +41,8 @@ const allianceData=()=>({ok:true,serverNow:now,guild:{id:'g_one',name:'同盟',r
   await c.refresh();await flush();click($('[data-field-action="select-player"][data-target-id="u_enemy:kiyosu"]'));assert($('[data-battle-advisor-action="field-apply"]'));click($('[data-field-action="confirm-attack"]'));assert($('.field-confirm'));click($('[data-battle-advisor-action="field-apply"]'));assert.equal($('.field-confirm'),null);assert(Number($('[data-field-input="troops"]').value)>=300);assert.equal(writes.length,0);
   s.resources.rice=0;assert.equal(c.applyAdvice(),false);assert.equal(writes.length,0);c.destroy();
  });
- await test('conquest compares exact previews and selects a stocked, adjacent source without mutations',()=>{
-  const data=conquestData(),form={castleId:'enemy',fromCastleId:'low_stock',action:'attack',troops:'2000',tactic:'balanced'},before=JSON.stringify({data,form}),a=conquest.battleAdvice(data,form,now);assert.equal(a.ok,true);assert.equal(a.fromCastleId,'supply');assert.equal(a.deterministic,true);assert.equal(a.predictedWin,true);
+ await test('conquest compares exact previews and selects a stocked, distant source without mutations',()=>{
+  const data=conquestData();data.castles.forEach(c=>c.neighbors=[]);const form={castleId:'enemy',fromCastleId:'low_stock',action:'attack',troops:'2000',tactic:'balanced'},before=JSON.stringify({data,form}),a=conquest.battleAdvice(data,form,now);assert.equal(a.ok,true);assert.equal(a.fromCastleId,'supply');assert.equal(a.deterministic,true);assert.equal(a.predictedWin,true);
   for(const choice of [a,...a.alternatives]){const p=conquest.battlePreview(data,{...form,troops:String(choice.troops),tactic:choice.tactic,fromCastleId:choice.fromCastleId},now);assert.equal(p.ok,true);assert.equal(choice.foodCost,p.cost);assert.equal(choice.estimatedLoss,p.lost);assert.equal(choice.predictedWin,p.win);}assert.equal(JSON.stringify({data,form}),before);
   data.castles[2].garrison=1000000;assert.equal(conquest.battleAdvice(data,form,now).recommendation,'prepare');data.castles[2].protectedUntil=new Date(now+60000).toISOString();assert.equal(conquest.battleAdvice(data,form,now).ok,false);
  });

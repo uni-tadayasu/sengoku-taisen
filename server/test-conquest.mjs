@@ -42,8 +42,8 @@ await scope('capture consumes once, exclusive ownership and first-capture scorin
  const replay=(await run(h,a,body)).data;assert.equal(replay.idempotent,true);assert.equal(replay.guild.troops,won.guild.troops);assert.equal(replay.self.points,40);assert.equal(h.sql.prepare('SELECT COUNT(*) n FROM conquest_captures').get().n,1);
  await run(h,a,{...body,troops:3000},409);tick(h);
  d=await read(h,a);await run(h,a,action(d,d.castles.find(v=>v.id===c.id)),409);
- const distant=d.castles.find(v=>!v.mine&&!c.neighbors.includes(v.id));await run(h,a,action(d,distant,{fromCastleId:c.id,expectedSourceRevision:1}),409);
- const neighbor=d.castles.find(v=>c.neighbors.includes(v.id));await run(h,a,action(d,neighbor),409);
+ const distant=d.castles.find(v=>!v.mine&&!c.neighbors.includes(v.id));const foreignSource=await run(h,a,action(d,distant,{fromCastleId:distant.id,expectedSourceRevision:distant.revision}),409);assert.equal(foreignSource.data.error.code,'CONQUEST_SOURCE_CHANGED');
+ const neighbor=d.castles.find(v=>c.neighbors.includes(v.id));const missingSource=await run(h,a,action(d,neighbor),409);assert.equal(missingSource.data.error.code,'CONQUEST_SOURCE_REQUIRED');
 });
 
 await scope('transport, real garrison reinforcement, wall construction and adjacent sorties',async h=>{

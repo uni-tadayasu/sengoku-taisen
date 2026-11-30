@@ -40,8 +40,8 @@ console.log('PASS selected castle registration updates the label, local storage 
 
 const second=tab();second.open();assert.deepEqual(second.rows(),['a']);
 second.controller.update({selectedId:'b'});second.click('[data-watch-toggle]');
-assert.match(second.$('[data-watch-visit="b"]').textContent,/自領に隣接/);
-assert.doesNotMatch(second.$('[data-watch-visit="b"]').textContent,/進軍可能/,'Adjacency alone does not authorize a march');
+assert.match(second.$('[data-watch-visit="b"]').textContent,/進軍候補/);
+assert.doesNotMatch(second.$('[data-watch-visit="b"]').textContent,/進軍可能/,'A candidate label does not override the actual march requirements');
 const bKey=[...contents.keys()].find(key=>key.endsWith(':b'));
 first.events.get('storage')({key:bKey});assert.deepEqual(first.rows(),['a','b']);
 first.click('[data-watch-remove="a"]');

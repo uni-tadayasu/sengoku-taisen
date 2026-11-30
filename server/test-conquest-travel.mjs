@@ -44,6 +44,21 @@ await scope('farther targets take longer and a guild cannot launch two first-lan
  d=await read(h,a);const second=await depart(h,a,action(d,'inuyama'),409);assert.equal(second.data.error.code,'CONQUEST_MARCHING');d=await read(h,b);const ally=await depart(h,b,action(d,'inuyama'),409);assert.equal(ally.data.error.code,'CONQUEST_LANDING_MARCHING');assert.equal(count(h,'conquest_marches'),1);assert.equal(d.guild.troops,9500);
 });
 
+await scope('owned castles can launch across Japan from the selected source with travel and ownership checks intact',async h=>{
+ const {g,players:[a]}=await guild(h,'全国出陣');let d=await read(h,a);
+ for(const id of ['kiyosu','uchijo'])h.sql.prepare('UPDATE conquest_castles SET owner_guild_id=?,stock=5000,revision=revision+1 WHERE season_id=? AND castle_id=?').run(g.id,d.season.id,id);
+ d=await read(h,a);const source=d.castles.find(c=>c.id==='uchijo'),target=d.castles.find(c=>c.id==='hirosaki'),nearRoute=globalThis.SengokuTravel.plan({sourceCastleId:'kiyosu',targetCastleId:target.id}),route=globalThis.SengokuTravel.plan({sourceCastleId:source.id,targetCastleId:target.id});
+ assert(!source.neighbors.includes(target.id));assert(route.distanceKm>1000);assert(route.durationMs>nearRoute.durationMs);
+ const missing=await depart(h,a,action(d,target.id),409);assert.equal(missing.data.error.code,'CONQUEST_SOURCE_REQUIRED');
+ const foreign=await depart(h,a,action(d,target.id,{fromCastleId:target.id,expectedSourceRevision:target.revision}),409);assert.equal(foreign.data.error.code,'CONQUEST_SOURCE_CHANGED');
+ const stale=await depart(h,a,action(d,target.id,{fromCastleId:source.id,expectedSourceRevision:source.revision+1}),409);assert.equal(stale.data.error.code,'CONQUEST_SOURCE_CHANGED');assert.equal(count(h,'conquest_marches'),0);assert.equal(castle(h,d.season.id,source.id).stock,5000);
+ const body=action(d,target.id,{fromCastleId:source.id,expectedSourceRevision:source.revision}),launched=(await depart(h,a,body)).data;
+ assert.equal(launched.march.sourceCastleId,source.id);assert.equal(launched.march.targetCastleId,target.id);assert.equal(launched.march.distanceKm,route.distanceKm);assert.equal(launched.march.durationMs,route.durationMs);assert.equal(launched.guild.troops,9500);assert.equal(castle(h,d.season.id,'kiyosu').stock,5000);assert.equal(castle(h,d.season.id,source.id).stock,4450);assert.equal(castle(h,d.season.id,target.id).owner_guild_id,null);
+ const replay=(await depart(h,a,body)).data;assert.equal(replay.idempotent,true);assert.equal(replay.march.id,launched.march.id);assert.equal(castle(h,d.season.id,source.id).stock,4450);
+ h.now=launched.march.arrivesAtMs-1;assert.equal((await read(h,a)).marches.active.length,1);assert.equal(castle(h,d.season.id,target.id).owner_guild_id,null);
+ h.now++;const settled=await read(h,a);assert.equal(settled.marches.active.length,0);assert.equal(settled.marches.history[0].status,'resolved');assert.equal(settled.marches.history[0].battle.won,true);assert.equal(castle(h,d.season.id,target.id).owner_guild_id,g.id);assert.equal(count(h,'conquest_captures'),1);
+});
+
 await scope('two guilds may travel to one target; changed ownership cancels and refunds the later arrival',async h=>{
  const {g:ga,players:[a]}=await guild(h,'先発'),{g:gb,players:[b]}=await guild(h,'後発');let da=await read(h,a),db=await read(h,b);const ba=action(da,'inuyama'),bb=action(db,'inuyama');
  barrier(h,s=>s.sql.includes('INSERT INTO conquest_requests')&&s.sql.includes("'attack'"));const responses=await Promise.all([depart(h,a,ba),depart(h,b,bb)]);assert(responses.every(r=>r.data.marching));assert.equal(castle(h,da.season.id,'inuyama').owner_guild_id,null);assert.equal(count(h,'conquest_marches'),2);

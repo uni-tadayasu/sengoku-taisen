@@ -79,9 +79,9 @@ test('insufficient command, troops, or reserved resources cannot produce a sorti
   }
 });
 
-test('protected, friendly, allied, and nonadjacent castle restrictions remain effective',()=>{
+test('protected, friendly, allied, and invalid castle restrictions remain effective',()=>{
   const g=game();
-  for(const targetId of [g.state.home,'edo','kyoto_gosho','shuri','missing'])assert.equal(unchanged(g,()=>g.adviseBattle({mode:'castle',targetId})).ok,false,targetId);
+  for(const targetId of [g.state.home,'edo','kyoto_gosho','sento_gosho','missing'])assert.equal(unchanged(g,()=>g.adviseBattle({mode:'castle',targetId})).ok,false,targetId);
   const enemy=g.state.castles.inuyama.owner;g.state.treaties[enemy]=g.state.turn+5;
   assert.equal(g.adviseBattle({mode:'castle',targetId:'inuyama'}).ok,false);
   assert.equal(game({isStaff:true}).adviseBattle({mode:'castle',targetId:'nijo'}).code,'BATTLE_GUARD','A staff member needs the verified shared base before any advice can be actionable');

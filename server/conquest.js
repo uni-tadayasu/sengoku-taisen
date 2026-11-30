@@ -283,7 +283,7 @@ async function act(ctx){
   if(Number(guild.last_attack_at)+RULES.attackCooldownMs>now)h.fail(429,'CONQUEST_ATTACK_COOLDOWN','同盟の次の出陣まで少しお待ちください。');
   if(Number(castle.protected_until)>now)h.fail(409,'CONQUEST_PROTECTED','この城は攻略直後の保護期間です。');
   if(owned.length){
-   if(!fromId||!BY_ID.get(fromId)?.neighbors.includes(castleId))h.fail(409,'CONQUEST_ADJACENCY','自同盟の城に隣接する城へ出陣してください。');
+   if(!fromId)h.fail(409,'CONQUEST_SOURCE_REQUIRED','自同盟が領有する城を出陣元に選んでください。');
    source=await S(db,'SELECT * FROM conquest_castles WHERE season_id=? AND castle_id=?',seasonId,fromId).first();
    if(!source||source.owner_guild_id!==member.guildId||Number(source.revision)!==sourceRevision)h.fail(409,'CONQUEST_SOURCE_CHANGED','出陣元の領有または物資が更新されました。');
   }else if(fromId||STRATEGIC.has(castleId))h.fail(409,'CONQUEST_LANDING','最初の足場は通常城から選んでください。');
