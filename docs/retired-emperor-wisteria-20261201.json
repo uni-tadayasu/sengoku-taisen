@@ -1,0 +1,75 @@
+{
+  "date": "2026-12-01",
+  "purpose": "戦国VS 上皇 室町御紋",
+  "method": "Built-in image_gen edit; transparent_background=true",
+  "input": {
+    "name": "User-provided wisteria crest, images (3).png",
+    "sha256": "cffcd5b1666b247a2652df4cef474433daaf7fc4459b2c08ee2b4324f2478978"
+  },
+  "prompt": "Use case: style-transfer + background-extraction. Edit target: the attached black-and-white Japanese wisteria family crest. Create the final ultra-luxurious retired-emperor (上皇) emblem asset for the Japanese strategy game 戦国VS. Preserve the source crest's unmistakable geometry: the paired curved wisteria sprays forming an upright oval, the large blossoms at the upper left and upper right, progressively smaller flowers curling around the lower oval, and the two intertwined elegant central stems. Keep the exact visual identity of this supplied crest, clean bilateral balance, upright orientation, and open negative spaces. Transform its white linework and petals into exquisite deeply embossed solid imperial gold with sculpted bevels, finely engraved botanical arabesques, delicate gold granulation, platinum highlights, inset tiny amethyst and sapphire jewels, and very restrained pearl accents. Maximum jewel-craft detail and prestige: a masterwork ceremonial Japanese imperial goldwork insignia, luxury 3D relief, extremely crisp beautiful edges, physically convincing layered metal depth. A narrow elaborate openwork gold-and-amethyst ornamental halo may frame the wisteria, subordinate to the original symbol and never filling its center. Gold is dominant; royal wisteria-violet jewels are accents. Refined luminous specular highlights, not broad blurry bloom. Symmetric straight-on product-art view, square composition, entire emblem visible, centered with 7% safe transparent margins. This is a practical transparent game UI emblem, not a scene. Remove the entire black background and preserve genuine alpha transparency everywhere outside the actual metal/jewels AND through all open central and internal spaces. No black disc, no opaque colored center, no backdrop, no ground, no cast background shadow, no checkerboard drawn into the image, no text, no characters, no letters, no crown, no animals, no watermark. Make the asset look superb on both very dark and white UI backgrounds.",
+  "assets": [
+    {
+      "path": "assets/branding/retired-emperor-crest-wisteria-20261201.png",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 3170412,
+      "sha256": "96c41eebaa3e4b673044a91b630320b334278eb7f0dabdfe67e99aacdeeb20ac",
+      "runtime": false
+    },
+    {
+      "path": "assets/branding/retired-emperor-crest-wisteria-20261201.webp",
+      "width": 256,
+      "height": 256,
+      "bytes": 55644,
+      "sha256": "da63015376246180e321ed2138b0b98fd96b6d0ba3cc3b61d93bcf147bf4cad2",
+      "runtime": true
+    }
+  ],
+  "processing": {
+    "library": "sharp",
+    "resize": {
+      "width": 240,
+      "height": 240,
+      "kernel": "lanczos3"
+    },
+    "extend": {
+      "top": 8,
+      "bottom": 8,
+      "left": 8,
+      "right": 8,
+      "background": {
+        "r": 0,
+        "g": 0,
+        "b": 0,
+        "alpha": 0
+      }
+    },
+    "webp": {
+      "quality": 92,
+      "alphaQuality": 100,
+      "effort": 6
+    }
+  },
+  "verification": {
+    "hasAlpha": true,
+    "webpFullyTransparentPixels": 27071,
+    "webpCornerAlpha": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "webpCenterAlpha": 0,
+    "visualBackgrounds": [
+      "#102c32",
+      "#ffffff"
+    ],
+    "displaySizes": [
+      22,
+      24,
+      28,
+      32,
+      36
+    ]
+  }
+}
