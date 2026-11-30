@@ -74,7 +74,7 @@ function renderSharePage({ site, metadataHtml, jsonLd, iconHtml, header, footer,
 
     <nav class="folio-index" aria-label="収録内容から探す">
       <a href="../about/#collection"><strong>256</strong><span>人の武将</span></a>
-      <a href="../guide/#maps"><strong>130</strong><span>の城と拠点</span></a>
+      <a href="../guide/#maps"><strong>131</strong><span>の城と拠点</span></a>
       <a href="../guide/#construction"><strong>64</strong><span>種類の城下町施設</span></a>
     </nav>
     <section id="first-castle" class="promotion-first-castle" aria-labelledby="first-castle-title"><div class="promotion-section-heading"><div><p class="section-kicker">はじめての方へ</p><h2 id="first-castle-title">最初の一歩は、城を選ぶだけ。</h2></div><a href="../guide/#first-steps">詳しい遊び方を読む</a></div><ol class="promotion-first-steps"><li><span>本拠を選ぶ</span><p>「城を選んで始める」で好きな一城へ。ひとりで試すなら「端末だけで遊ぶ」を選べます。</p></li><li><span>町と軍団を整える</span><p>田畑や商家を育て、武将を編成。迷ったら「次の一手」で、今できる準備を確認します。</p></li><li><span>次の城へ出陣する</span><p>天下地図で隣の城を選び、軍師の助言を読んで出陣。まずはCPU勢力との戦役から。</p></li></ol></section>

@@ -61,9 +61,9 @@ function castlePoints(castles,coordinates,options={}){
     if(!Number.isFinite(lon)||!Number.isFinite(lat)||lon<120||lon>151||lat<20||lat>48)return[];
     const [x,y]=project(lon,lat),own=castle.owner===options.clan,ally=(options.treaties?.[castle.owner]||0)>(options.turn||0);
     const sharedCourt=castle.id===(global.SENGOKU_DATA?.staffBaseId||'kyoto_gosho')&&options.canAccessCourtEstate===true&&castle.courtShared===true;
-    const sento=castle.id===(global.SENGOKU_DATA?.retiredBaseId||'sento_gosho');
-    const restrictedLabel=sharedCourt?'共同領地':sento?'上皇・法皇の御所':['edo',global.SENGOKU_DATA?.staffBaseId||'kyoto_gosho'].includes(castle.id)?'選択不可':'';
-    const restricted=castle.id==='edo'&&options.isAdmin!==true||castle.id===(global.SENGOKU_DATA?.staffBaseId||'kyoto_gosho')&&(options.isStaff!==true||options.isAdmin===true)&&!sharedCourt||sento&&options.isSento!==true;
+    const sento=castle.id===(global.SENGOKU_DATA?.retiredBaseId||'sento_gosho'),muromachi=castle.id===(global.SENGOKU_DATA?.muromachiBaseId||'muromachi_dono');
+    const restrictedLabel=sharedCourt?'共同領地':muromachi?'室町殿の上皇専用':sento?'上皇・法皇の御所':['edo',global.SENGOKU_DATA?.staffBaseId||'kyoto_gosho'].includes(castle.id)?'選択不可':'';
+    const restricted=castle.id==='edo'&&options.isAdmin!==true||castle.id===(global.SENGOKU_DATA?.staffBaseId||'kyoto_gosho')&&(options.isStaff!==true||options.isAdmin===true)&&!sharedCourt||sento&&options.isSento!==true||muromachi&&options.isSecondaryOperator!==true;
     return[{...castle,lon,lat,x,y,own,ally,selected:castle.id===options.selectedId,home:castle.id===options.homeId,restrictedLabel,disabled:castle.disabled===true||restricted&&options.allowRestrictedSelection!==true,accuracy:source.accuracy||castle.accuracy||'',sourceURL:source.sourceURL||source.sourceUrl||''}];
   });
 }

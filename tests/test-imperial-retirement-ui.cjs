@@ -18,7 +18,7 @@ function fixture({record=retired(),store=new Map()}={}){
   assert.equal(route,'/court/retirement/ordain');assert.equal(args.method,'POST');
   const old=receipts.get(args.data.requestId);if(old)return{...packet(state.record),receipt:clone(old),idempotent:true};
   assert.equal(args.data.confirmed,true);assert.equal(args.data.successionId,state.record.successionId);assert.equal(args.data.expectedRevision,state.record.revision);
-  const capacity=state.record.capacity?{shared:{limit:1,count:1,available:false,holder:{id:context.playerId,name:context.user.name,kind:'cloistered-emperor',title:'法皇'}},retired:{limit:1,count:0,available:false,holder:null},cloistered:{limit:1,count:1,available:false,holder:{id:context.playerId,name:context.user.name}}}:null;
+  const capacity=state.record.capacity?{shared:{limit:2,count:1,available:true,holder:{id:context.playerId,name:context.user.name,kind:'cloistered-emperor',title:'法皇'}},retired:{limit:1,count:0,available:true,holder:null},cloistered:{limit:1,count:1,available:false,holder:{id:context.playerId,name:context.user.name}}}:null;
   state.record=retired({kind:'cloistered-emperor',isCloisteredEmperor:true,title:'法皇',canOrdain:false,revision:1,ordainedAt:TIME+1000,capacity});Object.assign(info.self,{title:'法皇',isCloisteredEmperor:true,canOrdain:false});
   const receipt={requestId:args.data.requestId,action:'ordain',successionId:ID,revision:1,ordainedAt:TIME+1000,title:'法皇'};receipts.set(args.data.requestId,receipt);return{...packet(state.record),receipt:clone(receipt),idempotent:false};
  }
@@ -28,11 +28,11 @@ function fixture({record=retired(),store=new Map()}={}){
 }
 test('retired status verifies the independent Sento residence even without admission rank',async()=>{
  const h=fixture();await h.controller.load();const snapshot=h.controller.snapshot(),html=Court.markup(snapshot);
- assert.equal(snapshot.retirement.canRelocate,false);assert.equal(snapshot.retirement.base.id,'sento_gosho');assert.match(html,/幕府から独立/);assert.doesNotMatch(html,/data-court-action="retirement-relocate"/);assert.match(html,/二つの身分で合計一人の共通枠/);assert.match(html,/仙洞御所の城下町へ/);
+ assert.equal(snapshot.retirement.canRelocate,false);assert.equal(snapshot.retirement.base.id,'sento_gosho');assert.match(html,/幕府から独立/);assert.doesNotMatch(html,/data-court-action="retirement-relocate"/);assert.match(html,/上皇と法皇はそれぞれ定員1人/);assert.match(html,/仙洞御所の城下町へ/);
  assert.match(html,/京都御所の強化を継承/);assert.match(html,/高い方のレベルを能力計算に適用/);
  assert.equal(await h.controller.relocateRetirement(),false);assert.equal(h.moves,0);assert.equal(h.calls.filter(row=>row.method==='POST').length,0);
 });
-test('ordination requires review and one confirmed command then keeps the shared seat and Sento residence',async()=>{
+test('ordination requires review and one confirmed command then keeps the independent cloistered seat and Sento residence',async()=>{
  const h=fixture();await h.controller.load();assert.equal(await h.controller.submit('retirement'),false);assert.equal(h.calls.filter(row=>row.method==='POST').length,0);
  assert.equal(h.controller.confirmRetirement(),true);assert.match(Court.markup(h.controller.snapshot()),/法皇から上皇へ戻すことはできません/);assert.equal(await h.controller.submit('retirement'),true);
  assert.equal(h.calls.filter(row=>row.method==='POST').length,1);assert.equal(h.controller.snapshot().retirement.isCloisteredEmperor,true);assert.equal(h.controller.snapshot().retirement.canRelocate,false);assert.equal(h.controller.snapshot().retirement.base.id,'sento_gosho');assert.equal(h.controller.snapshot().pending,null);assert.equal(h.store.size,0);assert.equal(h.controller.confirmRetirement(),false);
@@ -43,10 +43,10 @@ test('a failed reply keeps one durable operation and reload retries the same rec
  assert.equal(await h.controller.submit('retirement'),false);const sent=h.calls.find(row=>row.method==='POST').data;assert.equal(h.controller.snapshot().pending.data.requestId,sent.requestId);
  const retry=Court.createController({...h.options,request:(route,args)=>h.respond(route,args)});assert.equal(retry.snapshot().pending.data.requestId,sent.requestId);assert.equal(await retry.submit(),true);for(let i=0;i<100&&retry.snapshot().loading;i++)await Promise.resolve();assert.equal(retry.snapshot().retirement.title,'法皇');assert.equal(retry.snapshot().pending,null);assert.equal(h.store.size,0);
 });
-test('ordination changes title inside the one shared seat without opening another retirement seat',async()=>{
- const holder={id:'u_retired',name:'退位した領主'},capacity={shared:{limit:1,count:1,available:false,holder:{...holder,kind:'retired-emperor',title:'上皇'}},retired:{limit:1,count:1,available:false,holder},cloistered:{limit:1,count:0,available:false,holder:null}};
- const h=fixture({record:retired({capacity})});await h.controller.load();assert.equal(h.controller.confirmRetirement(),true);assert.match(Court.markup(h.controller.snapshot()),/同じ共通枠の中で身分を変更/);assert.equal(await h.controller.submit('retirement'),true);
- const current=h.controller.snapshot().retirement;assert.equal(current.capacity.shared.count,1);assert.equal(current.capacity.shared.available,false);assert.equal(current.capacity.shared.holder.title,'法皇');assert.equal(current.capacity.retired.count,0);assert.equal(current.capacity.retired.available,false);assert.equal(current.capacity.cloistered.count,1);assert.equal(current.base.id,'sento_gosho');
+test('ordination moves to the separate cloistered seat and opens the retired seat',async()=>{
+ const holder={id:'u_retired',name:'退位した領主'},capacity={shared:{limit:2,count:1,available:true,holder:{...holder,kind:'retired-emperor',title:'上皇'}},retired:{limit:1,count:1,available:false,holder},cloistered:{limit:1,count:0,available:true,holder:null}};
+ const h=fixture({record:retired({capacity})});await h.controller.load();assert.equal(h.controller.confirmRetirement(),true);assert.match(Court.markup(h.controller.snapshot()),/法皇の定員が空いている場合/);assert.equal(await h.controller.submit('retirement'),true);
+ const current=h.controller.snapshot().retirement;assert.equal(current.capacity.shared.count,1);assert.equal(current.capacity.shared.available,true);assert.equal(current.capacity.shared.holder.title,'法皇');assert.equal(current.capacity.retired.count,0);assert.equal(current.capacity.retired.available,true);assert.equal(current.capacity.cloistered.count,1);assert.equal(current.base.id,'sento_gosho');
 });
 test('double clicks and a changed identity cannot adopt another account ordination',async()=>{
  const h=fixture(),deferred=pause();await h.controller.load();h.controller.confirmRetirement();h.hook=(route,args)=>args.method==='POST'?deferred.promise:h.respond(route,args);const first=h.controller.submit('retirement');assert.equal(await h.controller.submit('retirement'),false);assert.equal(h.calls.filter(row=>row.method==='POST').length,1);
@@ -79,9 +79,9 @@ test('imperial class survives abdication without inventing a house for a legacy 
  const value=Court.cleanLineage({class:'imperial',houseId:null,houseName:null,imperialHouseName:null,originalClan:'島津家',needsHouseSelection:false,revision:0,termId:null,canChooseHouse:false,canCreateImperialHouse:false,reason:'',requirement:{officeId:'sadaijin',officeName:'左大臣',minMerit:2000}});assert.equal(value.class,'imperial');assert.equal(value.imperialHouseName,null);
 });
 test('current occupied seats and the royal fallback are displayed without promising an outdated retirement title',()=>{
- const capacity={shared:{limit:1,count:1,available:false,holder:{id:'u_joko',name:'在位中の上皇',kind:'retired-emperor',title:'上皇'}},retired:{limit:1,count:1,available:false,holder:{id:'u_joko',name:'在位中の上皇'}},cloistered:{limit:1,count:0,available:false,holder:null}};
+ const capacity={shared:{limit:2,count:1,available:true,holder:{id:'u_joko',name:'在位中の上皇',kind:'retired-emperor',title:'上皇'}},retired:{limit:1,count:1,available:false,holder:{id:'u_joko',name:'在位中の上皇'}},cloistered:{limit:1,count:0,available:true,holder:null}};
  const data=Court.cleanSuccession({ok:true,canNominate:true,approvalRequired:true,sourceAppointmentToken:'current-term',candidates:[],pending:null,history:[],historyHasMore:false,capacity,retirementPreview:{kind:'imperial',title:'皇族'}});
- assert.equal(data.retirementPreview.title,'皇族');assert.equal(data.capacity.retired.holder.name,'在位中の上皇');assert.equal(data.capacity.cloistered.available,false);assert.equal(data.capacity.shared.count,1);
+ assert.equal(data.retirementPreview.title,'皇族');assert.equal(data.capacity.retired.holder.name,'在位中の上皇');assert.equal(data.capacity.cloistered.available,true);assert.equal(data.capacity.shared.count,1);
  assert.throws(()=>Court.cleanSuccession({ok:true,canNominate:true,approvalRequired:true,sourceAppointmentToken:'current-term',candidates:[],pending:null,history:[],historyHasMore:false,capacity:{...capacity,retired:{...capacity.retired,available:true}}}));
 });
 test('relocation reads a verified returned-imperial record and synchronizes the ordinary home before opening',async()=>{

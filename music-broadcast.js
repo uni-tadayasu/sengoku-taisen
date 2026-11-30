@@ -50,8 +50,8 @@
     function context() {
       let value; try { value = getContext(); } catch (_) { value = null; }
       const user = value?.user, identity = value?.identity;
-      const allowed = Boolean(user?.id && identity?.id && String(user.id) === String(identity.id) && (user.isAdmin === true || user.isDeputy === true) && user.canOperate !== false && value?.canOperate !== false && user.isBanned !== true && !value?.pending && !value?.banned);
-      return { allowed, stamp: JSON.stringify([user?.id ?? null, user?.isAdmin === true, user?.isDeputy === true, user?.canOperate, value?.canOperate, user?.isBanned === true, identity?.id ?? null, identity?.token ?? null, value?.epoch ?? null, value?.privilegeEpoch ?? null, value?.accountEpoch ?? null, Boolean(value?.pending), Boolean(value?.banned)]) };
+      const allowed = Boolean(user?.id && identity?.id && String(user.id) === String(identity.id) && (user.isAdmin === true || user.isDeputy === true || user.isSecondaryOperator === true) && user.canOperate !== false && value?.canOperate !== false && user.isBanned !== true && !value?.pending && !value?.banned);
+      return { allowed, stamp: JSON.stringify([user?.id ?? null, user?.isAdmin === true, user?.isDeputy === true, user?.isSecondaryOperator === true, user?.canOperate, value?.canOperate, user?.isBanned === true, identity?.id ?? null, identity?.token ?? null, value?.epoch ?? null, value?.privilegeEpoch ?? null, value?.accountEpoch ?? null, Boolean(value?.pending), Boolean(value?.banned)]) };
     }
     function render() {
       if (!root || disposed) return;

@@ -66,7 +66,7 @@ assert.equal(cloisteredRewards[0].id,'special_goshirakawa_hoo');
 assert.notEqual(cloisteredRewards[0].courtNoble,true,'The permanent reward is not a court exchange character');
 assert.equal(cloisteredRewards[0].rank,'U');
 assert.deepEqual(['lead','valor','intellect','politics'].map(key=>cloisteredRewards[0][key]),[100,100,100,100]);
-assert.equal(source.scope.SENGOKU_DATA.castles.length,130);
+assert.equal(source.scope.SENGOKU_DATA.castles.length,131);
 console.log('PASS '+publicNames(source.scope).length+' classic globals, function names, initialization order and real game data match after four bundles');
 
 let checkpoints=0;

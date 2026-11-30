@@ -154,15 +154,15 @@ test('map scale uses latitude-correct ground distance and useful metric units',(
   const expectedPerPixel=6378137*Math.PI/180*Math.cos(36*Math.PI/180)/100;
   near(scale.meters/scale.pixels,expectedPerPixel,1e-7);
 });
-test('the shipped geography provides all 130 actual castle positions and offline terrain',()=>{
+test('the shipped geography provides all 131 castle and palace positions and offline terrain',()=>{
   const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),scope={};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../map-data.js'),'utf8'),scope);
   const geography=scope.SENGOKU_GEOGRAPHY,{SENGOKU_DATA:data}=require('../engine.js');
   const points=M.castlePoints(data.castles,geography.castles,{clan:'織田家'});
-  assert.equal(points.length,130);assert.equal(new Set(points.map(p=>p.id)).size,130);assert.equal(geography.prefectures.features.length,47);
+  assert.equal(points.length,131);assert.equal(new Set(points.map(p=>p.id)).size,131);assert.equal(geography.prefectures.features.length,47);
   const coast=M.geometryPath(geography.land);assert(coast.length>10000);assert(!coast.includes('NaN'));assert.equal(geography.terrain.kind,'color');assert(fs.existsSync(path.join(__dirname,'..',geography.terrain.url)));
   const bounds=M.projectBounds(geography.bounds),view=M.fitBounds(bounds,800,400,28),markers=M.layoutMarkers(points,view,800,400);
-  assert.equal(markers.flatMap(m=>m.points).length,130);assert(markers.length>8,'Japan must retain regional detail at its initial overview');
+  assert.equal(markers.flatMap(m=>m.points).length,131);assert(markers.length>8,'Japan must retain regional detail at its initial overview');
   assert(markers.every(m=>m.points.length<32),'no cluster should span most of the country');
 });
 test('camera-only redraws reuse routes while fresh ownership, access and regional data invalidate them',()=>{

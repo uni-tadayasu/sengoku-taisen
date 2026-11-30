@@ -1011,6 +1011,7 @@
     old.close?.(); old.remove(); if (target?.isConnected) target.focus?.({ preventScroll: true });
   }
   function open(options = {}) {
+    if (global.SengokuSocial?.getUser?.()?.isSecondaryOperator === true && global.SengokuMuromachi) return global.SengokuMuromachi.open(options);
     const c = identity();
     if (!allowed(c)) { global.SengokuBridge?.toast?.('交流で領主を登録・接続すると、院政庁を確認できます。', true); return Promise.resolve(false); }
     if (options && TABS.some(([key]) => key === options.tab)) tab = options.tab;

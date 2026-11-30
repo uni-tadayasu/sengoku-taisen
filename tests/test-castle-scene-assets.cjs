@@ -63,20 +63,20 @@ function dimensions(bytes, file) {
 }
 
 const castles = new Map(data.castles.map(castle => [castle.id, castle]));
-assert.equal(castles.size, 130);
-const targetIds = [...castles.keys()].filter(id => id !== 'kagoshima' && id !== 'sento_gosho').sort();
+assert.equal(castles.size, 131);
+const targetIds = [...castles.keys()].filter(id => id !== 'kagoshima' && id !== 'sento_gosho' && id !== 'muromachi_dono').sort();
 assert.equal(targetIds.length, 128);
 const options = catalog.getCastleScenes();
-assert.equal(new Set(options.map(item => item.id)).size, 130, 'Duplicate or missing preview options');
+assert.equal(new Set(options.map(item => item.id)).size, 131, 'Duplicate or missing preview options');
 assert.deepEqual(options.map(item => item.id).sort(), [...castles.keys()].sort());
 for (const item of options) {
   const castle = castles.get(item.id);
   assert.equal(item.name, castle.name, item.id + ' preview name');
   assert.equal(item.region, castle.region, item.id + ' preview region');
-  assert.equal(item.included, item.id === 'kagoshima' || item.id === 'sento_gosho' || data.majorCityIds.includes(item.id), item.id);
+  assert.equal(item.included, item.id === 'kagoshima' || item.id === 'sento_gosho' || item.id === 'muromachi_dono' || data.majorCityIds.includes(item.id), item.id);
 }
 assert.equal(options.filter(item => !item.included).length, 123);
-console.log('PASS all 130 castle IDs, names, regions and preview availability match the game');
+console.log('PASS all 131 castle IDs, names, regions and preview availability match the game');
 
 const context = { SENGOKU_DATA: data, document: { readyState: 'loading', addEventListener() {} } };
 context.window = context;

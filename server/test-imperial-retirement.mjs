@@ -50,44 +50,44 @@ try{
   await h.api('/court/membership',post(retained,{requestId:crypto.randomUUID(),deviceId:retained.deviceId,expectedRevision:preview.expectedRevision,expectedHomeCastleId:preview.homeCastleId,expectedJoinMode:preview.joinMode,expectedOfficeToken:preview.officeAppointmentToken,houseId:'kujo',confirmed:true}));makeImperial(h,retained);
   const home=save(h,retained).state.home,d=(await h.api('/court/succession',{token:emperor.token})).data,candidate=d.candidates.find(p=>p.id===retained.user.id);assert.equal(candidate.memberKind,'retained-base');assert.equal(candidate.homeCastleId,home);
   await retire(h,emperor,retained);await h.api('/sync/lease',post(retained,{deviceId:retained.deviceId}));assert.equal((await h.api('/court',{token:retained.token})).data.self.isCourtEmperor,true);assert.equal(save(h,retained).state.home,'kyoto_gosho');
-  await ordain(h,emperor,await ordination(h,emperor));const returned=await retire(h,retained,target);assert.equal(returned.receipt.retirement.kind,'imperial');
+  const returned=await retire(h,retained,target);assert.equal(returned.receipt.retirement.kind,'imperial');
   assert.equal(h.sql.prepare('SELECT COUNT(*) n FROM court_retained_memberships WHERE user_id=?').get(retained.user.id).n,0);assert.equal(h.sql.prepare('SELECT COUNT(*) n FROM staff_members WHERE user_id=?').get(retained.user.id).n,0);
   await h.api('/sync/lease',post(retained,{deviceId:retained.deviceId}));assert.equal(save(h,retained).state.home,home);assert.equal((await state(h,retained)).canRelocate,true);
  });
  await scope('ordination is self-confirmed, immutable, idempotent and does not modify a personal campaign',async h=>{
   const{admin,people:[emperor,target]}=await family(h,2);await retire(h,emperor,target);await h.api('/sync/lease',post(emperor,{deviceId:emperor.deviceId}));const before=row(h,emperor),body=await ordination(h,emperor);
   await ordain(h,emperor,{...body,confirmed:false},400);await ordain(h,admin,body,403);await ordain(h,target,body,403);
-  const accepted=(await ordain(h,emperor,body)).data;assert.equal(accepted.retirement.title,'法皇');assert.equal(accepted.retirement.isRetiredEmperor,true);assert.equal(accepted.retirement.shogunateIndependent,true);assert.equal(accepted.retirement.canRelocate,false);assert.equal(accepted.retirement.capacity.retired.available,false);assert.equal(accepted.retirement.capacity.cloistered.count,1);assert.deepEqual({...accepted.capacity.shared,holder:Object.fromEntries(['id','name','kind','title'].map(key=>[key,accepted.capacity.shared.holder[key]]))},{limit:1,count:1,available:false,holder:{id:emperor.user.id,name:emperor.user.name,kind:'cloistered-emperor',title:'法皇'}});assert.deepEqual(row(h,emperor),before);assert.equal(save(h,emperor).state.home,'sento_gosho');
+  const accepted=(await ordain(h,emperor,body)).data;assert.equal(accepted.retirement.title,'法皇');assert.equal(accepted.retirement.isRetiredEmperor,true);assert.equal(accepted.retirement.shogunateIndependent,true);assert.equal(accepted.retirement.canRelocate,false);assert.equal(accepted.retirement.capacity.retired.available,true);assert.equal(accepted.retirement.capacity.cloistered.count,1);assert.deepEqual({...accepted.capacity.shared,holder:Object.fromEntries(['id','name','kind','title'].map(key=>[key,accepted.capacity.shared.holder[key]]))},{limit:2,count:1,available:true,holder:{id:emperor.user.id,name:emperor.user.name,kind:'cloistered-emperor',title:'法皇'}});assert.deepEqual(row(h,emperor),before);assert.equal(save(h,emperor).state.home,'sento_gosho');
   const replay=(await ordain(h,emperor,body)).data;assert.equal(replay.idempotent,true);assert.deepEqual(replay.receipt,accepted.receipt);assert.equal(count(h,'court_ordination_requests'),1);
   await ordain(h,emperor,{...body,expectedRevision:1},409);assert.equal(count(h,'court_cloistered_emperors'),1);
   const profile=(await h.api('/players?q='+encodeURIComponent(emperor.user.name))).data.players.find(p=>p.id===emperor.user.id);assert.deepEqual(profile.courtOffice,{title:'法皇',kind:'cloistered-emperor'});
   assert.equal((await readCourtProtection(h.db,emperor.user.id)).protected,true);assert.equal((await h.api('/court/estate',{token:emperor.token,expected:403})).data.error.code,'COURT_ESTATE_REQUIRED');
   const speaker=await fixture(h,'法皇への謁見者'),register=await messageRegister(h.db,speaker.user,{kind:'person',id:emperor.user.id},h.now,async ids=>new Map(ids.map(id=>[id,0])),(status,code,message)=>{throw Object.assign(Error(message),{status,code});});assert.equal(await register.write('ここで待って'),'ここで待っていただけますか');
  });
- await scope('one shared retired-or-cloistered seat returns every other abdicator to royalty without inherited immunity',async h=>{
+ await scope('one retired and one cloistered seat coexist while a third abdicator returns to royalty without inherited immunity',async h=>{
   const{people:[a,b,c,d]}=await family(h,4);await retire(h,a,b);await ordain(h,a,await ordination(h,a));await retire(h,b,c);
-  const full=await state(h,b);assert.equal(full.kind,'imperial');assert.equal(full.canOrdain,false);assert.equal(full.capacity.cloistered.count,1);assert.equal(full.capacity.retired.count,0);assert.equal((await ordain(h,b,await ordination(h,b),403)).data.error.code,'COURT_RETIRED_EMPEROR_REQUIRED');
+  const full=await state(h,b);assert.equal(full.kind,'retired-emperor');assert.equal(full.canOrdain,false);assert.equal(full.capacity.cloistered.count,1);assert.equal(full.capacity.retired.count,1);assert.equal((await ordain(h,b,await ordination(h,b),409)).data.error.code,'COURT_CLOISTERED_EMPEROR_OCCUPIED');
   // An older reigning Emperor need not have a house. Their actual completed
   // reign supplies royal ancestry without inventing a family or palace name.
   h.sql.prepare('DELETE FROM court_lineages WHERE user_id=?').run(c.user.id);
   const external=await fixture(h,'皇族復帰でも官職を失わない領主');h.sql.prepare("INSERT INTO court_contributions VALUES(?,?,?,'castle','kyoto_gosho',50,50,0,?)").run(crypto.randomUUID(),c.user.id,h.sql.prepare('SELECT term_id FROM staff_members WHERE user_id=?').get(c.user.id).term_id,h.now);
   h.sql.prepare("INSERT INTO court_office_appointments(office_id,user_id,appointment_token,appointed_by,appointed_at) VALUES('chunagon',?,?,?,?)").run(external.user.id,crypto.randomUUID(),h.operator.user.id,h.now);const office=h.sql.prepare('SELECT * FROM court_office_appointments WHERE user_id=?').get(external.user.id);
-  const accepted=await retire(h,c,d);assert.deepEqual(accepted.receipt.retirement,{kind:'imperial',title:'皇族'});assert.equal(holders(h).length,1);
+  const accepted=await retire(h,c,d);assert.deepEqual(accepted.receipt.retirement,{kind:'imperial',title:'皇族'});assert.equal(holders(h).length,2);
   assert.deepEqual(h.sql.prepare('SELECT * FROM court_office_appointments WHERE user_id=?').get(external.user.id),office);
   const returned=await state(h,c);assert.equal(returned.kind,'imperial');assert.equal(returned.canRelocate,true);assert.equal(returned.canOrdain,false);assert.equal(returned.shogunateIndependent,false);assert(returned.successionId);assert.equal(returned.retiredAt,h.now);
   const me=(await h.api('/me',{token:c.token})).data.user;assert.equal(me.courtLineage.class,'imperial');assert.equal(me.courtLineage.imperialHouseName,null);assert.equal((await h.api('/court',{token:c.token})).data.self.isReturnedImperial,true);
   await h.api('/sync/lease',post(c,{deviceId:c.deviceId}));await h.api('/castles/residency/relocate',post(c,{requestId:crypto.randomUUID(),deviceId:c.deviceId,revision:row(h,c).revision,castleId:'himeji'}));assert.equal(save(h,c).state.home,'himeji');
  });
- await scope('ordination during a pending succession does not vacate the shared retirement seat',async h=>{
+ await scope('ordination during a pending succession frees the separate retired-emperor seat',async h=>{
   const{people:[a,b,c]}=await family(h,3);await retire(h,a,b);const n=await nominateSuccessor(h,b,c),before=(await h.api('/court/succession',{token:b.token})).data;assert.equal(before.retirementPreview.kind,'imperial');
-  await ordain(h,a,await ordination(h,a));const accepted=await certifySuccessor(h,h.operator,n.nomination);assert.equal(accepted.receipt.retirement.kind,'imperial');assert.equal((await state(h,b)).title,'皇族');assert.deepEqual(holders(h).map(r=>[r.user_id,r.kind]),[[a.user.id,'cloistered-emperor']]);
+  await ordain(h,a,await ordination(h,a));const accepted=await certifySuccessor(h,h.operator,n.nomination);assert.equal(accepted.receipt.retirement.kind,'retired-emperor');assert.equal((await state(h,b)).title,'上皇');assert.deepEqual(holders(h).map(r=>[r.user_id,r.kind]),[[a.user.id,'cloistered-emperor'],[b.user.id,'retired-emperor']]);
  });
- await scope('approval rechecks the shared slot inside its transaction after a vacant preview',async h=>{
+ await scope('approval rechecks the retired-emperor slot inside its transaction after a vacant preview',async h=>{
   const{people:[a,b]}=await family(h,2),other=await fixture(h,'直前に復帰した在位者'),n=await nominateSuccessor(h,a,b);assert.equal(n.nomination.retirement.kind,'retired-emperor');
   h.beforeBatch=statements=>{if(!statements.some(s=>s.sql.includes('INSERT INTO court_succession_requests')))return;h.beforeBatch=null;const commit=crypto.randomUUID();h.sql.prepare('INSERT INTO court_succession_requests VALUES(?,?,?,?,?,?,?,?)').run(other.user.id,crypto.randomUUID(),b.user.id,'concurrent-fixture',commit,crypto.randomUUID(),'{}',h.now);h.sql.prepare('INSERT INTO court_retired_emperors VALUES(?,?,?,?)').run(other.user.id,commit,b.user.id,h.now);};
   const accepted=await certifySuccessor(h,h.operator,n.nomination);assert.equal(accepted.receipt.retirement.kind,'imperial');assert.equal((await state(h,a)).kind,'imperial');assert.deepEqual(holders(h).map(r=>r.user_id),[other.user.id]);
  });
- await scope('a returning former Emperor exchanges the shared seat with the outgoing Emperor atomically',async h=>{
+ await scope('a returning former Emperor exchanges the retiring seat with the outgoing Emperor atomically',async h=>{
   const{admin,people:[a,b]}=await family(h,2);await retire(h,a,b);await ordain(h,a,await ordination(h,a));
   await h.api('/admin/staff',post(admin,{action:'appoint',targetPlayerId:a.user.id,requestId:crypto.randomUUID()}));
   const candidates=(await h.api('/court/succession',{token:b.token})).data.candidates;assert.equal(candidates.find(p=>p.id===a.user.id).homeCastleId,'sento_gosho');
@@ -113,12 +113,12 @@ try{
   h.beforeBatch=statements=>{if(!statements.some(s=>s.sql.includes('INSERT INTO court_ordination_requests')))return;h.beforeBatch=null;h.sql.prepare('DELETE FROM court_retired_emperors WHERE user_id=?').run(a.user.id);};
   await ordain(h,a,body,403);assert.equal(count(h,'court_cloistered_emperors'),0);assert.equal(count(h,'court_ordination_requests'),0);assert.equal((await state(h,a)).kind,'imperial');
  });
- await scope('database seat constraints reject any second holder before and after the incumbent ordains',async h=>{
+ await scope('database constraints enforce one holder per kind while allowing an independent second seat',async h=>{
   const{people:[a,b]}=await family(h,2);await retire(h,a,b);
   const extra=await fixture(h,'定員外の退位者'),commit=crypto.randomUUID();h.sql.prepare('INSERT INTO court_succession_requests VALUES(?,?,?,?,?,?,?,?)').run(extra.user.id,crypto.randomUUID(),b.user.id,'fixture',commit,crypto.randomUUID(),'{}',h.now);
   const duplicate=()=>h.sql.prepare('INSERT INTO court_retired_emperors VALUES(?,?,?,?)').run(extra.user.id,commit,b.user.id,h.now);
-  assert.throws(duplicate,/COURT_RETIRED_EMPEROR_OCCUPIED/);await ordain(h,a,await ordination(h,a));assert.throws(duplicate,/COURT_RETIRED_EMPEROR_OCCUPIED/);
-  assert.throws(()=>h.sql.prepare('INSERT INTO court_cloistered_emperors(user_id,succession_id,ordained_at) VALUES(?,?,?)').run(extra.user.id,commit,h.now),/COURT_CLOISTERED_EMPEROR_OCCUPIED/);assert.equal(holders(h).length,1);
+  assert.throws(duplicate,/COURT_RETIRED_EMPEROR_OCCUPIED/);await ordain(h,a,await ordination(h,a));duplicate();
+  assert.throws(()=>h.sql.prepare('INSERT INTO court_cloistered_emperors(user_id,succession_id,ordained_at) VALUES(?,?,?)').run(extra.user.id,commit,h.now),/COURT_CLOISTERED_EMPEROR_OCCUPIED/);assert.equal(holders(h).length,2);
  });
  for(const action of ['dismiss-crown','dismiss-staff','replace-term'])await scope('a legacy former retirement never revives after '+action,async h=>{
   const{admin,people:[emperor,next]}=await family(h,2),retired=await fixture(h,'現在の上皇');

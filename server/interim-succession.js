@@ -34,7 +34,7 @@ async function status(ctx,user=ctx.user){
   reason=!isEmperor?'現在在任中の天皇本人だけが譲位できます。':!hasRegent?'別のプレイヤーが摂政に在任している必要があります。':'後継者を指名せずに譲位できます。仮のAI天皇が幕府開設申請を審査し、摂政も朝廷の実務を担当します。',
   interimAbdication={version:1,canAbdicate,reasonCode,reason,sourceAppointmentToken:isEmperor?emperor.token:null,
    regent:regent?{id:regent.user_id,name:regent.name,appointmentToken:isEmperor?regent.appointment_token:null}:null,
-   retirementPreview:capacity.shared.available?{kind:'retired-emperor',title:'上皇'}:{kind:'imperial',title:'皇族'},provisional:publicState.provisional};
+   retirementPreview:capacity.retired.available?{kind:'retired-emperor',title:'上皇'}:{kind:'imperial',title:'皇族'},provisional:publicState.provisional};
  const account=ctx.helpers.roleCommitGuard(user),guard={sql:account.sql+' AND '+publicState.guard.sql,args:[...account.args,...publicState.guard.args]};
  return{interimAbdication,emperor,regent,guard};
 }

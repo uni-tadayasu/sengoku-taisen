@@ -64,7 +64,7 @@
     function context() {
       const c = getContext() || {}, owner = String(c.playerId || c.user?.id || '');
       const signedIn = !!owner && c.user?.id === owner && !c.pending && !c.banned && !c.user?.isBanned;
-      return { owner, signedIn, stamp: JSON.stringify([owner, c.epoch ?? 0, c.accountEpoch ?? 0, c.privilegeEpoch ?? 0, !!c.pending, !!c.banned, !!c.user?.isBanned, c.user?.isAdmin === true, c.user?.isStaff === true, c.isCourtRegent === true]) };
+      return { owner, signedIn, stamp: JSON.stringify([owner, c.epoch ?? 0, c.accountEpoch ?? 0, c.privilegeEpoch ?? 0, !!c.pending, !!c.banned, !!c.user?.isBanned, c.user?.isAdmin === true, c.user?.isSecondaryOperator === true, c.user?.isStaff === true, c.isCourtRegent === true]) };
     }
     const storageKey = owner => PENDING_KEY + encodeURIComponent(owner);
     function readPending(who) {

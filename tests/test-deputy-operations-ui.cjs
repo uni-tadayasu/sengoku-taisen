@@ -88,4 +88,26 @@ for(const row of controllerCases)test(row.name+' controller permits a deputy and
  const late=deferred();handler=()=>late.promise;c=row.factory(options);const pending=row.open(c);user={...user,isDeputy:false,canOperate:false};revision++;late.resolve(row.response());await pending;const state=c.getState();assert.equal(state.authorized,false);assert.equal(state.report??null,null);assert.equal(state.selected??null,null);assert.equal(state.target??null,null);if(state.holds)assert.equal(state.holds.length,0);if(state.events)assert.equal(state.events.length,0);c.dispose();
  const before=calls.length;user={...deputy(),isDeputy:false,canOperate:true};c=row.factory(options);await row.open(c);assert.equal(c.getState().authorized,false);assert.equal(calls.length,before);c.dispose();
 });
+test('secondary sovereign has full operations while appointment of its own slot stays principal-only',async()=>{
+ const h=social();h.t.s.user={...deputy(),isDeputy:false,isSecondaryOperator:true};const html=h.t.adminView();
+ for(const section of ['staff','deputy','moderation','premium','promotion','music','events','announcement','mail'])assert(html.includes('data-id="'+section+'"'),section);
+ assert(html.includes('court-management'));assert(!html.includes('data-id="secondary"'));assert.equal(h.api.getUser().isAdmin,false);assert.equal(h.api.getUser().isSecondaryOperator,true);assert.equal(h.api.getUser().canAdminAll,true);
+ assert.throws(()=>h.api.secondaryOperatorRequest('/admin/secondary-operator'),/任命・解雇は運営だけ/);
+ await h.api.deputyRequest('/admin/deputy');await h.api.courtRequest('/admin/court/offices');await h.api.courtRequest('/admin/court/regent');await h.api.courtRequest('/admin/court/succession');await h.api.muromachiRequest('/muromachi');
+ assert(h.calls.length>=5);h.t.s.user={...deputy(),isDeputy:false,isSecondaryOperator:false,canAdminAll:true};await assert.rejects(h.api.courtRequest('/admin/court/offices'),e=>e.status===403);await assert.rejects(h.api.muromachiRequest('/muromachi/action',{method:'POST',data:{action:'ritual'}}),e=>e.status===403);
+});
+test('secondary appointment and ability transports reject late privilege results',async()=>{
+ for(const role of ['owner','secondary']){
+  const h=social(),late=deferred();h.t.s.user={...deputy(),isDeputy:false,isAdmin:role==='owner',isSecondaryOperator:role==='secondary'};h.setHandler(()=>late.promise);
+  const pending=role==='owner'?h.api.secondaryOperatorRequest('/admin/secondary-operator'):h.api.muromachiRequest('/muromachi/action',{method:'POST',data:{action:'ritual',requestId:'one',termId:'term',confirmed:true}});
+  h.t.acceptUser({...h.t.s.user,isAdmin:false,isSecondaryOperator:false,canOperate:false},{fromSync:true});late.resolve({ok:true});await assert.rejects(pending,e=>e.code==='STALE_IDENTITY');assert.equal(h.api.getUser().canAdminAll,false);
+ }
+});
+for(const row of controllerCases)test(row.name+' controller permits secondary authority without impersonating the principal',async()=>{
+ let user={...deputy(),isDeputy:false,isSecondaryOperator:true},revision=1;const calls=[],late=deferred();
+ const context=()=>({user,playerId:PLAYER,identity:{id:PLAYER,token:TOKEN},isAdmin:false,canOperate:true,epoch:1,privilegeEpoch:revision,accountEpoch:1,pending:false,banned:false});
+ const options={getUser:()=>user,getContext:context,request:async(route,settings)=>{calls.push({route,settings});return row.response();}};
+ let c=row.factory(options);await row.open(c);assert.equal(c.getState().authorized,true);assert(calls.length);assert.equal(user.isAdmin,false);c.dispose();
+ c=row.factory({...options,request:()=>late.promise});const pending=row.open(c);user={...user,isSecondaryOperator:false,canOperate:false};revision++;late.resolve(row.response());await pending;assert.equal(c.getState().authorized,false);c.dispose();
+});
 (async()=>{for(const [name,run]of tests){await run();console.log('PASS '+name);}console.log(tests.length+' deputy operations UI checks passed; no live requests.');})().catch(error=>{console.error(error);process.exitCode=1;});

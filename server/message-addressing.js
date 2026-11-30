@@ -8,7 +8,7 @@ const offices=['',...PUBLIC_COURT_TITLES.map(row=>row.title),'太政大臣','摂
 // the retired Emperor access to the reigning Emperor's approval functions.
 const tier=person=>['上皇','法皇'].includes(person.courtOffice?.title)?offices.indexOf('天皇'):Math.max(0,offices.indexOf(person.courtOffice?.title||''));
 const PUBLIC_PEER_LIMIT=32;
-const officials="SELECT value AS id FROM settings WHERE key='adminUserId' UNION SELECT user_id AS id FROM staff_members UNION SELECT user_id AS id FROM court_retained_memberships UNION SELECT g.user_id AS id FROM court_regent g WHERE g.id=1 AND NOT EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=g.user_id)";
+const officials="SELECT value AS id FROM settings WHERE key='adminUserId' UNION SELECT user_id AS id FROM staff_members UNION SELECT user_id AS id FROM court_retained_memberships UNION SELECT g.user_id AS id FROM court_regent g WHERE g.id=1 AND NOT EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=g.user_id) UNION SELECT user_id AS id FROM secondary_operator_state WHERE id=1";
 // The public room reaches all current titles, including the external
 // appointments. The delegated regent can also answer private court audiences;
 // retired Emperors and ordinary external titles do not receive those powers.
@@ -18,8 +18,8 @@ const active=id=>`NOT EXISTS(SELECT 1 FROM player_bans ban WHERE ban.user_id=${i
 function recipients(audience,senderId){
  switch(audience.kind){
   case 'person': return {sql:'SELECT ? AS id',args:[audience.id]};
-  case 'officials': return {sql:officials,args:[]};
-  case 'operations': return {sql:"SELECT value AS id FROM settings WHERE key='adminUserId' UNION SELECT user_id AS id FROM staff_members UNION SELECT user_id AS id FROM deputy_operator_state WHERE id=1",args:[]};
+  case 'officials': return {sql:'SELECT id FROM ('+officials+')',args:[]};
+  case 'operations': return {sql:"SELECT value AS id FROM settings WHERE key='adminUserId' UNION SELECT user_id AS id FROM staff_members UNION SELECT user_id AS id FROM deputy_operator_state WHERE id=1 UNION SELECT user_id AS id FROM secondary_operator_state WHERE id=1",args:[]};
   case 'guild':
   case 'guild-officers': {
    const managers=audience.kind==='guild-officers'?" AND (g.owner_id=gm.user_id OR EXISTS(SELECT 1 FROM guild_officers go WHERE go.guild_id=g.id AND go.user_id=gm.user_id))":'';

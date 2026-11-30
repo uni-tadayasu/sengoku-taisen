@@ -18,8 +18,8 @@ const iso=value=>new Date(Number(value)).toISOString();
 async function state(ctx,user=ctx.user){
  const leader=await S(ctx.db,`SELECT l.user_id,u.name,l.appointment_token ${ACTIVE}`).first(),termId=courtImperialMemberTerm(user),
   isMember=!!termId,isImperialFamily=isCourtImperialFamily(user),isEmperor=leader?.user_id===user.id;
- const reasonCode=isEmperor?'COURT_ALREADY_EMPEROR':user.is_admin?'COURT_IMPERIAL_FAMILY_REQUIRED':!isMember?'COURT_MEMBERSHIP_REQUIRED':!isImperialFamily?'COURT_IMPERIAL_FAMILY_REQUIRED':leader?'COURT_EMPEROR_OCCUPIED':null;
- const reason=isEmperor?'あなたは現在、天皇に在位しています。':user.is_admin?'太政大臣は天皇に即位できません。':!isMember?'京都御所への正式加入が必要です。':!isImperialFamily?'皇族になると、天皇が空位のときに自ら即位できます。':leader?'現在は天皇が在位しています。空位になると自ら即位できます。':'';
+ const reasonCode=isEmperor?'COURT_ALREADY_EMPEROR':user.is_secondary_operator?'MUROMACHI_FIXED_TITLE':user.is_admin?'COURT_IMPERIAL_FAMILY_REQUIRED':!isMember?'COURT_MEMBERSHIP_REQUIRED':!isImperialFamily?'COURT_IMPERIAL_FAMILY_REQUIRED':leader?'COURT_EMPEROR_OCCUPIED':null;
+ const reason=isEmperor?'あなたは現在、天皇に在位しています。':user.is_secondary_operator?'室町殿の上皇は、任命期間中は身分が固定されています。':user.is_admin?'太政大臣は天皇に即位できません。':!isMember?'京都御所への正式加入が必要です。':!isImperialFamily?'皇族になると、天皇が空位のときに自ら即位できます。':leader?'現在は天皇が在位しています。空位になると自ら即位できます。':'';
  const accession={canAccede:!reasonCode,termId,isImperialFamily,isMember,isEmperor,emperor:leader?{id:leader.user_id,name:leader.name}:null,reasonCode,reason,approvalRequired:false,base:{id:'kyoto_gosho',name:'京都御所'}};
  const guard=ctx.helpers.roleCommitGuard(user);
  guard.sql+=` AND COALESCE((SELECT l.appointment_token ${ACTIVE}),'')=?

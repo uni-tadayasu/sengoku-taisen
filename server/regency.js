@@ -1,3 +1,4 @@
+import {canAdminAll} from './operator-access.js';
 // A Regent acts for the Emperor without acquiring staff membership or moving
 // home. The current appointment token is checked again at each write/response.
 import {courtEstateSnapshotStatements} from './court-estate-ledger.js';
@@ -22,7 +23,7 @@ export async function courtRegentAuthority(db,user,roleCommitGuard){
   WHERE g.id=1 AND g.user_id=? AND ${ELIGIBLE('g.user_id')} AND ${role.sql}`,user.id,...role.args).first(),token=found?.appointment_token||null;
  return{isCourtRegent:!!token,token,appointedAt:found?.appointed_at??null,guard:{sql:`${role.sql} AND EXISTS(SELECT 1 FROM court_regent g WHERE g.id=1 AND g.user_id=? AND g.appointment_token=? AND ${ELIGIBLE('g.user_id')})`,args:[...role.args,user.id,token||'']}};
 }
-function requireAdmin(ctx){if(!ctx.user.is_admin)ctx.helpers.fail(403,'ADMIN_REQUIRED','摂政の任命・解任は、太政大臣だけが行えます。');}
+function requireAdmin(ctx){if(!canAdminAll(ctx.user))ctx.helpers.fail(403,'ADMIN_REQUIRED','摂政の任命・解任は、太政大臣だけが行えます。');}
 async function checkAccess(ctx,guard){
  await ctx.helpers.requireAccountAccess(ctx.db,ctx.user);
  if(!await S(ctx.db,'SELECT 1 AS allowed WHERE '+guard.sql,...guard.args).first())ctx.helpers.fail(409,'REGENT_ACCESS_CHANGED','太政大臣の利用資格が変わりました。最新の接続状態を確認してください。');

@@ -12,10 +12,10 @@ const CATALOGS={policy:INSEI_POLICIES,duty:INSEI_DUTIES,decree:INSEI_DECREES,pro
 const ACCESS='院政を行えるのは、現在の上皇・法皇本人だけです。';
 const CHANGED='院政・退位・保存の状態が変わりました。最新の一覧を確認してください。';
 const REFRESH='院政の内容と費用が新しくなりました。最新版を開き、最新の見積を確認してください。';
-const HOLDER_WHERE=`r.retired_at<=? AND (r.ordained_at IS NULL OR r.ordained_at<=?)
+const HOLDER_WHERE=`r.source<>'secondary' AND r.retired_at<=? AND (r.ordained_at IS NULL OR r.ordained_at<=?)
  AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=r.user_id AND b.active=1)
  AND NOT EXISTS(SELECT 1 FROM player_expulsions e WHERE e.user_id=r.user_id AND e.pending=1)`;
-const CURRENT_SQL=`SELECT r.* FROM court_retirement_holders r WHERE ${HOLDER_WHERE} ORDER BY r.retired_at,r.user_id LIMIT 1`;
+const CURRENT_SQL=`SELECT r.* FROM court_retirement_holders r WHERE ${HOLDER_WHERE} ORDER BY (r.kind='cloistered-emperor') DESC,r.retired_at,r.user_id LIMIT 1`;
 const GATE='EXISTS(SELECT 1 FROM insei_requests WHERE actor_id=? AND request_id=? AND commit_token=?)';
 const validDay=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+'T00:00:00Z'))&&new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
 
@@ -34,7 +34,7 @@ const holderDto=row=>row?{id:row.user_id,name:row.name,title:row.kind==='cloiste
 function holderGuard(holder,now){return{sql:`EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=? AND r.succession_id=? AND r.kind=? AND ${HOLDER_WHERE})`,args:[holder.user_id,holder.succession_id,holder.kind,now,now]};}
 function responseGuard(ctx,holder){
  const guard=ctx.helpers.roleCommitGuard(ctx.user);
- guard.sql+=` AND COALESCE((SELECT json_array(r.user_id,r.succession_id,r.kind) FROM court_retirement_holders r WHERE ${HOLDER_WHERE} ORDER BY r.retired_at,r.user_id LIMIT 1),'')=?`;
+ guard.sql+=` AND COALESCE((SELECT json_array(r.user_id,r.succession_id,r.kind) FROM court_retirement_holders r WHERE ${HOLDER_WHERE} ORDER BY (r.kind='cloistered-emperor') DESC,r.retired_at,r.user_id LIMIT 1),'')=?`;
  guard.args.push(ctx.now,ctx.now,holder?JSON.stringify([holder.user_id,holder.succession_id,holder.kind]):'');
  ctx.helpers.registerResponseGuard?.({...guard,code:'INSEI_CHANGED',message:CHANGED});
 }
@@ -99,7 +99,7 @@ async function mutate(ctx){
  const save=h.normalizeGameSave(JSON.parse(saved.save_json),user,now,{reading:true,clock}),resources=resourceBalances(save),cost=calculated.cost;
  if(!canPay(resources,cost))h.fail(409,'INSEI_SHORTAGE','この政務に必要な資源が足りません。');
  const shared=user.is_staff&&!user.is_admin?await h.staffBaseDto(db,user,clock,now):null,courtEstate=await h.courtEstateContext(db,user,save,clock,now);
- const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:courtEstate.projection,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase:shared}),next=calculated.nextState,calendar=inseiCalendar(now,next.lastDay);
+ const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:courtEstate.projection,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase:shared}),next=calculated.nextState,calendar=inseiCalendar(now,next.lastDay);
  game._pay(cost);if(cost.magatama)game.state.magatama-=cost.magatama;
  const offeredReward=calculated.reward,credited=game._gain(offeredReward),reward=Object.fromEntries(Object.keys(offeredReward).map(key=>[key,credited[key]]));next.lastDay=calendar.day;
  const decree=body.kind==='decree'?INSEI_DECREES.find(entry=>entry.id===body.targetId):null;

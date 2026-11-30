@@ -35,7 +35,7 @@ function membershipResponseGuard(ctx,user,regent){
 
 export function courtMembershipStatus(user,evaluation){
  const isMember=!!user.is_staff&&!user.is_admin||!!user.court_retained_term;
- const reason=isMember?user.court_retained_term?'本拠を保持して京都御所に正式加入しています。':'京都御所に正式加入しています。':user.expulsion_pending?'先に本拠への再入城を完了してください。':Number(evaluation?.score)<REQUIREMENT.minScore||!evaluation?'正式加入には従五位（総合評価35,000点）以上が必要です。':'';
+ const reason=user.is_secondary_operator?'室町殿の上皇は、任命期間中は御座所と身分が固定されています。':isMember?user.court_retained_term?'本拠を保持して京都御所に正式加入しています。':'京都御所に正式加入しています。':user.expulsion_pending?'先に本拠への再入城を完了してください。':Number(evaluation?.score)<REQUIREMENT.minScore||!evaluation?'正式加入には従五位（総合評価35,000点）以上が必要です。':'';
  return{isMember,canJoin:!reason,reason,requirement:REQUIREMENT};
 }
 export async function courtMembershipDetails(ctx){

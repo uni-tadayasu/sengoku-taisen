@@ -1853,5 +1853,17 @@
     "attribution": "『日本歴史地名大系』施設・地点項目データセット（CODH作成） doi:10.20676/00000456",
     "coordinateBasis": "published-representative-point",
     "retrievedAt": "2026-11-20"
+  },
+  {
+    "id": "muromachi_dono",
+    "name": "室町殿",
+    "lat": 35.0299,
+    "lon": 135.7559,
+    "accuracy": "京都御所の近傍に置くゲーム内の代表点。史跡の測量座標を示すものではない。",
+    "sourceTitle": "戦国VS 室町殿のゲーム設定",
+    "sourceOrganization": "戦国VS",
+    "sourceType": "game-defined-location",
+    "coordinateBasis": "game-placement",
+    "note": "上皇専用拠点として使用。実際の花の御所の建物位置や敷地境界の復元を意図しない。"
   }
 ]

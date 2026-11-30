@@ -74,7 +74,7 @@ export async function advanceReservedMarch(ctx,saved,clock){
  const maintenanceAuthority=protectMaintenance(branches,await maintenanceContext(db,user.id,save,clock));
  if(maintenanceAuthority.hasMore||maintenanceAuthority.asOfElapsedMs>clock.elapsedMs)h.fail(409,'CLOCK_STALE','維持費の時間経過を同期しています。最新の保存へ同期してください。');
  const courtEstate=await h.courtEstateContext(db,user,save,clock,now);
- const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:courtEstate.projection,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase:shared,maintenanceAuthority,branchAuthority:{resolvedElapsedMs:branches.resolvedElapsedMs}});
+ const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:courtEstate.projection,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase:shared,maintenanceAuthority,branchAuthority:{resolvedElapsedMs:branches.resolvedElapsedMs}});
  // Keep the server marker present: travelling troops cannot defend the home or
  // earn income from a castle they have not reached. Stop before a new cycle so
  // the existing cycle receipt transaction remains the sole award authority.
@@ -90,7 +90,7 @@ export async function cancelBattleMarch(ctx,row,message,extraStatements=()=>[]){
  const clock=await h.getWorldClock(db,now),journey=await advanceReservedMarch(ctx,saved,clock),save=journey.save;
  save.state.troops=Math.min(100000000,save.state.troops+(row.kind==='rally'?0:Number(row.troops)));
  save.state.resources.rice=Math.min(100000000,save.state.resources.rice+Number(row.food_cost));
- save.state.command=Math.min(user.is_staff&&!user.is_admin?7:3+Math.floor(save.state.buildings.keep/8),save.state.command+Number(row.command_cost));
+ save.state.command=Math.min(journey.game.commandMax(),save.state.command+Number(row.command_cost));
  GameEngine.setActiveMarches(save.state,GameEngine.activeMarches(save.state).filter(m=>m.id!==row.id));
  const cpuLosses=await prepareResidencyCpuLosses(db,{userId:user.id,events:journey.game.takeHomeDefenseLosses?.()||[],now,state:save.state});
  const result={message,battle:null,refund:{troops:row.kind==='rally'?0:Number(row.troops),rice:Number(row.food_cost),command:Number(row.command_cost)}},nonce=crypto.randomUUID();

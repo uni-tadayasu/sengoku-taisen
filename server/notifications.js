@@ -44,12 +44,12 @@ const chatAudience=recipient=>`m.user_id<>${recipient} AND ${activeAuthor('m.use
  (m.channel='world' AND m.room_key='world') OR
  (m.channel='guild' AND EXISTS(SELECT 1 FROM guild_members gm WHERE gm.user_id=${recipient} AND 'guild:'||gm.guild_id=m.room_key AND gm.joined_at<=m.created_at)) OR
  (m.channel='friend' AND EXISTS(SELECT 1 FROM friendships f WHERE (f.user_a=${recipient} OR f.user_b=${recipient}) AND f.status='accepted' AND 'friend:'||f.user_a||':'||f.user_b=m.room_key AND f.updated_at<=m.created_at)) OR
- (m.channel='admin' AND m.room_key='admin' AND (${recipient}=COALESCE((SELECT value FROM settings WHERE key='adminUserId'),'') OR EXISTS(SELECT 1 FROM staff_members sm WHERE sm.user_id=${recipient} AND sm.appointed_at<=m.created_at) OR EXISTS(SELECT 1 FROM deputy_operator_state ds WHERE ds.user_id=${recipient} AND ds.appointed_at<=m.created_at))))`;
+ (m.channel='admin' AND m.room_key='admin' AND (${recipient}=COALESCE((SELECT value FROM settings WHERE key='adminUserId'),'') OR EXISTS(SELECT 1 FROM staff_members sm WHERE sm.user_id=${recipient} AND sm.appointed_at<=m.created_at) OR EXISTS(SELECT 1 FROM deputy_operator_state ds WHERE ds.user_id=${recipient} AND ds.appointed_at<=m.created_at) OR EXISTS(SELECT 1 FROM secondary_operator_state so WHERE so.user_id=${recipient} AND so.appointed_at<=m.created_at))))`;
 const chatScope=recipient=>`CASE m.channel
  WHEN 'guild' THEN COALESCE((SELECT gm.guild_id||':'||gm.joined_at FROM guild_members gm WHERE gm.user_id=${recipient}),'')
  WHEN 'friend' THEN COALESCE((SELECT CASE WHEN f.notification_key<>'' THEN f.notification_key||':' ELSE '' END||f.created_at||':'||f.updated_at FROM friendships f WHERE (f.user_a=${recipient} OR f.user_b=${recipient}) AND 'friend:'||f.user_a||':'||f.user_b=m.room_key),'')
  WHEN 'admin' THEN CASE WHEN ${recipient}=COALESCE((SELECT value FROM settings WHERE key='adminUserId'),'') THEN 'owner:'||COALESCE((SELECT updated_at FROM settings WHERE key='adminUserId'),0)
- ELSE COALESCE((SELECT 'staff:'||COALESCE(sm.term_id,'legacy:'||sm.appointed_at) FROM staff_members sm WHERE sm.user_id=${recipient}),(SELECT 'deputy:'||ds.term_id FROM deputy_operator_state ds WHERE ds.user_id=${recipient}),'') END ELSE 'world' END`;
+ ELSE COALESCE((SELECT 'secondary:'||so.term_id FROM secondary_operator_state so WHERE so.user_id=${recipient}),(SELECT 'staff:'||COALESCE(sm.term_id,'legacy:'||sm.appointed_at) FROM staff_members sm WHERE sm.user_id=${recipient}),(SELECT 'deputy:'||ds.term_id FROM deputy_operator_state ds WHERE ds.user_id=${recipient}),'') END ELSE 'world' END`;
 const unreadChat=recipient=>`NOT EXISTS(SELECT 1 FROM notification_chat_reads nr WHERE nr.user_id=${recipient} AND nr.room_key=m.room_key AND nr.last_message_id>=m.id)`;
 const directedChat=recipient=>`(EXISTS(SELECT 1 FROM json_each(m.mentions_json) mentioned WHERE mentioned.value=${recipient}) OR EXISTS(SELECT 1 FROM messages reply WHERE reply.id=m.reply_to_id AND reply.room_key=m.room_key AND reply.user_id=${recipient}))`;
 export async function recordNotificationChatRead(db,userId,room,lastMessageId,now,guard){
@@ -70,13 +70,13 @@ export function notificationChatSummaryStatement(db,userId,now){
  return stmt(db,`WITH rooms(room_key,target) AS (
   SELECT 'world',NULL UNION ALL SELECT 'guild:'||guild_id,NULL FROM guild_members WHERE user_id=?
   UNION ALL SELECT 'friend:'||user_a||':'||user_b,CASE WHEN user_a=? THEN user_b ELSE user_a END FROM friendships WHERE (user_a=? OR user_b=?) AND status='accepted'
-  UNION ALL SELECT 'admin',NULL WHERE ?=COALESCE((SELECT value FROM settings WHERE key='adminUserId'),'') OR EXISTS(SELECT 1 FROM staff_members WHERE user_id=?) OR EXISTS(SELECT 1 FROM deputy_operator_state WHERE user_id=?)
+  UNION ALL SELECT 'admin',NULL WHERE ?=COALESCE((SELECT value FROM settings WHERE key='adminUserId'),'') OR EXISTS(SELECT 1 FROM staff_members WHERE user_id=?) OR EXISTS(SELECT 1 FROM deputy_operator_state WHERE user_id=?) OR EXISTS(SELECT 1 FROM secondary_operator_state WHERE user_id=?)
  ) SELECT m.channel,r.target,COUNT(*) AS unread_count,MAX(m.id) AS latest_id FROM rooms r
  JOIN users recipient ON recipient.id=? JOIN messages m ON m.room_key=r.room_key
  LEFT JOIN notification_chat_reads nr ON nr.user_id=recipient.id AND nr.room_key=r.room_key
  WHERE m.id>MAX(COALESCE(nr.last_message_id,0),(SELECT last_message_id FROM notification_chat_baseline WHERE id=1))
  AND m.created_at>=MAX(?,recipient.created_at) AND ${chatAudience('recipient.id')}
- GROUP BY m.channel,r.target`,userId,userId,userId,userId,userId,userId,userId,userId,now-7*86400000);
+ GROUP BY m.channel,r.target`,userId,userId,userId,userId,userId,userId,userId,userId,userId,now-7*86400000);
 }
 export function notificationChatSummary(result){
  const summary={world:0,guild:0,admin:0,friends:{},total:0,latestId:0};
@@ -169,7 +169,7 @@ function parseJob(userId,id){
 async function queueCourtFacts(db,userId,preferences,now,resolve){
  if(!preferences.chat||typeof resolve!=='function')return{statements:[],access:null};
  const lower=Math.max(Number(preferences.since||0),Number(preferences.chat_since||now),now-86400000),reader=`NOT EXISTS(SELECT 1 FROM notification_chat_reads nr WHERE nr.user_id=? AND nr.room_key='court:chat' AND nr.last_message_id>=m.seq)`;
- const possibleOfficial=`(?=COALESCE((SELECT value FROM settings WHERE key='adminUserId'),'') OR EXISTS(SELECT 1 FROM (SELECT user_id FROM staff_members UNION SELECT user_id FROM court_retained_memberships) members WHERE members.user_id=?) OR EXISTS(SELECT 1 FROM court_regent WHERE user_id=?))`;
+ const possibleOfficial=`(?=COALESCE((SELECT value FROM settings WHERE key='adminUserId'),'') OR EXISTS(SELECT 1 FROM (SELECT user_id FROM staff_members UNION SELECT user_id FROM court_retained_memberships UNION SELECT user_id FROM secondary_operator_state) members WHERE members.user_id=?) OR EXISTS(SELECT 1 FROM court_regent WHERE user_id=?))`;
  // Avoid projecting a complete game/save for subscribers with no court work.
  const pending=await stmt(db,`SELECT 1 AS needed WHERE
  EXISTS(SELECT 1 FROM notification_outbox WHERE user_id=? AND delivered_at IS NULL AND (id LIKE ? OR id LIKE ?)) OR
@@ -237,9 +237,16 @@ async function queueFacts(db,userId,since,now,clock,preferences={},messageOnly=f
  if(statements.length)await db.batch(statements);
  return{saveRevision:saveRow?.revision??null,courtAccess:court.access};
 }
+function socialSourceGate(userId,messages,now){
+ const prefix='social:'+userId+':',ids=messages.map(message=>message.id.slice(prefix.length));
+ // Every distinct source must still be readable in this same statement.
+ // Share the live consent proof across a digest instead of nesting it eight
+ // times, which exceeds SQLite's view/subquery limit even below D1's SQL size.
+ return{sql:`(SELECT COUNT(*) FROM notification_social_events n WHERE n.user_id=? AND n.id IN(SELECT value FROM json_each(?)) AND n.push_eligible=1 AND n.read_at IS NULL AND n.expires_at>? AND ${socialNotificationAccess()})=?`,args:[userId,JSON.stringify(ids),now,ids.length]};
+}
 function sourceGate(userId,message,now,snapshot){
  const prefix=kind=>kind+':'+userId+':',id=message.id;
- if(id.startsWith(prefix('social')))return{sql:`EXISTS(SELECT 1 FROM notification_social_events n WHERE n.id=? AND n.user_id=? AND n.push_eligible=1 AND n.read_at IS NULL AND n.expires_at>? AND ${socialNotificationAccess()})`,args:[id.slice(prefix('social').length),userId,now]};
+ if(id.startsWith(prefix('social')))return socialSourceGate(userId,[message],now);
  if(id.startsWith(prefix('court-chat'))||id.startsWith(prefix('court-audience'))){
   const access=snapshot.courtAccess;
   if(!access)return{sql:'0',args:[],deferred:true,court:true};
@@ -305,7 +312,9 @@ async function deliverUser(env,p,clock,now,{messageOnly=false,courtAccess=null}=
     if(hasCourt&&!refreshedCourtAccess)refreshedCourtAccess=notificationCourtAccess(db,p.user_id,commitNow,courtAccess);
     const deliverySnapshot=hasCourt?{...snapshot,courtAccess:await refreshedCourtAccess}:snapshot;
     if(hasCourt&&!deliverySnapshot.courtAccess?.eligible)return false;
-    const currentSources=pending.map(m=>sourceGate(p.user_id,m,commitNow,deliverySnapshot));
+    const socialPrefix='social:'+p.user_id+':',socialMessages=pending.filter(m=>m.id.startsWith(socialPrefix)),
+     currentSources=pending.filter(m=>!m.id.startsWith(socialPrefix)).map(m=>sourceGate(p.user_id,m,commitNow,deliverySnapshot));
+    if(socialMessages.length)currentSources.push(socialSourceGate(p.user_id,socialMessages,commitNow));
     // The shared admission guard appears once, rather than once per message.
     if(hasCourt)currentSources.push(deliverySnapshot.courtAccess.guard);
     if(pending.some(m=>m.category==='construction')&&Number.isSafeInteger(clock?.revision))currentSources.push({sql:'EXISTS(SELECT 1 FROM world_clock WHERE id=? AND revision=?)',args:[clock.id||'world-v1',clock.revision]});
@@ -367,7 +376,7 @@ export async function dispatchMessageNotifications(env,clock=null,{path='',actor
  }else if(path==='/court/chat'){
   source=`p.chat=1 AND EXISTS(SELECT 1 FROM court_chat m WHERE m.author_id=? AND m.created_at>=? AND m.author_id<>p.user_id AND NOT EXISTS(SELECT 1 FROM notification_chat_reads nr WHERE nr.user_id=p.user_id AND nr.room_key='court:chat' AND nr.last_message_id>=m.seq))`;args=[actorId,start];
  }else if(path==='/court/audiences'||/^\/court\/audiences\/ca_[a-f0-9]{32}\/replies$/.test(path)){
-  source=`p.chat=1 AND EXISTS(SELECT 1 FROM court_audience_messages m JOIN court_audience_threads t ON t.id=m.thread_id WHERE m.author_id=? AND m.created_at>=? AND m.author_id<>p.user_id AND (t.requester_id=p.user_id OR p.user_id=COALESCE((SELECT value FROM settings WHERE key='adminUserId'),'') OR EXISTS(SELECT 1 FROM staff_members sm WHERE sm.user_id=p.user_id) OR EXISTS(SELECT 1 FROM court_retained_memberships cm WHERE cm.user_id=p.user_id) OR EXISTS(SELECT 1 FROM court_regent r WHERE r.user_id=p.user_id)))`;args=[actorId,start];
+  source=`p.chat=1 AND EXISTS(SELECT 1 FROM court_audience_messages m JOIN court_audience_threads t ON t.id=m.thread_id WHERE m.author_id=? AND m.created_at>=? AND m.author_id<>p.user_id AND (t.requester_id=p.user_id OR p.user_id=COALESCE((SELECT value FROM settings WHERE key='adminUserId'),'') OR EXISTS(SELECT 1 FROM secondary_operator_state so WHERE so.user_id=p.user_id) OR EXISTS(SELECT 1 FROM staff_members sm WHERE sm.user_id=p.user_id) OR EXISTS(SELECT 1 FROM court_retained_memberships cm WHERE cm.user_id=p.user_id) OR EXISTS(SELECT 1 FROM court_regent r WHERE r.user_id=p.user_id)))`;args=[actorId,start];
  }else if(/^\/(?:friends\/(?:request|respond)|alliance\/(?:apply|invite|membership|treasury\/(?:request|approve))|trades(?:\/tr_[a-f0-9]{32}\/(?:accept|reject|cancel))?|court\/negotiations(?:\/cn_[a-f0-9]{32}\/(?:counter|accept|reject|cancel))?|admin\/court\/(?:leader|succession\/csn_[a-f0-9]{32}\/approve))$/.test(path)){
   source=`p.chat=1 AND EXISTS(SELECT 1 FROM notification_social_events n WHERE n.actor_id=? AND n.created_at>=? AND n.user_id=p.user_id AND n.push_eligible=1 AND n.read_at IS NULL AND n.expires_at>? AND ${socialNotificationAccess()})`;args=[actorId,start,now];
  }else return{ok:true,sent:0,checked:0};
