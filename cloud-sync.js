@@ -268,7 +268,7 @@ function makeDevice(){
 function create(options={}){
  const device={...(options.device||makeDevice())},deviceStem=device.id.slice(0,36),now=options.now||(()=>Date.now()),hidden=options.hidden||(()=>Boolean(global.document?.hidden)),online=options.online||(()=>global.navigator?.onLine!==false),bridge=options.bridge||(()=>global.SengokuBridge),storage=options.storage||global.localStorage;
  const later=options.setTimeout||global.setTimeout.bind(global),cancel=options.clearTimeout||global.clearTimeout.bind(global);
- const listeners=new Set();let session=null,generation=0,queue=Promise.resolve(),initialized=false,applying=false,dirty=false,ack='',revision=0,leaseDeadline=0,lastLeaseAt=0,refreshPending=null,attempt=null,banned=false,banMessage='',accessRefreshPending=false;
+ const listeners=new Set(),pollHolds=new Set();let session=null,generation=0,queue=Promise.resolve(),initialized=false,applying=false,dirty=false,ack='',revision=0,leaseDeadline=0,lastLeaseAt=0,refreshPending=null,attempt=null,banned=false,banMessage='',accessRefreshPending=false,pollSequence=0;
  let pollTimer=null,saveTimer=null,presenceTimer=null,expiryTimer=null,branchAuthoritySnapshot=null,branchCorrectionPending=null,maintenanceAuthoritySnapshot=null,courtEstateProjectionSnapshot=null,expulsion=null;
  let status={linked:false,ready:true,writable:true,banned:false,reason:'local',message:'',revision:0,updatedAt:null,leaseExpiresAt:null,writerDeviceName:null,deviceName:device.name};
  const valid=g=>Boolean(session&&g===generation);
@@ -302,18 +302,19 @@ function create(options={}){
   bridge()?.setSyncAccess?.({...status});
   for(const fn of listeners){try{fn({...status});}catch(_){}}
  }
- function clearTimers(){for(const t of [pollTimer,saveTimer,presenceTimer,expiryTimer])if(t!==null)cancel(t);pollTimer=saveTimer=presenceTimer=expiryTimer=null;}
+ function clearPoll(){if(pollTimer!==null)cancel(pollTimer);pollTimer=null;pollSequence++;}
+ function clearTimers(){clearPoll();for(const t of [saveTimer,presenceTimer,expiryTimer])if(t!==null)cancel(t);saveTimer=presenceTimer=expiryTimer=null;}
  function suspendAccount({playerId,message}={}){
   if(!session||playerId!==undefined&&String(playerId)!==String(session.id))return false;
   const changed=!banned;
-  if(changed){checkpoint();generation++;queue=Promise.resolve();refreshPending=null;initialized=false;applying=false;attempt=null;}
+  if(changed){checkpoint();generation++;pollHolds.clear();queue=Promise.resolve();refreshPending=null;initialized=false;applying=false;attempt=null;}
   banned=true;accessRefreshPending=false;banMessage=message||'この領主は利用を停止されています。解除後に接続を再確認してください。';leaseDeadline=0;clearTimers();emit();roleAccess({},true);
   if(changed)session.onUser?.({id:session.id,isBanned:true,isAdmin:false,isStaff:false,isDeputy:false});
   schedulePoll();return true;
  }
  function invalidateAccountAccess({playerId,message}={}){
   if(!session||playerId!==undefined&&String(playerId)!==String(session.id))return false;
-  checkpoint();generation++;queue=Promise.resolve();refreshPending=null;initialized=false;applying=false;attempt=null;leaseDeadline=0;accessRefreshPending=true;clearTimers();roleAccess({},true);session?.onUser?.(null);
+  checkpoint();generation++;pollHolds.clear();queue=Promise.resolve();refreshPending=null;initialized=false;applying=false;attempt=null;leaseDeadline=0;accessRefreshPending=true;clearTimers();roleAccess({},true);session?.onUser?.(null);
   emit({linked:true,ready:false,writable:false,reason:'access-changed',message:message||'領主の利用状態が更新されました。最新の接続状態を確認しています。',leaseExpiresAt:null});schedulePoll();return true;
  }
  function roleAccess(user={},pending=false,entitlements=null){if(pending){branchAuthoritySnapshot=null;branchCorrectionPending=null;maintenanceAuthoritySnapshot=null;courtEstateProjectionSnapshot=null;}const current=bridge(),roles={isAdmin:user.isAdmin===true,isStaff:user.isStaff===true&&user.isAdmin!==true,isDeputy:user.isDeputy===true&&user.isAdmin!==true&&user.isStaff!==true,isSento:!pending&&entitlements?.sentoGosho===true,pending};if(current?.setRoleAccess)current.setRoleAccess(roles);else current?.setAdminAccess?.(roles.isAdmin);}
@@ -405,7 +406,16 @@ function create(options={}){
   const awaitingStart=bridge()?.hasStarted?.()===false,reason=!online()?'offline':hidden()?'hidden':rolePending()?'auth':writable?(awaitingStart?'awaiting-start':'writer'):'follower';
   emit({linked:true,ready:initialized,writable,revision,reason,awaitingStart,leaseExpiresAt:leaseDeadline?new Date(leaseDeadline).toISOString():null,message:reason==='offline'?'通信が戻ると共通時刻までの進行を反映します。':reason==='hidden'?'この画面を開くと同期を再開します。':reason==='auth'?'領主の権限を確認しています。確認が終わるまで操作と保存を待機しています。':reason==='awaiting-start'?(expulsion?'管理操作により拠点から追放されました。入城する城を選び直してください。':'開始する城を選ぶと、この領主の進行を保存します。'):writable?'':`${status.writerDeviceName||'別の端末'}の進行を自動で反映しています。`});
  }
- function schedulePoll(){if(pollTimer!==null)cancel(pollTimer);pollTimer=null;const g=generation;if(session&&!hidden())pollTimer=later(()=>{pollTimer=null;if(valid(g))refresh();},banned?30000:5000);}
+ function schedulePoll(){clearPoll();const g=generation,sequence=pollSequence;if(session&&!hidden()&&!pollHolds.size)pollTimer=later(()=>{if(sequence!==pollSequence||!valid(g)||pollHolds.size)return;pollTimer=null;refresh();},banned?30000:5000);}
+ function pausePolling(){
+  // Keep a command's receipt ahead of new periodic reads. Existing work still
+  // drains through the normal queue before the caller's explicit flush. Lease
+  // expiry, visibility/connection recovery and explicit refresh remain active;
+  // pausing a poll must never extend authority or prevent safety reconciliation.
+  if(!session||banned||accessRefreshPending)return()=>{};
+  const g=generation,hold={};let released=false;pollHolds.add(hold);clearPoll();
+  return()=>{if(released)return;released=true;if(valid(g)&&pollHolds.delete(hold)&&!pollHolds.size)schedulePoll();};
+ }
  function enqueue(work){const g=generation;const task=queue.catch(()=>{}).then(()=>valid(g)?work(g):undefined);queue=task.catch(()=>{});return task;}
  async function request(g,route,opts={}){
   if(!valid(g))return null;if(banned&&!((opts.method||'GET')==='GET'&&route.startsWith('/sync?')))return null;
@@ -570,7 +580,7 @@ function create(options={}){
   if(!hidden()){presence(true);schedulePresence();return refresh();}access();return Promise.resolve({ok:false,hidden:true});
  }
  function stop({pending=false}={}){
-  checkpoint();const previous=banned?null:session;generation++;session=null;clearTimers();queue=Promise.resolve();refreshPending=null;initialized=false;applying=false;dirty=false;ack='';revision=0;leaseDeadline=0;banned=false;banMessage='';accessRefreshPending=false;branchAuthoritySnapshot=null;branchCorrectionPending=null;maintenanceAuthoritySnapshot=null;courtEstateProjectionSnapshot=null;
+  checkpoint();const previous=banned?null:session;generation++;pollHolds.clear();session=null;clearTimers();queue=Promise.resolve();refreshPending=null;initialized=false;applying=false;dirty=false;ack='';revision=0;leaseDeadline=0;banned=false;banMessage='';accessRefreshPending=false;branchAuthoritySnapshot=null;branchCorrectionPending=null;maintenanceAuthoritySnapshot=null;courtEstateProjectionSnapshot=null;
   expulsion=null;emit({linked:pending,ready:!pending,writable:!pending,reason:pending?'initializing':'local',message:pending?'領主と最新の保存を確認しています…':'',revision:0,updatedAt:null,leaseExpiresAt:null,writerDeviceName:null});roleAccess({},pending);
   if(previous){for(const [route,data]of [['/presence',{deviceId:device.id,deviceName:device.name,online:false}],['/sync/release',{deviceId:device.id}]]){try{Promise.resolve(previous.request(route,{method:'POST',data,background:true,keepalive:true})).catch(()=>{});}catch(_){}}}
  }
@@ -606,7 +616,7 @@ function create(options={}){
   // timestamp. Let the normal reader verify/renew authority in that case.
   if(reason==='map-troop-recall'&&leaseDeadline<=now())return{ok:false,leaseExpired:true};
   const ok=await snapshot(result,g,{force:true,reason});if(ok)schedulePoll();return{ok};});}
- return{start,stop,refresh,acceptSnapshot,observeBranchSnapshot,suspendAccount,invalidateAccountAccess,takeOver:()=>refresh({takeOver:true}),flush,notifySave,visibilityChanged,connectionChanged,pageHidden,setDeviceName,getStatus:()=>({...status}),getDevice:()=>({...device}),subscribe:fn=>{listeners.add(fn);fn({...status});return()=>listeners.delete(fn);}};
+ return{start,stop,refresh,pausePolling,acceptSnapshot,observeBranchSnapshot,suspendAccount,invalidateAccountAccess,takeOver:()=>refresh({takeOver:true}),flush,notifySave,visibilityChanged,connectionChanged,pageHidden,setDeviceName,getStatus:()=>({...status}),getDevice:()=>({...device}),subscribe:fn=>{listeners.add(fn);fn({...status});return()=>listeners.delete(fn);}};
 }
 const sync=create();sync.create=create;sync.fingerprint=fingerprint;global.SengokuCloudSync=sync;
 global.addEventListener?.('sengoku:game-saved',()=>sync.notifySave());

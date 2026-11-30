@@ -811,7 +811,11 @@
         clearPending();verifyGuild();verifyStaff();const march=window.SengokuTravelUI?.commandMarch(result,pendingRecord.requestId);if(march)window.SengokuTravelUI?.record(march);return isCourtNoble||isCourtNegotiation||isRelease||isRoaming||isCovert||isGovernance||isCourtEstate?{...result,effectiveRequestId:pendingRecord.requestId}:result;
       }catch(error){if(isGovernance&&!received&&!pendingRecord?.committed&&['INSEI_ONMYOJI_HOLDER_REQUIRED','INSEI_ONMYOJI_CHANGED','INSEI_ONMYOJI_TARGET_CHANGED','INSEI_ONMYOJI_SHORTAGE','INSEI_ONMYOJI_CAP','INSEI_TAX_HOLDER_REQUIRED','INSEI_TAX_CHANGED','INSEI_TAX_QUOTE_CHANGED','INSEI_TAX_CAP','INSEI_TAX_EMPTY','INSEI_HOLDER_REQUIRED','INSEI_CHANGED','INSEI_REFRESH_REQUIRED','INSEI_QUOTE_CHANGED','INSEI_PROGRESS_OVERFLOW','INSEI_RULES_CHANGED','INSEI_RULES_QUOTE_CHANGED','INSEI_RULES_SELECTED','INSEI_RULES_UNRESOLVED','INSEI_DAY_CHANGED','INSEI_POLICY_SELECTED','INSEI_POLICY_LIMIT','INSEI_SHORTAGE','INSEI_CLAIMED','INSEI_REWARD_CAP','INSEI_AUTHORITY_CAP'].includes(error.code)&&error.retryable!==true)clearPending();if(isCourtNoble&&!received&&!pendingRecord?.committed&&['COURT_NOBLE_ACCESS_REQUIRED','COURT_NOBLE_OWNED','COURT_NOBLE_SHORTAGE','COURT_NOBLE_MEMBER_REQUIRED','COURT_NOBLE_ACCESS_CHANGED','COURT_NOBLE_ALREADY_OWNED','COURT_MEMBERSHIP_REQUIRED'].includes(error.code)&&error.retryable!==true)clearPending();if(isCourtEstate&&!received&&!pendingRecord?.committed&&['COURT_ESTATE_REQUIRED','COURT_ESTATE_ACCESS_CHANGED'].includes(error.code)&&error.retryable!==true)clearPending();if(!received&&!pendingRecord?.committed&&(value.route!=='/insei/onmyoji'||['INVALID_INPUT','REQUEST_ID_REUSED'].includes(error.code))&&error.status&&error.status<500&&(!(isCovert||isRoaming||isCourtNegotiation||isRelease||isBranch||isCampaign||isRewards||isGovernance||isCourtEstate||isCourtNoble)||![401,403,408,429].includes(Number(error.status))&&error.retryable!==true&&!['COURT_NEGOTIATION_SYNC_REQUIRED','COURT_NEGOTIATION_IDENTITY_REQUIRED','MARCH_SYNC_REQUIRED','MARCH_IDENTITY_REQUIRED','MARCH_CAMPAIGN_REQUIRED','BRANCH_SYNC_REQUIRED','BRANCH_IDENTITY_REQUIRED','BRANCH_CAMPAIGN_REQUIRED','COVERT_SYNC_REQUIRED','COVERT_IDENTITY_REQUIRED','COVERT_CAMPAIGN_REQUIRED','ROAMING_SYNC_REQUIRED','ROAMING_IDENTITY_REQUIRED','ROAMING_CAMPAIGN_REQUIRED','STALE_IDENTITY'].includes(error.code)))clearPending();if(sent&&String(social.getUser?.()?.id)===String(user.id))try{await sync.refresh();}catch(_){}throw error;}
     }
+    let resumePolling;
     try{
+      // Drain an existing sync before sending, then keep periodic reads from
+      // entering the queue ahead of the recall's already committed response.
+      if(route==='/branches/recall-all-map-troops')resumePolling=sync.pausePolling?.();
       const flushed=await sync.flush();if(!flushed?.ok||!sync.getStatus().writable)throw Error('最新の進行を同期できませんでした。もう一度お試しください。');
       verifyIdentity();verifyGuild();verifyStaff();
       if(isAttack||isBranch||isCampaign){
@@ -822,7 +826,7 @@
         for(const record of pending){await performOperation(savedOperation(record),record.requestId);verifyIdentity();}
       }
       return await performOperation(operation,payload?.requestId);
-    }finally{fieldActionPending=false;refreshLiveControls();window.SengokuTravelUI?.refresh();queueWorldProgress();}
+    }finally{resumePolling?.();fieldActionPending=false;refreshLiveControls();window.SengokuTravelUI?.refresh();queueWorldProgress();}
   }
   async function departCampaign(kind,targetId,tactic,troops,{allowStrategy=false,requestId,sourceCastleId}={}){
     if(!['castle','branch'].includes(kind))return{ok:false,message:'出陣先を確認してください。'};
