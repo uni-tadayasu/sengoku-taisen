@@ -12,6 +12,7 @@ const BY_ID=Object.fromEntries(NOBLE_HOUSES.map(house=>[house.id,house]));
 export const MUROMACHI_HOUSE_ID='kujo';
 // The current appointment supplies a public house, not a permanent ancestry
 // change. The database's original family and imperial house remain untouched.
+const MUROMACHI_ORIGINAL_CLAN='天皇家';
 const muromachiHouse=user=>user.is_secondary_operator===1||user.is_secondary_operator===true;
 const REQUIREMENT=Object.freeze({officeId:'sadaijin',officeName:'左大臣',minMerit:2000});
 const GATE='EXISTS(SELECT 1 FROM court_lineage_requests WHERE actor_id=? AND request_id=? AND commit_token=?)';
@@ -45,7 +46,7 @@ export function courtHouseId(value,fail){
 export function publicCourtLineage(user){
  const fixed=muromachiHouse(user),house=BY_ID[fixed?MUROMACHI_HOUSE_ID:user.court_house_id],isMember=member(user),imperial=isCourtImperialFamily(user);
  if(!house&&!isMember&&!imperial)return null;
- return{class:imperial?'imperial':'kuge',houseId:house?.id||null,houseName:house?.name||null,imperialHouseName:house&&!fixed?user.imperial_house_name||null:null,originalClan:house?user.court_original_clan||null:null,needsHouseSelection:isMember&&!house};
+ return{class:imperial?'imperial':'kuge',houseId:house?.id||null,houseName:house?.name||null,imperialHouseName:house&&!fixed?user.imperial_house_name||null:null,originalClan:fixed?MUROMACHI_ORIGINAL_CLAN:house?user.court_original_clan||null:null,needsHouseSelection:isMember&&!house};
 }
 export function courtHouseMembershipGuard(userId,houseId){
  return{sql:'(NOT EXISTS(SELECT 1 FROM court_lineages WHERE user_id=?) OR EXISTS(SELECT 1 FROM court_lineages WHERE user_id=? AND house_id=?))',args:[userId,userId,houseId]};

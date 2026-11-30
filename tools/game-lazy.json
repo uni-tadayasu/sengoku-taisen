@@ -3,7 +3,12 @@
   "shogunate-governance.css",
   "insei.js",
   "insei.css",
+  "muromachi-tax.js",
+  "muromachi-tax.css",
   "interim-abdication.js",
   "interim-abdication.css",
-  "moderation.js"
+  "moderation.js",
+  "premium-admin.js",
+  "promotion-admin.js",
+  "court-event-room.js"
 ]

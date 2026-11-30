@@ -170,13 +170,13 @@
 
 効果の施行時刻は確認済みの共通時計区間より後へ進めます。生産は境界を分割して計算し、支払い済みの工事・研究・募兵に新しい費用を遡及しません。無料指定は対象の資源費をゼロにしますが、育成条件・必要時間・兵の上限等は既存のままです。主なエラーは既存の院政エラーに加え `409 INSEI_RULES_UNRESOLVED` です。追加移行 `0072_insei_free_text_rules` は `insei_world_rule_plans` と `insei_interpretation_requests` を追加し、既存の保存やv1施行履歴を変更しません。
 
-## 法皇の全国徴税（v5.34.0）
+## 法皇・室町殿の上皇の全国徴税（v5.59.0）
 
-`GET /insei/tax?ratePercent=10&resource=all` は、現在の法皇本人に徴税の見積と最近30件の徴税履歴を返します。税率は整数1〜100、資産は `all|gold|rice|wood|stone|magatama` です。省略時は10％・全資産を使い、未知・重複クエリを拒否します。上皇を含むほかの領主には `available:false` と理由だけを返し、対象の集計・本人資産・履歴・見積トークンを公開しません。
+`GET /insei/tax?ratePercent=10&resource=all` は、現在の法皇本人または現任サブサブ運営として任命された室町殿の上皇本人に徴税の見積と最近30件の徴税履歴を返します。税率は整数1〜100、資産は `all|gold|rice|wood|stone|magatama` です。省略時は10％・全資産を使い、未知・重複クエリを拒否します。室町殿の任命を持たない退位上皇・元任命者を含むほかの領主には `available:false` と理由だけを返し、対象の集計・本人資産・履歴・見積トークンを公開しません。上皇への徴税権限の追加は、ほかの院政APIの利用権限を変更しません。
 
-応答は `{ok:true,tax:{version:1,available,canCollect,reason,holder,serverNow,ratePercent,resource,targetCount,chargedCount,totals,resources,capacity,quoteToken,history}}` です。`holder` は院政の保持者DTOと同形、`totals`・`resources`・`capacity` は5資産すべての整数を持ちます。`targetCount` は本人以外の有効な保存を持つ領主数、`chargedCount` は選択した税率で1以上を納める領主数です。対象にオンライン状態・通常の役職・拠点による除外を設けません。未保存・無効な保存・BAN中・追放手続中のアカウントは対象外です。個人別の納税額や他人の保存内容は返しません。
+応答は `{ok:true,tax:{version:1,available,canCollect,reason,holder,serverNow,ratePercent,resource,targetCount,chargedCount,totals,resources,capacity,quoteToken,history}}` です。`holder` は院政の保持者DTOと同形で、室町殿の上皇の場合は `kind:'retired-emperor'`・`title:'上皇'`・`successionId:secondary_operator_state.term_id` です。同時在位の法皇と上皇は、それぞれ本人の資格と履歴を使います。`totals`・`resources`・`capacity` は5資産すべての整数を持ちます。`targetCount` は本人以外の有効な保存を持つ領主数、`chargedCount` は選択した税率で1以上を納める領主数です。対象にオンライン状態・役職・拠点による除外を設けず、運営・副運営・法皇・室町殿の上皇も、徴税者本人でなければ対象です。未保存・無効な保存・BAN中・追放手続中のアカウントは対象外です。個人別の納税額や他人の保存内容は返しません。
 
-画面の合計は見込額です。確認は「指定した税率を実行時の保存済み資産へ適用すること」に対して行い、対象者の通常の自動保存で確認自体を無効にしません。`quoteToken` は法皇本人・退位記録・税率・資産の選択と契約に結び付けます。POSTは最新の資産から再計算し、領主・資産ごとに `floor(資産 × 税率 / 100)` を徴収します。今回の徴収額の全額が法皇の各所持上限1億へ収まらない場合は、全員の資産を保持して `INSEI_TAX_CAP` を返します。
+画面の合計は見込額です。確認は「指定した税率を実行時の保存済み資産へ適用すること」に対して行い、対象者の通常の自動保存で確認自体を無効にしません。`quoteToken` は徴税者本人・退位記録または室町殿の任期・税率・資産の選択と契約に結び付けます。POSTは最新の資産から再計算し、領主・資産ごとに `floor(資産 × 税率 / 100)` を徴収します。今回の徴収額の全額が受取人の各所持上限1億へ収まらない場合は、全員の資産を保持して `INSEI_TAX_CAP` を返します。
 
 `POST /insei/tax` は次の項目だけを受け付けます。
 
@@ -186,7 +186,7 @@
   "ratePercent": 10,
   "resource": "all",
   "quoteToken": "<GETで返された64桁の見積トークン>",
-  "successionId": "<現在の退位記録>",
+  "successionId": "<現在の退位記録または室町殿の任期>",
   "requestId": "<徴税ごとに一意な受付番号>",
   "deviceId": "<操作端末>",
   "expectedRevision": 1,
@@ -194,11 +194,15 @@
 }
 ```
 
-現在の法皇、同じ退位記録、アカウント資格、writer端末とlease、本人の保存revision、共通時計を照合します。POSTで計算した対象者全員の集合・保存revision・資産を確定時にも検証し、途中変更では資産を移動しません。受付記録、法皇の加算、各納税者の同額減算と保存revisionをD1の単一batchで確定します。対象セーブの兵・武将・育成・経過時間・収入の端数は保持します。納税記録は本人のゲーム履歴へ追加します。対象者が古い保存をアップロードすると、既存の同期競合処理でサーバーの確定済み資産を再取得します。
+法皇の場合は従来の現任法皇・退位記録、室町殿の場合は現任者のuser ID・term ID・任命revisionを検証します。両者ともアカウント資格、writer端末とlease、本人の保存revision、共通時計を照合します。POSTで計算した対象者全員の集合・保存revision・資産を確定時にも検証し、途中変更では資産を移動しません。受付記録、受取人の加算、各納税者の同額減算と保存revisionをD1の単一batchで確定します。対象セーブの兵・武将・育成・経過時間・収入の端数は保持します。納税記録は本人のゲーム履歴へ徴税者の称号（法皇または上皇）とともに追加します。公開実績は法皇なら仙洞御所、上皇なら室町殿からの実施として記録します。対象者が古い保存をアップロードすると、既存の同期競合処理でサーバーの確定済み資産を再取得します。
 
 成功応答は通常の同期snapshotに `tax`・`receipt`・`idempotent` を加えた形です。`receipt` は `{contractVersion:1,id,kind:'tax',name:'全国徴税',ratePercent,resource,targetCount,chargedCount,totals,at,successionId}` で、実際の徴収額を示します。同じ `requestId` と同じ内容の再送は記録済みの結果を返し、追加徴税しません。受付番号の使い回しで内容を変えると `REQUEST_ID_REUSED` です。新しい確認と受付番号による繰り返し実行に、日次・累計回数・徴税固有の待ち時間はありません。
 
-主なエラーは `403 INSEI_TAX_HOLDER_REQUIRED`、`409 INSEI_TAX_CHANGED`、`409 INSEI_TAX_QUOTE_CHANGED`、`409 INSEI_TAX_CAP`、`409 INSEI_TAX_EMPTY` と、既存の同期・入力エラーです。追加移行 `0071_insei_taxation` は独立した `insei_tax_requests` と履歴indexだけを追加します。既存院政の受付・履歴契約は変更せず、配備自体による徴税もありません。
+受付済み結果の照会はwriterの検証より先に行うため、通常のアカウント利用資格が保たれていれば、解任後や別端末からも同じ確認内容の再送で元のreceiptを回復できます。返されるsnapshotは現在の保存です。クライアントは確認時の保存revisionも保持し、結果未確認のまま戦役が変わった場合はその旧revisionで再送します。成立済みならreceiptだけを再取得し、未成立ならrevision不一致で拒否するため、以前の確認を新しい戦役へ自動で適用しません。
+
+受付済みの徴税についてsnapshotの構築や最後の権限検証に失敗した場合は、`503 INSEI_TAX_RESULT_PENDING` を返します。クライアントは未成立として扱わず、元のrequest IDと確認内容を維持して結果を再確認します。権限変更で古くなった非公開情報はエラー応答へ含めません。
+
+主なエラーは `403 INSEI_TAX_HOLDER_REQUIRED`、`409 INSEI_TAX_CHANGED`、`409 INSEI_TAX_QUOTE_CHANGED`、`409 INSEI_TAX_CAP`、`409 INSEI_TAX_EMPTY` と、既存の同期・入力エラーです。既存移行 `0071_insei_taxation` の独立した `insei_tax_requests` と履歴indexを共用し、v5.59.0の権限追加に新しいmigrationはありません。既存院政の受付・履歴契約は変更せず、配備自体による徴税もありません。対象者に人数の固定上限は設けません。対象全件の保存情報を同時に検証するため、D1実環境のデータサイズ・処理時間の上限を超える規模での成功は保証しません。処理を分割して一部の領主だけを徴税することはありません。
 
 ## 仙洞御所の施設と御触書（v5.34.0）
 

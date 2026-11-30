@@ -1900,7 +1900,14 @@
     buildingCatalog(){return this.isMuromachiDomestic()?MUROMACHI_BUILDINGS:this.isSentoDomestic()?SENTO_BUILDINGS:BUILDINGS;}
     buildingMax(id){return this.isImperialDomestic()?(id===undefined||this._domesticFacilitySet().has(id)?Infinity:0):32;}
     buildingLevel(id){return Math.min((this.isImperialDomestic()?this._domesticDevelopment().buildings:this.state.buildings)[id]||0,this.buildingMax(id));}
-    troopCapacity(){const buildings=this.effectiveBuildings(),extra=EXTRA_FACILITIES.filter(b=>b.category==='military').reduce((a,b)=>a+buildings[b.id]*b.capacity*this._governorBonus(b.id),0);return Math.min(ASSET_CAP,Math.floor((1000+buildings.barracks*2000+buildings.keep*500+(this.ownedCastleIds().filter(id=>id!==RETIRED_BASE_ID).length+(this._courtEstateLevelAt()>0?1:0)+homeRetainerCount(this.state)*RETAINER_SHARE)*INITIAL_CASTLE.capacity+extra)*this._governorBonus('barracks'))+this.branchFacilityBonuses().capacity);}
+    troopCapacity(){
+      const buildings=this.effectiveBuildings(),facilities=EXTRA_FACILITIES.filter(b=>b.category==='military');
+      // One capacity read shares its rank lookup across the active military
+      // governors. Later reads see reassignment, new ranks and role changes.
+      const governors=this._governorViews(this.state.governors,['barracks',...facilities.filter(b=>buildings[b.id]>0).map(b=>b.id)]);
+      const extra=facilities.reduce((a,b)=>a+buildings[b.id]*b.capacity*this._governorBonus(b.id,governors),0);
+      return Math.min(ASSET_CAP,Math.floor((1000+buildings.barracks*2000+buildings.keep*500+(this.ownedCastleIds().filter(id=>id!==RETIRED_BASE_ID).length+(this._courtEstateLevelAt()>0?1:0)+homeRetainerCount(this.state)*RETAINER_SHARE)*INITIAL_CASTLE.capacity+extra)*this._governorBonus('barracks',governors))+this.branchFacilityBonuses().capacity);
+    }
     log(text,kind='info'){this.state.log.unshift({turn:this.state.turn,text,kind});this.state.log=this.state.log.slice(0,160);}
     random(){const ctx=MARCH_CONTEXT.get(this);if(ctx){let x=ctx.seed>>>0;x^=x<<13;x^=x>>>17;x^=x<<5;ctx.seed=x>>>0;return(ctx.seed>>>0)/4294967296;}let x=this.state.seed>>>0;x^=x<<13;x^=x>>>17;x^=x<<5;this.state.seed=x>>>0;return(this.state.seed>>>0)/4294967296;}
     _guard(){if(this.isStaff&&!STAFF_VIEW.get(this))return fail('京都御所の共同拠点を確認しています。');if(this.state.gameOver)return fail('本拠を失いました。新しい物語を始めてください。');if(!MARCH_CONTEXT.has(this)&&this.state.command<1)return fail('指示を使い切りました。1倍速では20秒ごとに1回復します。');return null;}
@@ -1987,9 +1994,20 @@
       return RANKS.includes(rank)?{politics:clamp(base.politics+RANK_BONUSES[rank],0,100),skill:base.skill}:null;
     }
     governorBonusFor(buildingId,officerId,officers){return governorBonusForCategory(BUILDING_BY_ID[buildingId]?.category,officers?officers.get(officerId):this._governorOfficer(officerId));}
-    _governorViews(assignments=this.state.governors){const variants=new Set(this.state.officerVariants);return new Map([...new Set(Object.values(assignments))].map(id=>[id,this._governorOfficer(id,variants)]));}
+    _governorViews(assignments=this.state.governors,buildingIds){
+      const ids=[...new Set(buildingIds?buildingIds.map(id=>assignments[id]).filter(Boolean):Object.values(assignments))];
+      if(!ids.length)return new Map();
+      const variants=new Set(this.state.officerVariants);
+      return new Map(ids.map(id=>[id,this._governorOfficer(id,variants)]));
+    }
     _governorBonus(id,officers,assignments=this.state.governors){return this.governorBonusFor(id,assignments[id],officers);}
-    _facilityEffect(category,officers,assignments=this.state.governors,buildings=this.effectiveBuildings()){return EXTRA_FACILITIES.filter(b=>b.category===category).reduce((a,b)=>a+buildings[b.id]*b.effect*this._governorBonus(b.id,officers,assignments),0);}
+    _facilityEffect(category,officers,assignments=this.state.governors,buildings=this.effectiveBuildings()){
+      const facilities=EXTRA_FACILITIES.filter(b=>b.category===category);
+      // Income already supplies a shared governor batch. Standalone military,
+      // research and diplomacy reads build only their own needed governor views.
+      officers=officers||this._governorViews(assignments,facilities.filter(b=>buildings[b.id]>0).map(b=>b.id));
+      return facilities.reduce((a,b)=>a+buildings[b.id]*b.effect*this._governorBonus(b.id,officers,assignments),0);
+    }
     buildingUnlock(id){const b=Object.hasOwn(BUILDING_BY_ID,id)?BUILDING_BY_ID[id]:null;if(!b)return{ok:false,requiredLevel:1,reason:'施設が見つかりません。'};if(this.isImperialDomestic()&&!this._domesticFacilitySet().has(id))return{ok:false,requiredLevel:b.requiredKeep,reason:this.isMuromachiDomestic()?'室町殿で普請できるのは専用の8施設です。':'仙洞御所で普請できるのは専用の12施設です。'};const requiredLevel=this.isImperialDomestic()?1:b.requiredKeep,ok=this.buildingLevel('keep')>=requiredLevel;return{ok,requiredLevel,reason:ok?'建設・増築できます。':`天守 Lv.${requiredLevel}が必要です。`};}
     governorDescription(id){const category=BUILDINGS.find(b=>b.id===id)?.category;const named={keep:'政治力に応じて武将の登用費用を軽減します。',barracks:'政治力に応じて兵数上限を増やし募兵費用を軽減します。',wall:'政治力に応じて本拠の防衛力を高めます。',academy:'政治力に応じて研究費用を軽減します。'};return named[id]||({gold:'政治力に応じてこの施設の金銭生産を増やします。',rice:'政治力に応じてこの施設の兵糧生産を増やします。',wood:'政治力に応じてこの施設の木材生産を増やします。',stone:'政治力に応じてこの施設の石材生産を増やします。',military:'政治力に応じてこの施設の攻撃力・兵数上限の効果を高めます。',defense:'政治力に応じてこの施設の防衛補正を高めます。',research:'政治力に応じてこの施設の研究費軽減を強化します。',diplomacy:'政治力に応じてこの施設の交渉・偵察・登用費軽減を強化します。'})[category]||'';}
     buildingSummary(id){const b=BUILDINGS.find(b=>b.id===id);if(!b)return'';const lv=this.buildingLevel(id);if(!lv)return'未建設';const gov=this._governorBonus(id),v=lv*b.effect*gov;if(!b.core){if(RESOURCES.includes(b.category))return`${({gold:'金銭',rice:'兵糧',wood:'木材',stone:'石材'})[b.category]} +${Math.floor(v).toLocaleString()} /月（技術補正前）`;if(b.category==='military')return`攻撃 +${(v*100).toFixed(1)}%・兵数 +${Math.floor(lv*b.capacity*gov).toLocaleString()}`;if(b.category==='defense')return`領国防衛 +${(v*100).toFixed(1)}%`;if(b.category==='research')return`研究効率 +${(v*100).toFixed(1)}%`;return`交渉効率 +${(v*100).toFixed(1)}%`;}

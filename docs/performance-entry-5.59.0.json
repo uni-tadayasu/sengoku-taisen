@@ -1,0 +1,51 @@
+{
+  "release": "5.59.0",
+  "baselineRelease": "5.58.2",
+  "scope": "Initial entry bundles, excluding on-demand assets and media. Local raw bytes and Node gzip, not measured network transfer or load time.",
+  "before": {
+    "totalBytes": 4427214,
+    "totalGzipBytes": 1200919
+  },
+  "after": {
+    "entryBundles": [
+      {
+        "file": "game-layout.bundle.css",
+        "bytes": 1338456,
+        "gzipBytes": 269336
+      },
+      {
+        "file": "game-preferences.bundle.js",
+        "bytes": 8815,
+        "gzipBytes": 3033
+      },
+      {
+        "file": "game-core.bundle.js",
+        "bytes": 843987,
+        "gzipBytes": 271509
+      },
+      {
+        "file": "game-campaign.bundle.js",
+        "bytes": 853678,
+        "gzipBytes": 247887
+      },
+      {
+        "file": "game-interface.bundle.js",
+        "bytes": 598012,
+        "gzipBytes": 185614
+      },
+      {
+        "file": "game-community.bundle.js",
+        "bytes": 705809,
+        "gzipBytes": 201441
+      }
+    ],
+    "totalBytes": 4348757,
+    "totalGzipBytes": 1178820,
+    "rawBudget": 4350000,
+    "gzipBudget": 1180000
+  },
+  "reduction": {
+    "bytes": 78457,
+    "gzipBytes": 22099
+  }
+}

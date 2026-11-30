@@ -9,7 +9,7 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
 function fixture({contentType,cacheControl='',status=200}={}){
  const events={},records=new Map(),calls=[];let connected=true;
  const key=value=>typeof value==='string'?value:value.url;
- const caches={open:async()=>({match:async request=>records.get(key(request))?.clone(),put:async(request,response)=>records.set(key(request),response.clone())})};
+ const caches={keys:async()=>[],open:async()=>({match:async request=>records.get(key(request))?.clone(),put:async(request,response)=>records.set(key(request),response.clone())})};
  const self={location:{origin},registration:{scope,active:{}},addEventListener:(name,handler)=>events[name]=handler};
  vm.runInNewContext(source,{self,caches,URL,Headers,Request,Response,fetch:async(request,options)=>{
   if(!connected)throw Error('offline');
