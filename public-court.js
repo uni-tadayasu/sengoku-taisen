@@ -1,8 +1,8 @@
-/* Visible current court offices, separate from a player's evaluation rank. */
+/* Visible current court offices and relationship roles, separate from evaluation rank. */
 (function(global){
  'use strict';
- // Current offices are issued by the Kyoto court. The seal artwork is
- // purely presentational and never grants or infers an appointment.
+ // The server supplies current offices and the role of a Sento vassal.
+ // Seal artwork is presentational and never grants or infers an appointment.
  const OFFICES=Object.freeze({
   参議:{kind:'official',seal:'fan',art:'<path d="M3 9q9-9 18 0l-9 12Z M7 7l5 14 5-14 M12 5v16"/>'},
   中納言:{kind:'official',seal:'scroll',art:'<path d="M5 4h12a2 2 0 0 1 2 2v2h-4V6a2 2 0 0 1 2-2 M5 4a2 2 0 0 0-2 2v11h11a2 2 0 0 0 0 4H5a2 2 0 0 1-2-2 M15 8v7 M6 9h6 M6 12h5"/>'},
@@ -14,7 +14,8 @@
   天皇:{kind:'emperor',seal:'sun',art:'<circle cx="12" cy="12" r="4"/><path d="M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2"/>'},
   上皇:{kind:'retired-emperor',seal:'moon',lineOnly:true,art:'<circle cx="12" cy="12" r="9"/><path d="M15 5a7 7 0 1 0 4 11 7 7 0 0 1-4-11Z M7 20h10"/>'},
   法皇:{kind:'cloistered-emperor',seal:'lotus',lineOnly:true,art:'<circle cx="12" cy="12" r="10"/><path d="M12 5c-4 4-4 7 0 11 4-4 4-7 0-11Z M12 16c-5 0-8-4-7-7 4 0 7 3 7 7Z M12 16c5 0 8-4 7-7-4 0-7 3-7 7Z M6 19h12"/>'},
-  摂政:{kind:'regent',seal:'sceptre',lineOnly:true,art:'<path d="m12 2 4 5-4 5-4-5 4-5Z M12 12v9 M6 16h12 M8 21h8 M4 6l2 2 M20 6l-2 2"/>'}
+  摂政:{kind:'regent',seal:'sceptre',lineOnly:true,art:'<path d="m12 2 4 5-4 5-4-5 4-5Z M12 12v9 M6 16h12 M8 21h8 M4 6l2 2 M20 6l-2 2"/>'},
+  院司:{kind:'inji',seal:'inji',lineOnly:true,art:'<path d="M5 3h11l3 3v15H5Z M15 3v4h4 M8 10h8 M8 14h5 M8 18h3"/><circle cx="16" cy="17" r="2"/>'}
  });
  const HOUSES=Object.freeze({konoe:'近衛家',kujo:'九条家',ichijo:'一条家',nijo:'二条家',takatsukasa:'鷹司家'});
  // Family and social class are public presentation, separate from appointments.
@@ -38,7 +39,7 @@
  const relationName=value=>typeof value==='string'&&value.trim()&&Array.from(value).length<=80&&!/[\u0000-\u001f\u007f]/u.test(value)?value:null;
  function relations(player){
   const value=player?.courtRelations,self=playerId(player),seen=new Set();
-  const person=entry=>entry&&validId(entry.id)&&entry.id.startsWith('u_')&&entry.id!==self&&relationName(entry.name)?{id:entry.id,name:entry.name,clan:relationName(entry.clan),houseName:relationName(entry.houseName),imperialHouseName:relationName(entry.imperialHouseName)}:null;
+  const person=entry=>entry&&validId(entry.id)&&entry.id.startsWith('u_')&&entry.id!==self&&relationName(entry.name)?{id:entry.id,name:entry.name,clan:relationName(entry.clan),houseName:relationName(entry.houseName),imperialHouseName:relationName(entry.imperialHouseName),...(Object.hasOwn(entry,'courtOffice')?{courtOffice:normalize(entry.courtOffice)}:{})}:null;
   const suzerain=person(value?.suzerain),vassals=[];
   for(const entry of Array.isArray(value?.vassals)?value.vassals.slice(0,50):[]){const member=person(entry);if(member&&!seen.has(member.id)&&member.id!==suzerain?.id){seen.add(member.id);vassals.push(member);}}
   const vassalCount=Number.isSafeInteger(value?.vassalCount)&&value.vassalCount>=vassals.length?value.vassalCount:vassals.length;
@@ -46,7 +47,7 @@
  }
  function relationsMarkup(player){
   const value=relations(player);if(!value.suzerain&&!value.vassalCount)return '';
-  const linked=entry=>`<button type="button" class="lord-profile-name" data-public-profile="${escape(entry.id)}" aria-label="${escape(entry.name)}の公開プロフィールを見る">${escape(entry.name)}</button>`;
+  const linked=entry=>`<button type="button" class="lord-profile-name" data-public-profile="${escape(entry.id)}" aria-label="${escape(entry.name)}の公開プロフィールを見る">${escape(entry.name)}</button>${slot(entry)}`;
   const lord=value.suzerain,house=lord&&(lord.imperialHouseName||lord.houseName||lord.clan);
   return `<section class="lord-public-relations" aria-label="領主同士の主従関係"><h3>主従関係</h3>${lord?`<p>主君：${linked(lord)}${house?' · '+escape(house):''}</p>`:''}${value.vassalCount?`<p>支配下の領主：${value.vassalCount.toLocaleString('ja-JP')}人</p><ul>${value.vassals.map(member=>`<li>${linked(member)}${member.clan?' · '+escape(member.clan):''}</li>`).join('')}</ul>${value.vassalCount>value.vassals.length?'<p>このプロフィールには最大50人を表示しています。</p>':''}`:''}</section>`;
  }
@@ -57,11 +58,13 @@
   const primary=normalizeOffice(value);if(!primary)return null;
   const appointed=normalizeOffice(value.appointedOffice);
   if(jurisdiction(primary)!=='external'&&jurisdiction(appointed)==='external'&&appointer(appointed))primary.appointedOffice=appointed;
+  const vassal=normalizeOffice(value.vassalOffice);
+  if(primary.kind!=='inji'&&vassal?.kind==='inji')primary.vassalOffice=vassal;
   return primary;
  }
  const designation=value=>jurisdiction(value)==='kyoto'?'正式官職':jurisdiction(value)==='external'?'任命官職':'';
  const description=value=>jurisdiction(value)==='kyoto'?'京都御所の正式官職':jurisdiction(value)==='external'?(appointer(value)?'法皇による任命官職':'太政大臣による任命官職'):'役職';
- const offices=value=>value?[value,...(value.appointedOffice?[value.appointedOffice]:[])]:[];
+ const offices=value=>value?[value,...(value.appointedOffice?[value.appointedOffice]:[]),...(value.vassalOffice?[value.vassalOffice]:[])]:[];
  const officeText=value=>offices(value).map(office=>office.title+(designation(office)?'（'+description(office)+'）':'')).join(' · ');
  const FIELDS=[['playerId','playerCourtOffice'],['ownerId','ownerCourtOffice'],['authorId','authorCourtOffice'],['targetPlayerId','targetCourtOffice'],['attackerPlayerId','attackerCourtOffice'],['defenderPlayerId','defenderCourtOffice'],['actorPlayerId','actorCourtOffice'],['lordPlayerId','lordCourtOffice'],['previousLordPlayerId','previousLordCourtOffice']];
  const SKIP=new Set(['save','state','entitlements','staffBase','appearance','courtOffice']);

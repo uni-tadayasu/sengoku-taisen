@@ -1,6 +1,7 @@
 // Public offices are presentation data. Authority remains in the existing
 // account, staff-term and appointment guards; no role flag is projected here.
 import {COURT_OFFICES} from './court-offices.js';
+import {shogunateServiceAllowedSql} from './shogunate-independence.js';
 const statement=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const validId=value=>typeof value==='string'&&/^u_[A-Za-z0-9_]{1,96}$/.test(value);
 const SKIP=new Set(['save','state','entitlements','staffBase','appearance','courtOffice']);
@@ -54,10 +55,19 @@ export async function resolvePublicCourtOffices(db,payload,now=Date.now()){
    EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=u.id AND r.retired_at<=?) AS retired_emperor,
    EXISTS(SELECT 1 FROM court_retirement_holders c WHERE c.user_id=u.id AND c.ordained_at<=?) AS cloistered_emperor,
    EXISTS(SELECT 1 FROM court_regent g WHERE g.id=1 AND g.user_id=u.id AND g.appointed_at<=?
-    AND NOT EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=u.id)) AS regent
+    AND NOT EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=u.id)) AS regent,
+   EXISTS(SELECT 1 FROM court_vassals v WHERE v.vassal_id=u.id AND v.created_at<=?
+    AND NOT EXISTS(SELECT 1 FROM player_expulsions e WHERE e.user_id=v.vassal_id AND e.pending=1)
+    AND ${shogunateServiceAllowedSql('v.lord_id','v.vassal_id')}
+    AND v.lord_id=(SELECT r.user_id FROM court_retirement_holders r
+     WHERE r.kind IN ('retired-emperor','cloistered-emperor') AND r.retired_at<=?
+      AND (r.ordained_at IS NULL OR r.ordained_at<=?)
+      AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=r.user_id AND b.active=1)
+      AND NOT EXISTS(SELECT 1 FROM player_expulsions e WHERE e.user_id=r.user_id AND e.pending=1)
+     ORDER BY r.retired_at,r.user_id LIMIT 1)) AS inji
    FROM users u LEFT JOIN staff_members sm ON sm.user_id=u.id
    WHERE u.id IN (${page.map(()=>'?').join(',')})
-    AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=u.id AND b.active=1)`,now,now,now,now,now,now,...page));
+    AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=u.id AND b.active=1)`,now,now,now,now,now,now,now,now,now,...page));
  }
  // One ordered batch supplies a consistent snapshot for every visible label.
  const result=await db.batch(queries),offices=new Map();
@@ -76,7 +86,10 @@ export async function resolvePublicCourtOffices(db,payload,now=Date.now()){
     else if(cloistered)offices.set(row.id,{...primary,appointedOffice:appointed});
    }
   }
+  // Negotiated service derives this label from the current sovereign. It never
+  // replaces an appointment, writes a role, or grants any palace permissions.
+  if(row.inji){const office={title:'院司',kind:'inji'},primary=offices.get(row.id);offices.set(row.id,primary?{...primary,vassalOffice:office}:office);}
  }
- for(const ref of refs){const office=offices.get(ref.id);ref.value[ref.key]=office?{...office,...(office.appointedOffice?{appointedOffice:{...office.appointedOffice}}:{})}:null;}
+ for(const ref of refs){const office=offices.get(ref.id);ref.value[ref.key]=office?{...office,...(office.appointedOffice?{appointedOffice:{...office.appointedOffice}}:{}),...(office.vassalOffice?{vassalOffice:{...office.vassalOffice}}:{})}:null;}
  return payload;
 }

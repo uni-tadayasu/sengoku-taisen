@@ -26,4 +26,18 @@ for(const [name,rendered]of [['social',actualHelper('social.js','playerName',[pe
 const compoundMarker=field.markerAppearance({name:'名古屋城',displayTargetId:field.targetKey(person),players:[person]});assert(compoundMarker.label.includes('天皇 · 左大臣（法皇による任命官職）'));
 court.update({participants:[{sessionId,name:person.name,courtOffice:person.courtOffice}]});const compoundVoice=voice.markup({phase:'idle',context:{authenticated:true,guildId:'g_one'},rooms:{guild:{room:{name:'同盟'},participants:[{sessionId,name:person.name,muted:true}]}},peerStates:{},supported:true,busy:false},{channel:'guild'});assert(compoundVoice.includes('天皇'));assert(compoundVoice.includes('法皇による任命官職：左大臣'));assert(!compoundVoice.includes(person.id));
 count++;console.log('PASS actual social, letter, field, trade and voice surfaces preserve a royal identity plus the separate appointment');
+for(const office of [{title:'院司',kind:'inji'},{title:'左大臣',kind:'official',jurisdiction:'external',vassalOffice:{title:'院司',kind:'inji'}}]){
+ person.courtOffice=office;court.update({players:[person,{id:'u_lord',courtOffice:{title:'法皇',kind:'cloistered-emperor'}}]});
+ for(const [name,rendered]of [['social',actualHelper('social.js','playerName',[person.name,null,person.id])],['letters',actualHelper('letters.js','playerName',[person.name,null,null,person.id])],['field card',field.publicRow(person,{identity:{id:'u_reader'},rules:{}})],['field marker',field.castleAppearance(person,{marker:true})],['trade',actualHelper('trade.js','peerMarkup',[person])]]){
+  assert(rendered.includes('data-court-seal="inji"'),name+' displays the verified vassal role');
+  assert(rendered.includes('役職：院司'),name+' exposes its accessible title');
+  if(office.kind==='official')assert(rendered.includes('左大臣'),name+' preserves the existing appointment');
+ }
+ const marker=field.markerAppearance({name:'名古屋城',displayTargetId:field.targetKey(person),players:[person]});assert(marker.label.includes('院司'));
+ court.update({participants:[{sessionId,name:person.name,courtOffice:office}]});
+ const voiceRole=voice.markup({phase:'idle',context:{authenticated:true,guildId:'g_one'},rooms:{guild:{room:{name:'同盟'},participants:[{sessionId,name:person.name,muted:true}]}},peerStates:{},supported:true,busy:false},{channel:'guild'});
+ assert(voiceRole.includes('役職：院司'));assert(!voiceRole.includes(person.id));
+ assert.equal(court.text('u_lord'),'法皇','The vassal role must never be assigned to the suzerain');
+}
+count++;console.log('PASS Inji appears on real public name surfaces without replacing another office or labelling the suzerain');
 court.clear();assert(!actualHelper('social.js','playerName',[person.name,null,person.id]).includes('左大臣'));console.log(`${count} actual public name surface scenarios passed.`);

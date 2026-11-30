@@ -1,6 +1,7 @@
 /* Real engine checks for future income, affordable development and recruitment. */
 'use strict';
 const assert=require('node:assert/strict');
+const fs=require('node:fs');
 const {SengokuEngine:E,SENGOKU_DATA:D}=require('../engine.js');
 const {fixture,officers}=require('../tools/audit-economy.cjs');
 const copy=value=>JSON.parse(JSON.stringify(value)),load=game=>{const result=E.fromSave(game.exportSave(),officers,{maintenanceAuthority:game.getMaintenanceAuthority()});result._cpuTurn=()=>[];return result;};
@@ -11,23 +12,43 @@ test('ordinary starting production includes its current rank bonus and every led
  const game=fixture(),income=game.income();assert.deepEqual(income.net,{gold:530,rice:466,wood:197,stone:147});assert.equal(income.rankRiceBonus.baseRice,1070);assert.equal(income.rankRiceBonus.amount,21);assert.deepEqual(income.net,income.rawNet);assert.deepEqual(income.surplusAdjustment,{gold:0,rice:0,wood:0,stone:0});
  for(const level of [4,8,16,32]){const income=fixture(level).income();for(const key of D.resources){assert.equal(income.rawNet[key],income.gross[key]-income.troopUpkeep[key]-income.facilityUpkeep[key]);assert.equal(income.net[key],income.rawNet[key]-income.surplusAdjustment[key]);assert.equal(income[key],income.net[key]);assert(income.surplusAdjustment[key]>=0);assert.equal(income.grossRice,income.gross.rice);}}
 });
+test('all eight starting clans keep their established net income and maintenance costs',()=>{
+ for(const clan of D.clans){
+  const game=new E({clan:clan.name,officers,seed:4915}),state=copy(game.state),income=game.income();
+  assert.deepEqual(income.net,{gold:clan.name==='織田家'?640:530,rice:clan.name==='北条家'?629:466,wood:197,stone:147},clan.name);
+  assert.deepEqual(income.surplusAdjustment,{gold:0,rice:0,wood:0,stone:0});
+  assert.deepEqual(income.facilityUpkeep,{gold:26,rice:73,wood:13,stone:13});
+  assert.deepEqual(income.troopUpkeep,{gold:184,rice:552,wood:0,stone:0});
+  assert.deepEqual(game.state,state,'looking up the new rate does not alter earned balances');
+ }
+});
 test('the surplus curve has no threshold jump, reversals or flat high-output ceiling',()=>{
  const game=fixture(),zero={gold:0,rice:0,wood:0,stone:0};
  for(const key of D.resources){const threshold=E.economyRules.surplusThresholds[key];let previous=-Infinity;
-  for(const raw of [-100,0,1,threshold-1,threshold,threshold+1,threshold+2,threshold*2,threshold*10,threshold*100]){
-   const income={totalTroops:0,facilityUpkeep:zero,gross:{...zero,[key]:raw}},preview=game.previewRecruitment(0,income),actual=preview.net[key];assert(actual>=previous);assert.equal(Math.sign(actual),Math.sign(raw));if(raw<=threshold)assert.equal(actual,raw);else assert(actual<=raw&&actual>=threshold);if(raw===threshold+1)assert(actual-threshold<=1);previous=actual;
+  for(const raw of [-D.assetCap,-100,0,1,...Array.from({length:13},(_,i)=>threshold-6+i),threshold*2,threshold*10,threshold*100,D.assetCap,Number.MAX_SAFE_INTEGER]){
+   const income={totalTroops:0,facilityUpkeep:zero,gross:{...zero,[key]:raw}},preview=game.previewRecruitment(0,income),actual=preview.net[key];assert(Number.isFinite(actual)&&Number.isInteger(actual),key+' remains a finite integer');assert(actual>=previous);assert.equal(Math.sign(actual),Math.sign(raw));if(raw<=threshold)assert.equal(actual,raw);else assert(actual<=raw&&actual>=threshold);if(raw>=threshold-5&&raw<=threshold+6)assert(actual-previous<=1,'no jump near '+key+' threshold');previous=actual;
   }
  }
+});
+test('developed towns retain more future income after fees while the four-resource ledger still reconciles',()=>{
+ const expected={8:{gold:7331,rice:13904,wood:5935,stone:4886},16:{gold:15266,rice:29952,wood:12264,stone:10139},32:{gold:31714,rice:65572,wood:26573,stone:22009}};
+ for(const [level,net]of Object.entries(expected)){
+  const game=fixture(Number(level)),before=copy(game.state),income=game.income();assert.deepEqual(income.net,net);
+  for(const key of D.resources){assert.equal(income.rawNet[key],income.gross[key]-income.troopUpkeep[key]-income.facilityUpkeep[key]-income.governorSalary[key]);assert.equal(income.net[key],income.rawNet[key]-income.surplusAdjustment[key]-income.repairUpkeep[key]);assert(income.net[key]>0&&income.net[key]<income.rawNet[key]);}
+  assert.deepEqual(game.state,before,'the passive rate is not a grant or a rewrite of savings');
+ }
+ assert.equal(fixture(16,5).upgradeCostMultiplier(),16,'the existing multi-castle cost cap stays in effect');
+ assert.deepEqual(fixture(16,5).costs('market'),{gold:60096,wood:32048,stone:20032,rice:0,turns:3,seconds:180});
 });
 test('large sustainable armies keep their production budget and are not cut by the surplus curve',()=>{
  const game=fixture(32);game.state.troops=game.troopCapacity();const before=game.income(),troops=game.state.troops;assert(before.rawNet.gold>0&&before.rawNet.rice>0);assert(before.surplusAdjustment.wood>0);assert.equal(game.rebalanceTroopsForUpkeep().changed,false);game._advanceRealtime(60);assert.equal(game.state.troops,troops);assert.equal(game.state.upkeep.settledTurn,1);assert(!game.state.log.some(row=>row.kind==='upkeep'));
  const deficit=fixture(32);deficit.state.troops=10000000;const income=deficit.income();assert.deepEqual(income.net.gold,income.rawNet.gold);assert.deepEqual(income.net.rice,income.rawNet.rice);assert.equal(income.surplusAdjustment.gold,0);assert.equal(income.surplusAdjustment.rice,0);const expected=Math.min((income.gross.gold-income.facilityUpkeep.gold)*25,Math.floor((income.gross.rice-income.facilityUpkeep.rice)*25/3));deficit._advanceRealtime(60);assert.equal(deficit.maintenance().totalTroops,expected);
 });
-test('each resource retains at least a quarter of extra high-output production after integer rounding',()=>{
- const game=fixture(),zero={gold:0,rice:0,wood:0,stone:0};assert.equal(E.economyRules.surplusMarginalRetention,.25);
+test('each resource retains at least forty percent of extra high-output production after integer rounding',()=>{
+ const game=fixture(),zero={gold:0,rice:0,wood:0,stone:0};assert.equal(E.economyRules.surplusMarginalRetention,.4);
  for(const key of D.resources){const threshold=E.economyRules.surplusThresholds[key];
   const net=raw=>game.previewRecruitment(0,{totalTroops:0,facilityUpkeep:zero,governorSalary:zero,gross:{...zero,[key]:raw}}).net[key];
-  for(const factor of [2,10,100,1000]){const raw=threshold*factor,extra=1000,benefit=net(raw+extra)-net(raw);assert(benefit>=249,key+' keeps the marginal floor');assert(benefit<=extra);assert(net(raw)<raw);assert(net(raw)>Math.floor(threshold*(1+Math.log(factor))));}
+  for(const factor of [2,10,100,1000]){const raw=threshold*factor,extra=1000,benefit=net(raw+extra)-net(raw);assert(benefit>=399,key+' keeps the marginal floor');assert(benefit<=extra);assert(net(raw)<raw);assert(net(raw)>Math.floor(threshold*(1+Math.log(factor))));}
  }
 });
 test('loading savings and crediting direct rewards never invokes the passive adjustment',()=>{
@@ -51,5 +72,8 @@ test('recommended recruitment leaves two months of its resulting upkeep and fixe
 });
 test('budget and previews can share one current income snapshot without extra scans',()=>{
  const game=fixture(32),income=game.income(),state=copy(game.state);game.income=()=>{throw new Error('unexpected income rescan');};const budget=game.recruitmentBudget(income),preview=game.previewRecruitment(budget.recommendedMax,income);assert(preview);assert.deepEqual(game.state,state);
+});
+test('the browser and server use the exact same economy implementation',()=>{
+ assert.equal(fs.readFileSync(require.resolve('../engine.js'),'utf8'),fs.readFileSync(require.resolve('../server/game-engine.js'),'utf8'));
 });
 console.log(checks+' resource-economy checks passed. No external requests.');

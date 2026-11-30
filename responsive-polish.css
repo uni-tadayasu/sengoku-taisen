@@ -78,10 +78,10 @@ html:not(.sengoku-desktop-fit) #main {
 }
 html:not(.sengoku-desktop-fit) #app .game-footer {
   padding-inline: var(--compact-gutter-left) var(--compact-gutter-right);
-  padding-bottom: calc(var(--compact-dock-height) + 20px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(var(--compact-dock-clearance, calc(var(--compact-dock-height) + env(safe-area-inset-bottom, 0px))) + 20px);
 }
 html:not(.sengoku-desktop-fit) .toast {
-  bottom: calc(var(--compact-dock-height) + 12px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(var(--compact-dock-clearance, calc(var(--compact-dock-height) + env(safe-area-inset-bottom, 0px))) + 12px);
   max-width: calc(100vw - var(--compact-gutter-left) - var(--compact-gutter-right));
   overflow-wrap: anywhere;
 }
@@ -201,7 +201,8 @@ html:not(.sengoku-desktop-fit) #app .navigation .nav-item:has(.nav-count:not([hi
 /* Generic forms and the two compact activity dialogs use the same measured
    visual viewport as chat. Focused inputs are never replaced or translated. */
 html:not(.sengoku-desktop-fit) :is(#modal.modal, .strategy-dialog, .walking-dialog,
-  .alliance-dialog, .cq-dialog, .notification-dialog, .expansion-confirm) {
+  .alliance-dialog, .cq-dialog, .notification-dialog, .expansion-confirm,
+  .court-events-dialog, .gov-dialog, .shogunate-dialog, .command-activity-dialog) {
   --dialog-gap-top: max(10px, env(safe-area-inset-top, 0px));
   --dialog-gap-bottom: max(10px, env(safe-area-inset-bottom, 0px));
   --dialog-width: min(var(--dialog-preferred-width, 900px), calc(var(--social-viewport-width, 100vw) - var(--compact-gutter-left) - var(--compact-gutter-right)));
@@ -220,6 +221,27 @@ html:not(.sengoku-desktop-fit) .walking-dialog { --dialog-preferred-width: 720px
 html:not(.sengoku-desktop-fit) .alliance-dialog { --dialog-preferred-width: 1100px; }
 html:not(.sengoku-desktop-fit) .cq-dialog { --dialog-preferred-width: 1180px; }
 html:not(.sengoku-desktop-fit) :is(.notification-dialog, .expansion-confirm) { --dialog-preferred-width: 660px; }
+html:not(.sengoku-desktop-fit) .court-events-dialog { --dialog-preferred-width: 1180px; }
+html:not(.sengoku-desktop-fit) .gov-dialog { --dialog-preferred-width: 1040px; }
+html:not(.sengoku-desktop-fit) .shogunate-dialog { --dialog-preferred-width: 720px; }
+html:not(.sengoku-desktop-fit) .command-activity-dialog { --dialog-preferred-width: 850px; }
+/* A keyboard or large text can make the fixed header/footer taller than the
+   remaining frame. Allow the whole frame to scroll without losing its body. */
+html.sengoku-short-viewport dialog:is(.court-events-dialog, .gov-dialog, .shogunate-dialog, .command-activity-dialog)[open] {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+html.sengoku-short-viewport :is(.court-events-dialog .cer-main, .gov-dialog .gov-content,
+  .shogunate-dialog .shogunate-content) {
+  flex: 1 0 7rem;
+  min-height: 7rem;
+  overscroll-behavior-y: auto;
+}
+html.sengoku-short-viewport .command-activity-dialog .command-activity-scroll {
+  flex: 0 0 auto;
+  min-height: 7rem;
+  overflow: visible;
+}
 html:not(.sengoku-desktop-fit) .progress-overlay {
   inset: auto;
   left: var(--social-viewport-left, 0px);

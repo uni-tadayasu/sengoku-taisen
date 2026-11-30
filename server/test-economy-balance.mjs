@@ -27,7 +27,7 @@ function rich(h,p,{troops=0,rice=1000000}={}){
 function assertRates(income){
  for(const key of resources){
   const raw=income.gross[key]-income.troopUpkeep[key]-income.facilityUpkeep[key]-income.governorSalary[key],threshold=thresholds[key];
-  const expected=raw>threshold?Math.floor(threshold+(raw-threshold)*.25+threshold*.75*Math.log(raw/threshold)):raw;
+  const expected=raw>threshold?Math.floor(threshold+(raw-threshold)*.4+threshold*.6*Math.log(raw/threshold)):raw;
   assert.equal(income.rawNet[key],raw,key+' raw balance');assert.equal(income[key],expected,key+' effective balance');assert.equal(income.net[key],expected);
   assert.equal(income.surplusAdjustment[key],raw-expected);assert(raw>threshold,'fixture exercises the surplus threshold for '+key);
  }
@@ -127,12 +127,12 @@ try{
   const repeated=await put(h,p,result.save);assert.equal(repeated.save.state.troops,result.save.state.troops);assert.deepEqual(repeated.save.state.resources,result.save.state.resources);assert.deepEqual(repeated.save.state.upkeep,result.save.state.upkeep);
  });
 
- await scope('an older release can flush its final balances and the new release accrues only future moderated income',async h=>{
+ await scope('a 25-percent surplus release can flush earned balances before future income uses the 40-percent rule',async h=>{
   const p=await fixture(h,'更新前の最終保存');rich(h,p);const before=await snapshot(h,p),game=engine(before),income=game.income();assertRates(income);
   h.now+=30000;const intermediate=await renew(h,p),oldGame=engine(intermediate),moved=oldGame.applyWorldClock(intermediate.clock);assert(moved.ok&&!moved.pending&&!moved.maintenancePending);const old=JSON.parse(oldGame.exportSave());
   // Old documents post completed private balances. Preserve that final flush,
   // including its fraction, instead of guessing which earned assets to remove.
-  for(const key of resources){const accrued=income.rawNet[key]/2;old.state.resources[key]=before.save.state.resources[key]+Math.trunc(accrued);old.state.realtime.incomeRemainders[key]=accrued-Math.trunc(accrued);}
+  for(const key of resources){const raw=income.rawNet[key],threshold=thresholds[key],previousRate=raw>threshold?Math.floor(threshold+(raw-threshold)*.25+threshold*.75*Math.log(raw/threshold)):raw,accrued=previousRate/2;old.state.resources[key]=before.save.state.resources[key]+Math.trunc(accrued);old.state.realtime.incomeRemainders[key]=accrued-Math.trunc(accrued);assert(previousRate<income.net[key],'this fixture distinguishes the old and new surplus rates');}
   const flushed=await put(h,p,old,{legacy:true});assert.deepEqual(flushed.save.state.resources,old.state.resources);assert(flushed.writable);
   h.now+=30000;const current=await renew(h,p),modern=engine(current),rate=modern.income();assert(modern.applyWorldClock(current.clock).ok);
   for(const key of resources)assert.equal(modern.state.resources[key],old.state.resources[key]+Math.trunc(old.state.realtime.incomeRemainders[key]+rate.net[key]/2),key);

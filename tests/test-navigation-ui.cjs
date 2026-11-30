@@ -1,6 +1,7 @@
 /* Exercise the actual menu controller against canonical game controls. */
 'use strict';
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const { createNavigationUI, normalizeQuery, filterEntries, highlightMatch } = require('../navigation-ui.js');
 const { documentFixture } = require('./test-events-ui.cjs');
 const tests = [], test = (name, run) => tests.push([name, run]);
@@ -584,6 +585,32 @@ test('a direct route and a menu route each scroll to the game content once', () 
   s.drain();
   assert.equal(s.scrolls.length, 2);
   assert.equal(s.main.getAttribute('data-view'), 'army');
+});
+
+test('the fixed flow dock stays above main when ambient decoration isolates its rail', () => {
+  const declarations = (file, selector) => {
+    const css = fs.readFileSync(require.resolve('../' + file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(match => match[1].trim() === selector);
+    assert(rule, 'Missing stacking rule for ' + selector);
+    return Object.fromEntries(rule[2].split(';').filter(part => part.includes(':')).map(part => {
+      const split = part.indexOf(':');
+      return [part.slice(0, split).trim(), part.slice(split + 1).trim()];
+    }));
+  };
+  const flow = 'html:not(.sengoku-desktop-fit)';
+  const rail = declarations('chronicle-game.css', flow + ' #app.chronicle-shell .sidebar.chronicle-rail');
+  const sidebar = declarations('responsive-layout.css', flow + ' .sidebar');
+  const main = declarations('responsive-layout.css', flow + ' #main');
+  const dock = declarations('responsive-layout.css', flow + ' .sidebar-bottom');
+  const header = declarations('touch-header.css', flow + ' #app .topbar');
+  assert.equal(sidebar.position, 'relative');
+  assert.equal(main.isolation, 'isolate');
+  assert.equal(dock.position, 'fixed');
+  assert(Number(dock['z-index']) > 0, 'The dock must paint above the rail decoration');
+  // A positive rail stack is above the later main's auto stack even when
+  // ambient-motion.css adds isolation:isolate. Raising only the dock fails.
+  assert(Number(rail['z-index']) > Number(main['z-index'] || 0), 'The rail must carry its dock above main');
+  assert(Number(rail['z-index']) < Number(header['z-index']), 'The rail must not cover the sticky header');
 });
 let failed = 0;
 for (const [name, run] of tests) { try { run(); console.log('PASS', name); } catch (error) { failed++; console.error('FAIL', name, error.stack); } }

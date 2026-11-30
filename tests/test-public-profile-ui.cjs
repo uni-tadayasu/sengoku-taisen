@@ -79,6 +79,14 @@ async function main(){
  request=id=>({player:{...player(id,'武家の領主',null),courtRelations:{suzerain:{id:'u_kuge',name:'近衛の公家',houseName:'近衛家',imperialHouseName:null},vassals:[],vassalCount:0}}});await refresh();
  assert.match(body.textContent,/主従関係/);assert.match(body.textContent,/主君：近衛の公家 · 近衛家/);assert.equal(body.querySelector('[data-public-profile="u_kuge"]').textContent,'近衛の公家');assert(!body.textContent.includes('支払'));
  const relationNode=body.querySelector('.lord-public-relations');close.focus();body.scrollTop=27;await refresh();assert.equal(body.querySelector('.lord-public-relations'),relationNode);assert.equal(body.scrollTop,27);assert.equal(doc.activeElement,close);
+ const inji={title:'院司',kind:'inji'},appointed={title:'右大臣',kind:'official',jurisdiction:'external'};
+ request=id=>({player:{...player(id,'院司の領主',null),courtOffice:{...appointed,vassalOffice:inji},courtRelations:{suzerain:{id:'u_retired_lord',name:'上皇の領主'},vassals:[],vassalCount:0}}});await refresh();
+ assert.match(body.querySelector('.lord-public-badges').textContent,/右大臣.*院司/);
+ assert.match(body.querySelector('[data-court-seal="inji"]').getAttribute('aria-label'),/役職：院司/);
+ assert.match(body.querySelector('.lord-public-relations').textContent,/主君：上皇の領主/);
+ assert.doesNotMatch(body.querySelector('.lord-public-relations').textContent,/院司/,'The profile role belongs to its subject, not the named suzerain');
+ request=id=>({player:{...player(id,'院司の領主',null),courtOffice:appointed,courtRelations:{suzerain:null,vassals:[],vassalCount:0}}});await refresh();
+ assert.equal(body.querySelector('[data-court-seal="inji"]'),null);assert.match(body.querySelector('.lord-public-badges').textContent,/右大臣/);assert.equal(body.querySelector('.lord-public-relations'),null);
  request=id=>({player:{...player(id,'公家の領主',null),courtRelations:{suzerain:null,vassals:[{id:'u_samurai',name:'武家<甲>',clan:'島津家'}],vassalCount:1}}});await refresh();
  assert.match(body.textContent,/支配下の領主：1人/);assert.match(body.textContent,/武家<甲> · 島津家/);assert.equal(body.querySelector('甲'),null);assert.equal(body.querySelector('[data-public-profile="u_samurai"]').textContent,'武家<甲>');
  request=id=>({player:player(id,'鬼<王>',null)});await refresh();
