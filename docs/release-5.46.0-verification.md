@@ -32,13 +32,14 @@ The automatic search runs only when the player presses its button. Officer displ
 | `tests/test-battle-advisor-surfaces.cjs` | 9 scenarios passed |
 | `tests/test-field-marches-bridge.cjs` | 10 scenarios passed |
 | `tests/test-field-territories.cjs` | 19 scenarios passed |
+| `tests/test-officer-health-ui.cjs` | 5 scenarios passed with the actual army picker loaded |
 | `server/test-concurrent-marches.mjs` | 12 scenarios / 156 isolated HTTP requests passed |
 | `npm run build` / `npm run check:build` | Generated files match the source |
 | `npm run test:entry` | Entry, fingerprint, map/catalog packing and offline checks passed |
 | `npm run test:interface` | All included interface and integration checks passed |
 | Asset budget / minified runtime parity | Passed within the measured release budget |
 
-The new tests cover actual engine and mounted UI behavior: independent three-army departures, fourth-army rejection, stale confirmations, all five presets, no unsolicited attack, save rollback, input/scroll retention, individual selection and untouched pending native-select input during clock updates. The existing battle reserve fixture now includes the writer/save context used by the expanded attack dialog.
+The new tests cover actual engine and mounted UI behavior: independent three-army departures, fourth-army rejection, stale confirmations, all five presets, no unsolicited attack, save rollback, input/scroll retention, individual selection and untouched pending native-select input during clock updates. The existing battle reserve and officer-health fixtures now include the writer/save context and actual helpers used by the expanded attack dialog; the original health assertions remain intact.
 
 Both new test files are included in `npm run test:interface` and the repository's automatically discovered full test suite. GitHub Actions remains the final complete-suite publication gate.
 

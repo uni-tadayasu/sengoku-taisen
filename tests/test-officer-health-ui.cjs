@@ -30,11 +30,12 @@ test('polling surfaces keep their generated health markup constant and update me
 
 test('archive, detail, army, replacement chooser and normal battle use the actual person health',()=>{
  const g=game(),id=g.state.army[0],{doc,host}=setup();g.state.officerHealth.values[id]=35;let body='';
- const c={game:g,SengokuEngine:E,data:D,state:()=>g.state,document:doc,window:{SengokuOfficerHealthUI:health},num:String,esc:v=>String(v??''),icon:()=>'',portrait:()=>'',clanCrest:()=>'',officerCrest:()=>'',skillIcons:{},skillNames:{},skillDescriptions:{},heading:()=>'',maximumRecruitAmount:()=>0,recruitLimitText:()=>'',costHtml:()=>'',economyPanel:()=>'',recruitmentPreviewHtml:()=>'',officerComparison:[],officerComparisonSelected:()=>false,choiceFilters:{army:{}},choiceMode:'army',choiceTarget:'0',choicePage:1,filterOfficerList:list=>list,pageControls:()=>'',syncMusic(){},mountBattleAdvisor(){},modal(title,subtitle,value){body=value;}};
- vm.createContext(c);vm.runInContext(['officerDuty','officerCard','officerModal','renderArmy','officerChoiceRows','officerChoiceResults','durabilityMarkup','homeCastleAppearance','campaignCastleOwnerAppearance','battleModal','battlePreview'].map(fn).join('\n'),c);
+ const c={game:g,SengokuEngine:E,data:D,state:()=>g.state,saveEnabled:true,canMutate:()=>true,document:doc,window:{SengokuOfficerHealthUI:health,SengokuEngine:E,SengokuArmyPlanner:require('../army-planner.js')},num:String,esc:v=>String(v??''),icon:()=>'',portrait:()=>'',clanCrest:()=>'',officerCrest:()=>'',skillIcons:{},skillNames:{},skillDescriptions:{},heading:()=>'',maximumRecruitAmount:()=>0,recruitLimitText:()=>'',costHtml:()=>'',economyPanel:()=>'',recruitmentPreviewHtml:()=>'',officerComparison:[],officerComparisonSelected:()=>false,choiceFilters:{army:{}},choiceMode:'army',choiceTarget:'0',choicePage:1,filterOfficerList:list=>list,pageControls:()=>'',syncMusic(){},mountBattleAdvisor(){},modal(title,subtitle,value){body=value;}};
+ vm.createContext(c);vm.runInContext(fs.readFileSync(require.resolve('../attack-army.js'),'utf8'),c);
+ vm.runInContext(['officerDuty','officerCard','officerModal','renderArmy','officerChoiceRows','officerChoiceResults','durabilityMarkup','homeCastleAppearance','campaignCastleOwnerAppearance','battleTroopTools','battleModal','battlePreview'].map(fn).join('\n'),c);
  const check=html=>{host.innerHTML=html;const row=host.querySelector(`[data-officer-health="${id}"]`);assert(row);assert.equal(row.querySelector('[data-health-current]').textContent,'35');};
  for(const rank of ['D','U']){check(c.officerCard(g.officer(id,rank)));c.officerModal(id,rank);check(body);}
- check(c.renderArmy());check(c.officerChoiceResults());c.battleModal(g.adjacentTargets()[0].id);check(body);assert.match(body,/勝利で15、敗北で25/);
+ check(c.renderArmy());check(c.officerChoiceResults());c.battleModal(g.adjacentTargets()[0].id);check(body);assert.match(body,/勝利で15、敗北で25/);assert(host.querySelector('#battle-army-picker .attack-army'));assert(host.querySelector('#battle-troop-tools [data-action="attack-troops-split"]'));
 });
 
 test('field forecasts apply health to each ranked person instead of averaging rank and health separately',()=>{
