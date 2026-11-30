@@ -66,12 +66,12 @@
     const values = Object.entries(ASSETS).filter(([k]) => v?.[k] > 0);
     return values.length ? `<span class="gov-assets ${cls}">${values.map(([k, name]) => `<span class="gov-asset gov-asset-${k}"><span>${name}</span><b>${Number(v[k]).toLocaleString('ja-JP')}</b></span>`).join('')}</span>` : `<span class="gov-muted">${esc(empty)}</span>`;
   };
-  let dialog = null, focus = null, data = null, busy = false, error = '', message = '', confirmation = null, pending = null, identityKey = '', ownerId = '', generation = 0, receivedAt = 0, tab = 'duties', timer = null, lastWritable = null, nextRolloverPoll = 0;
+  let dialog = null, focus = null, data = null, busy = false, error = '', message = '', confirmation = null, pending = null, identityKey = '', ownerId = '', generation = 0, receivedAt = 0, tab = 'duties', timer = null, lastWritable = null, lastExpired = null, nextRolloverPoll = 0, readFlight = null, renderedView = '', renderedHTML = '';
   function readPending(owner) { try { return cleanPending(JSON.parse(global.localStorage?.getItem(pendingKey(owner)) || 'null')); } catch (_) { return null; } }
   function identity() {
     const c = context(), stamp = stampOf(c);
     if (stamp !== identityKey) {
-      identityKey = stamp; ownerId = String(c.playerId || ''); generation++; data = null; busy = false; error = ''; message = ''; confirmation = null; tab = 'duties'; nextRolloverPoll = 0; pending = allowed(c) ? readPending(ownerId) : null;
+      identityKey = stamp; ownerId = String(c.playerId || ''); generation++; readFlight = null; data = null; busy = false; error = ''; message = ''; confirmation = null; tab = 'duties'; nextRolloverPoll = 0; pending = allowed(c) ? readPending(ownerId) : null;
       if (dialog) close();
     }
     return c;
@@ -95,11 +95,11 @@
     return `<div class="gov-card-footer">${item.reason ? `<p class="gov-muted">${esc(item.reason)}</p>` : ''}${button(kind, item, label)}</div>`;
   }
   function tabContent() {
-    if (tab === 'policies') return `<p class="gov-intro">幕府の方針を一つ選びます。国策の変更は日本時間の朝5時から翌朝5時までに1回。選んだ方針は日次政務の褒賞配分に反映されます。</p><div class="gov-grid">${data.policies.map(i => `<article class="gov-card ${i.selected ? 'is-selected' : ''}"><div class="gov-card-title"><h3>${esc(i.name)}</h3>${i.selected ? '<span class="gov-badge">施行中</span>' : ''}</div><p>${esc(i.description)}</p><div class="gov-values"><small>この国策での日次政務褒賞</small>${assetsMarkup(i.reward)}</div>${cardFooter('policy', i, i.selected ? '施行中' : '国策を選ぶ')}</article>`).join('')}</div>`;
-    if (tab === 'projects') return `<p class="gov-intro">資源を使って三つの公共事業を育てます。事業はそれぞれLv.5まで発展し、日次政務の褒賞と幕府の威信が増えます。</p><div class="gov-grid gov-grid-three">${data.projects.map(i => `<article class="gov-card"><div class="gov-card-title"><h3>${esc(i.name)}</h3><span class="gov-badge">Lv.${i.level} / ${i.maxLevel}</span></div><div class="gov-level-track" aria-label="${esc(i.name)} レベル${i.level}、最大${i.maxLevel}">${Array.from({ length: i.maxLevel }, (_, n) => `<span class="${n < i.level ? 'is-filled' : ''}"></span>`).join('')}</div><p>${esc(i.description)}</p><p class="gov-effect">${esc(i.effect)}</p>${i.level < i.maxLevel ? `<div class="gov-values"><small>Lv.${i.level + 1}への費用</small>${assetsMarkup(i.cost)}<span class="gov-renown-reward">威信 +${i.renownReward}</span></div>` : '<p class="gov-effect">この事業は最大レベルです。</p>'}${cardFooter('project', i, i.level >= i.maxLevel ? '発展完了' : '発展させる')}</article>`).join('')}</div>`;
-    if (tab === 'milestones') return `<p class="gov-intro">事業や威信の発展に応じた、一度限りの褒賞です。達成条件と受取状況は幕府名が変わっても引き継ぎます。</p><div class="gov-grid">${data.milestones.map(i => `<article class="gov-card ${i.claimed ? 'is-complete' : ''}"><div class="gov-card-title"><h3>${esc(i.name)}</h3>${i.claimed ? '<span class="gov-badge">受取済み</span>' : ''}</div><p>${esc(i.description)}</p><div class="gov-goal-progress"><span>${Math.min(i.progress, i.target).toLocaleString('ja-JP')} / ${i.target.toLocaleString('ja-JP')}</span><progress value="${Math.min(i.progress, i.target)}" max="${i.target}" aria-label="${esc(i.name)}の達成状況"></progress></div><div class="gov-values"><small>達成褒賞</small>${assetsMarkup(i.reward)}</div>${cardFooter('milestone', i, i.claimed ? '受取済み' : i.eligible ? '褒賞を受け取る' : '達成を目指す')}</article>`).join('')}</div>`;
-    if (tab === 'history') return `<p class="gov-intro">最近の政務と、実際に増減した資源・威信を確認できます。</p>${data.history.length ? `<ol class="gov-history">${data.history.map(i => `<li><div><strong>${esc(i.name)}</strong><time datetime="${new Date(i.at).toISOString()}">${esc(clockLabel(i.at))}（日本時間）</time></div>${Object.values(i.cost).some(Boolean) ? `<p>費用：${esc(amountLabel(i.cost))}</p>` : ''}${Object.values(i.reward).some(Boolean) ? `<p>受取：${esc(amountLabel(i.reward))}</p>` : ''}${i.renownGained ? `<p class="gov-renown-reward">威信 +${i.renownGained}</p>` : ''}</li>`).join('')}</ol>` : '<div class="gov-empty"><h3>最初の政務を始めましょう</h3><p>国策の選択や日次政務、公共事業の記録がここに残ります。</p></div>'}`;
-    return `<p class="gov-intro">毎日取り組める三つの政務です。それぞれ1日1回。資源を領内に還元し、幕府の威信を育てましょう。</p><div class="gov-grid gov-grid-three">${data.duties.map(i => `<article class="gov-card ${i.claimed ? 'is-complete' : ''}"><div class="gov-card-title"><h3>${esc(i.name)}</h3>${i.claimed ? '<span class="gov-badge">本日完了</span>' : ''}</div><p>${esc(i.description)}</p><div class="gov-values"><small>費用</small>${assetsMarkup(i.cost, '', '費用なし')}<small>褒賞</small>${assetsMarkup(i.reward, '', '威信を獲得')}<span class="gov-renown-reward">威信 +${i.renownReward}</span></div>${cardFooter('duty', i, i.claimed ? '本日完了' : '政務を行う')}</article>`).join('')}</div>`;
+    if (tab === 'policies') return `<p class="gov-intro">幕府の方針を一つ選びます。国策の変更は日本時間の朝5時から翌朝5時までに1回。選んだ方針は日次政務の褒賞配分に反映されます。</p><div class="gov-grid">${data.policies.map(i => `<article data-stable-key="policy:${esc(i.id)}" class="gov-card ${i.selected ? 'is-selected' : ''}"><div class="gov-card-title"><h3>${esc(i.name)}</h3>${i.selected ? '<span class="gov-badge">施行中</span>' : ''}</div><p>${esc(i.description)}</p><div class="gov-values"><small>この国策での日次政務褒賞</small>${assetsMarkup(i.reward)}</div>${cardFooter('policy', i, i.selected ? '施行中' : '国策を選ぶ')}</article>`).join('')}</div>`;
+    if (tab === 'projects') return `<p class="gov-intro">資源を使って三つの公共事業を育てます。事業はそれぞれLv.5まで発展し、日次政務の褒賞と幕府の威信が増えます。</p><div class="gov-grid gov-grid-three">${data.projects.map(i => `<article data-stable-key="project:${esc(i.id)}" class="gov-card"><div class="gov-card-title"><h3>${esc(i.name)}</h3><span class="gov-badge">Lv.${i.level} / ${i.maxLevel}</span></div><div class="gov-level-track" aria-label="${esc(i.name)} レベル${i.level}、最大${i.maxLevel}">${Array.from({ length: i.maxLevel }, (_, n) => `<span class="${n < i.level ? 'is-filled' : ''}"></span>`).join('')}</div><p>${esc(i.description)}</p><p class="gov-effect">${esc(i.effect)}</p>${i.level < i.maxLevel ? `<div class="gov-values"><small>Lv.${i.level + 1}への費用</small>${assetsMarkup(i.cost)}<span class="gov-renown-reward">威信 +${i.renownReward}</span></div>` : '<p class="gov-effect">この事業は最大レベルです。</p>'}${cardFooter('project', i, i.level >= i.maxLevel ? '発展完了' : '発展させる')}</article>`).join('')}</div>`;
+    if (tab === 'milestones') return `<p class="gov-intro">事業や威信の発展に応じた、一度限りの褒賞です。達成条件と受取状況は幕府名が変わっても引き継ぎます。</p><div class="gov-grid">${data.milestones.map(i => `<article data-stable-key="${tab}:${esc(i.id)}" class="gov-card ${i.claimed ? 'is-complete' : ''}"><div class="gov-card-title"><h3>${esc(i.name)}</h3>${i.claimed ? '<span class="gov-badge">受取済み</span>' : ''}</div><p>${esc(i.description)}</p><div class="gov-goal-progress"><span>${Math.min(i.progress, i.target).toLocaleString('ja-JP')} / ${i.target.toLocaleString('ja-JP')}</span><progress value="${Math.min(i.progress, i.target)}" max="${i.target}" aria-label="${esc(i.name)}の達成状況"></progress></div><div class="gov-values"><small>達成褒賞</small>${assetsMarkup(i.reward)}</div>${cardFooter('milestone', i, i.claimed ? '受取済み' : i.eligible ? '褒賞を受け取る' : '達成を目指す')}</article>`).join('')}</div>`;
+    if (tab === 'history') return `<p class="gov-intro">最近の政務と、実際に増減した資源・威信を確認できます。</p>${data.history.length ? `<ol class="gov-history">${data.history.map(i => `<li data-stable-key="history:${esc(i.id)}"><div><strong>${esc(i.name)}</strong><time datetime="${new Date(i.at).toISOString()}">${esc(clockLabel(i.at))}（日本時間）</time></div>${Object.values(i.cost).some(Boolean) ? `<p>費用：${esc(amountLabel(i.cost))}</p>` : ''}${Object.values(i.reward).some(Boolean) ? `<p>受取：${esc(amountLabel(i.reward))}</p>` : ''}${i.renownGained ? `<p class="gov-renown-reward">威信 +${i.renownGained}</p>` : ''}</li>`).join('')}</ol>` : '<div class="gov-empty"><h3>最初の政務を始めましょう</h3><p>国策の選択や日次政務、公共事業の記録がここに残ります。</p></div>'}`;
+    return `<p class="gov-intro">毎日取り組める三つの政務です。それぞれ1日1回。資源を領内に還元し、幕府の威信を育てましょう。</p><div class="gov-grid gov-grid-three">${data.duties.map(i => `<article data-stable-key="${tab}:${esc(i.id)}" class="gov-card ${i.claimed ? 'is-complete' : ''}"><div class="gov-card-title"><h3>${esc(i.name)}</h3>${i.claimed ? '<span class="gov-badge">本日完了</span>' : ''}</div><p>${esc(i.description)}</p><div class="gov-values"><small>費用</small>${assetsMarkup(i.cost, '', '費用なし')}<small>褒賞</small>${assetsMarkup(i.reward, '', '威信を獲得')}<span class="gov-renown-reward">威信 +${i.renownReward}</span></div>${cardFooter('duty', i, i.claimed ? '本日完了' : '政務を行う')}</article>`).join('')}</div>`;
   }
   function confirmMarkup() {
     if (!confirmation) return '';
@@ -110,7 +110,12 @@
   }
   function render() {
     if (!dialog) return;
-    const c = context(), body = dialog.querySelector('.gov-content');
+    const c = context(), host = dialog, stamp = identityKey, gen = generation, body = host.querySelector('.gov-content');
+    const view = JSON.stringify([stamp, tab, data?.available ?? null, data?.government?.id ?? null]);
+    if (global.SengokuInteractionGuard?.defer?.(host, render, {
+      force: !host.open || renderedView !== view || lastWritable === true && !writable(c) || lastExpired === false && Boolean(expired()),
+      current: () => dialog === host && host.open && identityKey === stamp && generation === gen && stampOf(context()) === stamp
+    })) return;
     let content = `<p class="gov-status ${error ? 'is-error' : ''}" role="${error ? 'alert' : 'status'}">${esc(error || message || '')}</p>`;
     if (pending) content += `<section class="gov-pending"><p>前の政務の結果を確認しています。同じ操作番号で再確認できます。</p><button class="button gold" data-gov="retry" ${busy || !writable(c) ? 'disabled' : ''}>前の政務の結果を確認</button></section>`;
     if (!writable(c)) content += `<p class="gov-readonly" role="status">${esc(c.reason || '現在は閲覧できます。政務を行うには、この端末の進行権と同期を確認してください。')}</p>`;
@@ -121,30 +126,39 @@
       content += `<section class="gov-hero"><div class="gov-heading"><span class="gov-seal" aria-hidden="true">幕</span><div><small>${esc(data.government.rank)}の政庁</small><h3>${esc(data.government.name)}</h3><p>幕府Lv.${r.level}・${esc(r.name)}</p></div></div><div class="gov-renown"><div><span>幕府の威信</span><strong>${r.points.toLocaleString('ja-JP')}<small>${r.nextLevelAt == null ? ' / 最高段階' : ' / ' + r.nextLevelAt.toLocaleString('ja-JP')}</small></strong></div><progress value="${progress}" max="100" aria-label="幕府レベルの進行"></progress><small>${r.nextLevelAt == null ? '最高段階に到達しました。' : '次の段階まで 威信 ' + Math.max(0, r.nextLevelAt - r.points).toLocaleString('ja-JP')}</small></div></section><div class="gov-summary"><p><span>日次政務の褒賞</span>${assetsMarkup(data.dailyReward)}</p><p class="gov-reset">日本時間・毎朝5時更新<br>次回 ${esc(clockLabel(data.calendar.nextResetAt))}</p></div><p class="gov-growth-note">幕府Lvが上がるたび、日次政務の勾玉が5増加します。Lv.5で40勾玉になります。</p><details class="gov-balance"><summary>現在の所持資源を確認</summary>${assetsMarkup(data.resources)}</details>`;
       if (expired()) content += '<p class="gov-readonly">政務の日付が変わりました。最新の政庁を確認してください。</p>';
       content += confirmMarkup();
-      content += `<nav class="gov-tabs" aria-label="幕府政庁の項目">${TABS.map(([key, name]) => `<button class="button ${tab === key ? 'is-active' : ''}" data-gov="tab" data-tab="${key}" aria-current="${tab === key ? 'page' : 'false'}">${name}${key === 'milestones' && data.milestones.some(i => i.canClaim) ? '<span class="gov-tab-ready" aria-label="受取可能">受取可</span>' : ''}</button>`).join('')}</nav><section class="gov-tab-content" aria-label="${TABS.find(i => i[0] === tab)?.[1] || ''}">${tabContent()}</section><p class="gov-footnote">国策・公共事業の効果は日次政務の褒賞に反映されます。幕府名が変わっても発展と受取状況を引き継ぎます。</p>`;
+      content += `<nav class="gov-tabs" aria-label="幕府政庁の項目">${TABS.map(([key, name]) => `<button class="button ${tab === key ? 'is-active' : ''}" data-gov="tab" data-tab="${key}" data-stable-key="tab:${key}" aria-current="${tab === key ? 'page' : 'false'}">${name}${key === 'milestones' && data.milestones.some(i => i.canClaim) ? '<span class="gov-tab-ready" aria-label="受取可能">受取可</span>' : ''}</button>`).join('')}</nav><section class="gov-tab-content" aria-label="${TABS.find(i => i[0] === tab)?.[1] || ''}">${tabContent()}</section><p class="gov-footnote">国策・公共事業の効果は日次政務の褒賞に反映されます。幕府名が変わっても発展と受取状況を引き継ぎます。</p>`;
     }
-    body.innerHTML = content;
-    dialog.querySelector('[data-gov="reload"]').disabled = busy;
-    lastWritable = writable(c);
+    if (renderedHTML !== content) {
+      if (global.SengokuStableDOM?.patch) global.SengokuStableDOM.patch(body, content, { key: stamp });
+      else { const top = body.scrollTop; body.innerHTML = content; body.scrollTop = top; }
+      renderedHTML = content;
+    }
+    const reload = host.querySelector('[data-gov="reload"]'); if (reload.disabled !== busy) reload.disabled = busy;
+    lastWritable = writable(c); lastExpired = Boolean(expired()); renderedView = view;
   }
   async function request(route, options = { method: 'GET' }) {
     if (global.SengokuBridge?.requestExpansion) return global.SengokuBridge.requestExpansion(route, options);
     if (options.method === 'POST') throw Error('進行の同期を確認してから、政務をやり直してください。');
     return global.SengokuSocial.expansionRequest(route, options);
   }
-  async function load() {
+  async function load({ background = false } = {}) {
     const c = identity(); if (!allowed(c) || busy) return false;
-    const stamp = identityKey, gen = generation; busy = true; error = ''; render();
-    try {
+    // A manual refresh joins a quiet read and restores the normal wait state.
+    if (readFlight) { if (!background) { busy = true; error = ''; render(); } return readFlight.promise; }
+    const stamp = identityKey, gen = generation, flight = { promise: null }, valid = () => isCurrent(stamp, gen) && readFlight === flight;
+    readFlight = flight;
+    if (!background || !data) { busy = true; error = ''; render(); }
+    flight.promise = (async () => { try {
       if (writable(c)) await global.SengokuCloudSync?.flush?.();
-      if (!isCurrent(stamp, gen)) return false;
+      if (!valid()) return false;
       const result = await request('/shogunate/governance', { method: 'GET' });
-      if (!isCurrent(stamp, gen)) return false;
+      if (!valid()) return false;
       const view = result?.ok === true ? cleanData(result.governance) : null;
       if (!view) throw Error('政庁の情報を確認できませんでした。もう一度更新してください。');
-      adopt(view); confirmation = null; return true;
-    } catch (e) { if (isCurrent(stamp, gen)) error = e.message || '幕府政庁を読み込めませんでした。'; return false; }
-    finally { if (isCurrent(stamp, gen)) { busy = false; render(); } }
+      adopt(view); error = ''; confirmation = null; return true;
+    } catch (e) { if (valid()) error = e.message || '幕府政庁を読み込めませんでした。'; return false; }
+    finally { if (valid()) { readFlight = null; busy = false; render(); } } })();
+    return flight.promise;
   }
   function prepare(kind, targetId) {
     identity(); if (!canAct()) return false;
@@ -168,7 +182,8 @@
         pending = record;
       } catch (e) { error = e.message || '政務の確認情報を保存できません。'; render(); return false; }
     }
-    const record = clone(pending); confirmation = null; busy = true; render(); let refresh = false;
+    // Ignore a read that was started before this authoritative mutation.
+    const record = clone(pending); confirmation = null; readFlight = null; busy = true; render(); let refresh = false;
     try {
       const result = await request('/shogunate/governance/action', { method: 'POST', data: record });
       if (!isCurrent(stamp, gen)) return false;
@@ -196,13 +211,16 @@
   }
   function tick() {
     identity(); if (!dialog) return;
-    if (lastWritable !== writable(context())) render();
-    if (data && expired() && !busy && !pending && now() >= nextRolloverPoll) { confirmation = null; nextRolloverPoll = now() + 30000; void load(); }
+    const poll = data && expired() && !busy && !readFlight && !pending && now() >= nextRolloverPoll, clearConfirmation = poll && Boolean(confirmation);
+    if (poll) { confirmation = null; nextRolloverPoll = now() + 30000; }
+    if (lastWritable !== writable(context()) || lastExpired !== Boolean(expired()) || clearConfirmation) render();
+    if (poll) void load({ background: true });
   }
+  function refreshAccess() { const c = identity(); if (dialog && lastWritable !== writable(c)) render(); return c; }
   function close() {
     if (timer != null) { global.clearInterval?.(timer); timer = null; }
     if (!dialog) return;
-    const old = dialog, target = focus; dialog = null; focus = null; confirmation = null;
+    const old = dialog, target = focus; global.SengokuInteractionGuard?.cancel?.(old); dialog = null; focus = null; confirmation = null; renderedView = ''; renderedHTML = ''; lastWritable = null; lastExpired = null;
     old.close?.(); old.remove(); if (target?.isConnected) target.focus?.({ preventScroll: true });
   }
   function open() {
@@ -228,5 +246,5 @@
     global.document.body.appendChild(dialog); render(); dialog.showModal(); timer = global.setInterval?.(tick, 1000) ?? null;
     return load();
   }
-  global.SengokuShogunateGovernance = { open, close, refresh: load, refreshAccess: identity, prepare, confirm: () => execute(), retry: () => execute(true), cleanData, getState: () => { identity(); return { loaded: Boolean(data), busy, owner: ownerId, data: clone(data), hasPending: Boolean(pending), pending: clone(pending), hasConfirmation: Boolean(confirmation), error, message, tab }; } };
+  global.SengokuShogunateGovernance = { open, close, refresh: load, refreshAccess, prepare, confirm: () => execute(), retry: () => execute(true), cleanData, getState: () => { identity(); return { loaded: Boolean(data), busy, owner: ownerId, data: clone(data), hasPending: Boolean(pending), pending: clone(pending), hasConfirmation: Boolean(confirmation), error, message, tab }; } };
 })(typeof window !== 'undefined' ? window : globalThis);

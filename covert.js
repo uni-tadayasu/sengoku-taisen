@@ -266,8 +266,12 @@
   }
   function focusKey(element){if(!element||!host.contains(element))return null;return identityOf(element)||(element.tagName==='SUMMARY'?'summary:'+identityOf(element.parentElement):null);}
   function findFocus(key){if(!key)return null;if(key.startsWith('summary:'))return[...host.querySelectorAll('details > summary')].find(el=>'summary:'+identityOf(el.parentElement)===key)||null;return[...host.querySelectorAll('[id],[data-covert-action],[data-covert-region],[data-covert-key],[data-battle-advisor-action]')].find(el=>identityOf(el)===key)||null;}
+  let lastPaintScope='';
+  const paintScope=s=>JSON.stringify([s.status.identity||s.covert?.campaignId||'',s.status.writable,s.status.readable,s.status.linked,s.status.online]);
   function render(snapshot){
-   if(!alive)return;const html=markup(snapshot),identity=snapshot.status.identity||snapshot.covert?.campaignId||'';if(html===lastMarkup&&identity===lastIdentity&&!controlIntent&&!focusIntent)return;const identityChanged=identity!==lastIdentity;
+   if(!alive)return;const scope=paintScope(snapshot);
+   if(global.SengokuInteractionGuard?.defer?.(host,()=>render(controller.snapshot()),{force:scope!==lastPaintScope,current:()=>alive&&paintScope(controller.snapshot())===scope}))return;
+   lastPaintScope=scope;const html=markup(snapshot),identity=snapshot.status.identity||snapshot.covert?.campaignId||'';if(html===lastMarkup&&identity===lastIdentity&&!controlIntent&&!focusIntent)return;const identityChanged=identity!==lastIdentity;
    if(identityChanged){focusIntent='';returnFocus=null;awaitingResult=false;resultBefore='';}
    const doc=host.ownerDocument,active=doc?.activeElement,ownedFocus=host.contains(active),key=focusKey(active),selection={start:active?.selectionStart,end:active?.selectionEnd},hostTop=host.scrollTop,main=host.closest?.('main'),mainTop=main?.scrollTop;
    // Compare generated source with prior source, keeping artwork and icons
@@ -319,7 +323,7 @@
   const input=event=>{const fields={'covert-hire-count':'hireInput','covert-count':'countInput','covert-search':'query'},field=fields[event.target.id];if(field)controller.update(field,event.target.value);};
   const change=event=>{const fields={'covert-source':'sourceId','covert-mode':'mode','covert-filter':'filter','covert-sort':'sort'},field=fields[event.target.id];if(field)controller.update(field,event.target.value);else if(event.target.dataset?.covertStation)controller.setIncident(event.target.dataset.covertStation,event.target.value);};
   host.addEventListener('click',click);host.addEventListener('input',input);host.addEventListener('change',change);controller.refresh();
-  return{controller,refresh:()=>controller.refresh(),dispose(){alive=false;controller.dispose();host.removeEventListener('click',click);host.removeEventListener('input',input);host.removeEventListener('change',change);}};
+  return{controller,refresh:()=>controller.refresh(),dispose(){alive=false;global.SengokuInteractionGuard?.cancel?.(host);controller.dispose();host.removeEventListener('click',click);host.removeEventListener('input',input);host.removeEventListener('change',change);}};
  }
  const api={createController,mount,markup,cleanSnapshot,cleanReceipt,targetKey,resultMarkup,retaliationAdvice};global.SengokuCovert=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

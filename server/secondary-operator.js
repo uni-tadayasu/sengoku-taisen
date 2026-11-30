@@ -32,20 +32,30 @@ async function change(ctx){
   const state=await S(db,'SELECT * FROM secondary_operator_state WHERE id=1').first();
   if(Number(state.revision)!==body.expectedRevision||appoint&&state.user_id||!appoint&&state.user_id!==targetId)h.fail(409,'SECONDARY_CHANGED',appoint?'現在のサブサブ運営を解雇してから、新しいサブサブ運営を任命してください。':'サブサブ運営の在任状況が変わりました。最新の状態を確認してください。');
   await ensureResidency(db,now);
-  const clock=await h.getWorldClock(db,now);let row=appoint?await h.ensureStaffCampaign(db,target,now,clock):await h.getSyncRow(db,targetId);if(!row?.save_json)h.fail(409,'SECONDARY_SAVE_REQUIRED','ゲームを開始し、進行を同期済みの領主を選んでください。');
-  if(!target.ban_active)row=await h.settlePlayerCycle(db,row,target,now,clock,{deferActive:false});
-  const raw=JSON.parse(row.save_json);
+  const clock=await h.getWorldClock(db,now);let row=appoint?await h.ensureStaffCampaign(db,target,now,clock):await h.getSyncRow(db,targetId);
+  const firstCampaign=appoint&&!row?.save_json;
+  if(!firstCampaign&&!row?.save_json)h.fail(409,'SECONDARY_SAVE_REQUIRED','室町殿の進行を確認できません。最新の状態を確認してください。');
+  if(!firstCampaign&&!target.ban_active)row=await h.settlePlayerCycle(db,row,target,now,clock,{deferActive:false});
+  const raw=firstCampaign?null:JSON.parse(row.save_json);
   const busy=await S(db,"SELECT 1 AS found FROM battle_marches WHERE actor_id=? AND status='marching' UNION ALL SELECT 1 FROM covert_states WHERE actor_id=? AND json_array_length(state_json,'$.dispatches')>0 LIMIT 1",targetId,targetId).first();
-  if(busy||GameEngine.activeMarches(raw.state||{}).length)h.fail(409,'ARMY_MARCHING','対象の領主の進軍・派遣部隊が帰還してから、任命・解雇してください。');
+  if(busy||GameEngine.activeMarches(raw?.state||{}).length)h.fail(409,'ARMY_MARCHING','対象の領主の進軍・派遣部隊が帰還してから、任命・解雇してください。');
   await h.budget(db,'secondary-role:'+user.id,30,60000,now);
   const backup=await S(db,'SELECT * FROM secondary_campaign_backups WHERE user_id=?',targetId).first();
   const member=await S(db,'SELECT * FROM castle_residents WHERE user_id=?',targetId).first();
-  const originalHome=appoint?member?.castle_id||raw.state.home:backup?.original_home;
+  // A registered lord can start directly at Muromachi. No ordinary castle is
+  // selected, reserved or granted; the clan home is only a dismissal fallback.
+  let initialGame=null;
+  if(firstCampaign){
+    initialGame=new GameEngine({officers:GAME_OFFICERS,clan:target.clan,isSecondaryOperator:true});
+    const anchored=initialGame.applyWorldClock(clock);
+    if(!anchored.ok||anchored.pending)h.fail(409,'CLOCK_STALE','共通時刻を確認してから任命してください。');
+  }
+  const originalHome=appoint?member?.castle_id||raw?.state.home||globalThis.SENGOKU_DATA.clans.find(clan=>clan.name===initialGame.state.clan)?.home||'kiyosu':backup?.original_home;
   const nonce=crypto.randomUUID(),targetRole=appoint?h.roleCommitGuard(target):{sql:"EXISTS(SELECT 1 FROM secondary_operator_state WHERE user_id=? AND term_id=?)",args:[targetId,target.secondary_term]},actorRole=h.roleCommitGuard(user);
   const future={...target,is_secondary_operator:appoint?1:0,secondary_term:appoint?nonce:null,secondary_return_home:originalHome};
   // Settle production and upkeep under the old appointment before changing
   // home; an appointment cannot claim past Muromachi income or lose paid buffs.
-  const journey=await advanceReservedMarch({...ctx,user:target},row,clock),normalized=journey.save;
+  const journey=firstCampaign?{game:initialGame,save:JSON.parse(initialGame.exportSave()),branches:await h.branchStateGuard(db,targetId,initialGame.state.walking.campaignId),resolvedElapsedMs:clock.elapsedMs}:await advanceReservedMarch({...ctx,user:target},row,clock),normalized=journey.save;
   const cpuLosses=await prepareResidencyCpuLosses(db,{userId:targetId,events:journey.game.takeHomeDefenseLosses?.()||[],now,state:normalized.state});
   const engine=GameEngine.fromSave(normalized,GAME_OFFICERS,{isSento:!!target.is_sento,isSecondaryOperator:appoint,secondaryReturnHome:originalHome});
   if(!appoint&&backup){const old=JSON.parse(backup.save_json).state.castles[engine.state.home],home=engine.state.castles[engine.state.home];if(old)for(const key of ['wall','level'])home[key]=Math.min(key==='level'?engine.castleLevelLimit(engine.state.home):32,Math.max(home[key],old[key]));}
@@ -59,23 +69,25 @@ async function change(ctx){
   // packed; wrapping it in a second scalar SELECT exceeds D1's depth limit.
   // Keep all proofs alongside each other in one balanced atomic fence.
   const commitGuard=allSql([
-    'ds.id=1','ds.revision=?',"COALESCE(ds.user_id,'')=?",'ps.revision=?','ps.save_json IS NOT NULL',
+    'ds.id=1','ds.revision=?',"COALESCE(ds.user_id,'')=?",'COALESCE(ps.revision,0)=?',firstCampaign?'ps.save_json IS NULL':'ps.save_json IS NOT NULL',
     actorRole.sql,targetRole.sql,journey.branches.guard.sql,cpuLosses.guard.sql,
     "EXISTS(SELECT 1 FROM world_clock WHERE id='world-v1' AND revision=?)",targetEligibility,
     "NOT EXISTS(SELECT 1 FROM battle_marches WHERE actor_id=? AND status='marching')",
     "NOT EXISTS(SELECT 1 FROM covert_states WHERE actor_id=? AND json_array_length(state_json,'$.dispatches')>0)"
   ]);
   const statements=[S(db,`INSERT INTO secondary_role_requests(actor_id,request_id,target_id,action,request_hash,commit_token,result_json,created_at)
-    SELECT ?,?,?,?,?,?,?,? FROM secondary_operator_state ds JOIN player_saves ps ON ps.user_id=?
+    SELECT ?,?,?,?,?,?,?,? FROM secondary_operator_state ds LEFT JOIN player_saves ps ON ps.user_id=?
     WHERE ${commitGuard}
-    ON CONFLICT(actor_id,request_id) DO NOTHING RETURNING request_id`,user.id,requestId,targetId,body.action,digest,nonce,JSON.stringify(receipt),now,targetId,body.expectedRevision,state.user_id||'',row.revision,...actorRole.args,...targetRole.args,...journey.branches.guard.args,...cpuLosses.guard.args,clock.revision,...(appoint?[targetId,targetId,targetId,targetId]:[]),targetId,targetId),
+    ON CONFLICT(actor_id,request_id) DO NOTHING RETURNING request_id`,user.id,requestId,targetId,body.action,digest,nonce,JSON.stringify(receipt),now,targetId,body.expectedRevision,state.user_id||'',row?.revision||0,...actorRole.args,...targetRole.args,...journey.branches.guard.args,...cpuLosses.guard.args,clock.revision,...(appoint?[targetId,targetId,targetId,targetId]:[]),targetId,targetId),
     ...cpuLosses.statements(GATE,gateArgs),
     S(db,`UPDATE secondary_operator_state SET user_id=?,term_id=?,revision=revision+1,appointed_by=?,appointed_at=?,updated_at=? WHERE id=1 AND ${GATE}`,appoint?targetId:null,appoint?nonce:null,appoint?user.id:null,appoint?now:null,now,...gateArgs),
     ...(appoint?[S(db,`INSERT INTO secondary_campaign_backups(user_id,term_id,original_home,save_json,active,updated_at) SELECT ?,?,?,?,1,? WHERE ${GATE} ON CONFLICT(user_id) DO UPDATE SET term_id=excluded.term_id,original_home=excluded.original_home,save_json=excluded.save_json,active=1,updated_at=excluded.updated_at`,targetId,nonce,originalHome,JSON.stringify(normalized),now,...gateArgs)]:[S(db,`UPDATE secondary_campaign_backups SET active=0,updated_at=? WHERE user_id=? AND ${GATE}`,now,targetId,...gateArgs)]),
     S(db,`UPDATE castle_seats SET lord_user_id=NULL,lord_epoch=lord_epoch+1,revision=revision+1 WHERE lord_user_id=? AND ${GATE}`,targetId,...gateArgs),
     S(db,`DELETE FROM castle_residents WHERE user_id=? AND ${GATE}`,targetId,...gateArgs),
     S(db,`UPDATE castle_residency_meta SET revision=revision+1 WHERE id=1 AND ${GATE}`,...gateArgs),
-    S(db,`UPDATE player_saves SET save_json=?,revision=revision+1,cycle_home=?,updated_at=?,cycle_commit=?,writer_device_id=NULL,writer_device_name=NULL,lease_expires_at=0 WHERE user_id=? AND ${GATE}`,JSON.stringify(save),save.state.home,now,nonce,targetId,...gateArgs)
+    S(db,`INSERT INTO player_saves(user_id,save_json,revision,cycle_index,cycle_home,updated_at,cycle_commit,lease_expires_at)
+      SELECT ?,?,1,?,?,?,?,0 WHERE ${GATE}
+      ON CONFLICT(user_id) DO UPDATE SET save_json=excluded.save_json,revision=player_saves.revision+1,cycle_index=excluded.cycle_index,cycle_home=excluded.cycle_home,updated_at=excluded.updated_at,cycle_commit=excluded.cycle_commit,writer_device_id=NULL,writer_device_name=NULL,lease_expires_at=0`,targetId,JSON.stringify(save),save.state.cycle.index,save.state.home,now,nonce,...gateArgs)
   ];
   statements.push(...h.branchProgressStatements(db,targetId,save,now,GATE,gateArgs,{resolvedElapsedMs:journey.resolvedElapsedMs}),...h.covertIncidentStatements(db,targetId,save,now,GATE,gateArgs));
   if(!appoint)statements.push(...await initialResidencyStatements(db,{user:future,save,now,gateSql:GATE,gateArgs}));

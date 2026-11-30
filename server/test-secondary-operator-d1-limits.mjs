@@ -92,6 +92,21 @@ try{
   }finally{calls+=h.calls;h.close();}
  }
 
+ for(const leased of [false,true]){
+  const h=harness();try{
+   const admin=await fixture(h,'独立開始のD1運営',{admin:true});
+   const candidate=await h.session('拠点未選択のD1候補');
+   if(leased)await h.api('/sync/lease',post(candidate,{deviceId:'empty-muromachi-d1'}));
+   const state=await get(h,admin,'/admin/secondary-operator');
+   const scenario=startRecording(h,leased?'independent start with empty lease':'independent start without save row');
+   const accepted=(await h.api('/admin/secondary-operator',post(admin,body(candidate,state.revision)))).data;
+   assert.equal(save(h,candidate).state.home,'muromachi_dono');
+   assert.equal(h.sql.prepare('SELECT COUNT(*) AS n FROM castle_residents WHERE user_id=?').get(candidate.user.id).n,0);
+   await h.api('/admin/secondary-operator',post(admin,body(candidate,accepted.revision,'dismiss')));
+   finishRecording(h,scenario,candidate);
+  }finally{calls+=h.calls;h.close();}
+ }
+
  for(const change of ['primary operator','target BAN','campaign revision','world clock']){
   const h=harness();
   try{
