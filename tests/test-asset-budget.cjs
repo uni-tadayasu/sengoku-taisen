@@ -245,7 +245,12 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // Measured: 4,279,385 raw / 1,176,377 gzip bytes, +4,047 / +1,309 over v5.51.
 // No media or runtime dependency is added. Keep under 1 KB of raw/compressed
 // headroom. These are CPU-work improvements, not smaller initial downloads.
-const rawBudget=4280300,gzipBudget=1177200;
+// v5.53 adds the all-map recall quote/action and the shared map/army review UI.
+// Measured: 4,296,802 raw / 1,181,014 gzip bytes, +17,417 / +4,637 over v5.52
+// (about 0.41% / 0.39%). No media, fonts or runtime dependencies are added.
+// Keep under 1 KB raw/gzip headroom for this explicit feature allowance;
+// byte growth does not establish a device-specific loading-time claim.
+const rawBudget=4297500,gzipBudget=1181700;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');

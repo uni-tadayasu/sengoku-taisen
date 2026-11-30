@@ -227,3 +227,14 @@
 .branch-auto-commanders{min-width:0;margin:14px 0;padding:12px;border:1px solid var(--line);border-radius:8px}
 .branch-auto-commanders>.button{white-space:normal;overflow-wrap:anywhere;min-height:44px}
 .branch-auto-commanders .branch-commander-note{margin:8px 0 0;overflow-wrap:anywhere}
+
+/* The map-wide recall review is painted once; live ticks update only its status. */
+.map-troop-recall-groups{margin:14px 0;padding:0;display:grid;gap:0}
+.map-troop-recall-groups>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 16px;padding:10px 0;border-bottom:1px solid #bdab6c33}
+.map-troop-recall-groups dt{font-size:16px;line-height:1.6;color:#d0ddcd}
+.map-troop-recall-groups dd{margin:0;font-size:16px;font-variant-numeric:tabular-nums;color:#eed6a0}
+.map-troop-recall-groups small{font-size:14px;color:#bcc9b9}
+.map-troop-recall-sources li>span{flex:1 1 180px}
+.map-troop-recall-sources li>strong{flex:0 1 auto}
+.map-troop-recall-sources li small{display:block;font-size:14px;color:#b9cbbd;margin-top:3px}
+.map-toolbar .map-troop-recall-open,.field-toolbar .field-recall-open{min-height:44px;white-space:normal;font-size:14px}
