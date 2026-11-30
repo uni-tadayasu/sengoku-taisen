@@ -250,7 +250,14 @@
       }).join('');
       return `<section class="nav-chapter" aria-labelledby="nav-chapter-${index}"><h2 class="nav-section-name" id="nav-chapter-${index}">${title}</h2>${links}</section>`;
     }).join('');
-    if(markup!==renderedNavigation){patchHTML($('#navigation'),markup);renderedNavigation=markup;}
+    if(markup!==renderedNavigation){
+      // The menu always lists the same entries; only the current item and the
+      // officer count change in place. Its rail keeps its scroll offset, so a
+      // scroll snapshot (hit testing two dozen points) is not needed here.
+      const host=$('#navigation'),draw=()=>patchHTML(host,markup);
+      if(host&&window.SengokuStableDOM?.withScrollSnapshot)window.SengokuStableDOM.withScrollSnapshot({host,entries:[]},draw);else draw();
+      renderedNavigation=markup;
+    }
   }
   function clanCrest(name,size=36){return window.SengokuKamon?.render(name,{size,className:'clan-kamon'})||`<span class="mon" title="${esc(name)}">${esc(window.SengokuVariants?.firstGrapheme?.(name)||Array.from(String(name||''))[0]||'')}</span>`;}
   function officerCrest(o){if(!o)return `<span class="avatar officer-kamon is-empty" role="img" aria-label="武将未任命">${icon('plus')}</span>`;const rank=data.ranks.includes(o.rank)?o.rank:'D';const crest=window.SengokuKamon?.render(o.clan,{size:48,className:'officer-house-kamon'})||'<img src="assets/kamon/unaffiliated.svg" alt="" width="48" height="48">';return `<span class="avatar officer-kamon" data-rank="${rank}" role="img" aria-label="${esc(o.name)}・${esc(o.clan)}の家紋・${rank}ランク" title="${esc(o.name)} · ${esc(o.clan)} · ${esc(o.rank)}"><span aria-hidden="true">${crest}</span><b class="portrait-rank-badge" aria-hidden="true">${rank}</b></span>`;}
@@ -307,6 +314,8 @@
   function refreshTouchHeaderStatus(){
     const summary=$('#touch-header-status');if(!summary)return;
     if(summary.hidden!==startPending)summary.hidden=startPending;
+    // #app.touch-status-shown replaces a document-wide :has() on this element.
+    {const app=$('#app'),shown=!summary.hidden;if(app?.classList&&app.classList.contains('touch-status-shown')!==shown)app.classList.toggle('touch-status-shown',shown);}
     if(startPending)return;
     const s=state(),maximum=game.commandMax();
     const write=(selector,value)=>{const node=$(selector),text=String(value);if(node&&node.textContent!==text)node.textContent=text;};
@@ -356,6 +365,7 @@
       refreshTouchHeaderStatus();refreshEvaluationUI();
       patchHTML($('#resources'),'<span class="start-campaign-status">本拠を選んで、新たな物語へ</span>');
       patchHTML($('#clan-panel'),'<div class="clan-line">'+icon('flag')+'<div><b>出陣の準備</b><small>本拠はまだ確定していません</small></div></div>');
+      {const app=$('#app'),shown=Boolean($('#clan-panel .player-evaluation-entry'));if(app?.classList&&app.classList.contains('evaluation-entry-shown')!==shown)app.classList.toggle('evaluation-entry-shown',shown);}
       patchHTML($('#sound-button'),icon(settings.sound?'sound':'mute'));return;
     }
     const clockLabel=shared?.mode==='offline'?'オフライン版':shared?.ready?(clock?.running?'共通時間':'共通時間は停止中'):'時刻を確認中';
@@ -391,6 +401,8 @@
     if(!clockOnly)refreshTouchHeaderStatus();
     refreshEvaluationUI(evaluation);
     patchHTML($('#clan-panel'),`<div class="clan-line">${clanCrest(visibleClan,42)}<div><b>${esc(visibleClan)}</b><small>${esc(clanCaption)}</small></div></div><div class="clan-progress"><i style="width:${owned/target*100}%"></i></div><div class="clan-progress-label"><span>天下統一</span><span>${owned} / ${target} 城</span></div>${evaluationEntry(evaluation)}`);
+    // #app.evaluation-entry-shown replaces a document-wide :has() on the panel.
+    {const app=$('#app'),shown=Boolean($('#clan-panel .player-evaluation-entry'));if(app?.classList&&app.classList.contains('evaluation-entry-shown')!==shown)app.classList.toggle('evaluation-entry-shown',shown);}
     const sound=$('#sound-button'),label=settings.sound?'BGMを停止':'BGMを再生';
     patchHTML(sound,icon(settings.sound?'sound':'mute'));if(sound&&sound.getAttribute?.('aria-label')!==label)sound.setAttribute('aria-label',label);
   }
@@ -423,7 +435,7 @@
   }
 
   function render(){if(window.SENGOKU_AT_TITLE===true)return;syncDomesticResidence();const syncPaint=refreshLiveControls.syncPaint;if(syncPaint){syncPaint.main=true;return;}if(window.SengokuInteractionGuard&&deferGameplayRefresh($('#main'),()=>preserveInteraction($('#main'),render),{force:$('#main')?.dataset.view!==(startPending?'start':currentView)}))return;renderHeader();nav();Promise.resolve().then(()=>{window.SengokuProgress?.refresh?.();window.SengokuRewards?.prime?.();});
-    if(startPending){destroyWorldMap();if(courtController){courtController.dispose();courtController=null;}if(fieldController){fieldController.destroy();fieldController=null;}if(roamingController){roamingController.dispose();roamingController=null;}if(covertController){covertController.dispose();covertController=null;}$('#main').dataset.view='start';patchHTML($('#main'),renderStartSelection(),{key:'start'});refreshLiveControls({refreshHints:false});window.SengokuDesktopFit?.refresh();window.SengokuHintsUI?.refresh?.();return;}
+    if(startPending){destroyWorldMap();if(courtController){courtController.dispose();courtController=null;}if(fieldController){fieldController.destroy();fieldController=null;}if(roamingController){roamingController.dispose();roamingController=null;}if(covertController){covertController.dispose();covertController=null;}$('#main').dataset.view='start';{const body=globalThis.document?.body;if(body?.dataset&&body.dataset.mainView!=='start')body.dataset.mainView='start';}patchHTML($('#main'),renderStartSelection(),{key:'start'});refreshLiveControls({refreshHints:false});window.SengokuDesktopFit?.refresh();window.SengokuHintsUI?.refresh?.();return;}
     if(currentView==='field'&&fieldController&&$('#shared-field')){fieldController.update(fieldOptions());refreshLiveControls({refreshHints:false});refreshJobTimers();window.SengokuDesktopFit?.refresh();window.SengokuHintsUI?.refresh?.();return;}
     if(currentView==='roaming'&&roamingController&&$('#roaming-field')){refreshLiveControls({refreshHints:false});window.SengokuDesktopFit?.refresh();window.SengokuHintsUI?.refresh?.();return;}
     if(currentView==='covert'&&covertController&&$('#covert-field')){refreshLiveControls({refreshHints:false});window.SengokuDesktopFit?.refresh();window.SengokuHintsUI?.refresh?.();return;}
@@ -431,7 +443,7 @@
     if(courtController){courtController.dispose();courtController=null;}
     if(fieldController){fieldController.destroy();fieldController=null;}
     if(roamingController){roamingController.dispose();roamingController=null;}if(covertController){covertController.dispose();covertController=null;}
-    const renderers={town:renderTown,facilities:renderFacilities,map:renderMap,field:renderField,roaming:renderRoaming,covert:renderCovert,court:renderCourt,officers:renderOfficers,army:renderArmy,research:renderResearch,council:renderCouncil,crests:renderCrests};$('#main').dataset.view=currentView;replaceMainContents((saveWarning?`<div class="notice">${esc(saveWarning)}</div>`:'')+(state().gameOver?`<div class="banner"><div><h2>落城 — 再起の時</h2><p>領国を失いました。新たな勢力と難易度で再び天下へ。</p></div><button class="button primary" data-action="new-game">新たに始める</button></div>`:state().won?`<div class="banner"><div><h2>天下統一</h2><p>統一対象の${game.unificationTarget?.()||data.castles.length}城が、あなたの旗の下に集いました。</p></div><button class="button gold" data-action="shogunate">幕府を開く</button><button class="button" data-action="export-save">戦記を保存</button></div>`:'')+renderers[currentView]());document.querySelectorAll('[data-icon]').forEach(el=>patchHTML(el,icon(el.dataset.icon)));refreshLiveControls({refreshHints:false});refreshJobTimers();syncWorldMap();if(currentView==='field'&&window.SengokuField)fieldController=window.SengokuField.mount($('#shared-field'),fieldOptions());if(currentView==='roaming'&&window.SengokuRoaming)roamingController=window.SengokuRoaming.mount($('#roaming-field'),roamingOptions());if(currentView==='covert'&&window.SengokuCovert)covertController=window.SengokuCovert.mount($('#covert-field'),covertOptions());if(currentView==='court'&&window.SengokuCourt){courtController=window.SengokuCourt.mount($('#court-field'),courtOptions());courtManagementRequested=false;courtNotificationRequested='';courtNegotiationTarget='';}window.SengokuDesktopFit?.refresh();window.SengokuHintsUI?.refresh?.();}
+    const renderers={town:renderTown,facilities:renderFacilities,map:renderMap,field:renderField,roaming:renderRoaming,covert:renderCovert,court:renderCourt,officers:renderOfficers,army:renderArmy,research:renderResearch,council:renderCouncil,crests:renderCrests};$('#main').dataset.view=currentView;{const body=globalThis.document?.body;if(body?.dataset&&body.dataset.mainView!==currentView)body.dataset.mainView=currentView;}replaceMainContents((saveWarning?`<div class="notice">${esc(saveWarning)}</div>`:'')+(state().gameOver?`<div class="banner"><div><h2>落城 — 再起の時</h2><p>領国を失いました。新たな勢力と難易度で再び天下へ。</p></div><button class="button primary" data-action="new-game">新たに始める</button></div>`:state().won?`<div class="banner"><div><h2>天下統一</h2><p>統一対象の${game.unificationTarget?.()||data.castles.length}城が、あなたの旗の下に集いました。</p></div><button class="button gold" data-action="shogunate">幕府を開く</button><button class="button" data-action="export-save">戦記を保存</button></div>`:'')+renderers[currentView]());document.querySelectorAll('[data-icon]').forEach(el=>patchHTML(el,icon(el.dataset.icon)));refreshLiveControls({refreshHints:false});refreshJobTimers();syncWorldMap();if(currentView==='field'&&window.SengokuField)fieldController=window.SengokuField.mount($('#shared-field'),fieldOptions());if(currentView==='roaming'&&window.SengokuRoaming)roamingController=window.SengokuRoaming.mount($('#roaming-field'),roamingOptions());if(currentView==='covert'&&window.SengokuCovert)covertController=window.SengokuCovert.mount($('#covert-field'),covertOptions());if(currentView==='court'&&window.SengokuCourt){courtController=window.SengokuCourt.mount($('#court-field'),courtOptions());courtManagementRequested=false;courtNotificationRequested='';courtNegotiationTarget='';}window.SengokuDesktopFit?.refresh();window.SengokuHintsUI?.refresh?.();}
   function renderField(){return heading('共通フィールド','SHARED WORLD · 領主たちの天下','同じ世界に拠点を構え、攻撃と外交で関係を築く。')+'<div id="shared-field" class="shared-field"><div class="notice">領主たちの拠点を読み込んでいます。</div></div>';}
   function fieldOptions(){return{stateKey:'shared-field',identity:window.SengokuSocial?.getUser?.()||null,request:requestField,getState:()=>state(),getGame:()=>game,getSyncStatus:()=>({...window.SengokuCloudSync?.getStatus?.(),writable:canMutate(),fieldPending:fieldActionPending,deviceId:window.SengokuCloudSync?.getDevice?.().id}),onRegister:()=>window.SengokuSocial?.open('profile'),onSync:()=>window.SengokuSocial?.open('sync'),onMutation:async()=>{},onArmySelect:applyAttackArmy,onRecallAll:openMapTroopRecall,onMessage:toast};}
   function applyAttackArmy(choice){
@@ -982,7 +994,11 @@
     // this after render forced the browser to lay out the entire new screen
     // synchronously inside the click handler.
     if(main&&reveal&&desktop){main.scrollTop=0;main.scrollLeft=0;window.scrollTo({top:0,left:0,behavior:'instant'});}
-    render();
+    // The pane's content is replaced and its scroll position is reset here or
+    // revealed below. Nested patches inside it (icons, live controls, timers)
+    // need no scroll anchors of their own; capturing them made every patched
+    // icon force a style and layout pass over the whole new screen.
+    if(main&&window.SengokuStableDOM?.withScrollSnapshot)window.SengokuStableDOM.withScrollSnapshot({host:main,entries:[]},render);else render();
     if(view==='map')worldMapController?.fit?.(castleId?'selected':'home',false);
     if(!main||!reveal||desktop)return;
     main.scrollTop=0;main.scrollLeft=0;

@@ -455,7 +455,7 @@ body:not(.at-title) .ui-motion-wave { background: radial-gradient(circle,#efd293
   #app.chronicle-shell #main .officer-ownership-tabs { grid-column: 1/-1; margin: 0; }
 }
 @media (max-width:600px) {
-  html:not(.sengoku-desktop-fit) body:has(#clan-panel .player-evaluation-entry):has(#touch-header-status:not([hidden])) #app.chronicle-shell #main .page-heading-actions { display: none; }
+  html:not(.sengoku-desktop-fit) body #app.chronicle-shell.evaluation-entry-shown.touch-status-shown #main .page-heading-actions { display: none; }
 }
 
 /* Keep a sprite atlas inside the painted control, away from its translucent border. */
@@ -467,7 +467,7 @@ html.sengoku-desktop-fit body:not(.at-title) .scroll-top-button {
   right: max(113px,calc(106px + env(safe-area-inset-right,0px))); bottom: 4px;
   height: 44px; min-height: 44px; min-width: 100px; padding: 5px 10px; border-radius: 3px;
 }
-html.sengoku-desktop-fit body:has(.scroll-top-button:not([hidden])) #app.chronicle-shell .game-footer {
+html.sengoku-desktop-fit body.scroll-top-shown.scroll-top-shown #app.chronicle-shell .game-footer {
   padding-inline-end: max(232px,calc(226px + env(safe-area-inset-right,0px)));
 }
 html:not(.sengoku-desktop-fit) #app.chronicle-shell .chronicle-ledger .resource .resource-amount {

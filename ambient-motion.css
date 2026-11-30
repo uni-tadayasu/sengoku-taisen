@@ -1,14 +1,8 @@
 /* 結びの回路 — one reusable circuit/asanoha tile on bounded decorative layers.
-   Only transform and opacity animate. Labels, controls and their boxes stay still. */
+   The pattern is painted once and stays still. A continuously moving
+   full-screen layer made the compositor redraw the whole page, including every
+   backdrop blur, on each frame even while the game was idle. */
 .ambient-atmosphere { display: none; }
-@keyframes ambient-network-drift {
-  from { transform: translate3d(-12px, -6px, 0); opacity: .18; }
-  to { transform: translate3d(12px, 6px, 0); opacity: .30; }
-}
-@keyframes ambient-network-current {
-  from { transform: translate3d(-3px, 0, 0); opacity: .12; }
-  to { transform: translate3d(3px, 0, 0); opacity: .24; }
-}
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) and (prefers-contrast: no-preference) {
   html[data-presentation-motion="standard"][data-cyber-fx="full"][data-ambient-running="true"] {
     --ambient-network: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='384' height='224' viewBox='0 0 384 224'%3E%3Cg fill='none' stroke='%2368d8cf' stroke-width='.8'%3E%3Cpath d='M0 48h64l32 32h80l48-48h96l64 64M0 176h48l48-48h96l48 48h96l48-48M64 0v48m32 32v48m80-48v-48m16 96v96m48-48v48m80-192v64h64'/%3E%3C/g%3E%3Cg fill='%2387f1df'%3E%3Ccircle cx='64' cy='48' r='2'/%3E%3Ccircle cx='96' cy='128' r='2'/%3E%3Ccircle cx='240' cy='176' r='2'/%3E%3Ccircle cx='320' cy='96' r='2'/%3E%3C/g%3E%3Cg fill='none' stroke='%23e5c78f' stroke-width='.8'%3E%3Cpath d='m176 68 10 6v12l-10 6-10-6V74zm0 0v24m-10-18 20 12m0-12-20 12M176 80h28m-40 0h-28'/%3E%3C/g%3E%3Cg fill='%23bca8e5'%3E%3Ccircle cx='48' cy='176' r='2'/%3E%3Ccircle cx='320' cy='32' r='2'/%3E%3C/g%3E%3C/svg%3E");
@@ -30,7 +24,7 @@
     inset: -14px;
     pointer-events: none;
     background: var(--ambient-network) center / 384px 224px repeat;
-    animation: ambient-network-drift 28s ease-in-out -9s infinite alternate;
+    opacity: .24;
   }
   /* A low-specificity containing block preserves existing sticky/fixed shells.
      Isolation keeps the network behind text, without clipping menus or focus. */
@@ -47,11 +41,9 @@
     pointer-events: none;
     background: var(--ambient-network) right top / 384px 224px repeat;
     mask-image: linear-gradient(120deg, transparent 8%, #0009 52%, #000);
-    animation: ambient-network-current 18s ease-in-out -5s infinite alternate;
+    opacity: .18;
   }
-  [data-ambient-visible="true"]:nth-child(2n)::after { animation-direction: alternate-reverse; }
   @media (hover: none), (pointer: coarse) {
     html[data-ambient-running="true"] .ambient-atmosphere { opacity: .75; }
-    html[data-ambient-running="true"] .ambient-atmosphere::before { animation-duration: 36s; }
   }
 }

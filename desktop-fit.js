@@ -171,6 +171,11 @@ function update(){
   for(const [name,value]of Object.entries({'viewport-width':plan.viewportWidth,'viewport-height':plan.viewportHeight,'layout-width':plan.layoutWidth,'layout-height':plan.layoutHeight,'town-height':plan.townHeight,'offset-left':offsetX,'offset-top':offsetY+plan.top}))setVar('--desktop-'+name,value.toFixed(3)+'px');
   setVar('--visible-height',plan.viewportHeight.toFixed(3)+'px');
   const main=active&&!atTitle?doc.getElementById('main'):null;
+  // The viewport default stays on <html> and only changes on resize. The
+  // measured map/field height is kept on #main, where desktop-fit.css applies
+  // it to those view roots alone: entering or leaving the map then restyles
+  // neither the menu, the header nor open dialogs.
+  setVar('--desktop-map-height',plan.mapHeight.toFixed(3)+'px');
   if(main?.dataset.view==='map'||main?.dataset.view==='field'){
     const panel=main.querySelector('.geographic-map-panel');
     if(panel){
@@ -178,9 +183,10 @@ function update(){
       // player has scrolled down to castle results or another lord's details.
       const available=main.getBoundingClientRect().bottom-panel.getBoundingClientRect().top-main.scrollTop;
       plan.mapHeight=Math.max(300,available-(parseFloat(global.getComputedStyle(main).paddingBottom)||0));
+      const value=plan.mapHeight.toFixed(3)+'px';
+      if(main.style&&main.style.getPropertyValue('--desktop-view-map-height')!==value)main.style.setProperty('--desktop-view-map-height',value);
     }
   }
-  setVar('--desktop-map-height',plan.mapHeight.toFixed(3)+'px');
   for(const node of doc.querySelectorAll('#app,.launch-card,dialog:not(.game-loading)'))clearLegacyGeometry(node);
   // Sticky touch headers remain in document flow. Only their measured height
   // is needed to keep focus/anchor scrolling below the visible information.
@@ -219,6 +225,9 @@ function start(){
       if(record.type==='childList'&&![...record.addedNodes,...record.removedNodes].some(child=>child.nodeType===1&&!child.matches?.('.ui-motion-layer,.ui-motion-clip,.ui-motion-wave')))return false;
       const node=record.target.nodeType===1?record.target:record.target.parentElement;
       if(node?.isConnected===false)return false;
+      // Live panels re-assign unchanged hidden/class/open values every second.
+      // A record whose old value equals the current one cannot move layout.
+      if(record.type==='attributes'&&record.oldValue!==undefined&&typeof node?.getAttribute==='function'&&record.oldValue===node.getAttribute(record.attributeName))return false;
       if(node?.closest?.('.ui-motion-layer'))return false;
       // Loading/error artwork only changes an absolute overlay/background.
       // Hundreds of decoded portraits must not each remeasure the viewport.

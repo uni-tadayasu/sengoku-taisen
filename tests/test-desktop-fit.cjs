@@ -365,6 +365,14 @@ test('real structure, view and dialog visibility changes still schedule layout',
   {type:'attributes',attributeName:'data-view'}
  ]){h.mutations[0].callback([{target,...change}]);assert.equal(h.pendingFrames(),1,change.attributeName||'Element structure');h.flush();}
 });
+test('re-assigning an unchanged attribute does not remeasure the viewport',()=>{
+ const h=harness();h.refresh();const attributes={hidden:'',class:'travel-launcher',open:null};
+ const target={nodeType:1,closest:()=>null,getAttribute:name=>name in attributes?attributes[name]:null};
+ for(const [attributeName,oldValue] of [['hidden',''],['class','travel-launcher'],['open',null]]){
+  h.mutations[0].callback([{type:'attributes',target,attributeName,oldValue}]);assert.equal(h.pendingFrames(),0,attributeName+' kept its value');
+ }
+ h.mutations[0].callback([{type:'attributes',target,attributeName:'hidden',oldValue:null}]);assert.equal(h.pendingFrames(),1,'a real hidden change still measures');h.flush();
+});
 test('button ripple layers do not remeasure the whole viewport',()=>{
  const h=harness();h.refresh();const target={nodeType:1,closest:()=>null},wave={nodeType:1,matches:selector=>selector.includes('.ui-motion-wave')};
  for(const record of [{target,addedNodes:[wave],removedNodes:[]},{target,addedNodes:[],removedNodes:[wave]},{target:{nodeType:1,closest:()=>({})},addedNodes:[{nodeType:1}],removedNodes:[]}]){
@@ -449,7 +457,8 @@ test('touch navigation, map controls, and footer reserve safe touch areas',()=>{
 test('map views fill the visible pane across toolbar wraps and ordinary result scrolling',()=>{
  const h=harness({width:1920,height:1440}),doc=h.environment.document;
  let panelTop=280;
- const main={dataset:{view:'map'},scrollTop:0,getBoundingClientRect:()=>({bottom:1390}),
+ const mainVars=new Map();
+ const main={dataset:{view:'map'},scrollTop:0,style:{getPropertyValue:name=>mainVars.get(name)||'',setProperty:(name,value)=>mainVars.set(name,value)},getBoundingClientRect:()=>({bottom:1390}),
    querySelector:()=>({getBoundingClientRect:()=>({top:panelTop-main.scrollTop})})};
  const byId=doc.getElementById;
  doc.getElementById=id=>id==='main'?main:byId(id);
@@ -458,10 +467,16 @@ test('map views fill the visible pane across toolbar wraps and ordinary result s
  h.refresh();
  assert.equal(h.api.getStatus().mapHeight,1098);
  main.scrollTop=280;h.refresh();
- assert.equal(h.vars.get('--desktop-map-height'),'1098.000px');
+ assert.equal(mainVars.get('--desktop-view-map-height'),'1098.000px');
+ assert.equal(h.vars.get('--desktop-map-height'),'850.000px','the document default follows only the viewport');
  main.dataset.view='field';panelTop=352;h.refresh();
- assert.equal(h.api.getStatus().mapHeight,1026);
+ assert.equal(h.api.getStatus().mapHeight,1026);assert.equal(mainVars.get('--desktop-view-map-height'),'1026.000px');
  panelTop=1250;h.refresh();
  assert.equal(h.api.getStatus().mapHeight,300);
+ main.dataset.view='town';h.refresh();
+ assert.equal(mainVars.get('--desktop-view-map-height'),'300.000px','other views leave the map-only value untouched');
+ assert.equal(h.vars.get('--desktop-map-height'),'850.000px');
+ const css=fs.readFileSync(path.join(__dirname,'..','desktop-fit.css'),'utf8');
+ assert(css.includes('html.sengoku-desktop-fit #main :is(.world-layout-real,.sengoku-field){--map-height:var(--desktop-view-map-height,var(--desktop-map-height,480px))}'),'only the map and field roots read the measured height');
 });
 console.log(count+' responsive viewport checks passed.');

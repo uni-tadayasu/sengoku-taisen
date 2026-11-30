@@ -227,7 +227,7 @@
       if (key === 'gold' || key === 'rice') node.classList.toggle('is-negative', model[key + 'Negative']);
     }
     const second=host.querySelector('[data-briefing-second]');
-    if(second)second.hidden=!model.hasSecond;
+    if(second&&second.hidden!==!model.hasSecond)second.hidden=!model.hasSecond;
     if (host.dataset.tone !== model.tone) host.dataset.tone = model.tone;
   }
 

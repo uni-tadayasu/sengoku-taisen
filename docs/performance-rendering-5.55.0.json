@@ -1,0 +1,156 @@
+{
+  "version": "5.55.0",
+  "baselineCommit": "80cfeea",
+  "baselineVersion": "5.54.1",
+  "measurementKind": "Chromium main-thread metrics (Performance.getMetrics) and compositor DrawFrame trace durations of the shipped bundles; not device FPS, battery life or network timing",
+  "environment": {
+    "browser": "Headless Chromium 158.0.8127.36 (software compositing)",
+    "machine": "4-core Linux VM",
+    "desktopViewport": [
+      1440,
+      900
+    ],
+    "phone": "iPhone 13 viewport and touch emulation with 4x CPU throttling",
+    "externalApi": "blocked; shared world clock answered locally",
+    "save": "device-only campaign kept in memory"
+  },
+  "method": "Two runs in alternating order (baseline first, then current first); values are the mean of both runs. Each run takes the median of 3 rounds per screen switch and dialog, then sums the medians.",
+  "reproduction": "node tools/benchmark-browser-work.cjs --root . --root <baseline checkout> --rounds 3",
+  "scenarios": {
+    "load": "navigation until the start button is enabled",
+    "enter": "start a device-only campaign at Kasugayama until the town is shown",
+    "townIdle10s": "town view, no input, 10 seconds",
+    "mapIdle10s": "campaign map, no input, 10 seconds",
+    "switches": "12 menu screens plus town, click to next frame",
+    "dialogs": "settings, facility detail and officer detail",
+    "phoneIdle10s": "town view at 4x CPU throttling",
+    "phoneSwitches": "facilities, research, map, officers, army, town at 4x CPU throttling"
+  },
+  "results": {
+    "desktop.load.task": {
+      "before": 304.4,
+      "after": 307.9,
+      "changePercent": 1.2
+    },
+    "desktop.load.style": {
+      "before": 64,
+      "after": 47.5,
+      "changePercent": -25.7
+    },
+    "desktop.enter.task": {
+      "before": 1210.7,
+      "after": 952.4,
+      "changePercent": -21.3
+    },
+    "desktop.enter.style": {
+      "before": 396.3,
+      "after": 204.2,
+      "changePercent": -48.5
+    },
+    "desktop.townIdle10s.task": {
+      "before": 1063.7,
+      "after": 285,
+      "changePercent": -73.2
+    },
+    "desktop.townIdle10s.styleCount": {
+      "before": 377,
+      "after": 67.5,
+      "changePercent": -82.1
+    },
+    "desktop.townIdle10s.layoutCount": {
+      "before": 314.5,
+      "after": 13,
+      "changePercent": -95.9
+    },
+    "desktop.townIdle10s.compositorFrames": {
+      "before": 238,
+      "after": 599.5,
+      "changePercent": 151.9
+    },
+    "desktop.townIdle10s.compositorDrawMs": {
+      "before": 9415.4,
+      "after": 592.5,
+      "changePercent": -93.7
+    },
+    "desktop.mapIdle10s.task": {
+      "before": 1331.8,
+      "after": 265.1,
+      "changePercent": -80.1
+    },
+    "desktop.mapIdle10s.compositorDrawMs": {
+      "before": 9292.7,
+      "after": 2327.2,
+      "changePercent": -75
+    },
+    "desktop.switches.clickToFrame": {
+      "before": 1829.3,
+      "after": 1031.2,
+      "changePercent": -43.6
+    },
+    "desktop.switches.task": {
+      "before": 2895.6,
+      "after": 2206.3,
+      "changePercent": -23.8
+    },
+    "desktop.switches.style": {
+      "before": 1490.8,
+      "after": 624.8,
+      "changePercent": -58.1
+    },
+    "desktop.switches.script": {
+      "before": 507.6,
+      "after": 435.6,
+      "changePercent": -14.2
+    },
+    "desktop.dialogs.open": {
+      "before": 315,
+      "after": 186.3,
+      "changePercent": -40.9
+    },
+    "desktop.dialogs.task": {
+      "before": 503.8,
+      "after": 307.4,
+      "changePercent": -39
+    },
+    "desktop.dialogs.style": {
+      "before": 302.2,
+      "after": 130.5,
+      "changePercent": -56.8
+    },
+    "phone.townIdle10s.task": {
+      "before": 9352.9,
+      "after": 1019.8,
+      "changePercent": -89.1
+    },
+    "phone.townIdle10s.style": {
+      "before": 3653.7,
+      "after": 107.6,
+      "changePercent": -97.1
+    },
+    "phone.townIdle10s.compositorDrawMs": {
+      "before": 7117.3,
+      "after": 222.6,
+      "changePercent": -96.9
+    },
+    "phone.switches.clickToFrame": {
+      "before": 9423.9,
+      "after": 3906.8,
+      "changePercent": -58.5
+    },
+    "phone.switches.task": {
+      "before": 12533.5,
+      "after": 6241.3,
+      "changePercent": -50.2
+    },
+    "phone.switches.style": {
+      "before": 8461.9,
+      "after": 1684.3,
+      "changePercent": -80.1
+    }
+  },
+  "notes": [
+    "Idle compositor frame count rose because the remaining announcement ticker now runs at the display rate; total compositor draw time fell.",
+    "Map idle still includes the finite loading pulse (6 cycles) of offscreen castle artwork during the first seconds."
+  ],
+  "styleEquivalence": "Old (:has/:is) and new stylesheets were swapped on the same live DOM and every computed property of every element, ::before and ::after compared on the title, town, all 12 screens, a scrolled pane, the settings dialog, hover and focus at 1440x900, 390x844 and 820x1180: 0 persistent differences (4 elements differ only while the injected copy loads its web font on the first snapshot)."
+}

@@ -438,13 +438,13 @@ body:not(.at-title) :is(.social-card,.social-staff-card,.events-card,.progress-c
 
 /* The fixed resource ledger already exposes these balances and their actions.
    Keep the monthly clock as a single slim row whenever that ledger is present. */
-#app.chronicle-shell:where(:has(#touch-header-status:not([hidden]))) #main .realtime-strip {
+#app.chronicle-shell:where(.touch-status-shown) #main .realtime-strip {
   grid-template-columns: minmax(32px,1fr) auto;
   grid-template-areas: "progress speed";
   min-height: 30px; gap: 6px 12px; padding: 4px 10px; margin-block: 0 9px;
 }
-#app.chronicle-shell:where(:has(#touch-header-status:not([hidden]))) #main .realtime-strip > .currency-chip,
-#app.chronicle-shell:where(:has(#touch-header-status:not([hidden]))) #main .page-heading .commands { display: none; }
+#app.chronicle-shell:where(.touch-status-shown) #main .realtime-strip > .currency-chip,
+#app.chronicle-shell:where(.touch-status-shown) #main .page-heading .commands { display: none; }
 #app.chronicle-shell #main .realtime-strip .time-track { height: 4px; }
 #app.chronicle-shell #main .realtime-strip > .shared-time-speed { font-size: .8125rem; line-height: 1.5; }
 #app.chronicle-shell #main .expansion-entry { margin-block: 6px 10px; }

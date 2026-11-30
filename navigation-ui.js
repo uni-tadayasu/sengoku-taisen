@@ -272,7 +272,7 @@
     }
     function renderFavoritesRail() {
       const pinned = availableKeys(favorites).map(key => entries.find(entry => entry.key === key));
-      favoritesRail.hidden = !pinned.length;
+      if (favoritesRail.hidden !== !pinned.length) favoritesRail.hidden = !pinned.length;
       const next = JSON.stringify(pinned.map(entry => [entry.key, entry.label, entry.current, entry.disabled]));
       if (next === railSignature) return;
       railSignature = next;

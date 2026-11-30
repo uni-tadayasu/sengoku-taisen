@@ -120,6 +120,8 @@
       if (record.target === atmosphere || record.target.closest?.('.ui-motion-layer,.ambient-atmosphere')) continue;
       if (record.type === 'attributes') {
         const name = record.attributeName, target = record.target;
+        // Live panels re-assign unchanged hidden/open values every second.
+        if (record.oldValue !== undefined && typeof target.getAttribute === 'function' && record.oldValue === target.getAttribute(name)) continue;
         if (name === 'class') {
           // Clock state, selected controls and decoded portraits are paint-only
           // changes. They never rediscover or restyle the panel backgrounds.
