@@ -19,11 +19,11 @@ test('rendering never plans, saves or changes state and reuses rank display work
 });
 
 test('auto selection skips every marching army and assigned duty without spending or departing',()=>{
- const g=fixture(),target=g.adjacentTargets()[0].id;g.state.governors.farm='officer_12';g.state.branches=[{id:'nijo_north',parentCastleId:'nijo',level:1,commanders:['officer_13']}];
- const first=g.departAttack(target,'balanced',500);assert(first.accepted,first.message);const snapshot=clone(first.march),before=protectedState(g);
+ const g=fixture(),targets=g.adjacentTargets().slice(0,3).map(c=>c.id);assert.equal(targets.length,3);g.state.governors.farm='officer_12';g.state.branches=[{id:'nijo_north',parentCastleId:'nijo',level:1,commanders:['officer_13']}];
+ const first=g.departAttack(targets[0],'balanced',500);assert(first.accepted,first.message);const snapshot=clone(first.march),before=protectedState(g);
  const result=Picker.apply(g,{kind:'auto',tactic:'balanced'});assert(result.ok,result.message);assert(result.changed);assert(g.state.army.length>0);assert(g.state.army.every(id=>!snapshot.profile.army.includes(id)&&id!=='officer_12'&&id!=='officer_13'));assert.equal(protectedState(g),before);
- const second=g.departAttack(target,'balanced',501);assert(second.accepted,second.message);const selected=Picker.apply(g,{kind:'auto'});assert(selected.ok,selected.message);assert(g.state.army.every(id=>!E.marchingOfficerIds(g.state).includes(id)));
- const third=g.departAttack(target,'balanced',502);assert(third.accepted,third.message);assert.equal(E.activeMarches(g.state).length,3);assert.equal(new Set(E.activeMarches(g.state).flatMap(m=>m.profile.army)).size,9);
+ const second=g.departAttack(targets[1],'balanced',501);assert(second.accepted,second.message);const selected=Picker.apply(g,{kind:'auto'});assert(selected.ok,selected.message);assert(g.state.army.every(id=>!E.marchingOfficerIds(g.state).includes(id)));
+ const third=g.departAttack(targets[2],'balanced',502);assert(third.accepted,third.message);assert.equal(E.activeMarches(g.state).length,3);assert.equal(new Set(E.activeMarches(g.state).flatMap(m=>m.profile.army)).size,9);
  const full=JSON.stringify(g.state);assert.equal(Picker.apply(g,{kind:'auto'}).ok,false);assert.equal(Picker.apply(g,{kind:'officer',slot:0,id:'officer_9'}).ok,false);assert.equal(JSON.stringify(g.state),full);
  const d=html(g);assert(d.$('[data-action="attack-army-auto"]').hasAttribute('disabled'));assert(d.$('[data-attack-army-slot="0"]').hasAttribute('disabled'));assert.match(d.host.textContent,/3部隊が進軍中/);
 });

@@ -45,7 +45,10 @@ async function flush(){for(let i=0;i<20;i++)await Promise.resolve();}
  await test('march normalization preserves exact player and support-base destinations',()=>{
   const raw=march({targetPlayerId:'rival_player',targetBranchId:'nagoya_north'}),clean=UI.cleanMarch(raw);
   assert.equal(clean.targetPlayerId,'rival_player');assert.equal(clean.targetBranchId,'nagoya_north');
-  const invalid=UI.cleanMarch({...raw,targetPlayerId:'<script>',targetBranchId:45});assert.equal(invalid.targetPlayerId,'');assert.equal(invalid.targetBranchId,'');
+  for(const redacted of [march(),march({targetPlayerId:'',targetBranchId:''}),{...raw,targetPlayerId:'<script>',targetBranchId:45}]){
+   const clean=UI.cleanMarch(redacted);assert(!Object.hasOwn(clean,'targetPlayerId'));assert(!Object.hasOwn(clean,'targetBranchId'));
+   assert(!JSON.stringify(clean).includes('targetPlayerId'));assert(!JSON.stringify(clean).includes('targetBranchId'));
+  }
  });
  await test('destination status distinguishes players, support bases, scopes and attack kinds',()=>{
   const field=march({targetPlayerId:'rival',targetBranchId:'odawara_north',actorPlayerId:'self',campaignId:'current'}),target={kind:'field',targetCastleId:'odawara',targetBranchId:'odawara_north',targetPlayerId:'rival',actorPlayerId:'self',campaignId:'current'},clock={elapsedMs:1000};

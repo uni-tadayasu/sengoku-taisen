@@ -230,7 +230,14 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // Measured: 4,246,356 raw / 1,167,095 gzip (+3,537 / +840 from v5.47).
 // No media or runtime dependencies are added. Retain only 644 raw / 405 gzip
 // bytes of headroom; this budget does not imply device loading latency.
-const rawBudget=4247000,gzipBudget=1167500;
+// v5.50.1 adds owned-castle departure selectors and exact-target march status,
+// including duplicate dispatch guards and source-aware battle previews.
+// Measured against v5.49.0 with the same compressor: 4,263,843 raw /
+// 1,172,189 gzip bytes, +17,028 / +4,962 (about 0.40% / 0.43%).
+// No media, fonts or runtime dependencies are added. Keep 1,157 raw /
+// 811 gzip bytes of headroom; this is a measured feature allowance,
+// not a claim about device-specific loading latency.
+const rawBudget=4265000,gzipBudget=1173000;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');

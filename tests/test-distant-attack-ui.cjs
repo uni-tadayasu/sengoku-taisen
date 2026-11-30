@@ -45,7 +45,7 @@ function fixture() {
     saveEnabled:true, branchBookingPending:false, canMutate:() => true, syncMessage:() => '',
     currentView:'map', startPending:false, selectedCastle:game.state.home,
     mapRegion:'all', mapQuery:'', territoryState:'all', territoryPage:1,
-    regionalAttackRegion:'all', regionalAttackQuery:'',
+    regionalAttackRegion:'all', regionalAttackQuery:'', regionalAttackSourceCastleId:'', regionalAttackSignature:'',
     worldMapController:null, worldMapElement:null, worldMapMarchUnsubscribe:null, worldMapMarchGeneration:0,
     esc, num:value => Number(value || 0).toLocaleString('ja-JP'), icon:() => '', clanCrest:() => '',
     $:selector => host.querySelector(selector),
@@ -67,7 +67,8 @@ function fixture() {
   vm.runInContext([
     'campaignOwnerInfo', 'campaignCastleOwnership', 'campaignOwnerMarkup', 'courtEstateHolding', 'courtEstateCastle',
     'campaignCastleGrowth', 'castleDetail', 'territoryRows', 'territoryResults',
-    'regionalAttackRows', 'regionalAttackResults', 'selectRegionalAttackTarget',
+    'campaignAttackSources', 'campaignSourceOptions', 'campaignMarchContext', 'campaignTargetMarchStatus',
+    'regionalAttackRows', 'regionalAttackShape', 'regionalAttackResults', 'selectRegionalAttackTarget',
     'destroyWorldMap', 'subscribeWorldMapMarches', 'syncWorldMap'
   ].map(sourceFunction).join('\n'), scope);
   return {

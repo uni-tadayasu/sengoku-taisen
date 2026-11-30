@@ -36,7 +36,7 @@ await scope('health requires the new reservation schema before advertising full 
 });
 
 for(const troops of [100001,1234567,100000000])await scope('all '+troops+' troops depart, resolve and replay without truncation',async h=>{
- const a=await player(h,'全兵出陣'+troops,{troops}),d=await player(h,'全兵目標'+troops,{home:'inuyama'});
+ const a=await player(h,'全兵出陣'+troops,{troops}),d=await player(h,'全兵目標'+troops,{home:'inuyama'}),other=await player(h,'別の全兵目標'+troops,{home:'sunpu'});
  const before=save(h,a).state,me=(await h.api('/field/me?deviceId='+a.deviceId,{token:a.token})).data;
  assert.equal(me.rules.maxTroops,GameEngine.ASSET_CAP);assert.equal(me.rules.fullArmyAttacks,true);
  assert.equal(me.attack.availableTroops,troops);assert.equal(me.attack.maxTroops,troops);
@@ -50,7 +50,8 @@ for(const troops of [100001,1234567,100000000])await scope('all '+troops+' troop
  assert(replay.idempotent);assert.equal(replay.march.id,accepted.march.id);assert.deepEqual(replay.save.state,accepted.save.state);
  const whileMarching=(await h.api('/field/me?deviceId='+a.deviceId,{token:a.token})).data;
  assert.equal(whileMarching.attack.ready,false);assert.equal(whileMarching.attack.availableTroops,0);assert.equal(whileMarching.attack.maxTroops,0);
- assert.equal((await depart(h,a,body(h,a,d,{troops}),{expected:409})).error.code,'INSUFFICIENT_FORCE');
+ assert.equal((await depart(h,a,body(h,a,d,{troops}),{expected:409})).error.code,'TARGET_MARCHING');
+ assert.equal((await depart(h,a,body(h,a,other,{troops}),{expected:409})).error.code,'INSUFFICIENT_FORCE');
  const arrived=await arrive(h,a,accepted.march),battle=arrived.history.find(v=>v.id===accepted.march.id).battle;
  assert(battle.won);assert.equal(battle.troops,troops);assert.equal(battle.capture.captured,false);
  assert.equal(arrived.save.state.troops,troops-battle.attackerLost);

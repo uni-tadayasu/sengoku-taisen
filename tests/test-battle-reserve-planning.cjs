@@ -3,6 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {setup}=require('./helpers/dom-model.cjs'),{SengokuEngine:Engine}=require('../engine.js');
 const advisor=require('../battle-advisor.js'),stable=require('../stable-dom.js');
 const source=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8');
+const campaignHelpers=source.slice(source.indexOf('  function campaignAttackSources('),source.indexOf('  function regionalAttackRows('));
 const fragment=source.slice(source.indexOf("  let battleAdviceStyle='balanced'"),source.indexOf('  function battlePreview('));
 const roster={window:{}};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../officers-data.js'),'utf8'),roster);
@@ -14,12 +15,12 @@ function openBattle(mode){
  if(mode==='branch')g.state.branches=[{id:'nijo_north',parentCastleId:'nijo',direction:'north',level:2,fallen:false}];
  const {host,$,doc}=setup(),notes=[];
  const context={
-  game:g,SengokuEngine:Engine,saveEnabled:true,canMutate:()=>true,data:g.data,state:()=>g.state,battleTactic:'',battleTroops:0,battleTarget:'',battleBranchTarget:'',activeModal:'',
+  game:g,SengokuEngine:Engine,saveEnabled:true,canMutate:()=>true,data:g.data,state:()=>g.state,battleTactic:'',battleTroops:0,battleTarget:'',battleBranchTarget:'',battleSourceCastleId:'',activeModal:'',
   $,num:n=>String(n),esc:n=>String(n),icon:()=>'',durabilityMarkup:()=>'',battlePreview:()=>'',syncMusic(){},
   window:{SengokuBattleAdvisor:advisor},updateBattlePreview(){context.applied++;},applied:0,
   toast:text=>notes.push(text),modal(_title,_subtitle,body,footer,kind){host.innerHTML=body+footer;context.activeModal=kind;}
  };
- vm.createContext(context);vm.runInContext(fragment,context);
+ vm.createContext(context);vm.runInContext(campaignHelpers+'\n'+fragment,context);
  function open(){context.battleModal(mode==='branch'?'nijo':'inuyama',false,mode==='branch'?'nijo_north':'');}
  open();
  const input=key=>$(`[data-battle-reserve="${key}"]`),proposal=()=>$('[data-battle-advisor-action="battle-apply"]');
