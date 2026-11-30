@@ -88,15 +88,35 @@ await scope('lost battle response and later retry do not duplicate mail or winni
   const retry=await attack(h,actor,body);assert.equal(retry.idempotent,true);assert.deepEqual(row(h,actor),afterA);assert.deepEqual(row(h,defender),afterD);assert.deepEqual(h.sql.prepare('SELECT * FROM mail_campaigns ORDER BY id').all(),mail);
 });
 
-await scope('competing attacks notify only the committed battle and its two participants',async h=>{
-  const a=await fixture(h,'競合通知甲',{home:'inuyama'}),b=await fixture(h,'競合通知乙',{home:'okazaki'}),d=await fixture(h,'競合通知守備');
-  const departures=await outcome(true,()=>Promise.all([a,b].map(actor=>attack(h,actor,request(h,actor,d)))));
+await scope('competing attacks each notify their two participants once without exposing the other battle',async h=>{
+  const a=await fixture(h,'競合通知甲',{home:'inuyama'}),b=await fixture(h,'競合通知乙',{home:'okazaki'}),d=await fixture(h,'競合通知守備'),actors=[a,b],bodies=actors.map(actor=>request(h,actor,d));
+  const departures=await outcome(true,()=>Promise.all(actors.map((actor,i)=>attack(h,actor,bodies[i]))));
   assert(departures.every(r=>r.marching));assert.equal(count(h,'mail_campaigns'),0);
-  h.now+=Math.max(...departures.map(r=>r.march.remainingMs));const arrived=barrier(h);
-  await Promise.all([marches(h,a),marches(h,b)]);assert.equal(arrived(),2);
-  const records=await Promise.all([a,b].map(actor=>marches(h,actor)));assert.deepEqual(records.map(r=>r.history[0].status).sort(),['cancelled','resolved']);
-  const winner=records.findIndex(r=>r.history[0].status==='resolved'),winning=[a,b][winner],losing=[a,b][1-winner];
-  assert.equal(count(h,'mail_campaigns'),2);assert.equal((await inbox(h,winning)).length,1);assert.equal((await inbox(h,losing)).length,0);assert.equal((await inbox(h,d)).length,1);const mail=(await inbox(h,d))[0];assert.equal(mail.event.battleId,records[winner].history[0].battle.id);
+  h.now+=Math.max(...departures.map(r=>r.march.remainingMs));const arrived=barrier(h),beforeRevision=row(h,d).revision;
+  await Promise.all(actors.map(actor=>marches(h,actor)));assert.equal(arrived(),2);
+  const records=await Promise.all(actors.map(actor=>marches(h,actor))),receipts=records.map((r,i)=>r.history.find(entry=>entry.id===departures[i].march.id));
+  assert.deepEqual(receipts.map(r=>r.status),['resolved','resolved']);assert.equal(count(h,'field_battles'),2);assert.equal(count(h,'field_requests'),2);assert.equal(row(h,d).revision,beforeRevision+2);
+  const defenderInbox=await inbox(h,d);assert.equal(count(h,'mail_campaigns'),4);assert.equal(defenderInbox.length,2);
+  assert.deepEqual(new Set(defenderInbox.map(mail=>mail.event.battleId)),new Set(receipts.map(r=>r.battle.id)));
+  for(let i=0;i<actors.length;i++){
+    const actor=actors[i],other=actors[1-i],battle=receipts[i].battle,actorInbox=await inbox(h,actor),defenderMail=defenderInbox.find(mail=>mail.event.battleId===battle.id);
+    assert.equal(battle.attackerPlayerId,actor.user.id);assert.equal(battle.defenderPlayerId,d.user.id);assert.equal(actorInbox.length,1);
+    assertNotice(actorInbox[0],battle,'attacker');assertNotice(defenderMail,battle,'defender');
+    const participants=[{playerId:actor.user.id,name:actor.user.name,side:'attacker'},{playerId:d.user.id,name:d.user.name,side:'defender'}];
+    for(const mail of [actorInbox[0],defenderMail]){
+      assert.deepEqual(mail.participants.map(({playerId,name,side})=>({playerId,name,side})),participants,'each notification references only its own combatants');
+      await h.api('/mail/read',post(other,{mailId:mail.id},404));
+      await h.api('/mail/claim',post(other,{mailId:mail.id,requestId:crypto.randomUUID()},404));
+    }
+    assert.equal(await unread(h,actor),1);
+  }
+  assert.equal(await unread(h,d),2);await h.api('/mail/read',post(d,{mailId:defenderInbox[0].id}));
+  const original=h.sql.prepare('SELECT * FROM mail_campaigns ORDER BY id').all(),reads=h.sql.prepare('SELECT * FROM mail_reads ORDER BY mail_id,user_id').all();
+  const retries=await Promise.all(actors.flatMap((actor,i)=>[attack(h,actor,bodies[i]),attack(h,actor,bodies[i])]));assert(retries.every(r=>r.idempotent));
+  await Promise.all(actors.map(actor=>marches(h,actor)));
+  assert.deepEqual(h.sql.prepare('SELECT * FROM mail_campaigns ORDER BY id').all(),original,'retries never duplicate either pair of notices');
+  assert.deepEqual(h.sql.prepare('SELECT * FROM mail_reads ORDER BY mail_id,user_id').all(),reads,'retries preserve the independently read defender notice');
+  assert.equal(count(h,'field_battles'),2);assert.equal(count(h,'field_requests'),2);assert.equal(await unread(h,d),1);
 });
 
 await scope('role-conflicted and invalid attempts never create a battle notification',async h=>{
