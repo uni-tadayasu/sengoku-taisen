@@ -28,7 +28,7 @@ async function scope(name,fn,{throughMigration=Infinity}={}){
 
 await scope('migration retains an existing pending army and changes only the slot constraint',async h=>{
  // Keep the pre-0080 march index while supplying the current worker's unrelated schemas.
- for(const name of ['0081_muromachi_secondary_operator.sql','0082_player_deletion.sql']){
+ for(const name of ['0081_muromachi_secondary_operator.sql','0082_player_deletion.sql','0083_muromachi_production.sql']){
   const currentSchema=readFileSync(new URL('./drizzle/'+name,import.meta.url),'utf8');
   for(const sql of currentSchema.split('--> statement-breakpoint').map(x=>x.trim()).filter(Boolean))h.sql.exec(sql);
  }
