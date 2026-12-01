@@ -12,6 +12,7 @@ function fn(name){
 const {doc,host,$}=setup();
 let appearance={town:'castle-heritage',ownedProducts:['castle-heritage']},phase='day';
 const context={document:doc,data,settings:{tips:false},currentView:'town',townSection:'town-overview',SENGOKU_DATA:data,
+  syncAccess:{linked:false},evaluationOwnerId:'',
   state:()=>context.game.state,$,icon:()=>'',num:String,esc:value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])),
   SengokuPremiumRuntime:{getAppearance:()=>appearance},SengokuMusic:{daypart:()=>phase},
   // Other dashboard panels are outside this regression; the complete town
@@ -21,7 +22,7 @@ const context={document:doc,data,settings:{tips:false},currentView:'town',townSe
 Object.assign(context,{syncDomesticResidence:()=>context.game.domesticBaseId?.()||context.game.state.home,retainedDomesticPanel:()=>''});context.window=context;vm.createContext(context);
 vm.runInContext(fs.readFileSync(path.join(root,'premium-catalog.js'),'utf8'),context);
 vm.runInContext(fs.readFileSync(path.join(root,'artwork.js'),'utf8'),context);
-vm.runInContext(['homeCastleAppearance','townSceneArt','premiumTownBanner','renderTown','refreshTownArt'].map(fn).join('\n'),context);
+vm.runInContext(['currentAffiliationPlayer','playerClanName','playerAffiliationText','homeCastleAppearance','townSceneArt','premiumTownBanner','renderTown','refreshTownArt'].map(fn).join('\n'),context);
 function select(id){
   context.game=new SengokuEngine({seed:77,startCastle:id,isStaff:id==='kyoto_gosho',isDeputy:id==='kagoshima',isSecondaryOperator:id==='muromachi_dono'});
   host.innerHTML=context.renderTown();

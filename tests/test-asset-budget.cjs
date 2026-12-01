@@ -280,7 +280,14 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // +2,002 raw / +550 gzip bytes, totals 4,356,240 / 1,181,369. The expanded
 // tax recovery UI stays on demand. No media or dependencies are added;
 // retain less than 1 KB of headroom in each entry budget.
-const rawBudget=4357000,gzipBudget=1182000;
+// v5.60.3 shares current court/family affiliation across player surfaces and
+// preserves authoritative clears when older identity responses arrive late.
+// Measured against v5.60.2: +7,553 raw / +1,937 gzip bytes (0.17% / 0.16%),
+// totals 4,363,793 / 1,183,306. Only the campaign, interface and community
+// bundles grow; no media, dependencies or build/minification changes.
+// Retain 207 raw / 694 gzip bytes of headroom for this measured correction.
+// These byte budgets do not establish device-specific loading latency.
+const rawBudget=4364000,gzipBudget=1184000;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');

@@ -7,6 +7,9 @@ const DELETED_PLAYER=/^system:deleted-player:[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}
 const STORE='sengoku-trade-ui-pending-v1:',MAX_AMOUNT=1000000,BALANCE_LIMIT=999999999,TROOP_BALANCE_LIMIT=100000000;
 const clone=value=>JSON.parse(JSON.stringify(value));
 const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const affiliationText=player=>global.SengokuPublicCourt?.affiliationText?.(player)||player?.clan||'';
+const affiliationMarkup=player=>global.SengokuPublicCourt?.affiliationMarkup?.(player)||esc(affiliationText(player));
+const courtIdentity=value=>Object.fromEntries(['courtOffice','courtLineage'].filter(key=>Object.hasOwn(value,key)).map(key=>[key,value[key]]));
 const num=value=>Math.max(0,Math.floor(Number(value)||0)).toLocaleString('ja-JP');
 // Omit zero troops so persisted five-asset proposals keep the same identity.
 const blankAssets=()=>Object.fromEntries(Object.keys(ASSETS).filter(key=>key!=='troops').map(key=>[key,0]));
@@ -35,7 +38,7 @@ function publicEvaluation(value){
 function person(value,history=false){
   const id=String(value?.playerId??value?.id??'');
   if(history===true&&DELETED_PLAYER.test(id))return{playerId:id,name:'削除済みの領主',clan:'',avatarVersion:null,evaluation:null,appearance:null};
-  return PLAYER.test(id)&&typeof value?.name==='string'?{playerId:id,name:value.name.slice(0,80),clan:String(value.clan||'').slice(0,60),avatarVersion:typeof value.avatarVersion==='string'&&/^[a-f0-9]{64}$/.test(value.avatarVersion)?value.avatarVersion:null,evaluation:publicEvaluation(value.evaluation),appearance:global.SengokuPremiumRuntime?.cleanAppearance?.(value.appearance)||null}:null;
+  return PLAYER.test(id)&&typeof value?.name==='string'?{playerId:id,name:value.name.slice(0,80),clan:String(value.clan||'').slice(0,60),...courtIdentity(value),avatarVersion:typeof value.avatarVersion==='string'&&/^[a-f0-9]{64}$/.test(value.avatarVersion)?value.avatarVersion:null,evaluation:publicEvaluation(value.evaluation),appearance:global.SengokuPremiumRuntime?.cleanAppearance?.(value.appearance)||null}:null;
 }
 function cleanTrade(value){
   const sender=person(value?.sender,true),recipient=person(value?.recipient,true),offer=assets(value?.offer),want=assets(value?.want);
@@ -316,8 +319,8 @@ function ensureView(){
     if(state.ownerId&&state.view==='compose'){
       const query=content.querySelector('#trade-recipient-query');if(doc.activeElement!==query&&query.value!==state.query)query.value=state.query;
       query.disabled=locked||state.searchBusy;content.querySelector('[data-trade-search]').disabled=locked||state.searchBusy;content.querySelector('[data-trade="recipient-list"]').disabled=locked||state.searchBusy;
-      html(content.querySelector('[data-trade-results]'),state.searchResults.map(player=>'<button type="button" class="trade-recipient" data-trade="recipient" data-player-id="'+esc(player.playerId)+'"'+disabled(locked||state.searchBusy)+'>'+peerMarkup(player)+(player.clan?'<span>'+esc(player.clan)+'</span>':'')+'</button>').join(''));
-      html(content.querySelector('[data-trade-target]'),state.target?'<span class="trade-eyebrow">選択した交易先</span>'+peerMarkup(state.target):'<p>'+(state.searchBusy?'交易先を確認しています…':'交易先を検索して選んでください。')+'</p>');
+      html(content.querySelector('[data-trade-results]'),state.searchResults.map(player=>'<button type="button" class="trade-recipient" data-trade="recipient" data-player-id="'+esc(player.playerId)+'"'+disabled(locked||state.searchBusy)+'>'+peerMarkup(player)+'<span>'+affiliationMarkup(player)+'</span>'+'</button>').join(''));
+      html(content.querySelector('[data-trade-target]'),state.target?'<span class="trade-eyebrow">選択した交易先</span>'+peerMarkup(state.target)+'<span>'+affiliationMarkup(state.target)+'</span>':'<p>'+(state.searchBusy?'交易先を確認しています…':'交易先を検索して選んでください。')+'</p>');
       for(const input of content.querySelectorAll('[data-trade-draft]')){const field=input.dataset.tradeDraft;if(doc.activeElement!==input&&input.value!==state.draft[field])input.value=state.draft[field];input.disabled=locked||!!state.pending||field==='wantAmount'&&state.draft.wantAsset==='none';}
       content.querySelector('[data-trade-available]').textContent='現在の所持数：'+(ASSETS[state.draft.offerAsset]||'資産')+' '+num(state.balances[state.draft.offerAsset])+(state.draft.offerAsset==='troops'?'人':'');
       for(const side of ['offer','want'])content.querySelector('label[for="trade-'+side+'-amount"]').textContent=state.draft[side+'Asset']==='troops'?'人数（人）':'数量';

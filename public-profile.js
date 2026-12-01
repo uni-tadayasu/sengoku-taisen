@@ -5,8 +5,9 @@ const doc=global.document;
 const ranks=new Set(['D','C','B','A','S','SS','SSS','U']);
 const officers=new Map((global.SENGOKU_OFFICERS||[]).map(person=>[person.id,person]));
 const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const affiliationText=player=>global.SengokuPublicCourt?.affiliationText?.(player)||global.SengokuPublicCourt?.lineageText?.(player)||player?.clan||'浪人';
+const affiliationMarkup=player=>global.SengokuPublicCourt?.affiliationMarkup?.(player)||esc(affiliationText(player));
 const validId=id=>typeof id==='string'&&/^u_[A-Za-z0-9_]{1,96}$/.test(id);
-const clanName=clan=>clan||'浪人';
 const searches=new WeakMap();
 let dialog=null,selection=null,profile=null,sequence=0,timer=null,opener=null,activeRead=null;
 function patch(host,html,key){
@@ -51,7 +52,7 @@ function openCandidates(trigger){
       const rows=term?(await social.searchPublicPlayers(term)).players:await social.getOnlineCandidates();
       if(signal?.aborted||!valid()||!Array.isArray(rows))return [];
       return rows.filter(person=>validId(person?.id)&&typeof person.name==='string').map(person=>({
-        value:person.id,label:person.name,detail:person.id
+        value:person.id,label:person.name,detail:[affiliationText(person),person.id].filter(Boolean).join(' · ')
       }));
     },
     onSelect:option=>{if(valid()&&validId(option.value)){input.value=option.value;input.focus();}}
@@ -89,7 +90,7 @@ function detail(person){
   const scenery=castle?global.SengokuArt?.castlePanorama?.(castle.id,'lord-public-castle-art',phase,person.homeCastleAppearance||null)||'':'';
   const castleSection=castle?`<section class="lord-public-castle"><h3>本拠 · ${esc(castle.name)}</h3>${scenery}</section>`:'';
   const actor=negotiationOwner(person),negotiation=actor?`<div class="social-actions"><button type="button" class="social-button" data-profile-negotiation="${esc(person.id)}" data-profile-negotiator="${esc(actor)}" aria-label="${esc(person.name)}への主従交渉を開く">支配下入りを交渉</button></div>`:'';
-  return `<div class="lord-public-identity">${avatar}<div><h3 class="lord-public-name">${global.SengokuCityHonors?.slot?.(person.id)||''}<span class="player-evaluation-name" data-premium-player="${esc(person.id)}" data-premium-player-name="${esc(person.name)}">${name}</span></h3><p>${esc(lineage||clanName(person.clan))}${guild}</p>${lineage?`<p class="lord-public-origin">出身家：${esc(origin||'記録なし')}</p>`:''}<div class="lord-public-badges">${office}${evaluation}</div></div></div>${global.SengokuPublicCourt?.relationsMarkup?.(person)||''}${negotiation}${castleSection}<div data-public-commander>${commanderCard(person.commander)}</div>`;
+  return `<div class="lord-public-identity">${avatar}<div><h3 class="lord-public-name">${global.SengokuCityHonors?.slot?.(person.id)||''}<span class="player-evaluation-name" data-premium-player="${esc(person.id)}" data-premium-player-name="${esc(person.name)}">${name}</span></h3><p>${affiliationMarkup(person)}${guild}</p>${lineage?`<p class="lord-public-origin">出身家：${esc(origin||'記録なし')}</p>`:''}<div class="lord-public-badges">${office}${evaluation}</div></div></div>${global.SengokuPublicCourt?.relationsMarkup?.(person)||''}${negotiation}${castleSection}<div data-public-commander>${commanderCard(person.commander)}</div>`;
 }
 function status(text,retry=false){
   const node=dialog.querySelector('[data-profile-status]');
@@ -190,7 +191,7 @@ async function search(event){
     const result=await global.SengokuSocial.searchPublicPlayers(query);
     if(!current())return;
     const rows=(Array.isArray(result?.players)?result.players:[]).filter(person=>validId(person?.id));
-    patch(list,rows.map(person=>`<div class="lord-search-hit" data-stable-key="${esc(person.id)}"><div><strong class="player-evaluation-person">${global.SengokuAvatar?.markup?.(person,'inline')||''}${global.SengokuCityHonors?.slot?.(person.id)||''}<span class="player-evaluation-name" data-premium-player="${esc(person.id)}" data-premium-player-name="${esc(person.name)}">${global.SengokuPremiumRuntime?.nameMarkup?.(person.name,person.appearance)||esc(person.name)}</span></strong><small>${esc(clanName(person.clan))}</small></div>${profileButton(person,'プロフィール')}</div>`).join(''),'results');
+    patch(list,rows.map(person=>`<div class="lord-search-hit" data-stable-key="${esc(person.id)}"><div><strong class="player-evaluation-person">${global.SengokuAvatar?.markup?.(person,'inline')||''}${global.SengokuCityHonors?.slot?.(person.id)||''}<span class="player-evaluation-name" data-premium-player="${esc(person.id)}" data-premium-player-name="${esc(person.name)}">${global.SengokuPremiumRuntime?.nameMarkup?.(person.name,person.appearance)||esc(person.name)}</span></strong><small>${affiliationMarkup(person)}</small></div>${profileButton(person,'プロフィール')}</div>`).join(''),'results');
     summary.textContent=rows.length?`「${query}」の検索結果 · ${rows.length}件`:`「${query}」に該当する領主はいません。`;
   }catch(_){if(current()){patch(list,'','results');summary.textContent='領主を検索できませんでした。もう一度検索してください。';}}
   finally{if(searches.get(form)===attempt)searches.delete(form);}

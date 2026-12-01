@@ -19,12 +19,17 @@ async function testEntry() {
   const waiting = [];
   let savedState = null;
   let roles = {};
+  let currentUser = null;
+  let publicIdentity = '';
   const win = {
+    document: doc,
     SENGOKU_AT_TITLE: true,
     SENGOKU_DATA: { castles: [{id:'kiyosu', name:'清洲城'}, {id:'muromachi_dono', name:'室町殿'}] },
+    SengokuSocial: {getUser: () => currentUser, getPublicCourtIdentity: () => publicIdentity},
     SengokuBridge: {hasStarted: () => Boolean(savedState), getState: () => savedState, getRoleAccess: () => roles, renderGameplay() { assert.equal(win.SENGOKU_AT_TITLE, false); steps.push('draw'); }, openStartSelection() { steps.push('select'); }, startMusic() { music.push(['start',win.SENGOKU_AT_TITLE]); }, syncMusic() { music.push(['sync',win.SENGOKU_AT_TITLE]); }},
     SengokuArt: {decorate() {}, readyCurrent: () => new Promise(resolve => waiting.push(resolve))}
   };
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'public-court.js'), 'utf8'), {window:win,document:doc});
   vm.runInNewContext(fs.readFileSync(path.join(root, 'boot.js'), 'utf8'), {
     window: win, document: doc, requestAnimationFrame: cb => cb(), setTimeout, clearTimeout, performance
   });
@@ -103,6 +108,31 @@ async function testEntry() {
   roles = {pending:false, isSecondaryOperator:'true'};
   win.SengokuTitle.refresh();
   assert.equal(titleName.textContent, '織田家 · 清洲城', 'truthy strings do not count as confirmed appointments');
+  const storedCampaign = JSON.stringify(savedState);
+  const nobleLineage = {class:'kuge',houseId:'kujo',houseName:'九条家',imperialHouseName:null,originalClan:'織田家',needsHouseSelection:false};
+  currentUser = {id:'u_noble',clan:'織田家',courtLineage:nobleLineage};
+  publicIdentity = currentUser.id;
+  win.SengokuPublicCourt.update({user:{...currentUser,courtOffice:{title:'左大臣',kind:'official',jurisdiction:'kyoto'}}});
+  win.SengokuTitle.refresh();
+  assert.equal(titleName.textContent, '公家 · 九条家 · 清洲城', 'a verified noble family replaces the campaign clan in the continuation title');
+  currentUser = {...currentUser,courtLineage:{...nobleLineage,class:'imperial',imperialHouseName:'桜宮家'}};
+  win.SengokuPublicCourt.update({user:currentUser});win.SengokuTitle.refresh();
+  assert.equal(titleName.textContent, '皇族 · 桜宮家 · 清洲城');
+  win.SengokuPublicCourt.update({user:{...currentUser,courtOffice:{title:'天皇',kind:'emperor'}}});win.SengokuTitle.refresh();
+  assert.equal(titleName.textContent, '天皇家 · 九条家 · 清洲城', 'the current public office supplies Imperial affiliation');
+  roles = {pending:true};win.SengokuTitle.refresh();
+  assert.equal(titleName.textContent, '所属・本拠を確認中', 'a pending connection hides even cached royal family data');
+  roles = {pending:false};publicIdentity = 'u_different';win.SengokuTitle.refresh();
+  assert.equal(titleName.textContent, '織田家 · 清洲城', 'another connected account cannot relabel this user with a cached family');
+  publicIdentity = '';win.SengokuTitle.refresh();
+  assert.equal(titleName.textContent, '織田家 · 清洲城', 'a disconnected or unverified user does not project a family');
+  publicIdentity = currentUser.id;currentUser = {...currentUser,isBanned:true};win.SengokuTitle.refresh();
+  assert.equal(titleName.textContent, '織田家 · 清洲城', 'unavailable accounts do not supply a visible family');
+  currentUser = {id:'u_ordinary',clan:'織田家',courtLineage:null};publicIdentity = currentUser.id;
+  win.SengokuPublicCourt.update({user:{...currentUser,courtOffice:null}});win.SengokuTitle.refresh();
+  assert.equal(titleName.textContent, '織田家 · 清洲城', 'ordinary players retain their selected clan');
+  assert.equal(JSON.stringify(savedState), storedCampaign, 'all family changes remain read-only presentation');
+  assert.equal(doc.activeElement, focused, 'family updates preserve the focused start control');
   waiting[1]();
   await nextView;
   assert.equal(status.hidden, true);
@@ -113,6 +143,6 @@ async function testEntry() {
   win.SengokuTitle.refresh();
   assert.equal(titleName.textContent, '織田家 · 清洲城', 'the title refresh hook is inert while gameplay is open');
   await Promise.resolve();waiting.at(-1)();
-  console.log('PASS title entry, pending/confirmed/revoked upper-emperor identity, audio startup/scene wiring, skip targets and stale-artwork handling.');
+  console.log('PASS title entry, verified noble/imperial families, pending/confirmed/revoked upper-emperor identity, account isolation, audio startup/scene wiring, skip targets and stale-artwork handling.');
 }
 testEntry().catch(error => {console.error(error);process.exitCode = 1;});
