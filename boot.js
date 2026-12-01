@@ -34,7 +34,33 @@ function setSkipTarget(atTitle){
  link.setAttribute('href',atTitle?'#launch-enter':'#main');
  link.textContent=atTitle?'開始ボタンへ移動':'ゲーム本文へ移動';
 }
+let entryPending=false;
+function layoutFeedback(message){
+ const status=title.querySelector('[data-title-status]');
+ status.textContent=message;
+ if(message)status.setAttribute('data-layout-feedback','');else status.removeAttribute('data-layout-feedback');
+}
 function enter(){
+ if(started||entryPending)return;
+ const layout=global.SengokuGameLayout;
+ if(layout&&!layout.isReady()){
+  const fromScreen=screenEpoch;
+  entryPending=true;enterButton.disabled=true;enterButton.setAttribute('aria-busy','true');
+  layoutFeedback('ゲーム画面を準備しています…');
+  void layout.ready().then(()=>{
+   if(fromScreen===screenEpoch&&global.SENGOKU_AT_TITLE===true){layoutFeedback('');enterGame();}
+  }).catch(()=>{
+   if(fromScreen!==screenEpoch||global.SENGOKU_AT_TITLE!==true)return;
+   layoutFeedback('画面を読み込めませんでした。開始ボタンでもう一度お試しください。');
+  }).finally(()=>{
+   entryPending=false;enterButton.removeAttribute('aria-busy');
+   if(!started)enterButton.disabled=false;
+  });
+  return;
+ }
+ layoutFeedback('');enterGame();
+}
+function enterGame(){
  if(started)return;
  screenEpoch++;
  started=true;enterButton.disabled=true;
@@ -52,7 +78,8 @@ function enter(){
 function updateTitleAction(){
  const hasSave=global.SengokuBridge?.hasStarted?.()===true,roles=global.SengokuBridge?.getRoleAccess?.(),pending=roles?.pending===true,secondary=!pending&&roles?.isSecondaryOperator===true;
  enterButton.querySelector('[data-enter-label]').textContent=hasSave?'物語の続きをひらく':secondary?'室町殿から始める':'城を選んで始める';
- title.querySelector('[data-title-status]').textContent=pending?'領主の所属と本拠を確認しています。':hasSave?'':secondary?'上皇専用の室町殿から、物語を始めます。':'開始する城を選んで、物語を始めます';
+ const status=title.querySelector('[data-title-status]');
+ if(!entryPending&&!status.hasAttribute('data-layout-feedback'))status.textContent=pending?'領主の所属と本拠を確認しています。':'';
  const resume=byId('title-resume');
  const state=hasSave?global.SengokuBridge?.getState?.():null;
  if(resume){
@@ -69,10 +96,10 @@ function updateTitleAction(){
    if(detail)detail.textContent=pending?'最新の本拠と進行を同期しています。':state.gameOver?'戦役の記録を確認して、再起へ。':`家臣 ${officers}名 · 前回の進行から再開`;
   }
  }
- enterButton.disabled=false;
+ enterButton.disabled=entryPending;
 }
 function refreshTitle(){if(title&&enterButton&&global.SENGOKU_AT_TITLE===true)updateTitleAction();}
-function home(){screenEpoch++;artworkGeneration++;const status=byId('art-load-status');if(status)status.hidden=true;setSkipTarget(true);global.SENGOKU_AT_TITLE=true;started=false;document.body.classList.add('at-title');document.documentElement?.classList?.add('sengoku-at-title');byId('app').inert=true;byId('app').setAttribute('aria-hidden','true');title.hidden=false;updateTitleAction();global.SengokuBridge?.syncMusic?.();enterButton.focus({preventScroll:true});}
+function home(){screenEpoch++;artworkGeneration++;layoutFeedback('');const status=byId('art-load-status');if(status)status.hidden=true;setSkipTarget(true);global.SENGOKU_AT_TITLE=true;started=false;document.body.classList.add('at-title');document.documentElement?.classList?.add('sengoku-at-title');byId('app').inert=true;byId('app').setAttribute('aria-hidden','true');title.hidden=false;updateTitleAction();global.SengokuBridge?.syncMusic?.();enterButton.focus({preventScroll:true});}
 let returningHome=false;
 async function saveAndHome(){
  if(returningHome||global.SENGOKU_AT_TITLE===true)return;

@@ -5,7 +5,7 @@ const root=path.resolve(__dirname,'..'),source=fs.readFileSync(path.join(root,'s
 const release=/const RELEASE='([^']+)'/.exec(source)[1];
 const origin='https://game.example',scope=origin+'/strategy/';
 const paths=['public-search.js?v='+release,'public-search-index.json?v='+release];
-const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.webp':'image/webp'};
+const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.webp':'image/webp','.svg':'image/svg+xml'};
 function fixture({contentType,cacheControl='',status=200}={}){
  const events={},records=new Map(),calls=[];let connected=true;
  const key=value=>typeof value==='string'?value:value.url;

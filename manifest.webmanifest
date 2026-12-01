@@ -2,28 +2,28 @@
   "id": "./",
   "name": "戦国VS｜一城から、天下へ。",
   "short_name": "戦国VS",
-  "description": "戦国VS公式。城下町の内政、武将編成、城をめぐる合戦を楽しむ戦国戦略シミュレーション。軍師AIの助言、同盟・交易、端末間の引き継ぎに対応。PC・スマホ・タブレットで、インストールせず基本プレイ無料で始められます。",
+  "description": "戦国VSは、和風サイバーの世界で城下町を育て、武将を率いて天下統一を目指す戦国ブラウザゲーム。内政・合戦・軍師AI・同盟・交易を楽しめます。PC・スマホ・タブレット対応、インストール不要、基本プレイ無料。",
   "lang": "ja",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0c1524",
-  "theme_color": "#0c1524",
+  "background_color": "#080f18",
+  "theme_color": "#080f18",
   "icons": [
     {
-      "src": "assets/branding/sengoku-vs-icon-192-20261127-jade.png",
+      "src": "assets/branding/sengoku-vs-icon-192-20261201-network.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "assets/branding/sengoku-vs-icon-512-20261127-jade.png",
+      "src": "assets/branding/sengoku-vs-icon-512-20261201-network.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "assets/branding/sengoku-vs-maskable-512-20261127-jade.png",
+      "src": "assets/branding/sengoku-vs-maskable-512-20261201-network.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

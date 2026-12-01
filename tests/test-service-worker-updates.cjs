@@ -14,7 +14,7 @@ const release = releaseOf(source), scope = 'https://game.test/game/';
 const previousName = 'sengoku-taisen-v0.0.1-20000101';
 const hashed = url => /\.(?:js|css)\?v=[a-f0-9]{12}$/.test(url);
 const tick = () => new Promise(resolve => setImmediate(resolve));
-const mime = url => ({'.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.webmanifest':'application/manifest+json', '.webp':'image/webp'})[path.extname(new URL(url).pathname)] || 'application/octet-stream';
+const mime = url => ({'.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.webmanifest':'application/manifest+json', '.webp':'image/webp', '.svg':'image/svg+xml'})[path.extname(new URL(url).pathname)] || 'application/octet-stream';
 
 function browserResponse(body, options = {}) {
   const response = new Response(body, {status:options.status || 200, headers:{'Content-Type':options.mime || 'text/javascript', 'Cache-Control':options.cacheControl || 'public, max-age=600'}});

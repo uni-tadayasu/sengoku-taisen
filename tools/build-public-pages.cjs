@@ -970,8 +970,11 @@ function render(page) {
   </div></header>`;
   const footer = `<footer class="site-footer"><div class="footer-inner page-width"><a class="footer-brand" href="${p.dir('')}">${esc(site.name)} <span>SENGOKU VS</span></a><nav class="footer-nav" aria-label="フッターの案内">${nav}<a href="${p.dir('press')}"${page.key === 'press' ? ' aria-current="page"' : ''}>紹介・掲載用素材</a><a href="${p.dir('en')}" lang="en" hreflang="en">English</a></nav><p class="copyright">© ${esc(site.publisher)}</p><p class="footer-note"><a href="${p.dir('about')}#copyright">著作権・作品資料</a>${['share','premium'].includes(page.key)?` <span>更新 <time datetime="${page.dateModified}">${modifiedLabel(page.dateModified)}</time></span>`: ''}</p></div></footer>`;
   const chapter = path.basename(page.artwork.path, '.webp');
-  const chapterSources = [240,400,640,960,1200].map(width => `${p.file(`assets/responsive/${chapter}-${width}.webp`)} ${width}w`).join(', ');
-  const panelSources = [400,640,900].map(width => `${p.file(`assets/responsive/${chapter}-panel-${width}.webp`)} ${width}w`).join(', ');
+  const networkHero = page.artwork.path === 'assets/responsive/network-castle-1680.webp';
+  const chapterSources = networkHero
+    ? [480,840,1200,1680].map(width => `${p.file(`assets/responsive/network-castle-${width}.webp`)} ${width}w`).join(', ')
+    : [240,400,640,960,1200].map(width => `${p.file(`assets/responsive/${chapter}-${width}.webp`)} ${width}w`).join(', ');
+  const panelSources = networkHero ? chapterSources : [400,640,900].map(width => `${p.file(`assets/responsive/${chapter}-panel-${width}.webp`)} ${width}w`).join(', ');
   const artwork = `<picture class="chapter-art"><source media="(min-width: 651px)" srcset="${panelSources}" sizes="(max-width: 900px) 46vw, (min-width: 65rem) 55vw, 52vw"><img src="${p.file(page.artwork.path)}" srcset="${chapterSources}" sizes="calc(100vw - 24px)" alt="${esc(page.artwork.alt)}" width="${page.artwork.width}" height="${page.artwork.height}" fetchpriority="high" decoding="async"></picture>`;
   if (['share', 'premium'].includes(page.key)) return (page.key === 'share' ? renderSharePage : renderPremiumPage)({
     site, header, footer, artwork,
@@ -1087,7 +1090,16 @@ function updateHome() {
   if (!hasGraph) html = html.replace('</head>', `  ${graph}\n</head>`);
   // Keep the title concise while exposing help and recovery without entering the game.
   html = html.replace(/(<p class="launch-introduction">)[\s\S]*?(<\/p>)/, (_, before, after) => before + site.launchIntroduction.map(esc).join('<br>') + after);
-  const launchGuide = '<nav class="launch-guide-nav" aria-label="戦国VSの案内"><a href="sengoku-vs/"><img src="assets/chronicle/war-jade.webp" srcset="assets/responsive/war-jade-240.webp 240w, assets/responsive/war-jade-400.webp 400w, assets/responsive/war-jade-640.webp 640w, assets/responsive/war-jade-960.webp 960w, assets/responsive/war-jade-1200.webp 1200w" sizes="calc(33vw - 10px)" width="1200" height="500" alt="" decoding="async"><span><strong>ゲーム紹介</strong><small>内政・編成・合戦の流れ</small></span></a><a href="guide/"><img src="assets/chronicle/town-jade.webp" srcset="assets/responsive/town-jade-240.webp 240w, assets/responsive/town-jade-400.webp 400w, assets/responsive/town-jade-640.webp 640w, assets/responsive/town-jade-960.webp 960w, assets/responsive/town-jade-1200.webp 1200w" sizes="calc(33vw - 10px)" width="1200" height="500" alt="" decoding="async"><span><strong>遊び方</strong><small>城を選んだ後の進め方</small></span></a><a href="guide/data-recovery/"><img src="assets/chronicle/archive-jade.webp" srcset="assets/responsive/archive-jade-240.webp 240w, assets/responsive/archive-jade-400.webp 400w, assets/responsive/archive-jade-640.webp 640w, assets/responsive/archive-jade-960.webp 960w, assets/responsive/archive-jade-1200.webp 1200w" sizes="calc(33vw - 10px)" width="1200" height="500" alt="" decoding="async"><span><strong>引き継ぎ・復元</strong><small>領主とセーブデータの移行</small></span></a></nav>';
+  const launchGuideIcons = [
+    '<path d="M5 19h14M7 19v-7h10v7M4 12l8-6 8 6M8 7l4-3 4 3M10 19v-4h4v4"/>',
+    '<path d="M12 6v14M12 6C8 3 5 4 3 5v13c3-1 6-1 9 2 3-3 6-3 9-2V5c-2-1-5-2-9 1Z"/>',
+    '<path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6Z"/><path d="m8 12 3 3 5-6"/>'
+  ];
+  const launchGuide = '<nav class="launch-guide-nav" aria-label="戦国VSの案内">' + [
+    ['sengoku-vs/', 'ゲーム紹介', '内政・編成・合戦の流れ'],
+    ['guide/', '遊び方', '城を選んだ後の進め方'],
+    ['guide/data-recovery/', '引き継ぎ・復元', '領主とセーブデータの移行']
+  ].map(([href, title, subtitle], index) => `<a href="${href}"><svg class="network-guide-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${launchGuideIcons[index]}</svg><span><strong>${title}</strong><small>${subtitle}</small></span></a>`).join('') + '</nav>';
   // Keep an authored title composition intact: the story owns its guide nav,
   // and the subtitle's intentional line break is not a metadata replacement.
   let hasLaunchGuide = false;
@@ -1104,7 +1116,7 @@ function updateHome() {
   html = html.replace(/(<a href="about\/" data-action="about">)[^<]*(<\/a>)/, '$1ゲーム概要・出典$2');
   html = html.replace(/(<div class="version-label">)群雄集結 · Ver\. [^<]+(<\/div>)/, `$1群雄集結 · Ver. ${esc(site.version)}$2`);
   html = withSelectionAssets(html);
-  html = html.replace(/(\b(?:src|href)=["'][^"']*[?&]v=)[^&"']+/g, (attribute, prefix) => /\.bundle\.(?:css|js)\?v=$/.test(prefix) ? attribute : prefix + release);
+  html = html.replace(/(\b(?:src|href)=["'][^"']*[?&]v=)[^&"']+/g, (attribute, prefix) => /(?:\.bundle\.(?:css|js)|game-layout-loader\.js)\?v=$/.test(prefix) ? attribute : prefix + release);
   return html;
 }
 

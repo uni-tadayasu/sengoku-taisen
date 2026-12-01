@@ -65,6 +65,17 @@ test('actual world-clock processing renders the applied resource state and still
   c.document.hidden=false;writable=true;
   game.applyWorldClock=()=>({ok:true,monthChanged:true});c.processWorldClock();assert.equal(fullRedraws,1);assert.equal(snapshots.length,3,'a monthly redraw must not repeat the ordinary header pass');
 });
+test('clock paint shares projections only after simulation and discards them before the next step',()=>{
+  const game=new E({officers:roster,seed:1}),clock={running:true,speed:1,calendar:{cycle:0,elapsed:0}},originalRoster=game.roster,values=[];let reads=0,steps=0;
+  Object.defineProperty(game,'roster',{get(){reads++;return originalRoster;}});
+  game.applyWorldClock=()=>{steps++;game.state.buildings.market++;return{ok:true};};
+  const read=()=>game.withReadSnapshot(()=>{values.push(game.income().gross.gold);});
+  const c=context(game,{worldCatchupTimer:null,worldClockStatusKey:'true:true:1:0:'+JSON.stringify(game.getWorldRuleEffects()),window:{SengokuWorldClock:{snapshot:()=>({ready:true,clock})}},confirmedWorldClock:()=>clock,renderHeader:read,refreshLiveControls:read,refreshJobTimers:read});
+  vm.runInContext(fn('processWorldClock'),c);
+  c.processWorldClock();assert.equal(steps,1);assert.equal(reads,1);assert.equal(new Set(values).size,1);const first=values[0];values.length=0;
+  c.processWorldClock();assert.equal(steps,2);assert.equal(reads,2);assert.equal(new Set(values).size,1);assert(values[0]>first);
+  game.income();assert.equal(reads,3,'the cache is not retained after the synchronous paint');
+});
 test('world-rule clock boundaries refresh actual prices while preserving typed inputs, caret and scroll',()=>{
   const {doc,host}=require('./helpers/dom-model.cjs').setup(),game=new E({officers:roster,seed:27});doc.getElementById=id=>doc.querySelector('#'+id);host.id='main';
   const clock={id:'world-rule-ui-clock',revision:0,elapsedMs:0,running:true,speed:1,calendar:{cycle:0,elapsed:0}},neutral={production:{gold:0,rice:0,wood:0,stone:0},constructionCostPercent:0,recruitCostPercent:0},active={production:{gold:25,rice:0,wood:0,stone:0},constructionCostPercent:-20,recruitCostPercent:-15};

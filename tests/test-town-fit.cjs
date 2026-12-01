@@ -116,6 +116,23 @@ for (const clan of ['德川家', '徳川家']) {
   }
 }
 
+// Spacious boards need only the complete preferred-arrangement validation.
+// Count real collision work so slow devices get the same bounded improvement.
+{
+  const vm=require('node:vm'),work={checks:0};
+  const measuredSource=placeLabels.toString()
+    .replace('const intersects=(a,b)=>','const intersects=(a,b)=>(work.checks++,')
+    .replace('a.top+a.height+gap > b.top;','a.top+a.height+gap > b.top);');
+  const measured=vm.runInNewContext('('+measuredSource+')',{labelRect,clamp:(value,min,max)=>Math.max(min,Math.min(max,value)),work});
+  for(const width of [620,819,1200,1600]){
+    const height=width/1.5,items=points.map(([x,y],i)=>({x:width*x/100,y:height*y/100,width:120,height:32,pinSize:44,above:[3,7].includes(i)}));
+    work.checks=0;const labels=measured(items,width,height);
+    assert(labels.every(label=>!label.unplaced));
+    assert(work.checks<=items.length**2+items.length*(items.length-1)/2,'Spacious layouts must not enumerate fallback positions');
+    for(let i=0;i<items.length;i++)assert.deepEqual(JSON.parse(JSON.stringify(labels[i])),{...labelRect(items[i].x,items[i].y,width,height,120,32,44,items[i].above),unplaced:false});
+  }
+}
+
 // Repeated observer notifications can reuse geometry, while every input that
 // can move a label must still run the original, unchanged collision solver.
 {
