@@ -18,10 +18,11 @@ async function testEntry() {
   const music = [];
   const waiting = [];
   let savedState = null;
+  let roles = {};
   const win = {
     SENGOKU_AT_TITLE: true,
-    SENGOKU_DATA: { castles: [{id:'kiyosu', name:'清洲城'}] },
-    SengokuBridge: {hasStarted: () => Boolean(savedState), getState: () => savedState, renderGameplay() { assert.equal(win.SENGOKU_AT_TITLE, false); steps.push('draw'); }, openStartSelection() { steps.push('select'); }, startMusic() { music.push(['start',win.SENGOKU_AT_TITLE]); }, syncMusic() { music.push(['sync',win.SENGOKU_AT_TITLE]); }},
+    SENGOKU_DATA: { castles: [{id:'kiyosu', name:'清洲城'}, {id:'muromachi_dono', name:'室町殿'}] },
+    SengokuBridge: {hasStarted: () => Boolean(savedState), getState: () => savedState, getRoleAccess: () => roles, renderGameplay() { assert.equal(win.SENGOKU_AT_TITLE, false); steps.push('draw'); }, openStartSelection() { steps.push('select'); }, startMusic() { music.push(['start',win.SENGOKU_AT_TITLE]); }, syncMusic() { music.push(['sync',win.SENGOKU_AT_TITLE]); }},
     SengokuArt: {decorate() {}, readyCurrent: () => new Promise(resolve => waiting.push(resolve))}
   };
   vm.runInNewContext(fs.readFileSync(path.join(root, 'boot.js'), 'utf8'), {
@@ -73,13 +74,45 @@ async function testEntry() {
   savedState.gameOver = true;
   win.SengokuTitle.home();
   assert.match(doc.getElementById('title-resume-detail').textContent, /再起/);
+  const titleName = doc.getElementById('title-resume-name');
+  const titleDetail = doc.getElementById('title-resume-detail');
+  const focused = doc.activeElement;
+  savedState.gameOver = false;
+  roles = {pending:true, isSecondaryOperator:true};
+  const unverified = JSON.stringify(savedState);
+  win.SengokuTitle.refresh();
+  assert.match(titleName.textContent, /確認中/);
+  assert.doesNotMatch(titleName.textContent, /織田家|清洲城|天皇家|室町殿/,
+    'pending authority must not show either a demoted fallback or an unverified appointment');
+  assert.equal(JSON.stringify(savedState), unverified, 'title presentation never repairs or rewrites a campaign');
+  savedState.home = 'muromachi_dono';
+  roles = {pending:false, isSecondaryOperator:true};
+  const confirmed = JSON.stringify(savedState);
+  win.SengokuTitle.refresh();
+  assert.equal(titleName.textContent, '天皇家 · 室町殿');
+  assert.match(titleDetail.textContent, /家臣 3名/);
+  assert.equal(JSON.stringify(savedState), confirmed);
+  assert.equal(savedState.clan, '織田家', 'the internal campaign clan remains its ownership key');
+  assert.equal(doc.activeElement, focused, 'an asynchronous identity refresh must not steal focus');
+  assert.equal(win.SENGOKU_AT_TITLE, true);
+  assert.deepEqual(steps, ['draw', 'select'], 'identity refresh must not navigate or paint gameplay');
+  roles = {pending:false, isSecondaryOperator:false};
+  savedState.home = 'kiyosu';
+  win.SengokuTitle.refresh();
+  assert.equal(titleName.textContent, '織田家 · 清洲城', 'a confirmed dismissal removes the appointed identity');
+  roles = {pending:false, isSecondaryOperator:'true'};
+  win.SengokuTitle.refresh();
+  assert.equal(titleName.textContent, '織田家 · 清洲城', 'truthy strings do not count as confirmed appointments');
   waiting[1]();
   await nextView;
   assert.equal(status.hidden, true);
   win.SengokuTitle.enter();
   assert.deepEqual(steps, ['draw', 'select', 'draw', 'select']);
   assert.deepEqual(music,[['start',true],['sync',false],['sync',true],['sync',true],['sync',false]],'title navigation synchronizes selection without rerunning startup');
+  roles = {pending:true};
+  win.SengokuTitle.refresh();
+  assert.equal(titleName.textContent, '織田家 · 清洲城', 'the title refresh hook is inert while gameplay is open');
   await Promise.resolve();waiting.at(-1)();
-  console.log('PASS title entry, audio startup/scene wiring, skip targets and stale-artwork handling while images are still downloading.');
+  console.log('PASS title entry, pending/confirmed/revoked upper-emperor identity, audio startup/scene wiring, skip targets and stale-artwork handling.');
 }
 testEntry().catch(error => {console.error(error);process.exitCode = 1;});

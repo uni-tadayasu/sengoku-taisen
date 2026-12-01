@@ -14,8 +14,9 @@ async function test(name, run) { await run(); count++; console.log('PASS '+name)
 
 // Run the complete application bootstrap and its real event handlers. Only the
 // browser surface and timers are replaced; saves and engine transitions are real.
-function browser(initialSave, {atTitle=false,withResidency=false}={}) {
+function browser(initialSave, {atTitle=false,withResidency=false,linked=false}={}) {
   const stored = new Map(initialSave === undefined ? [] : [[SAVE, initialSave]]);
+  if(linked)stored.set('sengoku-online-identity-v1',JSON.stringify({id:'muromachi-title-fixture',token:'test-token'}));
   const nodes = new Map(), handlers = new Map(), events = [];
   const staticIds = new Set(['main','calendar','resources','clan-panel','sound-button','navigation','save-indicator','save-import','modal','modal-content','toast']);
   let failSave = false;
@@ -50,6 +51,23 @@ function browser(initialSave, {atTitle=false,withResidency=false}={}) {
   async function event(type,target){for(const listener of handlers.get(type)||[])await listener({target});}
   async function click(action,id){const node={disabled:false,dataset:{action,id},closest(selector){return selector.includes('[data-action]')?this:null;}};await event('click',node);}
   return {c,stored,events,nodes,query,click,event,failNextSave:()=>{failSave=true;}};
+}
+
+// Mount the production title in the same VM as the real application. The app
+// still uses its existing lightweight gameplay nodes; title updates run through
+// the actual bridge, role transitions and cloud-save application below.
+function mountTitle(b) {
+  const {doc,host}=require('./helpers/dom-model.cjs').setup();
+  const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+  host.innerHTML=html.slice(html.indexOf('<a href="#launch-enter"'),html.indexOf('<noscript>'));
+  const document=b.c.document,query=document.querySelector;
+  document.querySelector=selector=>query(selector)||(selector.startsWith('#')?doc.querySelector(selector):null);
+  document.getElementById=id=>document.querySelector('#'+id);
+  document.body=doc.body;document.readyState='complete';
+  document.documentElement={classList:doc.body.classList};
+  b.c.requestAnimationFrame=callback=>{callback();return 1;};
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'../boot.js'),'utf8'),b.c);
+  return {name:doc.querySelector('#title-resume-name'),detail:doc.querySelector('#title-resume-detail'),title:doc.querySelector('#launch-screen')};
 }
 
 function seasonedCampaign() {
@@ -132,6 +150,61 @@ await test('a fresh title and a returning title defer all town markup until game
   const other=new SengokuEngine({officers:roster,clan:'毛利家',startCastle:'himeji',seed:9});assert(resume.c.SengokuBridge.applyCloudSave(other.exportSave(),{reason:'initial'}).ok);
   assert.equal(resume.c.SengokuBridge.getState().home,'himeji');assert.equal(resume.nodes.get('main').innerHTML,old);
   resume.c.SENGOKU_AT_TITLE=false;resume.c.SengokuBridge.renderGameplay();assert.match(resume.nodes.get('main').innerHTML,/姫路城/);
+});
+await test('an upper-emperor login refreshes the mounted title after authentication and cloud replacement without changing campaign ownership',()=>{
+  const game=new SengokuEngine({clan:'織田家',officers:roster,isSecondaryOperator:true,seed:23});
+  game.setRoleAccess({isSecondaryOperator:true});
+  game.state.resources.gold=45678;game.state.castles.muromachi_dono.level=79;
+  game.state.castles.himeji.owner=game.state.clan;game.state.castles.himeji.troops=4321;
+  const original=game.exportSave(),b=browser(original,{atTitle:true,linked:true}),bridge=b.c.SengokuBridge,title=mountTitle(b);
+  assert.equal(bridge.getRoleAccess().pending,true);
+  assert.equal(bridge.getState().home,'kiyosu','the unverified runtime keeps the existing safe fallback');
+  assert.match(title.name.textContent,/確認中/);
+  assert.doesNotMatch(title.name.textContent,/織田家|清洲城|天皇家|室町殿/);
+  assert.equal(b.stored.get(SAVE),original,'the boot projection must never overwrite the actual saved residence');
+  const expected=SengokuEngine.fromSave(original,roster,{isSecondaryOperator:true,retainerSupport:null});
+  bridge.setRoleAccess({isSecondaryOperator:true});
+  assert.equal(title.name.textContent,'天皇家 · 室町殿','role verification refreshes the open title without navigation');
+  assert.equal(b.c.SENGOKU_AT_TITLE,true);assert.equal(b.nodes.get('main').innerHTML,'');
+  assert.equal(bridge.getState().clan,'織田家');assert.equal(bridge.getState().home,'muromachi_dono');
+  assert.deepEqual(plain(bridge.getState().castles),plain(expected.state.castles));
+  assert.deepEqual(plain(bridge.getState().resources),plain(expected.state.resources));
+  assert.equal(b.stored.get(SAVE),original);
+  const beforeDisplay=plain(bridge.getState());
+  bridge.renderGameplay();b.c.SengokuTitle.refresh();
+  assert.deepEqual(plain(bridge.getState()),beforeDisplay,'repainting identity must not mutate save or ownership fields');
+  bridge.setSyncAccess({linked:true,ready:true,writable:false,reason:'follower'});
+  bridge.setSyncAccess({linked:true,ready:false,writable:false,rolePending:true,reason:'auth'});
+  assert.match(title.name.textContent,/確認中/,'a meaningful synchronization access change refreshes the title');
+  assert.doesNotMatch(title.name.textContent,/天皇家|室町殿|清洲城/);
+  bridge.setRoleAccess({isSecondaryOperator:true});
+  bridge.setSyncAccess({linked:true,ready:true,writable:false,reason:'follower'});
+  const extra=roster.find(officer=>!expected.state.officers.includes(officer.id)&&!officer.courtNoble&&!officer.cloisteredReward&&!officer.secondaryReward);
+  expected._grantOfficerVariant(extra.id,'D');expected.state.castles.muromachi_dono.level=80;expected.state.resources.gold=56789;
+  assert(bridge.applyCloudSave(expected.exportSave(),{isSecondaryOperator:true,reason:'initial'}).ok);
+  assert.equal(title.name.textContent,'天皇家 · 室町殿');
+  assert.match(title.detail.textContent,new RegExp('家臣 '+expected.state.officers.length+'名'),'cloud replacement refreshes progress while the title stays open');
+  assert.equal(b.c.SENGOKU_AT_TITLE,true);assert.equal(b.nodes.get('main').innerHTML,'');
+  assert.deepEqual(plain(bridge.getState().castles),plain(expected.state.castles));
+  assert.deepEqual(plain(bridge.getState().resources),plain(expected.state.resources));
+  assert.equal(JSON.parse(b.stored.get(SAVE)).state.clan,'織田家');
+  assert.equal(JSON.parse(b.stored.get(SAVE)).state.castles.himeji.owner,'織田家');
+  b.c.SengokuTitle.enter();
+  const town=b.nodes.get('main').innerHTML,header=b.nodes.get('clan-panel').innerHTML;
+  assert.match(town,/<h1>室町殿<\/h1>/);
+  assert.match(town,/山城国 · 天皇家 · 上皇専用の独立拠点 · 城郭 Lv\.80/);
+  assert.match(town,/data-town-scene-type>独立拠点<\/span>/);
+  assert.doesNotMatch(town,/山城国 · 織田家|織田家の本拠/);
+  assert.match(header,/<b>九条家<\/b>/);assert.match(header,/上皇 · 室町殿/);
+  assert.doesNotMatch(header,/織田家|織田信長/);
+  const beforeRerender=plain(bridge.getState()),storedBeforeRerender=b.stored.get(SAVE);
+  bridge.renderGameplay();
+  assert.deepEqual(plain(bridge.getState()),beforeRerender);assert.equal(b.stored.get(SAVE),storedBeforeRerender);
+  b.c.SengokuTitle.home();bridge.setRoleAccess({pending:true});
+  assert.match(title.name.textContent,/確認中/);
+  bridge.setRoleAccess({isSecondaryOperator:false});
+  assert.equal(title.name.textContent,'織田家 · 清洲城','confirmed revocation removes the fixed upper-emperor title');
+  assert.equal(bridge.getRoleAccess().isSecondaryOperator,false);assert.notEqual(bridge.getState().home,'muromachi_dono');
 });
 await test('first bootstrap remains unsaved and opens an explicit 123-castle choice with recovery access',async()=>{
   const b=browser();assert.equal(b.c.SengokuBridge.hasStarted(),false);assert.equal(b.c.SengokuBridge.getSave(),null);assert(!b.stored.has(SAVE));assert.equal(b.events.length,0);

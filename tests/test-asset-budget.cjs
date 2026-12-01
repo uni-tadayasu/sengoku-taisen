@@ -275,7 +275,12 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // caches and invalidation checks add 5,030 raw / 1,780 gzip bytes (0.12% /
 // 0.15%). Measured totals: 4,353,787 / 1,180,600. No assets or dependencies
 // are added; leave less than 1 KB headroom. This is a runtime CPU change.
-const rawBudget=4354500,gzipBudget=1181200;
+// v5.60.2 refreshes the authenticated title/domain identity and settles the
+// accepted clock before a tax confirmation. Measured against v5.60.1:
+// +2,002 raw / +550 gzip bytes, totals 4,356,240 / 1,181,369. The expanded
+// tax recovery UI stays on demand. No media or dependencies are added;
+// retain less than 1 KB of headroom in each entry budget.
+const rawBudget=4357000,gzipBudget=1182000;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
