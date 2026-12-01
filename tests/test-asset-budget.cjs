@@ -300,7 +300,13 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // rank badges. Measured: 4,416,946 raw / 1,197,236 gzip bytes, +9,315 / +2,898
 // against v5.60.5 (0.21% / 0.24%). No media, dependencies or polling added.
 // Keep under 1 KB of explicit headroom; this is not a latency measurement.
-const rawBudget=4417500,gzipBudget=1198000;
+// v5.62 adds facility growth/construction radars, the network command layout
+// and continuous decoration bounded by one shared viewport animation budget.
+// Measured against restored v5.60.7 (a4e4621): 4,451,718 raw / 1,205,886 gzip,
+// +35,620 / +7,898 bytes (0.81% / 0.66%) from 4,416,098 / 1,197,988.
+// No media or runtime dependencies are added. Retain only 282 raw / 614 gzip
+// bytes of headroom; these payload measurements are not a loading-time claim.
+const rawBudget=4452000,gzipBudget=1206500;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');

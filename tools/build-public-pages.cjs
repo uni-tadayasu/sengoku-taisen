@@ -220,6 +220,7 @@ function guideContent(p) {
         ['スマホ', '画面下部に、自由に選べる3つのショートカットと、固定の「共通フィールド」「メニュー」「交流」の計6項目が一列に並びます。「メニュー」でほかの機能を探し、ショートカットを変更できます。一覧や本文は上下へスクロールし、地図の拡大・縮小は地図内の操作を使います。'],
         ['タブレット・狭いPC', 'ウィンドウ幅や端末の向きに応じた配置で操作できます。タブレットは縦向きでも横向きでも、共通フィールドを含む6項目のフッターメニューを一列に表示します。狭いPCでもコンパクトなメニューから同じ機能を利用できます。']
       ])}
+      <p>横幅の広いPCでは、上部のショートカットから<strong>「城下町」「施設・育成」「天下地図」「軍団編成」「行動予定」</strong>へ直接進めます。いま開いている画面のボタンは色が変わります。「行動予定」は予定表を開く操作です。</p>
       <p>「すべてのメニュー」の<strong>「機能名や目的で検索」</strong>には、例えば「兵」「報酬」「保存」などを入力できます。検索を消すと全項目へ戻ります。各項目の星で<strong>最大6件をお気に入り</strong>に登録できます。検索欄から上下の矢印キーで項目へ移り、Enterキーでも開けます。メニューの選択だけで、出陣や資源の消費は行いません。</p>
       <p>城下町の<strong>「本拠」「施設」「報告」</strong>を押すと、タブを切り替えて必要な操作欄を開けます。施設管理・軍団編成・天下地図・任務へ直接進むボタンも使えます。施設アイコンと施設名・Lvは、画面幅に応じて間隔を調整します。町並みが小さく、すべての表示を収められない場合は、町並みのそばにある施設一覧で名前とLvを確認できます。</p>
       <h3 id="command-desk">「領国の指揮台」から、今の状況を確認</h3>
@@ -243,10 +244,10 @@ function guideContent(p) {
       <p><strong>「出陣戦績」</strong>では、攻城戦・支拠点戦・野良兵戦の直近30戦を武将名、戦場名、勝敗で絞り込めます。「2戦を比較」を開いて合戦を2つ選ぶと、双方の戦力、兵損、合戦時の見込み、出陣武将を並べて確認できます。</p>
       <p>「すべてのメニュー」で検索語または分類を選び、<strong>「この検索条件を保存」</strong>を押すと、同じ領主・戦役で「保存した検索条件」から再利用できます。スマホ・タブレットや低いPC画面では、上部の<strong>「資産欄」</strong>を畳んで操作スペースを広げられます。</p>
       <h3>迷ったら「ヒント」、操作に困ったら「保存・設定」</h3>
-      <p>ゲームの枠の発光や背景の文様を弱めたいときは、<strong>「音・表示」→「サイバー装飾」→「控えめ」</strong>を選びます。選んだ表示は次回もこの端末で使えます。</p>
+      <p>表示演出とサイバー装飾が<strong>「標準」</strong>のときは、表示中の背景の回路や光、施設レーダーにゆっくりした連続演出が入ります。<strong>「音・表示」→「サイバー装飾」→「控えめ」</strong>で常時演出を止め、枠の発光と背景の文様を弱められます。「表示演出」を「控えめ」にしても動きを止められます。端末の動きを減らす設定を優先し、ページを表示していない間は常時演出を停止します。選んだ表示は次回もこの端末で使えます。</p>
       <p><strong>「ヒント」</strong>は今の領国に合う次の行動を案内します。<strong>「保存・設定」</strong>は「音・表示」「保存・引き継ぎ」「便利な機能」「戦役の設定」の4分類です。目的の項目を開き、音量やバックアップなどを確認できます。初めての人は、まず城下町の田畑・商家と軍団を整え、戦いの前に軍師の提案を確認すると進めやすくなります。</p>
       <p>文字を読みやすくしたいときは、<strong>「保存・設定」→「音・表示」→「文字の大きさ」</strong>で「標準」「大きめ」を選べます。この表示設定は端末ごとに保存されます。</p>
-      <p>メニュー・本文・ボタン・入力欄・英数字は、強い崩しを抑えた筆文字で表示します。髙・﨑・𠮷・德などを補完し、<strong>葛󠄀</strong>のように字形を指定した漢字は異体字対応の書体で描画します。名前や文章の文字列は変えずに表示します。</p>
+      <p>見出しやブランドには、強い崩しを抑えた和風の筆文字を使います。本文・メニュー・操作ボタン・入力欄・資産などの数値は、端末で読みやすいゴシック系の書体で表示します。髙・﨑・𠮷・德などを補完し、<strong>葛󠄀</strong>のように字形を指定した漢字は異体字対応の書体で描画します。名前や文章の文字列は変えずに表示します。</p>
       <p>入力欄で検索・絞り込みを使うときは、条件を解除すると元の一覧へ戻れます。画面を閉じるときは、その画面の<strong>「閉じる」</strong>を使ってください。保存・引き継ぎの操作は、<a href="${p.dir('guide/data-recovery')}">データ復元ガイド</a>で手順を確認できます。</p>
     `, 'section-town'),
     section('device-notifications', '端末へのお知らせ', 'メッセージをPC・スマホ・タブレットで受け取る', `
@@ -358,6 +359,8 @@ function guideContent(p) {
     `, 'section-town'),
     section('construction', '施設のレベルと連続普請', '施設の増築・現在レベル・連続予約', `
       <p>城下町に見える8施設には、名前と<strong>現在のLv</strong>を常に表示します。PCの小さな画面やスマートフォンでも、施設の位置とレベルを一緒に確認できます。「全64施設を管理」では、ほかの施設も現在レベル付きで表示します。</p>
+      <p>城下町の施設項目・施設一覧・施設の詳細には、<strong>育成の進み具合を示すレーダー</strong>を表示します。外側の輪と中央の割合は、<strong>完成済みのLv ÷ その施設の上限Lv × 100</strong>で計算します。たとえば上限Lv.32の施設がLv.8なら25%です。上限に達すると100%と最高段階への到達を示します。</p>
+      <p>工事中は、<strong>内側の金色の輪と「普請」の割合</strong>で、その工事の進行を確認できます。完成済みの育成率とは別の表示で、予約した工事は「予約待ち」0%から着工後に進みます。上限のない施設は、育成率の代わりに<strong>「∞」「上限なし」と現在のLv</strong>を表示します。</p>
       <h3 id="facility-management">絵札と一覧を切り替え、次に育てる施設を探す</h3>
       <p>施設管理の上部で<strong>「絵札」「一覧」</strong>を切り替えます。一覧では1ページに最大16施設を表示し、施設名・現在レベル・効果・奉行・必要資源を見比べられます。「前の頁」「次の頁」で続きへ進めます。</p>
       <p>施設の絵は、城下町・絵札・一覧・詳細・成長段階のプレビューで、左右に黒い余白を付けずに表示します。絵の縦横比を保ったまま表示枠に合わせて中央を切り取るため、画面によって見える範囲が少し変わります。</p>
@@ -1176,7 +1179,7 @@ for (const [name, html] of outputs) {
     const promotion = ['sengoku-vs/index.html', 'en/index.html'].includes(name);
     if (promotion) themed = withPromotion(themed, name);
     if (name !== 'index.html') {
-      const appearance = ['cyber-wafu.css', 'typography-gyosho.css', 'public-citadel.css', 'public-theme.bundle.css'];
+      const appearance = ['cyber-wafu.css', 'typography-gyosho.css', 'public-citadel.css', 'ambient-motion.css', 'network-public.css', 'public-theme.bundle.css'];
       // These pages declare the three reading styles consecutively, in this order.
       // Other templates interleave their own rules and retain those original links.
       const useReadingBundle = pages.some(page => page.file === name) && name !== 'en/index.html';
@@ -1197,6 +1200,20 @@ for (const [name, html] of outputs) {
       themed = themed.replace(/(?:\r?\n)?[ \t]*<script\b[^>]*src=["'][^"']*variant-text\.js(?:\?[^"']*)?["'][^>]*><\/script>/gi, '');
       const variantScript = name === '404.html' ? '/variant-text.js' : paths(name).file('variant-text.js');
       themed = themed.replace('</head>', `  <script defer src="${variantScript}?v=${release}"></script>\n</head>`);
+      // Public pages share the same saved motion preference and bounded,
+      // visibility-aware network decoration as the game. Replacing the links
+      // first keeps hand-maintained 404/audition pages idempotent on rebuild.
+      themed = themed.replace(/(?:\r?\n)?[ \t]*<script\b[^>]*src=["'][^"']*(?:presentation|ambient-motion)\.js(?:\?[^"']*)?["'][^>]*><\/script>/gi, '');
+      const networkScripts = ['presentation.js', 'ambient-motion.js'].map(file => {
+        const source = name === '404.html' ? '/' + file : paths(name).file(file);
+        return `  <script defer src="${source}?v=${release}"></script>`;
+      }).join('\n');
+      themed = themed.replace('</head>', networkScripts + '\n</head>');
+      themed = themed.replace(/<body\b([^>]*)>/i, (tag, attributes) => {
+        if (/\bclass\s*=/.test(attributes)) return tag.replace(/\bclass=(['"])(.*?)\1/i, (match, quote, value) =>
+          `class=${quote}${value.split(/\s+/).filter(Boolean).filter(value => value !== 'network-public').concat('network-public').join(' ')}${quote}`);
+        return `<body${attributes} class="network-public">`;
+      });
     }
     if (['404.html', 'tools/music-audition.html'].includes(name)) {
       const href = name === '404.html' ? '/en/' : paths(name).dir('en');

@@ -151,6 +151,7 @@ function fixture(markup, {intersection = true} = {}) {
   const stage = f.doc.querySelector('.ambient-atmosphere');
   assert.equal(stage.getAttribute('aria-hidden'), 'true'); assert.equal(stage.inert, true);
   assert.equal(stage.hasAttribute(marker), false);
+  assert.equal(stage.querySelectorAll('.ambient-packet').length, 3, 'One bounded set of packets belongs to the isolated stage.');
   assert.strictEqual(f.doc.activeElement, draft); assert.equal(draft.value, '入力途中を保つ');
   const clock = f.byId('clock'), oldText = clock.firstChild, newText = f.doc.createTextNode('12:01');
   clock.replaceChildren(newText);
@@ -176,6 +177,7 @@ function fixture(markup, {intersection = true} = {}) {
     assert.equal(f.root.getAttribute('data-ambient-running'), 'true', label + ': resume');
     assert.equal(f.marked().length, 2, label + ': visible surfaces resume');
     assert.equal(f.doc.querySelectorAll('.ambient-atmosphere').length, 1, label + ': reuse one stage');
+    assert.equal(f.doc.querySelectorAll('.ambient-packet').length, 3, label + ': do not duplicate animated packets');
     assert.strictEqual(f.doc.activeElement, draft); assert.equal(draft.value, '入力途中を保つ');
   }
   assert(f.queries.some(query => query.includes('prefers-reduced-motion') && query.includes('forced-colors') && query.includes('prefers-contrast')));
@@ -266,27 +268,88 @@ function fixture(markup, {intersection = true} = {}) {
   f.win.SengokuAmbientMotion.destroy(); f.stopped('fallback destroy');
 }
 
-// The decorative network is painted once. A continuously moving full-screen
-// layer forces a whole-page redraw (and every backdrop blur) on each frame, so
-// neither the atmosphere nor the admitted panel layers may animate or
-// transition. Check the emitted CSS, not source wording.
+{
+  const f = fixture('<header class="site-header" id="public-header">戦国VS</header><section class="folio-hero" id="public-hero"><button>遊ぶ</button></section>' +
+    Array.from({length: 16}, (_, i) => '<section class="article-section" id="article-' + i + '">遊び方</section>').join('') +
+    '<footer class="site-footer">公式案内</footer>');
+  f.visible();
+  assert.equal(f.marked().length, 8, 'Public pages use the same bounded budget as the game.');
+  assert(f.byId('public-header').hasAttribute(marker));
+  assert(f.byId('public-hero').hasAttribute(marker));
+  f.io.emit([f.byId('article-0')], false); f.flush();
+  assert.equal(f.byId('article-0').hasAttribute(marker), false, 'Reading past a public article stops its animation.');
+  f.quiet.matches = true; f.quiet.fire('change'); f.stopped('public reduced motion');
+  f.win.SengokuAmbientMotion.destroy();
+}
+
+{
+  const f = fixture('<header class="chronicle-ledger" id="ledger">資産</header><section class="town-panel" id="town">' +
+    Array.from({length:64}, (_, i) => '<button id="facility-' + i + '"><span class="facility-radar" id="radar-' + i + '"><span class="facility-radar-sweep"></span></span></button>').join('') + '</section>');
+  f.visible();
+  assert.equal(f.marked().length, 8, 'Radars and inlays share one desktop budget.');
+  assert.equal(f.marked().filter(el => el.classList.contains('facility-radar')).length, 7, 'Only admitted radar spans move, even in a 64-facility view.');
+  assert(!f.marked().some(el => el.localName === 'button'), 'An interactive facility button never becomes an animation layer.');
+  assert(!f.byId('town').hasAttribute(marker), 'Visible radars have priority over their enclosing panel inlay.');
+  f.coarse.matches = true; f.coarse.fire('change'); f.flush();
+  assert.equal(f.marked().length, 4, 'Touch devices keep the combined budget of four.');
+  assert.equal(f.marked().filter(el => el.classList.contains('facility-radar')).length, 3);
+  f.io.emit([f.byId('radar-0')], false); f.flush();
+  assert(!f.byId('radar-0').hasAttribute(marker), 'Scrolling a radar out of view removes its sweep eligibility.');
+  const extra = f.doc.createElement('span'); extra.className = 'facility-radar'; f.byId('facility-0').append(extra);
+  f.notify({type:'childList',target:f.byId('facility-0'),addedNodes:[extra],removedNodes:[]}); f.visible();
+  assert(f.io.observed.has(extra), 'A radar added inside a retained button is observed without admitting its control.');
+  f.quiet.matches = true; f.quiet.fire('change'); f.stopped('radar reduced motion');
+  f.win.SengokuAmbientMotion.destroy();
+}
+
+// The requested network runs continuously, but the full-page pattern stays
+// stationary. Only small packets and admitted inlays may animate, and their
+// keyframes must contain compositor-only properties. Verify emitted CSS so
+// paint-heavy changes cannot slip into the packaged stylesheet.
 const sheet = fs.readFileSync(require.resolve('../ambient-motion.css'), 'utf8');
 const {code, warnings} = transformSync(sheet, {loader: 'css', minifyWhitespace: true});
 assert.deepEqual(warnings, []);
-assert(!/@keyframes/.test(code), 'No keyframes for the static network.');
-assert(!/(?:^|[;{])(?:animation|transition)(?:-[\w-]+)?:/.test(code), 'No continuous or transitional ambient work.');
-const scopes = [], decorated = [];
+const scopes = [], decorated = [], animated = [], frames = [], rules = [];
 for (const [, body, delimiter] of code.matchAll(/([^{}]*)([{}])/g)) {
   if (delimiter === '{') { scopes.push(body.trim()); continue; }
-  if (/(?:^|;)background:/.test(body)) {
-    const selector = scopes.at(-1), media = scopes.slice(0, -1).join(' ');
-    for (const preference of ['prefers-reduced-motion:no-preference', 'forced-colors:none', 'prefers-contrast:no-preference']) assert(media.includes(preference), selector + ' must honor ' + preference);
-    assert(selector.includes('data-ambient-running=true'), selector + ': lifecycle gate');
-    assert(selector.includes('::'), 'Only decorative pseudo layers carry the network.');
-    if (!selector.includes('.ambient-atmosphere')) assert(selector.includes('data-ambient-visible=true'), 'Panel backgrounds require intersection admission.');
-    decorated.push(selector);
+  const selector = scopes.at(-1) || '', parents = scopes.slice(0, -1).join(' ');
+  if (parents.includes('@keyframes')) {
+    const properties = [...body.matchAll(/(?:^|;)([\w-]+):/g)].map(match => match[1]);
+    assert(properties.length, selector + ': expected animation declarations');
+    assert(properties.every(property => ['transform', 'opacity'].includes(property)), 'Only transform and opacity may vary: ' + properties.join(', '));
+    frames.push(selector);
+  } else {
+    rules.push({selector, body});
+    const background = /(?:^|;)background:/.test(body);
+    const animation = /(?:^|;)animation(?:-[\w-]+)?:/.test(body);
+    if (background || animation) {
+      for (const preference of ['prefers-reduced-motion:no-preference', 'forced-colors:none', 'prefers-contrast:no-preference']) assert(parents.includes(preference), selector + ' must honor ' + preference);
+      assert(selector.includes('data-ambient-running=true'), selector + ': lifecycle gate');
+    }
+    if (background) {
+      assert(selector.includes('::') || selector.includes('.ambient-packet'), 'Network decoration stays separate from interactive content.');
+      if (!selector.includes('.ambient-atmosphere') && !selector.includes('.ambient-packet')) assert(selector.includes('data-ambient-visible=true'), 'Panel backgrounds require intersection admission.');
+      decorated.push(selector);
+    }
+    if (animation) {
+      assert(!selector.includes('.ambient-atmosphere'), 'The full-screen stage and its tile must remain stationary.');
+      assert(selector.includes('.ambient-packet') || (selector.includes('data-ambient-visible=true') && selector.includes('::after')), 'Only packets or admitted inlays animate.');
+      animated.push(selector);
+    }
   }
   scopes.pop();
 }
-assert.equal(decorated.length, 2, 'The atmosphere and admitted panels keep their static network.');
-console.log('PASS ambient network panel budgets (8 desktop / 4 touch), unobserved controls, offscreen reuse, observer/timer cleanup, no clock polling, focus/input continuity, preference lifecycle, dialog priority and a static decorative network without per-frame work.');
+assert(frames.length >= 6 && animated.length >= 3, 'Continuous animation remains present.');
+assert.equal(decorated.filter(selector => selector.includes('.ambient-atmosphere')).length, 1, 'One stationary atmospheric pattern.');
+const inlay = rules.find(rule => rule.selector.includes('data-ambient-visible=true') && rule.body.includes('background:'));
+assert(inlay.body.includes('width:min(160px,') && inlay.body.includes('height:min(96px,'), 'Animated inlays have hard compositor bounds.');
+assert(inlay.body.includes('contain:strict') && inlay.body.includes('pointer-events:none'));
+assert(inlay.selector.includes(':not(.facility-radar)'), 'A radar gets its own sweep, never an extra decorative inlay.');
+const packet = rules.find(rule => /\.ambient-packet$/.test(rule.selector));
+assert(packet.body.includes('width:2px') && packet.body.includes('height:72px'), 'Vertical packets remain narrow.');
+const north = rules.find(rule => /\.ambient-packet-north$/.test(rule.selector) && rule.body.includes('background:'));
+assert(north.body.includes('width:84px') && north.body.includes('height:2px'), 'Horizontal packet remains narrow.');
+assert(!/(?:^|[;{])(?:filter|backdrop-filter):/.test(code), 'Ambient layers introduce no blur or filter work.');
+const radarSheet = fs.readFileSync(require.resolve('../facility-radar.css'), 'utf8');
+assert.match(radarSheet, /\.facility-radar\[data-ambient-visible="true"\] \.facility-radar-sweep/, 'The sweep requires individual viewport admission.');
+console.log('PASS continuous bounded network animation, compositor-only keyframes, 8 desktop / 4 touch shared inlay-and-radar budget, game and public pages, lifecycle pauses, observer/timer cleanup, no polling and focus/input continuity.');
