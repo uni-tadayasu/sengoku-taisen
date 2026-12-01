@@ -4,7 +4,7 @@ const source=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8');
 function fn(name){const start=source.indexOf(`  function ${name}(`);assert(start>=0,name);const first=source.indexOf('\n',start);if(source.slice(start,first).endsWith('}'))return source.slice(start,first);const end=source.indexOf('\n  }',start);assert(end>start,name);return source.slice(start,end+4);}
 let checks=0;
 async function test(name,run){await run();checks++;console.log('PASS '+name);}
-function context(extra={}){const c={console,Date,Math,WeakMap,Object,Number,String,interactionEpoch:0,interactionRestores:new WeakMap(),currentView:'map',staffBaseId:'kyoto_gosho',refreshLiveControls(){},refreshJobTimers(){},$:()=>null,...extra};vm.createContext(c);return c;}
+function context(extra={}){const c={console,Date,Math,WeakMap,Object,Number,String,window:{},interactionEpoch:0,interactionRestores:new WeakMap(),currentView:'map',staffBaseId:'kyoto_gosho',refreshLiveControls(){},refreshJobTimers(){},$:()=>null,...extra};vm.createContext(c);return c;}
 function load(c,...names){vm.runInContext(names.map(fn).join('\n'),c);return c;}
 class Node {
   constructor(tag='DIV',id='',dataset={}){this.tagName=tag;this.id=id;this.dataset=dataset;this.children=[];this.parentElement=null;this.style={};this.scrollTop=0;this.scrollLeft=0;this.value='';this.checked=false;this.selectionStart=null;this.selectionEnd=null;}

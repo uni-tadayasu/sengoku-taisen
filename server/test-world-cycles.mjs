@@ -29,7 +29,8 @@ try{
  const ancient=structuredClone(saved.save);await h.api('/sync',{method:'PUT',token:user.token,body:{deviceId:'device-a',revision:2,save:ancient},expected:409});
  assert.equal((await h.api('/sync',{token:user.token})).data.save.state.magatama,next.save.state.magatama,'old imported cycle cannot repeat or erase the grant');
  const feed=(await h.api('/achievements')).data;assert.equal(feed.events.length,1);assert.equal(feed.events[0].playerName,'周回検証の領主');assert.equal(feed.events[0].value,2);assert.equal(feed.events[0].kind,'cycle');
- assert.deepEqual(Object.keys(feed.events[0]).sort(),['id','playerId','playerName','playerEvaluation','playerAppearance','playerAvatarVersion','playerCourtOffice','playerCourtLineage','playerCityHonors','avatarVersion','clan','kind','title','detail','targetId','targetName','value','occurredAt'].sort());
+ assert.deepEqual(Object.keys(feed.events[0]).sort(),['id','playerId','playerName','playerEvaluation','playerAppearance','playerAvatarVersion','playerCourtOffice','playerCourtLineage','playerCityHonors','playerIsMilitaryOfficer','playerMilitaryTitle','playerMilitaryStrengthMultiplier','playerMilitaryRevision','avatarVersion','clan','kind','title','detail','targetId','targetName','value','occurredAt'].sort());
+ assert.equal(feed.events[0].playerIsMilitaryOfficer,false);assert.equal(feed.events[0].playerMilitaryTitle,null);assert.equal(feed.events[0].playerMilitaryStrengthMultiplier,1);assert.equal(feed.events[0].playerMilitaryRevision,0);
  assert.equal(feed.events[0].playerCourtLineage,null,'An ordinary player has an explicit empty court lineage in the public achievement feed');
  assert.deepEqual(feed.events[0].playerCityHonors,[{id:'castle_lord',cityName:'一般拠点',title:'城主の紋章'}],'An ordinary castle member keeps the public crest across a world-cycle reset');
  await h.api('/achievements?limit=51',{expected:400});await h.api('/achievements?cursor=not-valid',{expected:400});

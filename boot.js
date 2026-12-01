@@ -73,11 +73,25 @@ function updateTitleAction(){
 }
 function refreshTitle(){if(title&&enterButton&&global.SENGOKU_AT_TITLE===true)updateTitleAction();}
 function home(){screenEpoch++;artworkGeneration++;const status=byId('art-load-status');if(status)status.hidden=true;setSkipTarget(true);global.SENGOKU_AT_TITLE=true;started=false;document.body.classList.add('at-title');document.documentElement?.classList?.add('sengoku-at-title');byId('app').inert=true;byId('app').setAttribute('aria-hidden','true');title.hidden=false;updateTitleAction();global.SengokuBridge?.syncMusic?.();enterButton.focus({preventScroll:true});}
+let returningHome=false;
+async function saveAndHome(){
+ if(returningHome||global.SENGOKU_AT_TITLE===true)return;
+ const fromScreen=screenEpoch;let prepared;
+ returningHome=true;let loading=begin('進行を保存しています…');
+ try{
+  prepared=await global.SengokuBridge?.prepareReleaseSwitch?.();
+  if(fromScreen!==screenEpoch)return;
+  if(!prepared?.ok){global.SengokuBridge?.toast?.(prepared?.message||'保存を確認できませんでした。画面を開いたまま、もう一度お試しください。',true);return;}
+  await end(loading);loading=undefined;
+  if(fromScreen===screenEpoch)home();
+ }catch{global.SengokuBridge?.toast?.('保存を確認できませんでした。画面を開いたまま、もう一度お試しください。',true);}
+ finally{prepared?.release?.();returningHome=false;if(loading!==undefined)await end(loading);}
+}
 function init(){title=byId('launch-screen');enterButton=byId('launch-enter');overlay=byId('game-loading');overlay.addEventListener('cancel',e=>e.preventDefault());
  // Only the named start button enters the game. Touching artwork or the
  // continuation summary must not accidentally start a campaign.
  enterButton.addEventListener('click',enter);
- document.addEventListener('click',e=>{const back=e.target.closest('[data-action="title-screen"]');if(back){e.preventDefault();home();return;}const target=e.target.closest('[data-view]:not(#main),[data-action="officer"],[data-action="building"],[data-action="select-castle"],[data-action="draw-officers"],[data-action="officer-rank-detail"],[data-action="preview-art"],[data-action="art-level-step"],[data-action="music"],[data-action="settings"],[data-action="help"],[data-action="about"],[data-action="new-game"],[data-action="officer-page"],[data-action="officer-section"],[data-action="open-gacha"],[data-action="gacha-odds"],[data-action="officer-filter"],[data-action="pick-army"],[data-action="pick-governor"],[data-action="prepare-battle"],[data-action="diplomacy-info"],[data-action="council"],[data-action="start-new"],[data-action="confirm-import"],[data-action="attack"]');if(target&&!target.disabled&&!global.SENGOKU_AT_TITLE)void ready();},true);
+ document.addEventListener('click',e=>{const back=e.target.closest('[data-action="title-screen"]');if(back){e.preventDefault();if(!back.disabled)void saveAndHome();return;}const target=e.target.closest('[data-view]:not(#main),[data-action="officer"],[data-action="building"],[data-action="select-castle"],[data-action="draw-officers"],[data-action="officer-rank-detail"],[data-action="preview-art"],[data-action="art-level-step"],[data-action="music"],[data-action="settings"],[data-action="help"],[data-action="about"],[data-action="new-game"],[data-action="officer-page"],[data-action="officer-section"],[data-action="open-gacha"],[data-action="gacha-odds"],[data-action="officer-filter"],[data-action="pick-army"],[data-action="pick-governor"],[data-action="prepare-battle"],[data-action="diplomacy-info"],[data-action="council"],[data-action="start-new"],[data-action="confirm-import"],[data-action="attack"]');if(target&&!target.disabled&&!global.SENGOKU_AT_TITLE)void ready();},true);
  document.addEventListener('change',e=>{if(e.target.matches('#officer-rank,#officer-clan,#officer-sort,#facility-category,#map-region,#art-preview-level')&&!global.SENGOKU_AT_TITLE)void ready();},true);
  // The artwork loads independently. A slow illustration must never delay entry.
  updateTitleAction();
@@ -127,7 +141,7 @@ async function registerOfflineEntry(){
  const checkButton=element('button','game-update-check-button','更新を確認');checkButton.className='edition-profile-link';
  const checkStatus=element('span','game-update-check-status');
  checkRow.append(checkButton,checkStatus);action.parentNode.insertBefore(checkRow,action);checkButtons.push(checkButton);
- const help=document.createElement('p');help.className='game-update-help';help.textContent='新版を開くと画面を再読み込みします。入力や通話を終えてからお進みください。';action.appendChild(help);
+ const help=document.createElement('p');help.className='game-update-help';help.textContent='進行を保存してタイトルへ戻った後、新版を開くと画面を再読み込みします。入力や通話を終えてからお進みください。';action.appendChild(help);
  const menu=document.querySelector('#app .sidebar-bottom');
  if(menu){
   const menuButton=element('button','game-update-menu-check','更新を確認');menuButton.className='nav-item';menuButton.setAttribute('data-action','check-update');
@@ -211,21 +225,18 @@ async function registerOfflineEntry(){
  global.addEventListener('pageshow',()=>{pageActive=true;resume();});
  for(const control of checkButtons)control.addEventListener('click',()=>checkForUpdates(true));
  function setSwitching(value){switching=value;button.disabled=value;returnButton.disabled=value;renderUpdateSettings();}
- async function saveBeforeSwitch(selected){
+ async function releaseReady(selected){
   const name='sengoku-taisen-v'+selected;
-  if(!await global.caches.has(name)||!await (await global.caches.open(name)).match(new URL('index.html',registration.scope).href)){
-   return '新版の準備を確認できませんでした。通信状況をご確認ください。';
-  }
-  const ready=await global.SengokuBridge?.prepareReleaseSwitch?.();
-  return ready?.ok?'':ready?.message||'保存状態を確認できませんでした。';
+  return await global.caches.has(name)&&!!await (await global.caches.open(name)).match(new URL('index.html',registration.scope).href);
  }
- // The header keeps the two-step title flow. Update discovery never reloads
- // gameplay, and the settings shortcut requires an explicit save-and-open.
+ // Every gameplay shortcut first saves and returns to the title. Only a
+ // subsequent explicit title action loads the staged version. Saving/returning
+ // remains usable even if that staged cache was evicted or replaced meanwhile.
  async function openRelease(panel=null,returnToTitle=false){
   const dialog=panel?.closest('dialog');
   const inGame=!!panel||returnToTitle;
-  if(switching||!target||inGame!==(global.SENGOKU_AT_TITLE===false)||(panel&&!dialog?.open))return;
-  let cancelled=false;
+  if(switching||returningHome||!target||inGame!==(global.SENGOKU_AT_TITLE===false)||(panel&&!dialog?.open))return;
+  let cancelled=false,prepared,loading;
   const cancel=()=>{cancelled=true;};
   const stillHere=()=>!cancelled&&(!panel||dialog.open&&panel===byId('settings-release-update'));
   const report=message=>{
@@ -233,21 +244,29 @@ async function registerOfflineEntry(){
    else (returnToTitle?noticeStatus:status).textContent=message;
   };
   dialog?.addEventListener('close',cancel);
-  setSwitching(true);report('保存を確認しています…');
+  setSwitching(true);report('進行を保存しています…');
   try{
    const selected=target,worker=targetWorker,fromScreen=screenEpoch;
-   const failure=await saveBeforeSwitch(selected);
+   if(!inGame&&!await releaseReady(selected)){report('新版の準備を確認できませんでした。通信状況をご確認ください。');return;}
+   loading=begin('進行を保存しています…');
+   prepared=await global.SengokuBridge?.prepareReleaseSwitch?.();
    if(fromScreen!==screenEpoch||!stillHere()){report('');return;}
-   if(failure){report(failure);return;}
-   if(registration.waiting!==worker||selected!==target){report('');await inspect();return;}
-   if(returnToTitle){
-    global.SengokuTitle.home();report('');status.textContent='保存を確認しました。新版を開く準備ができています。';
+   if(!prepared?.ok){report(prepared?.message||'保存状態を確認できませんでした。');return;}
+   if(inGame){
+    await end(loading);loading=undefined;
+    if(fromScreen!==screenEpoch||!stillHere()){report('');return;}
+    report('');dialog?.close();global.SengokuTitle.home();
+    status.textContent='端末とクラウドの保存を確認しました。新版を開く準備ができています。';
+    if(!global.SengokuCloudSync?.getStatus?.().linked)status.textContent='この端末への保存を確認しました。新版を開く準備ができています。';
     setSwitching(false);button.focus({preventScroll:true});return;
    }
+   if(registration.waiting!==worker||selected!==target){report('');await inspect();return;}
+   if(!await releaseReady(selected)){report('新版の準備を確認できませんでした。通信状況をご確認ください。');return;}
+   if(fromScreen!==screenEpoch||!stillHere()){report('');return;}
    const url=new URL(global.location.href);url.searchParams.set('sengoku-version',selected);
    global.location.replace(url.href);
-  }catch{if(stillHere())report(returnToTitle?'保存状態を確認できませんでした。もう一度お試しください。':'新版を開けませんでした。もう一度お試しください。');}
-  finally{dialog?.removeEventListener('close',cancel);setSwitching(false);}
+  }catch{if(stillHere())report(inGame?'保存状態を確認できませんでした。もう一度お試しください。':'新版を開けませんでした。もう一度お試しください。');}
+  finally{prepared?.release?.();if(loading!==undefined)await end(loading);dialog?.removeEventListener('close',cancel);setSwitching(false);}
  }
  returnButton.addEventListener('click',()=>openRelease(null,true));
  button.addEventListener('click',()=>openRelease());
@@ -256,8 +275,8 @@ async function registerOfflineEntry(){
   check.disabled=checkButton.disabled||switching;
   check.setAttribute('aria-busy',String(checkButton.disabled));
   check.onclick=()=>checkForUpdates(true);
-  open.hidden=!target;open.disabled=switching;open.onclick=()=>openRelease(panel);
-  panel.querySelector('#settings-release-status').textContent=settingsMessage||(target?'新版 '+target.split('-')[0]+' を利用できます。進行を保存して画面を再読み込みします。':'');
+  open.hidden=!target;open.disabled=switching;open.textContent='保存してタイトルへ';open.onclick=()=>openRelease(panel);
+  panel.querySelector('#settings-release-status').textContent=settingsMessage||(target?'新版 '+target.split('-')[0]+' を利用できます。保存を確認してタイトルへ戻り、そこから新版を開けます。':'');
  }};
  renderUpdateSettings();
 }
@@ -267,6 +286,6 @@ if(offlineEntrySupported){
  if(document.readyState==='complete')register();
  else global.addEventListener('load',register,{once:true});
 }
-global.SengokuLoading={begin,progress,end,ready};global.SengokuTitle={enter,home,refresh:refreshTitle};
+global.SengokuLoading={begin,progress,end,ready};global.SengokuTitle={enter,home,saveAndHome,refresh:refreshTitle};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })(window);

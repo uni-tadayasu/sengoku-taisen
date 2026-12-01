@@ -73,4 +73,11 @@ test('ninja selection requires explicit confirmation and clears accepted amounts
  const writes=f.calls.filter(call=>call.method==='POST');assert.equal(writes.length,1);assert.equal(writes[0].data.targetPlayerId,'warrior');assert.deepEqual(writes[0].data.amounts,{gold:450,rice:0,wood:0,stone:0});same(f.$('#muromachi-ninja-target'),select);assert.equal(select.value,'warrior');same(f.$('#muromachi-gold'),amount);assert.equal(amount.value,'');assert.equal(f.$('.muromachi-confirm'),null);assert.match(f.$('.muromachi-feedback').textContent,/受付を確認/);f.dispose();
 });
 
+test('the Insei military entry opens its room and relays authority changes and disposal',async()=>{
+ const f=await fixture(),calls=[];f.window.SengokuMuromachiMilitary={open:()=>calls.push('open'),refreshAccess:()=>calls.push('access'),dispose:()=>calls.push('dispose')};
+ assert.match(f.$('.muromachi-military-entry').textContent,/自分以外の全プレイヤー/);assert.match(f.$('.muromachi-military-entry').textContent,/攻撃・防御/);assert.match(f.$('.muromachi-military-entry').textContent,/現在の官職・位階は保持/);
+ f.click('[data-muromachi="military"]');assert.deepEqual(calls,['open']);assert.equal(f.calls.filter(call=>call.method==='POST').length,0,'opening the military room does not appoint anyone');
+ f.api.refreshAccess();assert.deepEqual(calls,['open','access']);f.dispose();assert.deepEqual(calls,['open','access','dispose']);
+});
+
 (async()=>{let failed=0;for(const[name,run]of tests){try{await run();console.log('PASS '+name);}catch(error){failed++;console.error('FAIL '+name+'\n'+error.stack);}}console.log(`${tests.length-failed}/${tests.length} mounted Muromachi continuity scenarios passed; no live writes.`);if(failed)process.exitCode=1;})().catch(error=>{console.error(error);process.exitCode=1;});

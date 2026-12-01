@@ -37,3 +37,17 @@
 .muromachi-sharing-history{margin-top:1rem;padding-top:.85rem;border-top:1px solid #8ba28e66}.muromachi-sharing-history>p{font-size:.875rem;margin:.4rem 0}
 .muromachi-sharing-receipt{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:.6rem;margin:.65rem 0 0}.muromachi-sharing-receipt>div{min-width:0}
 @media(max-width:600px){.muromachi-sharing-resources{grid-template-columns:1fr}.muromachi-sharing-resource{padding:.7rem}.muromachi-sharing-receipt{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* The military roster is bounded to one page and keeps roles legible on phones. */
+.muromachi-military-entry{border-color:#a8a277;background:linear-gradient(135deg,#273138,#192a36)}
+.muromachi-military-intro{padding:1rem;margin-bottom:1rem;border:1px solid #a99d71;border-radius:12px;background:linear-gradient(130deg,#2a302d,#142736)}
+.muromachi-military-intro h3{font-size:1.2rem;margin:.3rem 0}.muromachi-military-intro strong{color:#ffe2a1;font-variant-numeric:tabular-nums}
+.muromachi-content .muromachi-military-note{font-size:.875rem;margin:.5rem 0 0;color:#c7d6dc}
+.muromachi-military-list>header{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.5rem 1rem;margin-bottom:.6rem}.muromachi-military-list h3{margin:0;font-size:1.15rem}.muromachi-military-list>header>span{font-size:.875rem;color:#d1dde4}
+.muromachi-military-role{display:inline-flex;align-items:center;justify-self:start;padding:.2rem .6rem;border:1px solid #7b8790;border-radius:6px;background:#162733;color:#cbd9e2;font-size:.875rem;line-height:1.6}.muromachi-military-role.is-appointed{border-color:#c5ab67;background:#3d3521;color:#ffe8b7}
+.muromachi-military-target>.muromachi-military-role{color:#cbd9e2}.muromachi-military-target>.muromachi-military-role.is-appointed{color:#ffe8b7}
+.muromachi-military-pagination{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:.75rem;margin:1rem 0 .25rem}.muromachi-military-pagination>span{font-size:.875rem;color:#c0d0dc}
+.muromachi-military-request{overflow-wrap:anywhere;font-size:.875rem}.muromachi-military-request code{font:inherit;font-variant-numeric:tabular-nums}
+.muromachi-military-dialog .muromachi-person small{font-size:.875rem}
+.muromachi-military-dialog button:focus-visible,.muromachi-military-dialog input:focus-visible{outline:3px solid #ffe1a3;outline-offset:3px}.muromachi-military-dialog button:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:600px){.muromachi-military-target>button{justify-self:stretch}.muromachi-military-pagination>button{flex:1}.muromachi-military-intro{padding:.85rem}}

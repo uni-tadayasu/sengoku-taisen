@@ -45,7 +45,7 @@ export async function assertCourtEstateAccess(db,user,access,h){
 // This instance exists only to quote the shared facilities. It is never
 // exported as the payer's save, so personal buildings and holdings stay intact.
 export function courtEstatePricingGame(save,user,base,clock,courtEstateProjection=null){
- const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isStaff:!!user.is_staff,isDeputy:!!user.is_deputy,isCourtProtected:!!user.is_court_protected,staffBase:user.is_staff&&!user.is_admin?base:null});
+ const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection,isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isStaff:!!user.is_staff,isDeputy:!!user.is_deputy,isCourtProtected:!!user.is_court_protected,staffBase:user.is_staff&&!user.is_admin?base:null});
  if(game.isStaff)game._projectStaffAt(clock.elapsedMs);
  // Quotes concern the present holding count, even if a viewer's private save
  // is still waiting to catch up. No resources are accrued in this instance.
@@ -81,7 +81,7 @@ export async function courtEstateSnapshot(ctx,access,snapshot=null){
  snapshot=snapshot||await h.syncSnapshot(db,await h.getSyncRow(db,user.id),user,null,now);
  if(!snapshot.save)h.fail(409,'SAVE_REQUIRED','本拠を確定してから京都御所の共同領地を開いてください。');
  const clock=snapshot.clock,base=await h.staffBaseDto(db,user,clock,now),state=base;
- const payer=GameEngine.fromSave(snapshot.save,GAME_OFFICERS,{courtEstateProjection:snapshot.courtEstateProjection||null,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isStaff:!!user.is_staff,isDeputy:!!user.is_deputy,isCourtProtected:!!user.is_court_protected,staffBase:user.is_staff&&!user.is_admin?base:null});
+ const payer=GameEngine.fromSave(snapshot.save,GAME_OFFICERS,{courtEstateProjection:snapshot.courtEstateProjection||null,isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isStaff:!!user.is_staff,isDeputy:!!user.is_deputy,isCourtProtected:!!user.is_court_protected,staffBase:user.is_staff&&!user.is_admin?base:null});
  if(payer.isStaff)payer._projectStaffAt(clock.elapsedMs);
  const pricing=courtEstatePricingGame(snapshot.save,user,base,clock,snapshot.courtEstateProjection||null),definitions=[{kind:'castle',id:'kyoto_gosho'},...globalThis.SENGOKU_DATA.buildings.map(b=>({kind:'building',id:b.id}))];
  const homeId=snapshot.save.state.home,homeName=globalThis.SENGOKU_DATA.castles.find(c=>c.id===homeId)?.name||homeId;

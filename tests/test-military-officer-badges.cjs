@@ -1,0 +1,17 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const id='u_military_one';
+let self=id;
+const window={SengokuSocial:{getPublicCourtIdentity:()=>self}};
+vm.runInNewContext(fs.readFileSync(require.resolve('../public-court.js'),'utf8'),{window});
+const api=window.SengokuPublicCourt;
+api.update({user:{id,courtOffice:{title:'左大臣',kind:'official',jurisdiction:'kyoto'},isMilitaryOfficer:true,militaryRevision:1}});
+assert(api.slot(id).includes('左大臣'));assert(api.slot(id).includes('武官'));assert(api.selfSlot(id).includes('1.5倍'));assert.equal(api.office(id).title,'左大臣');
+api.update({user:{id,isMilitaryOfficer:false,militaryRevision:2}});assert(!api.slot(id).includes('武官'));assert(api.slot(id).includes('左大臣'));
+api.update({user:{id,isMilitaryOfficer:true,militaryRevision:1}});assert(!api.slot(id).includes('武官'),'stale appointment cannot undo dismissal');
+api.update({user:{id,isMilitaryOfficer:true,militaryRevision:3}});assert(api.slot(id).includes('武官'));
+self='u_other';assert(!api.selfSlot(id).includes('武官'),'old connection is not a current self appointment');
+api.update({save:{state:{id:'u_spoof',isMilitaryOfficer:true,militaryRevision:99}}});assert(!api.slot('u_spoof').includes('武官'));
+api.update({message:{authorId:'u_author',authorCourtOffice:null,authorIsMilitaryOfficer:true,authorMilitaryRevision:1}});assert(api.slot('u_author').includes('武官'),'chat and battle references carry the same supplemental badge');
+api.update({message:{authorId:'u_author',authorIsMilitaryOfficer:false,authorMilitaryRevision:2}});assert(!api.slot('u_author').includes('武官'));
+api.clear();assert(!api.slot(id).includes('武官'));console.log('PASS military badge, coexisting office, revocation, stale response and identity boundaries');

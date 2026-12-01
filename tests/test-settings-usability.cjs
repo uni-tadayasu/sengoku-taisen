@@ -116,7 +116,7 @@ async function test(name, run) { await run(); passed++; console.log('PASS ' + na
     updates.c.settingsModal();
     assert.equal(renders,1,'The normal settings entry displays the shared updater');
     assert.equal(updates.doc.querySelector('#settings-release-check').textContent,'更新を確認');
-    assert.equal(updates.doc.querySelector('#settings-release-open').textContent,'保存して新版を開く');
+    assert.equal(updates.doc.querySelector('#settings-release-open').textContent,'保存してタイトルへ');
     assert.equal(updates.doc.querySelector('#settings-release-status').getAttribute('role'),'status');
     const linked = fixture({ linked: true }); linked.c.settingsModal(); assert.match(linked.host.textContent, /同時に操作できる端末は1台/);
   });

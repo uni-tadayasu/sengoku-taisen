@@ -111,7 +111,7 @@
   function confirmedWorldClock(){const shared=window.SengokuWorldClock?.snapshot();if(!shared?.ready||!shared.clock)return null;const authority=game?.getMaintenanceStatus?.(),estate=game?.getCourtEstateStatus?.(),campaignId=game.state.walking?.campaignId;let confirmed=shared.clock.confirmedElapsedMs??shared.clock.elapsedMs;if(authority&&authority.campaignId===campaignId)confirmed=Math.min(confirmed,authority.asOfElapsedMs);if(estate&&estate.campaignId===campaignId)confirmed=Math.min(confirmed,estate.asOfElapsedMs);return{...shared.clock,elapsedMs:confirmed};}
   function clockIsApplied(){if(!window.SengokuWorldClock)return true;const clock=confirmedWorldClock(),anchor=game?.state?.worldClock;return Boolean(clock&&anchor?.id===clock.id&&anchor.elapsedMs>=clock.elapsedMs&&anchor.elapsedMs<=clock.elapsedMs+5000);}
   function queueWorldProgress(){if(worldCatchupTimer===null)worldCatchupTimer=setTimeout(processWorldClock,0);}
-  function canMutate(ignoreClock=false,allowSetup=false,allowStrategy=false){const lease=!syncAccess.linked||(syncAccess.ready&&syncAccess.writable&&(!syncAccess.leaseExpiresAt||Date.parse(syncAccess.leaseExpiresAt)>Date.now()+1000));return !syncAccess.banned&&lease&&!syncAccess.rolePending&&!fieldActionPending&&!walkingActionPending&&(!strategyActionPending||allowStrategy)&&!worldSettlementPending&&(allowSetup||!startPending)&&(ignoreClock||!game.getMaintenanceStatus?.()?.hasMore&&!game.getCourtEstateStatus?.()?.hasMore&&!worldCatchingUp&&clockIsApplied());}
+  function canMutate(ignoreClock=false,allowSetup=false,allowStrategy=false,allowReleaseSwitch=false){const lease=!syncAccess.linked||(syncAccess.ready&&syncAccess.writable&&(!syncAccess.leaseExpiresAt||Date.parse(syncAccess.leaseExpiresAt)>Date.now()+1000));return (!canMutate.releasePending||allowReleaseSwitch)&&!syncAccess.banned&&lease&&!syncAccess.rolePending&&!fieldActionPending&&!walkingActionPending&&(!strategyActionPending||allowStrategy)&&!worldSettlementPending&&(allowSetup||!startPending)&&(ignoreClock||!game.getMaintenanceStatus?.()?.hasMore&&!game.getCourtEstateStatus?.()?.hasMore&&!worldCatchingUp&&clockIsApplied());}
   function canStartNew(){return canMutate(true,true)&&!worldCatchingUp&&(!game.isStaff||staffConstructionReady())&&(!window.SengokuWorldClock||Boolean(confirmedWorldClock()));}
   let saveChangedInAnotherTab=false,lastLocalSaveRaw=null,lastLocalSaveGame=null,localCampaignRefreshPending=false;
   function changedLocalCampaign(){
@@ -140,21 +140,32 @@
     try{changedLocalCampaign();}catch(_){/* An unreadable external save is handled by the next durable save check. */}
   });
   async function prepareReleaseSwitch(){
-    const busy=()=>fieldActionPending||walkingActionPending||strategyActionPending||worldSettlementPending||syncAccess.rolePending;
-    if(busy())return {ok:false,message:'進行中の操作が終わってから、もう一度お試しください。'};
+    const busy=()=>fieldActionPending||walkingActionPending||strategyActionPending||worldSettlementPending||syncAccess.rolePending||branchBookingPending||relocationBusy||residencyStartPending||maintenanceCatchupPending;
+    if(canMutate.releasePending||busy())return {ok:false,message:'進行中の操作が終わってから、もう一度お試しください。'};
     if(startPending)return {ok:true};
-    const fingerprint=window.SengokuCloudSync?.fingerprint||(record=>JSON.stringify(record?.state));
+    const sync=window.SengokuCloudSync,fingerprint=sync?.fingerprint||(record=>JSON.stringify(record?.state));
     const matches=()=>{const current=getGameSave(),stored=getStoredSave();return !!current?.state&&!!stored?.state&&fingerprint(current)===fingerprint(stored);};
-    const durable=()=>matches()||!saveChangedInAnotherTab&&canMutate()&&save()&&matches();
+    // Preserve the last applied clock point while uploading. A newly sampled
+    // clock must not prevent this save, or advance the game after its receipt.
+    const durable=()=>matches()||!saveChangedInAnotherTab&&canMutate(true,false,false,true)&&save({allowClockCatchup:true,allowReleaseSwitch:true})&&matches();
+    let resumePolling=null,keepHold=false,released=false;
+    canMutate.releasePending=true;
+    const release=()=>{if(released)return;released=true;canMutate.releasePending=false;resumePolling?.();refreshLiveControls();queueWorldProgress();};
     try{
-      if(saveEnabled&&durable()){
-        if(syncAccess.linked&&syncAccess.writable){
-          const result=await window.SengokuCloudSync?.flush?.();
-          if(!result?.ok)return {ok:false,message:'同期を確認できませんでした。通信が戻ってからもう一度お試しください。'};
-        }
-        if(!busy()&&durable())return {ok:true};
+      refreshLiveControls();
+      resumePolling=sync?.pausePolling?.()||null;
+      if(!saveEnabled||!durable())return {ok:false,message:'保存状態を確認できませんでした。「保存・設定」で進行状況をご確認ください。'};
+      if(syncAccess.linked){
+        // A successful ordinary flush may still leave later gameplay or a
+        // canonical correction pending. Navigation needs the exact final ack.
+        const result=await sync?.flushConfirmed?.();
+        if(!result?.ok||result.confirmed!==true)return {ok:false,message:result?.message||'クラウドへの保存を確認できませんでした。通信が戻ってからもう一度お試しください。'};
       }
+      if(busy()||!durable()||syncAccess.linked&&sync?.isSaveConfirmed?.()!==true)return {ok:false,message:'保存中に進行状況が変わりました。もう一度お試しください。'};
+      keepHold=true;
+      return {ok:true,release};
     }catch{/* Keep the current game open if the durable save cannot be verified. */}
+    finally{if(!keepHold)release();}
     return {ok:false,message:'保存状態を確認できませんでした。「保存・設定」で進行状況をご確認ください。'};
   }
   function syncMessage(){if(game.getCourtEstateStatus?.()?.hasMore&&!syncAccess.banned&&!syncAccess.rolePending)return'京都御所の領有期間と収支を現在の時刻まで反映しています。';if(game.getMaintenanceStatus?.()?.hasMore&&!syncAccess.banned&&!syncAccess.rolePending)return'外部に預けた兵の維持費を現在の時刻まで反映しています。';return syncAccess.banned?(syncAccess.message||'この領主は利用を停止されています。'):syncAccess.rolePending?'領主の権限を確認しています。確認が終わるまで操作と保存を待機しています。':worldSettlementPending?'占領した拠点の集計と報酬を同期しています。':syncAccess.message||(syncAccess.writable?'この端末で進行中 · 自動同期しています。':'他端末の進行を表示中です。「端末同期」から操作端末を切り替えられます。');}
@@ -169,8 +180,8 @@
     if(canMutate())return true;
     toast(worldSettlementPending?'占領した拠点の集計と報酬を同期しています。':startPending?'はじめに本拠の城を一つ選んでください。以前の進行がある場合は、引き継ぎ・復元から再接続できます。':fieldActionPending?'共通フィールド・資産・共同普請の結果を同期しています。':worldCatchingUp||window.SengokuWorldClock?.snapshot().ready&&!clockIsApplied()?'共通時刻までの進行を反映しています。':window.SengokuWorldClock&&!window.SengokuWorldClock.snapshot().ready?window.SengokuWorldClock.snapshot().message:syncMessage(),true);return false;
   }
-  function save({allowClockCatchup=false,allowStrategy=false,replaceCampaign=false}={}){
-    if(startPending||!canMutate(allowClockCatchup,false,allowStrategy)||!saveEnabled)return false;
+  function save({allowClockCatchup=false,allowStrategy=false,replaceCampaign=false,allowReleaseSwitch=false}={}){
+    if(startPending||!canMutate(allowClockCatchup,false,allowStrategy,allowReleaseSwitch)||!saveEnabled)return false;
     try{
       if(!syncAccess.linked&&!replaceCampaign&&changedLocalCampaign())return false;
       const raw=game.exportSave({compact:true});localStorage.setItem(saveKey,raw);
@@ -690,7 +701,7 @@
     if(method==='GET')return{ok:true,campaignId:state().walking?.campaignId,mapTroopRecall:game.mapTroopRecallQuote?.(),branchState:{branches:state().branches||[]}};
     if(['transfer-troops','recall-all-troops','recall-all-map-troops','assign-commander','remove-commander','auto-assign-commanders','auto-assign-officers'].includes(action)){
       if(!canMutate()||!saveEnabled)throw Error(syncMessage());
-      const previous=game,candidate=SengokuEngine.fromSave(game.exportSave(),roster,{isAdmin:game.isAdmin,isStaff:game.isStaff,isDeputy:game.isDeputy,isSecondaryOperator:game.isSecondaryOperator,isSento:game.isSento,isCourtProtected:game.isCourtProtected,staffBase:game.getStaffBase?.(),branchAuthority:{resolvedElapsedMs:game.branchResolvedElapsedMs},maintenanceAuthority:game.getMaintenanceAuthority?.()});
+      const previous=game,candidate=SengokuEngine.fromSave(game.exportSave(),roster,{isAdmin:game.isAdmin,isStaff:game.isStaff,isDeputy:game.isDeputy,isSecondaryOperator:game.isSecondaryOperator,isMilitaryOfficer:game.isMilitaryOfficer,isSento:game.isSento,isCourtProtected:game.isCourtProtected,staffBase:game.getStaffBase?.(),branchAuthority:{resolvedElapsedMs:game.branchResolvedElapsedMs},maintenanceAuthority:game.getMaintenanceAuthority?.()});
       if(action==='auto-assign-officers'&&payload.domesticBaseId!==undefined){const selected=candidate.setDomesticBase?.(payload.domesticBaseId);if(!selected?.ok)throw Error(selected?.message||'内政する拠点を確認してください。');}
       const result=action==='auto-assign-officers'?candidate.autoAssignGovernors():action==='recall-all-map-troops'?candidate.recallAllMapTroops({homeCastleId:payload.homeCastleId,confirmationKey:payload.confirmationKey}):action==='recall-all-troops'?candidate.recallAllTroops({homeCastleId:payload.homeCastleId,confirmationKey:payload.confirmationKey}):action==='transfer-troops'?candidate.transferTroops(payload.from,payload.to,payload.troops):action==='auto-assign-commanders'?candidate.autoAssignBranchCommanders(payload.branchId):action==='assign-commander'?candidate.assignBranchCommander(payload.branchId,payload.officerId):candidate.removeBranchCommander(payload.branchId,payload.officerId);
       if(!result.ok)return result;
@@ -1463,7 +1474,7 @@
     if(currentView!=='map'||startPending||!container){destroyWorldMap();return;}
     if(!window.SengokuWorldMap){container.innerHTML='<p class="notice">地図を読み込めませんでした。再読み込みしてください。</p>';return;}
     if(window.SengokuWorldMap.prepareGeography?.(container,syncWorldMap)===false)return;
-    const s=state(),reachable=new Set(game.attackTargets().map(c=>c.id)),options={stateKey:'campaign-map',initialView:'home',restoreView:false,castles:data.castles.map(c=>campaignCastleOwnership(courtEstateCastle({...c,...s.castles[c.id],reachable:reachable.has(c.id)}))),selectedId:selectedCastle,region:mapRegion,clan:s.clan,isAdmin:game.isAdmin,isStaff:game.isStaff,isSento:Boolean(game.isSento),isSecondaryOperator:game.isSecondaryOperator===true,canAccessCourtEstate:Boolean(courtEstateHolding()),homeId:s.home,treaties:s.treaties,turn:s.turn,showMarches:true,markerSize:56,branches:window.SengokuBranches?.mapBranches?.(game)||[],onBranchSelect:(parentId,branchId)=>{selectedCastle=parentId;const parent=game.castle(parentId),branch=state().branches?.find(row=>row.id===branchId);if(parent?.owner===state().clan||!branch?.level||branch.fallen)castleUpgradeModal(parentId);else battleModal(parentId,false,branchId);},markerAppearance:campaignCastleAppearance,cacheMarkerPresentation:true,markerTooltip:campaignCastleTooltip,crestFor:name=>window.SengokuKamon?.url(name),onSelect:id=>{if(id==='edo'&&!game.isAdmin||id===staffBaseId&&!game.isStaff&&!courtEstateHolding()||id==='sento_gosho'&&!game.isSento||id==='muromachi_dono'&&!game.isSecondaryOperator)return;selectedCastle=id;preserveInteraction($('#main'),render);}};
+    const s=state(),reachable=new Set(game.attackTargets().map(c=>c.id)),options={stateKey:'campaign-map',initialView:'home',restoreView:false,castles:data.castles.map(c=>campaignCastleOwnership(courtEstateCastle({...c,...s.castles[c.id],reachable:reachable.has(c.id)}))),selectedId:selectedCastle,region:mapRegion,clan:s.clan,isAdmin:game.isAdmin,isStaff:game.isStaff,isSento:Boolean(game.isSento),isSecondaryOperator:game.isSecondaryOperator===true,isMilitaryOfficer:game.isMilitaryOfficer===true,canAccessCourtEstate:Boolean(courtEstateHolding()),homeId:s.home,treaties:s.treaties,turn:s.turn,showMarches:true,markerSize:56,branches:window.SengokuBranches?.mapBranches?.(game)||[],onBranchSelect:(parentId,branchId)=>{selectedCastle=parentId;const parent=game.castle(parentId),branch=state().branches?.find(row=>row.id===branchId);if(parent?.owner===state().clan||!branch?.level||branch.fallen)castleUpgradeModal(parentId);else battleModal(parentId,false,branchId);},markerAppearance:campaignCastleAppearance,cacheMarkerPresentation:true,markerTooltip:campaignCastleTooltip,crestFor:name=>window.SengokuKamon?.url(name),onSelect:id=>{if(id==='edo'&&!game.isAdmin||id===staffBaseId&&!game.isStaff&&!courtEstateHolding()||id==='sento_gosho'&&!game.isSento||id==='muromachi_dono'&&!game.isSecondaryOperator)return;selectedCastle=id;preserveInteraction($('#main'),render);}};
     if(worldMapController&&worldMapElement===container)worldMapController.update(options);
     else{
       destroyWorldMap();worldMapElement=container;
@@ -2172,7 +2183,7 @@
     const saves=`<p class="settings-explanation">${syncAccess.linked?'領主の進行を、連携した端末間で引き継ぎます。同時に操作できる端末は1台です。':'このブラウザに進行を自動保存します。端末を変える前に、バックアップを書き出してください。'}</p><div class="settings-stack">${settingAction('export-complete-backup','領主と進行をまとめて書き出す','ログイン情報とセーブを一つのバックアップへ。','save')}${settingAction('open-recovery','引き継ぎ・データ復元','機種やドメインが変わった後、元の領主と進行へ。','upload')}${settingAction('open-sync','端末同期・引き継ぎ','端末の接続と引き継ぎを管理。','refresh')}</div><details class="settings-secondary"><summary>セーブファイルの個別操作</summary><div class="settings-stack">${settingAction('export-save','セーブデータを書き出す','現在の戦役をJSONファイルで保存。','download')}${settingAction('import-save','セーブデータを読み込む','内容を確認してから現在の進行へ反映。','upload')}${settingAction('export-sync-backup','同期・読込前のセーブを取り出す','置き換え前のバックアップを書き出す。','download')}</div></details><p class="settings-explanation">通信が切れても世界の時間は進み、再接続時に共通時刻へ追いつきます。接続の確認中は操作が待機します。</p>`;
     const convenience=`<div class="settings-stack">${settingAction('notifications','通知設定','メッセージをPC・スマホ・タブレットへ。端末ごとの許可・受信確認。','bell')}${settingAction('progress','成長手帳・留守中の報告','任務、編成セット、武将育成、歴代記録を確認。','book','data-tab="recap"')}${settingAction('walking','ウォーキング','歩数に応じて、5つの資産が増えます。','walking')}${settingAction('open-gacha','武将招集・勾玉',`所持 ${num(state().magatama)} · プレイで集める専用通貨。`,'magatama')}${settingAction('premium','有料版・支援','外観を見比べ、購入した装いを管理。','flag','aria-haspopup="dialog"')}${settingAction('install','ホーム画面に追加','スマホからアプリのように起動。','plus')}</div>`;
     const campaign=`<div class="settings-row"><span>現在の難易度</span><strong>${({easy:'初陣',normal:'戦国',hard:'修羅'})[state().difficulty]}</strong></div><p class="settings-explanation">各資産の所有上限は100,000,000です。施設の収容量と1回の出陣人数には別の上限があります。</p>${game.isAdmin?`<div class="notice admin-fixed-base">${icon('castle')}<strong>本拠：江戸城（固定）</strong><br>武将・施設・資源は連携した端末へ引き継ぎます。</div>${settingAction('restore-admin-assets','徳川家康 U を復元','資格を確認済み。重複して付与されません。','crown')}`:''}<div data-deputy-officer-settings>${window.SengokuDeputyOfficer?.markup(game)||''}</div><div class="settings-new-campaign"><p>新しい勢力・難易度で始める場合は、次の画面で内容を確認できます。</p><button class="button danger full" data-action="new-game">${icon('refresh')}新しい物語を始める</button></div>`;
-    const updatePanel=`<section id="settings-release-update" class="settings-group-body settings-stack" aria-labelledby="settings-release-heading"><div><h3 id="settings-release-heading">ゲームの更新</h3><button type="button" id="settings-release-version" class="settings-release-version" data-action="settings-version"></button></div><div class="settings-stack"><button type="button" id="settings-release-check" class="button small" disabled>更新を確認</button><button type="button" id="settings-release-open" class="button primary small" hidden>保存して新版を開く</button></div><p id="settings-release-status" role="status"></p></section>`;
+    const updatePanel=`<section id="settings-release-update" class="settings-group-body settings-stack" aria-labelledby="settings-release-heading"><div><h3 id="settings-release-heading">ゲームの更新</h3><button type="button" id="settings-release-version" class="settings-release-version" data-action="settings-version"></button></div><div class="settings-stack"><button type="button" id="settings-release-check" class="button small" disabled>更新を確認</button><button type="button" id="settings-release-open" class="button primary small" hidden>保存してタイトルへ</button></div><p id="settings-release-status" role="status"></p></section>`;
     modal('保存・設定','音・表示、引き継ぎ、便利な機能をまとめて管理。',`${saveWarning?`<div class="notice" role="alert">${esc(saveWarning)}</div>`:''}<div class="settings-hub">${compact?'':updatePanel}${group('appearance','音・表示','BGM・効果音・演出・城下町のヒント','sound',sound,!compact)}${compact ? group('updates','ゲームの更新','更新確認・新版を開く','refresh',updatePanel) : ''}${group('save','保存・引き継ぎ','バックアップ・端末同期・データ復元','save',saves)}${group('features','便利な機能','通知・成長手帳・ウォーキング・外観','flag',convenience)}${group('campaign','戦役の設定','難易度の確認・新しい物語','castle',campaign)}</div>`,`<button class="button" data-action="help">遊び方</button><button class="button primary" data-action="close">ゲームへ戻る</button>`,'settings');
     window.SengokuUpdates?.renderSettings();
   }
@@ -2352,7 +2363,7 @@
     if(!special&&!syncAccess.expulsion?.pending&&!data.clans.some(clan=>clan.name===newClan)){toast('仕える家を一つ選んでください。最初の武将は選んだ家に応じて決まります。',true);$('#modal-content')?.querySelector?.('[data-action="choose-clan"]')?.focus?.();return false;}
     const castleId=special||($('#new-start-castle')?.value??newStartCastle);if(!admissionCastleAllowed(castleId)){toast('入城状況を確認し、開始する城を一つ選んでください。',true);$('#new-start-castle')?.focus();return false;}
     const difficulty=$('#new-difficulty')?.value||state().difficulty;if(!special&&syncAccess.linked){let name;try{if(syncAccess.expulsion?.pending){name=window.SengokuResidency.normalizeAdmissionName($('#new-start-name')?.value??newStartName);newStartName=name;}}catch(error){toast(error.message,true);$('#new-start-name')?.focus();return false;}return startRegisteredGame({castleId,mode:newResidencyMode,clan:newClan,difficulty,...(name!==undefined?{name}:{})});}
-    let candidate;try{candidate=new SengokuEngine({clan:newClan,difficulty,officers:roster,isAdmin:game.isAdmin,isStaff:game.isStaff,isDeputy:game.isDeputy,isSecondaryOperator:game.isSecondaryOperator,isSento:game.isSento,isCourtProtected:game.isCourtProtected,staffBase:game.getStaffBase?.(),startCastle:castleId});const clock=confirmedWorldClock();if(clock)candidate.applyWorldClock(clock);backupCurrentSave('new-game');localStorage.setItem(saveKey,candidate.exportSave());}catch(error){toast('新しい物語を保存できませんでした。これまでの進行は変更していません。端末の保存領域を確認してください。',true);return false;}
+    let candidate;try{candidate=new SengokuEngine({clan:newClan,difficulty,officers:roster,isAdmin:game.isAdmin,isStaff:game.isStaff,isDeputy:game.isDeputy,isSecondaryOperator:game.isSecondaryOperator,isMilitaryOfficer:game.isMilitaryOfficer,isSento:game.isSento,isCourtProtected:game.isCourtProtected,staffBase:game.getStaffBase?.(),startCastle:castleId});const clock=confirmedWorldClock();if(clock)candidate.applyWorldClock(clock);backupCurrentSave('new-game');localStorage.setItem(saveKey,candidate.exportSave());}catch(error){toast('新しい物語を保存できませんでした。これまでの進行は変更していません。端末の保存領域を確認してください。',true);return false;}
     game=candidate;startPending=false;retireLocalWalkingContext();worldCatchingUp=false;lastRealtime=performance.now();saveCounter=0;newStartCastle=castleId;selectedCastle='';filter.page=1;saveEnabled=true;saveWarning='';currentView='town';closeModal();history.replaceState(null,'','#town');render();$('#main').scrollTop=0;$('#main').scrollLeft=0;window.dispatchEvent(new CustomEvent('sengoku:game-saved'));toast(`${newClan}の新たな物語が、${data.castles.find(c=>c.id===castleId).name}から始まりました。`);return true;
   }
   function downloadBlob(blob,name){const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);}
@@ -2364,7 +2375,7 @@
   function prepareFileImport(raw,scope,{advance=false}={}){
     if(!scope||scope!==fileImportScope())throw fileImportFailure('領主・役職・物語が切り替わりました。現在の進行は変更していません。同期を確認してから、もう一度ファイルを選んでください。');
     if(!canMutate())throw fileImportFailure('端末同期と共通時刻の確認が終わってから、もう一度読み込んでください。現在の進行は変更していません。');
-    const candidate=SengokuEngine.fromSave(raw,roster,{isAdmin:game.isAdmin,isStaff:game.isStaff,isDeputy:game.isDeputy,isSecondaryOperator:game.isSecondaryOperator,isSento:game.isSento,isCourtProtected:game.isCourtProtected,courtEstateProjection:syncAccess.linked?game.getCourtEstateProjection?.()||null:null,staffBase:game.getStaffBase?.(),retainerSupport:syncAccess.linked?window.SengokuResidency?.support?.()||null:null});
+    const candidate=SengokuEngine.fromSave(raw,roster,{isAdmin:game.isAdmin,isStaff:game.isStaff,isDeputy:game.isDeputy,isSecondaryOperator:game.isSecondaryOperator,isMilitaryOfficer:game.isMilitaryOfficer,isSento:game.isSento,isCourtProtected:game.isCourtProtected,courtEstateProjection:syncAccess.linked?game.getCourtEstateProjection?.()||null:null,staffBase:game.getStaffBase?.(),retainerSupport:syncAccess.linked?window.SengokuResidency?.support?.()||null:null});
     if(syncAccess.linked){
       const owner=String(window.SengokuSocial?.getUser?.()?.id||''),context=window.SengokuSocial?.getCourtContext?.();
       if(!owner||context&&(!context.user||context.pending||context.banned||String(context.playerId)!==owner))throw fileImportFailure('接続中の領主を確認できません。現在の進行は変更していません。同期を確認してから、もう一度読み込んでください。');
@@ -3259,7 +3270,7 @@
     }
     syncAccess={...previous,...access};
     globalThis.window?.SengokuDefenseLedger?.refreshAccess?.();window.SengokuInsei?.refreshAccess?.();window.SengokuMuromachiTax?.refreshAccess?.();window.SengokuInterimAbdication?.refreshAccess?.();
-    if(!syncAccess.linked||syncAccess.banned||['initializing','auth','access-changed'].includes(syncAccess.reason)){if(game.state)delete game.state.retainerSupport;game.setBranchAuthority?.({resolvedElapsedMs:0});game.setMaintenanceAuthority?.(null);game.setCourtProtection?.(false);game.setCourtEstateProjection?.(null);game.setSentoAccess?.(false);}
+    if(!syncAccess.linked||syncAccess.banned||['initializing','auth','access-changed'].includes(syncAccess.reason)){if(game.state)delete game.state.retainerSupport;game.setMilitaryOfficerAccess?.(false);game.setBranchAuthority?.({resolvedElapsedMs:0});game.setMaintenanceAuthority?.(null);game.setCourtProtection?.(false);game.setCourtEstateProjection?.(null);game.setSentoAccess?.(false);}
     if(!syncAccess.linked)evaluationOwnerId='';else if(!wasReady&&syncAccess.ready&&!syncAccess.rolePending)evaluationOwnerId=String(window.SengokuSocial?.getUser?.()?.id||'');
     const syncPaint=refreshLiveControls.syncPaint;
     // A different account, role, campaign, follower lease or real failure must
@@ -3275,21 +3286,39 @@
     if(!refreshLiveControls.syncPaint)refreshLiveControls({refreshHints:false});if(syncAccess.ready&&syncAccess.writable&&(accessChanged||writableChanged))queueWorldProgress();
     window.SengokuStrategy?.refreshAccess?.();window.SengokuHintsUI?.refresh?.();
   }
-  function setRoleAccess({isAdmin=false,isStaff=false,isDeputy=false,isSento,isSecondaryOperator=false,pending=false}={}){
-    pending=pending===true;isAdmin=!pending&&isAdmin===true;isSecondaryOperator=!pending&&!isAdmin&&isSecondaryOperator===true;isStaff=!pending&&isStaff===true&&!isAdmin&&!isSecondaryOperator;isDeputy=!pending&&isDeputy===true&&!isAdmin&&!isSecondaryOperator&&!isStaff;isSento=!pending&&!isAdmin&&!isSecondaryOperator&&!isStaff&&(isSento===undefined?game.isSento===true:isSento===true);
+  function resolveMilitaryProfile(user,meta={}){
+    const id=String(meta.playerId||''),source=meta.source;
+    // Only the authenticated account/recovery paths supply this authority.
+    // Public labels and local save fields must never enter this registry.
+    const owner=String(window.SengokuSocial?.getCourtContext?.()?.playerId||window.SengokuSocial?.getUser?.()?.id||'');
+    if(!['cloud','social','recovery'].includes(source)||!id||String(user?.id||'')!==id||source!=='recovery'&&owner&&owner!==id)return null;
+    const records=resolveMilitaryProfile.records||(resolveMilitaryProfile.records=new Map()),previous=records.get(id);
+    const valid=Number.isSafeInteger(user.militaryRevision)&&user.militaryRevision>=0;
+    const revision=valid?user.militaryRevision:0,active=valid&&revision>0&&user.isMilitaryOfficer===true;
+    let current=previous;
+    if(!previous||valid&&revision>previous.militaryRevision||valid&&revision===previous.militaryRevision&&!active){
+      current={id,militaryRevision:revision,isMilitaryOfficer:active};records.set(id,current);
+      if(records.size>32)records.delete(records.keys().next().value);
+    }
+    return{...user,isMilitaryOfficer:current.isMilitaryOfficer,militaryRevision:current.militaryRevision,militaryTitle:current.isMilitaryOfficer?'武官':null,militaryStrengthMultiplier:current.isMilitaryOfficer?1.5:1};
+  }
+  function setRoleAccess({isAdmin=false,isStaff=false,isDeputy=false,isSento,isSecondaryOperator=false,isMilitaryOfficer=false,militaryRevision,playerId='',source,pending=false}={}){
+    const military=!pending&&window.SengokuBridge?.resolveMilitaryProfile?.({id:playerId,isMilitaryOfficer,militaryRevision},{source,playerId});
+    setRoleAccess.militaryProfile=military?{id:military.id,militaryRevision:military.militaryRevision}:null;isMilitaryOfficer=military?.isMilitaryOfficer===true;
+    pending=pending===true;isMilitaryOfficer=!pending&&isMilitaryOfficer===true;isAdmin=!pending&&isAdmin===true;isSecondaryOperator=!pending&&!isAdmin&&isSecondaryOperator===true;isStaff=!pending&&isStaff===true&&!isAdmin&&!isSecondaryOperator;isDeputy=!pending&&isDeputy===true&&!isAdmin&&!isSecondaryOperator&&!isStaff;isSento=!pending&&!isAdmin&&!isSecondaryOperator&&!isStaff&&(isSento===undefined?game.isSento===true:isSento===true);
     const wasPending=syncAccess.rolePending===true;
     // Unknown authentication is a read-only view, not a confirmed demotion.
     // Preserve the exact campaign before removing privileged projections.
     if(pending&&!wasPending&&!startPending&&saveEnabled){try{pendingRoleSave=game.exportSave();}catch(_){pendingRoleSave=null;saveEnabled=false;saveWarning='元のセーブを保護するため保存を停止しました。クラウドの進行を確認してください。';}}
     syncAccess.rolePending=pending;if((pending||isAdmin||isSecondaryOperator||isStaff||isDeputy||isSento)&&game.state)delete game.state.retainerSupport;if(pending){game.setBranchAuthority?.({resolvedElapsedMs:0});game.setMaintenanceAuthority?.(null);game.setCourtProtection?.(false);game.setCourtEstateProjection?.(null);game.setSentoAccess?.(false);}
-    const changed=Boolean(game.isSecondaryOperator)!==isSecondaryOperator||game.isAdmin!==isAdmin||Boolean(game.isStaff)!==isStaff||Boolean(game.isDeputy)!==isDeputy||Boolean(game.isSento)!==isSento;
+    const changed=Boolean(game.isMilitaryOfficer)!==isMilitaryOfficer||Boolean(game.isSecondaryOperator)!==isSecondaryOperator||game.isAdmin!==isAdmin||Boolean(game.isStaff)!==isStaff||Boolean(game.isDeputy)!==isDeputy||Boolean(game.isSento)!==isSento;
     if(changed||wasPending!==pending){globalThis.window?.SengokuGovernment?.cancel?.();roleEpoch++;staffBaseReady=false;stopStrategy();}
     globalThis.window?.SengokuDefenseLedger?.refreshAccess?.();globalThis.window?.SengokuInsei?.refreshAccess?.();globalThis.window?.SengokuMuromachi?.refreshAccess?.();globalThis.window?.SengokuInterimAbdication?.refreshAccess?.();
     if(!pending&&wasPending&&pendingRoleSave){
-      try{game=SengokuEngine.fromSave(pendingRoleSave,roster,{isAdmin,isStaff,isDeputy,isSento,isSecondaryOperator,retainerSupport:null});pendingRoleSave=null;}
+      try{game=SengokuEngine.fromSave(pendingRoleSave,roster,{isAdmin,isStaff,isDeputy,isSento,isSecondaryOperator,isMilitaryOfficer,retainerSupport:null});pendingRoleSave=null;}
       catch(_){syncAccess.rolePending=true;return{ok:false,message:'元のセーブを確認できるまで、操作と保存を待機しています。'};}
-    }else if(!pending&&(isAdmin||isSecondaryOperator||isStaff||isDeputy||isSento)&&changed&&syncAccess.linked&&!syncAccess.ready){try{const raw=localStorage.getItem(saveKey);if(raw)game=SengokuEngine.fromSave(raw,roster,{isAdmin,isStaff,isDeputy,isSento,isSecondaryOperator,retainerSupport:null});}catch(_){}}
-    const result=game.setRoleAccess?game.setRoleAccess({isAdmin,isStaff,isDeputy,isSento,isSecondaryOperator}):game.setAdminAccess(isAdmin);
+    }else if(!pending&&(isAdmin||isSecondaryOperator||isStaff||isDeputy||isSento)&&changed&&syncAccess.linked&&!syncAccess.ready){try{const raw=localStorage.getItem(saveKey);if(raw)game=SengokuEngine.fromSave(raw,roster,{isAdmin,isStaff,isDeputy,isSento,isSecondaryOperator,isMilitaryOfficer,retainerSupport:null});}catch(_){}}
+    const result=game.setRoleAccess?game.setRoleAccess({isAdmin,isStaff,isDeputy,isSento,isSecondaryOperator}):game.setAdminAccess(isAdmin);game.setMilitaryOfficerAccess?.(isMilitaryOfficer);
     if(changed||wasPending!==pending)refreshLiveControls.syncPaint?.flush(false);
     if(!changed&&!result.changed&&wasPending===pending)return result;
     if(selectedCastle==='edo'&&!isAdmin||selectedCastle===staffBaseId&&!isStaff&&!courtEstateHolding()||selectedCastle==='kagoshima'&&!isDeputy||selectedCastle==='sento_gosho'&&!isSento||selectedCastle==='muromachi_dono'&&!isSecondaryOperator)selectedCastle='';
@@ -3336,7 +3365,7 @@
     const result=game.setMaintenanceAuthority?.(authority)||{ok:true,changed:false};
     if(result.ok&&result.changed){renderHeader(true);queueWorldProgress();}return result;
   }
-  function setAdminAccess(value){return setRoleAccess({isAdmin:value===true,isStaff:game.isStaff===true,isDeputy:game.isDeputy===true,isSecondaryOperator:game.isSecondaryOperator===true});}
+  function setAdminAccess(value){const military=setRoleAccess.militaryProfile;return setRoleAccess({isAdmin:value===true,isStaff:game.isStaff===true,isDeputy:game.isDeputy===true,isSecondaryOperator:game.isSecondaryOperator===true,isMilitaryOfficer:game.isMilitaryOfficer===true,militaryRevision:military?.militaryRevision,playerId:military?.id||'',source:'cloud'});}
   function applyStaffBase(base,meta={}){
     if(!game.isStaff||meta.roleEpoch!==undefined&&meta.roleEpoch!==roleEpoch)return {ok:false,message:'スタッフ権限が変わったため共同拠点の更新を取り消しました。'};
     const wasReady=staffBaseReady;
@@ -3367,7 +3396,8 @@
   function applyCloudSave(snapshot,meta={}){
     try{
       const source=typeof snapshot==='string'?JSON.parse(snapshot):snapshot;
-      const candidate=SengokuEngine.fromSave(JSON.stringify(source),roster,{isAdmin:meta.isAdmin===true,isStaff:meta.isStaff===true,isDeputy:meta.isDeputy===true,isSecondaryOperator:meta.isSecondaryOperator===true,isSento:trustedSentoAccess(meta,{state:source?.state}),isCourtProtected:trustedCourtProtection(meta),courtEstateProjection:trustedCourtEstateProjection(meta,{state:source?.state})??null,staffBase:meta.staffBase||null,retainerSupport:syncAccess.linked?window.SengokuResidency?.support?.()||null:null});
+      const military=window.SengokuBridge?.resolveMilitaryProfile?.({id:meta.playerId,isMilitaryOfficer:meta.isMilitaryOfficer,militaryRevision:meta.militaryRevision},meta);
+      const candidate=SengokuEngine.fromSave(JSON.stringify(source),roster,{isAdmin:meta.isAdmin===true,isStaff:meta.isStaff===true,isDeputy:meta.isDeputy===true,isSecondaryOperator:meta.isSecondaryOperator===true,isMilitaryOfficer:military?.isMilitaryOfficer===true,isSento:trustedSentoAccess(meta,{state:source?.state}),isCourtProtected:trustedCourtProtection(meta),courtEstateProjection:trustedCourtEstateProjection(meta,{state:source?.state})??null,staffBase:meta.staffBase||null,retainerSupport:syncAccess.linked?window.SengokuResidency?.support?.()||null:null});
       candidate.setBranchAuthority?.(trustedBranchAuthority(meta,candidate)||{resolvedElapsedMs:0});
       const maintenance=trustedMaintenanceAuthority(meta,candidate);if(maintenance){const result=candidate.setMaintenanceAuthority?.(maintenance);if(result?.ok===false)throw Error(result.message||'維持費の台帳を確認できませんでした。');}
       if(meta.backup===true)backupCurrentSave(meta.reason||'cloud',meta.backupRuntime===true);
@@ -3385,16 +3415,18 @@
   }
   function prepareRecoverySave(snapshot,meta={}){
     try{
-      const candidate=SengokuEngine.fromSave(typeof snapshot==='string'?snapshot:JSON.stringify(snapshot),roster,{isAdmin:meta.isAdmin===true,isStaff:meta.isStaff===true,isDeputy:meta.isDeputy===true,isSecondaryOperator:meta.isSecondaryOperator===true,staffBase:meta.staffBase||null,retainerSupport:null});
+      const military=window.SengokuBridge?.resolveMilitaryProfile?.({id:meta.playerId,isMilitaryOfficer:meta.isMilitaryOfficer,militaryRevision:meta.militaryRevision},meta);
+      const candidate=SengokuEngine.fromSave(typeof snapshot==='string'?snapshot:JSON.stringify(snapshot),roster,{isAdmin:meta.isAdmin===true,isStaff:meta.isStaff===true,isDeputy:meta.isDeputy===true,isSecondaryOperator:meta.isSecondaryOperator===true,isMilitaryOfficer:military?.isMilitaryOfficer===true,staffBase:meta.staffBase||null,retainerSupport:null});
       return{ok:true,save:JSON.parse(candidate.exportSave()),summary:{clan:candidate.state.clan,home:candidate.state.home,turn:candidate.state.turn,officers:candidate.state.officers.length}};
     }catch(error){return{ok:false,message:'ゲームの保存形式を確認できませんでした。戦国VSのセーブデータを選んでください。'};}
   }
   function applyRecoverySave(snapshot,meta={}){
-    return applyCloudSave(snapshot,{isAdmin:meta.isAdmin===true,isStaff:meta.isStaff===true,isDeputy:meta.isDeputy===true,isSecondaryOperator:meta.isSecondaryOperator===true,staffBase:meta.staffBase||null,backup:true,reason:'domain-recovery'});
+    return applyCloudSave(snapshot,{source:meta.source,playerId:meta.playerId,militaryRevision:meta.militaryRevision,isAdmin:meta.isAdmin===true,isStaff:meta.isStaff===true,isDeputy:meta.isDeputy===true,isSecondaryOperator:meta.isSecondaryOperator===true,isMilitaryOfficer:meta.isMilitaryOfficer===true,staffBase:meta.staffBase||null,backup:true,reason:'domain-recovery'});
   }
   function prepareNewRecoverySave(meta={}){
     if(meta.isAdmin!==true)return{ok:false,message:'新しい物語は、はじめに本拠の城を選択してください。'};
-    const candidate=new SengokuEngine({clan:meta.clan||state().clan,officers:roster,isAdmin:true,startCastle:'edo'}),clock=confirmedWorldClock();
+    const military=window.SengokuBridge?.resolveMilitaryProfile?.({id:meta.playerId,isMilitaryOfficer:meta.isMilitaryOfficer,militaryRevision:meta.militaryRevision},meta);
+    const candidate=new SengokuEngine({clan:meta.clan||state().clan,officers:roster,isAdmin:true,isMilitaryOfficer:military?.isMilitaryOfficer===true,startCastle:'edo'}),clock=confirmedWorldClock();
     if(clock)candidate.applyWorldClock(clock);
     return{ok:true,save:JSON.parse(candidate.exportSave()),summary:{clan:candidate.state.clan,home:candidate.state.home,turn:candidate.state.turn,officers:candidate.state.officers.length}};
   }
@@ -3415,7 +3447,7 @@
     if(!save()){game.state=before;return{ok:false,message:'保存できなかったため、復元と配備を取り消しました。'};}
     preserveInteraction($('#main'),render);refreshActiveModal();return result;
   }
-  window.SengokuBridge={openMuromachiTown:()=>go('town'),openMuromachiArmy:()=>go('field'),openMuromachi:()=>window.SengokuMuromachi?.open?.(),openMuromachiFacilities:()=>{closeModal();go('facilities');},openMuromachiAttack:()=>{closeModal();go('field');},playInterfaceSound:(type='tap')=>playNote(type),troopGarrisons:requestTroopGarrisons,getTroopGarrisonAccess,canShowRelocation,openRetirementRelocation,prepareReleaseSwitch,getMarches:()=>window.SengokuTravelUI?.snapshot()||{active:[],history:[]},openMarches:()=>window.SengokuTravelUI?.open(),primeProgress,confirmProtectionExit,requestExpansion,getExpansionAccess,prepareExpansionAccess,refreshCourtEstateSurfaces,openProgress:tab=>openExpansion('progress',tab),startMusic,syncMusic,setVoiceActive,applyMusicBroadcast,applyCloisteredMusic,openCourt,openCourtNobles,requestCourtNobles,openCourtNegotiations,requestCourtNegotiation,openAlliance:tab=>openExpansion('alliance',tab),applyCourtAccess,applyCourtProtection,applyCourtEstateProjection,getCourtEstateProjection:()=>game.getCourtEstateProjection?.()||null,courtEstateProjectionRequiresReplay:(projection,options)=>game.courtEstateProjectionRequiresReplay?.(projection,options)??true,applyBranchAuthority,applyMaintenanceAuthority,getMaintenanceAuthority:()=>game.getMaintenanceAuthority?.()||null,getEventAccess,eventBattle:requestEventBattle,refreshPremiumAppearance,getHints,followHint,openHintHelp,getEvaluation,showEvaluation,getStrategyAccess,previewStrategy,beginStrategy,stepStrategy,stopStrategy,getState:()=>state(),getLocalCommander,hasStarted:()=>!startPending,getSave:getGameSave,getStoredSave,beginUpkeepSync,toast,canReceiveGifts:()=>saveEnabled&&canMutate(),applyGift:applyDurableGift,getWalkingAccess,beginLocalWalkingSession:payload=>localWalkingOperation('begin',payload),applyLocalWalkingProgress:payload=>localWalkingOperation('progress',payload),endLocalWalkingSession:payload=>localWalkingOperation('end',payload),startWalkingSession:payload=>requestWalking('/walking/start',payload),claimWalkingSteps:payload=>requestWalking('/walking/claim',payload),spendableAssets,troopCapacity:()=>game.troopCapacity(),troopTransportCapacity,tradeRequest:requestTrade,guildTransfer:payload=>requestField('/guild/treasury/transfer',{method:'POST',data:payload}),openSettings:settingsModal,renderGameplay:render,refreshAffiliation:()=>{if(window.SENGOKU_AT_TITLE!==true){renderHeader();if(currentView==='town')preserveInteraction($('#main'),render);}},openStartSelection,openCastleAdmission:newGameModal,setSyncAccess,setRoleAccess,setAdminAccess,getRoleAccess:()=>({isAdmin:game.isAdmin===true,isStaff:game.isStaff===true,isDeputy:game.isDeputy===true,isSecondaryOperator:game.isSecondaryOperator===true,canAdminAll:game.canAdminAll===true,isSento:game.isSento===true,isCourtProtected:game.isCourtProtected===true,pending:syncAccess.rolePending===true,epoch:roleEpoch}),applyStaffBase,getStaffBase:()=>staffConstructionReady()?game.getStaffBase():null,applyExpulsion,applyCloudSave,prepareRecoverySave,prepareNewRecoverySave,applyRecoverySave,restoreAdminAssets,restoreDeputyAssets};
+  window.SengokuBridge={openMuromachiTown:()=>go('town'),openMuromachiArmy:()=>go('field'),openMuromachi:()=>window.SengokuMuromachi?.open?.(),openMuromachiFacilities:()=>{closeModal();go('facilities');},openMuromachiAttack:()=>{closeModal();go('field');},playInterfaceSound:(type='tap')=>playNote(type),troopGarrisons:requestTroopGarrisons,getTroopGarrisonAccess,canShowRelocation,openRetirementRelocation,prepareReleaseSwitch,getMarches:()=>window.SengokuTravelUI?.snapshot()||{active:[],history:[]},openMarches:()=>window.SengokuTravelUI?.open(),primeProgress,confirmProtectionExit,requestExpansion,getExpansionAccess,prepareExpansionAccess,refreshCourtEstateSurfaces,openProgress:tab=>openExpansion('progress',tab),startMusic,syncMusic,setVoiceActive,applyMusicBroadcast,applyCloisteredMusic,openCourt,openCourtNobles,requestCourtNobles,openCourtNegotiations,requestCourtNegotiation,openAlliance:tab=>openExpansion('alliance',tab),applyCourtAccess,applyCourtProtection,applyCourtEstateProjection,getCourtEstateProjection:()=>game.getCourtEstateProjection?.()||null,courtEstateProjectionRequiresReplay:(projection,options)=>game.courtEstateProjectionRequiresReplay?.(projection,options)??true,applyBranchAuthority,applyMaintenanceAuthority,getMaintenanceAuthority:()=>game.getMaintenanceAuthority?.()||null,getEventAccess,eventBattle:requestEventBattle,refreshPremiumAppearance,getHints,followHint,openHintHelp,getEvaluation,showEvaluation,getStrategyAccess,previewStrategy,beginStrategy,stepStrategy,stopStrategy,getState:()=>state(),getLocalCommander,hasStarted:()=>!startPending,getSave:getGameSave,getStoredSave,beginUpkeepSync,toast,canReceiveGifts:()=>saveEnabled&&canMutate(),applyGift:applyDurableGift,getWalkingAccess,beginLocalWalkingSession:payload=>localWalkingOperation('begin',payload),applyLocalWalkingProgress:payload=>localWalkingOperation('progress',payload),endLocalWalkingSession:payload=>localWalkingOperation('end',payload),startWalkingSession:payload=>requestWalking('/walking/start',payload),claimWalkingSteps:payload=>requestWalking('/walking/claim',payload),spendableAssets,troopCapacity:()=>game.troopCapacity(),troopTransportCapacity,tradeRequest:requestTrade,guildTransfer:payload=>requestField('/guild/treasury/transfer',{method:'POST',data:payload}),openSettings:settingsModal,renderGameplay:render,refreshAffiliation:()=>{if(window.SENGOKU_AT_TITLE!==true){renderHeader();if(currentView==='town')preserveInteraction($('#main'),render);}},openStartSelection,openCastleAdmission:newGameModal,setSyncAccess,setRoleAccess,setAdminAccess,resolveMilitaryProfile,getRoleAccess:()=>({playerId:setRoleAccess.militaryProfile?.id||'',militaryRevision:setRoleAccess.militaryProfile?.militaryRevision||0,isAdmin:game.isAdmin===true,isStaff:game.isStaff===true,isDeputy:game.isDeputy===true,isSecondaryOperator:game.isSecondaryOperator===true,isMilitaryOfficer:game.isMilitaryOfficer===true,canAdminAll:game.canAdminAll===true,isSento:game.isSento===true,isCourtProtected:game.isCourtProtected===true,pending:syncAccess.rolePending===true,epoch:roleEpoch}),applyStaffBase,getStaffBase:()=>staffConstructionReady()?game.getStaffBase():null,applyExpulsion,applyCloudSave,prepareRecoverySave,prepareNewRecoverySave,applyRecoverySave,restoreAdminAssets,restoreDeputyAssets};
   let lastRealtime=performance.now(),saveCounter=0;
   document.addEventListener('visibilitychange',()=>{if(document.hidden)window.SengokuDomainRecovery?.resetOperatorRecoveryGesture?.();lastRealtime=performance.now();if(document.hidden)save();else{refreshTownArt();window.SengokuWorldClock?.refresh();processWorldClock();if(currentView==='map')window.SengokuTerritoryOwners?.ensure?.();}});
   window.addEventListener('pageshow',()=>refreshTownArt());

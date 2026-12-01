@@ -86,7 +86,7 @@ async function mutate(ctx,kind){
   const save=h.normalizeGameSave(JSON.parse(saved.save_json),user,now,{reading:true,clock}),campaignId=save.state.walking.campaignId;
   const shared=user.is_staff&&!user.is_admin?await h.staffBaseDto(db,user,clock,now):null;
   const courtEstate=await h.courtEstateContext(db,user,save,clock,now);
-  const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:courtEstate.projection,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase:shared});
+  const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:courtEstate.projection,isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase:shared});
   const s=game.state,nonce=crypto.randomUUID(),args=[user.id,body.requestId,nonce],calendar=rewardCalendar(now),pending=await pendingRow(db,user.id);
   const role=withCourtEstateGuard(h.roleCommitGuard(user),courtEstate),conditions=[role.sql],conditionArgs=[...role.args],after=[];
   let receipt;
@@ -162,7 +162,7 @@ export async function protectRewardSync(db,user,save,before,h){
     // A renamed imported campaign is not a reset. Only a genuine initial
     // campaign may replace a managed save; progressed imports cannot bypass
     // the server-owned collection and currency by inventing a campaign ID.
-    const fresh=new GameEngine({officers:GAME_OFFICERS,clan:current.clan,startCastle:current.home,difficulty:current.difficulty,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,seed:1}).state;
+    const fresh=new GameEngine({officers:GAME_OFFICERS,clan:current.clan,startCastle:current.home,difficulty:current.difficulty,isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,seed:1}).state;
     for(const reward of exchanged){if(!fresh.officers.includes(reward.officerId))fresh.officers.push(reward.officerId);const variant=reward.officerId+':'+reward.rank;if(!fresh.officerVariants.includes(variant))fresh.officerVariants.push(variant);}
     await reconcileCloisteredReward(db,user.id,{state:fresh},h.fail);
     await reconcileSecondaryReward(db,user.id,{state:fresh},h.fail);
@@ -174,7 +174,7 @@ export async function protectRewardSync(db,user,save,before,h){
   if(current.stats.gachaDraws!==prior.stats.gachaDraws||current.stats.gachaDuplicates!==prior.stats.gachaDuplicates||JSON.stringify(current.gachaHistory)!==JSON.stringify(prior.gachaHistory))changed();
   const variants=new Set(current.officerVariants);
   if(prior.officerVariants.some(value=>!variants.has(value)))changed();
-  const game=GameEngine.fromSave(save,GAME_OFFICERS,{isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected});
+  const game=GameEngine.fromSave(save,GAME_OFFICERS,{isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected});
   for(const value of current.officerVariants)if(!prior.officerVariants.includes(value)){const [id,rank]=value.split(':');if(rank!==game._baseGrantRank(id)&&!exchangeVariants.has(value))changed();}
   for(const key of ['claimedQuests','captureRewards','giftReceipts'])if(prior[key].some(value=>!current[key].includes(value)))changed();
   let earned=Math.max(0,current.turn-prior.turn)*data().gacha.monthlyReward;

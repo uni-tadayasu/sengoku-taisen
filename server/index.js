@@ -12,6 +12,7 @@ import {playerNameKey,releasedPlayerNameKey,playerNameReleased,playerNameConflic
 import {handleDeputyOperator} from './deputy-operator.js';
 import {handleSecondaryOperator} from './secondary-operator.js';
 import {handleMuromachi,attachMuromachiEffects} from './muromachi.js';
+import {handleMuromachiMilitary} from './muromachi-military.js';
 import {settleMuromachiProduction,claimMuromachiProduction,cleanProductionEvidence} from './muromachi-production.js';
 import {assertMuromachiUpgradeTransition} from './muromachi-upgrades.js';
 import {canOperate,canAdminAll,operationGuard,retainsKagoshima} from './operator-access.js';
@@ -70,8 +71,8 @@ import {readMusicBroadcast,handleAdminMusic} from './admin-music.js';
 import {readCloisteredMusic} from './cloistered-music.js';
 import {lordSupportSql,guardLordSupport,ensureResidency,residencySnapshot,residencyDirectory,residencyStart,initialResidencyStatements,residencyTargetGuard,prepareResidencySuccession,prepareResidencyCpuLosses} from './residency.js';
 const API = '/api/v1';
-const API_VERSION = '5.60.4';
-const API_FEATURES = Object.freeze({secondaryOperator:true,secondaryReward:true,muromachiDono:true,muromachiProductionSharing:true,muromachiRituals:true,retiredEmperorCrest:true,independentRetirementSeats:true,trades:true,moderation:true,playerExpulsion:true,permanentPlayerDeletion:true,playerDeletion:true,moderatedNameReuse:true,deputyOperator:true,deputyOperations:true,privateOperationsLabels:true,deputyOfficer:true,kagoshimaProtected:true,premium:true,timedEvents:true,troopTrades:true,roamingBattles:true,roamingDeployment:true,covertDispatch:true,privatePlayerRoles:true,guildIcons:true,court:true,kyotoGosho:true,branches:true,bulkTroopRecall:true,bulkMapTroopRecall:true,branchBattles:true,branchFacilities:true,audioCalls:true,progression:true,armyPresets:true,allianceStrategy:true,sharedConquest:true,newcomerProtection:true,recoveryProtectionRemoved:true,postBattleProtectionRemoved:true,webPush:true,messagePush:true,pushDeviceTest:true,battleAdviser:true,battleCatalog:true,eventBattleRewards:true,shogunate:true,shogunateGovernance:true,attackTravel:true,distanceIndependentAttacks:true,ownedTerritoryMarchOrigins:true,duplicateTargetMarchGuard:true,concurrentMarches:true,maxConcurrentMarches:3,castleResidency:true,retainerCastleStats:true,residencyRelocation:true,maintenanceUpkeep:true,strongholdDurability:true,chatReplies:true,chatMentions:true,covertReturnTravel:true,allianceUnitTravel:true,legacySaveRecovery:true,displayNameVariants:true,courtOffices:true,serverSummons:true,loginRewards:true,paidRerolls:true,supporterChoices:true,premiumGrowthMetrics:true,adminMusicBroadcast:true,rankRiceProduction:true,shogunateApproval:true,imperialSuccession:true,retiredEmperor:true,regency:true,courtEventRoom:true,imperialSuccessionApproval:true,courtEstate:true,fieldTerritories:true,fieldOwnerProjection:true,courtEstateField:true,courtMembership:true,fieldTerritoryAttacks:true,unifiedTerritoryOwners:true,regionalInheritance:true,regionalProtection:true,communityNotifications:true,manualChatRead:true,courtLineage:true,imperialHouse:true,fieldRelease:true,courtNegotiations:true,inseiNegotiations:true,courtNobles:true,imperialSuccessionEligibility:true,cloisteredEmperor:true,imperialRetirementSlots:true,retiredShogunateIndependence:true,sentoGosho:true,sentoFacilityUpgrades:true,sentoUnlimitedFacilities:true,imperialPalaceEnhancements:true,cloisteredReward:true,imperialSelfAccession:true,cloisteredEmperorCrest:true,insei:true,inseiTax:true,inseiOnmyoji:true,courtInterimAbdication:true,provisionalEmperorAI:true,regentMembershipRetention:true,cloisteredEmperorMusic:false,inseiDevelopment:true,inseiWorldRules:true,inseiFreeTextRules:true,inseiPlayerRules:true,sentoKugeDispatch:true,retainedKagoshimaDomestic:true,cloisteredEmperorAppointments:true,riceStockUpkeep:true,retiredReaccessionConsent:true,independentSentoBase:true,nobleTerritoryCapture:true,nobleUnifiedRegionCapture:true,fullArmyFieldAttacks:true});
+const API_VERSION = '5.60.5';
+const API_FEATURES = Object.freeze({secondaryOperator:true,secondaryReward:true,muromachiDono:true,muromachiProductionSharing:true,muromachiRituals:true,muromachiMilitary:true,retiredEmperorCrest:true,independentRetirementSeats:true,trades:true,moderation:true,playerExpulsion:true,permanentPlayerDeletion:true,playerDeletion:true,moderatedNameReuse:true,deputyOperator:true,deputyOperations:true,privateOperationsLabels:true,deputyOfficer:true,kagoshimaProtected:true,premium:true,timedEvents:true,troopTrades:true,roamingBattles:true,roamingDeployment:true,covertDispatch:true,privatePlayerRoles:true,guildIcons:true,court:true,kyotoGosho:true,branches:true,bulkTroopRecall:true,bulkMapTroopRecall:true,branchBattles:true,branchFacilities:true,audioCalls:true,progression:true,armyPresets:true,allianceStrategy:true,sharedConquest:true,newcomerProtection:true,recoveryProtectionRemoved:true,postBattleProtectionRemoved:true,webPush:true,messagePush:true,pushDeviceTest:true,battleAdviser:true,battleCatalog:true,eventBattleRewards:true,shogunate:true,shogunateGovernance:true,attackTravel:true,distanceIndependentAttacks:true,ownedTerritoryMarchOrigins:true,duplicateTargetMarchGuard:true,concurrentMarches:true,maxConcurrentMarches:3,castleResidency:true,retainerCastleStats:true,residencyRelocation:true,maintenanceUpkeep:true,strongholdDurability:true,chatReplies:true,chatMentions:true,covertReturnTravel:true,allianceUnitTravel:true,legacySaveRecovery:true,displayNameVariants:true,courtOffices:true,serverSummons:true,loginRewards:true,paidRerolls:true,supporterChoices:true,premiumGrowthMetrics:true,adminMusicBroadcast:true,rankRiceProduction:true,shogunateApproval:true,imperialSuccession:true,retiredEmperor:true,regency:true,courtEventRoom:true,imperialSuccessionApproval:true,courtEstate:true,fieldTerritories:true,fieldOwnerProjection:true,courtEstateField:true,courtMembership:true,fieldTerritoryAttacks:true,unifiedTerritoryOwners:true,regionalInheritance:true,regionalProtection:true,communityNotifications:true,manualChatRead:true,courtLineage:true,imperialHouse:true,fieldRelease:true,courtNegotiations:true,inseiNegotiations:true,courtNobles:true,imperialSuccessionEligibility:true,cloisteredEmperor:true,imperialRetirementSlots:true,retiredShogunateIndependence:true,sentoGosho:true,sentoFacilityUpgrades:true,sentoUnlimitedFacilities:true,imperialPalaceEnhancements:true,cloisteredReward:true,imperialSelfAccession:true,cloisteredEmperorCrest:true,insei:true,inseiTax:true,inseiOnmyoji:true,courtInterimAbdication:true,provisionalEmperorAI:true,regentMembershipRetention:true,cloisteredEmperorMusic:false,inseiDevelopment:true,inseiWorldRules:true,inseiFreeTextRules:true,inseiPlayerRules:true,sentoKugeDispatch:true,retainedKagoshimaDomestic:true,cloisteredEmperorAppointments:true,riceStockUpkeep:true,retiredReaccessionConsent:true,independentSentoBase:true,nobleTerritoryCapture:true,nobleUnifiedRegionCapture:true,fullArmyFieldAttacks:true});
 const MAX_BODY = 16 * 1024;
 const MAX_SAVE_BODY = 2 * 1024 * 1024;
 const MAX_AVATAR_BYTES = 48 * 1024;
@@ -474,6 +475,8 @@ async function resolvePlayerEvaluations(db,payload,now){
   EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=u.id AND r.source<>'secondary') AS is_sento,
   EXISTS(SELECT 1 FROM secondary_operator_state so WHERE so.user_id=u.id) AS is_secondary_operator,
   (SELECT so.term_id FROM secondary_operator_state so WHERE so.user_id=u.id) AS secondary_term,
+  EXISTS(SELECT 1 FROM muromachi_military_officers mm WHERE mm.user_id=u.id AND mm.active=1) AS is_military_officer,
+  COALESCE((SELECT mm.revision FROM muromachi_military_officers mm WHERE mm.user_id=u.id),0) AS military_revision,
       CASE WHEN sm.user_id IS NOT NULL THEN 1 ELSE 0 END AS is_staff,COALESCE(sm.term_id,'legacy:'||sm.appointed_at) AS staff_term,
       EXISTS(SELECT 1 FROM deputy_operator_state ds WHERE ds.user_id=u.id) AS is_deputy,
       (SELECT ds.term_id FROM deputy_operator_state ds WHERE ds.user_id=u.id) AS deputy_term,
@@ -494,7 +497,7 @@ async function resolvePlayerEvaluations(db,payload,now){
     let evaluation=null;
     try{
       const state=evaluationState(row,meta,now);
-      evaluation=GameEngine.publicEvaluation(state,{officers:GAME_OFFICERS,isSecondaryOperator:!!row.is_secondary_operator});
+      evaluation=GameEngine.publicEvaluation(state,{officers:GAME_OFFICERS,isMilitaryOfficer:!!row.is_military_officer,isSecondaryOperator:!!row.is_secondary_operator});
       if(commanderIds.has(row.id))commanders.set(row.id,publicCommander(state,row));
       if(CASTLE_BY_ID[state.home]){
         const household=row.household_json?JSON.parse(row.household_json):null;
@@ -539,6 +542,8 @@ async function courtAccess(db,user,now){
   EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=u.id AND r.source<>'secondary') AS is_sento,
   EXISTS(SELECT 1 FROM secondary_operator_state so WHERE so.user_id=u.id) AS is_secondary_operator,
   (SELECT so.term_id FROM secondary_operator_state so WHERE so.user_id=u.id) AS secondary_term,
+  EXISTS(SELECT 1 FROM muromachi_military_officers mm WHERE mm.user_id=u.id AND mm.active=1) AS is_military_officer,
+  COALESCE((SELECT mm.revision FROM muromachi_military_officers mm WHERE mm.user_id=u.id),0) AS military_revision,
       (SELECT updated_at FROM settings WHERE key='adminUserId') AS admin_appointed_at,
       (SELECT appointed_at FROM secondary_operator_state WHERE user_id=u.id) AS secondary_appointed_at,
       CASE WHEN sm.user_id IS NOT NULL THEN 1 ELSE 0 END AS is_staff,COALESCE(sm.term_id,'legacy:'||sm.appointed_at) AS staff_term,sm.appointed_at AS staff_appointed_at,
@@ -550,7 +555,7 @@ async function courtAccess(db,user,now){
   const row=rows(result[1])[0];
   if(!row||!!row.is_admin!==!!user.is_admin||(row.staff_term||'')!==(user.staff_term||'')||(row.deputy_term||'')!==(user.deputy_term||'')||(row.secondary_term||'')!==(user.secondary_term||''))fail(403,'COURT_ACCESS_CHANGED','朝廷への入場資格が変わりました。最新の状態を確認してください。');
   const meta={...rows(result[0])[0],shared_json:shared.state_json};let evaluation=null;
-  try{evaluation=GameEngine.publicEvaluation(evaluationState(row,meta,now),{officers:GAME_OFFICERS,isSecondaryOperator:!!row.is_secondary_operator});}catch{}
+  try{evaluation=GameEngine.publicEvaluation(evaluationState(row,meta,now),{officers:GAME_OFFICERS,isMilitaryOfficer:!!row.is_military_officer,isSecondaryOperator:!!row.is_secondary_operator});}catch{}
   const emperor=await courtEmperorAuthority(db,user),regent=await courtRegentAuthority(db,user,roleCommitGuard);
   const privileged=canAdminAll(user)||!!row.is_staff||!!user.court_retained_term||regent.isCourtRegent,eligible=privileged||Number(evaluation?.score)>=35000,guard=roleCommitGuard(user);
   guard.sql+=` AND COALESCE((SELECT appointment_token FROM court_regent WHERE id=1 AND user_id=?),'')=? AND COALESCE((SELECT term_id FROM court_retained_memberships WHERE user_id=?),'')=?`;guard.args.push(user.id,regent.token||'',user.id,user.court_retained_term||'');
@@ -564,7 +569,7 @@ async function verifyCourtEstateResponse(db,payload){const projection=payload?.c
 
 function mapUser(row, now = Date.now()) {
   return {
-    id: row.id, name: row.name, nameReleased: playerNameReleased(row), clan: publicClan(row.clan,row.is_admin,row.is_staff&&!row.is_sento,row.personal_clan), isAdmin: !!row.is_admin, isSecondaryOperator:!!row.is_secondary_operator,canAdminAll:canAdminAll(row), isStaff: !!row.is_staff && !row.is_admin && !row.is_sento, isDeputy: !!row.is_deputy && !row.is_admin && (!row.is_staff || !!row.is_sento), isSento:!!row.is_sento, canOperate:canOperate(row),
+    id: row.id, name: row.name, militaryRevision:Number(row.military_revision||0),isMilitaryOfficer:!!row.is_military_officer,militaryTitle:row.is_military_officer?'武官':null,militaryStrengthMultiplier:row.is_military_officer?1.5:1, nameReleased: playerNameReleased(row), clan: publicClan(row.clan,row.is_admin,row.is_staff&&!row.is_sento,row.personal_clan), isAdmin: !!row.is_admin, isMilitaryOfficer:!!row.is_military_officer,isSecondaryOperator:!!row.is_secondary_operator,canAdminAll:canAdminAll(row), isStaff: !!row.is_staff && !row.is_admin && !row.is_sento, isDeputy: !!row.is_deputy && !row.is_admin && (!row.is_staff || !!row.is_sento), isSento:!!row.is_sento, canOperate:canOperate(row),
     courtLineage:publicCourtLineage(row),courtRelations:publicCourtRelations(row),courtMember:courtMembershipStatus(row,null).isMember,
     avatarVersion: row.avatar_version || null,evaluation:evaluationRef(row.id),
     guildId: row.guild_id || null, guildName: row.guild_name || null,guildIconVersion: row.guild_id ? row.guild_icon_version || null : null,
@@ -631,6 +636,8 @@ const USER_SELECT = `SELECT u.id,u.name,u.name_key,u.clan,u.created_at,u.last_se
   EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=u.id AND r.source<>'secondary') AS is_sento,
   EXISTS(SELECT 1 FROM secondary_operator_state so WHERE so.user_id=u.id) AS is_secondary_operator,
   (SELECT so.term_id FROM secondary_operator_state so WHERE so.user_id=u.id) AS secondary_term,
+  EXISTS(SELECT 1 FROM muromachi_military_officers mm WHERE mm.user_id=u.id AND mm.active=1) AS is_military_officer,
+  COALESCE((SELECT mm.revision FROM muromachi_military_officers mm WHERE mm.user_id=u.id),0) AS military_revision,
   (SELECT json_extract(b.save_json,'$.state.clan') FROM staff_campaign_backups b WHERE b.user_id=u.id AND b.active=1) AS personal_clan,
   (SELECT json_extract(b.save_json,'$.state.home') FROM staff_campaign_backups b WHERE b.user_id=u.id AND b.active=1) AS personal_home,
   (SELECT json_extract(b.save_json,'$.state.castles.'||json_extract(b.save_json,'$.state.home')) FROM staff_campaign_backups b WHERE b.user_id=u.id AND b.active=1) AS personal_castle_json,
@@ -943,7 +950,7 @@ function mapMessage(row) {
   const replyToId=row.reply_to_id===null||row.reply_to_id===undefined?null:Number(row.reply_to_id);
   const preview=row.reply_id?Array.from(row.reply_body):[];
   const replyTo=replyToId===null?null:row.reply_id?{id:Number(row.reply_id),userId:row.reply_user_id,name:row.reply_name,text:preview.slice(0,120).join(''),createdAt:iso(row.reply_created_at),truncated:preview.length>120}:{id:replyToId,unavailable:true};
-  return {id:Number(row.id),userId:row.user_id,name:row.name,avatarVersion:row.avatar_version||null,text:row.body,createdAt:iso(row.created_at),isSecondaryOperator:!!row.is_secondary_operator,isSento:!!row.is_sento,isAdmin:!!row.is_admin,isDeputy:!!row.is_deputy,isStaff:!!row.is_staff&&!row.is_admin&&!row.is_sento,evaluation:evaluationRef(row.user_id),replyToId,replyTo,mentions:JSON.parse(row.mention_users_json||'[]')};
+  return {id:Number(row.id),userId:row.user_id,name:row.name,avatarVersion:row.avatar_version||null,text:row.body,createdAt:iso(row.created_at),isMilitaryOfficer:!!row.is_military_officer,isSecondaryOperator:!!row.is_secondary_operator,isSento:!!row.is_sento,isAdmin:!!row.is_admin,isDeputy:!!row.is_deputy,isStaff:!!row.is_staff&&!row.is_admin&&!row.is_sento,evaluation:evaluationRef(row.user_id),replyToId,replyTo,mentions:JSON.parse(row.mention_users_json||'[]')};
 }
 const MESSAGE_SELECT = `SELECT m.id,m.user_id,m.body,m.created_at,u.name,
  (SELECT a.version FROM user_avatars a WHERE a.user_id=m.user_id) AS avatar_version,
@@ -1405,7 +1412,7 @@ function normalizeGameSave(raw, user, now, {reading=false,clock=null}={}) {
   }
   if(!Array.isArray(s.jobs)||s.jobs.length>GameEngine.maxConstructionJobs)invalid();
   for(const j of s.jobs){if(!isObj(j))invalid();if(j.remainingSeconds===undefined)j.remainingSeconds=j.remaining*60;if(j.totalSeconds===undefined)j.totalSeconds=j.total*60;if(!scalar(j.remainingSeconds,.00000001,180)||!num(j.totalSeconds,60,180)||j.totalSeconds!==j.total*60||j.remainingSeconds>j.totalSeconds||j.remaining!==Math.ceil((j.remainingSeconds-1e-8)/60)||j.kind==='branch'&&j.completesElapsedMs!==undefined&&!num(j.completesElapsedMs,0,WORLD_MONTH_MS*(MAX_TURN+1)-1))invalid();}
-  try{s.branches=GameEngine.normalizeBranchState(s.branches,{castles:s.castles,clan:s.clan,jobs:s.jobs,officers:s.officers,army:s.army,governors:s.governors,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,validateRole:!reading});}catch{invalid();}
+  try{s.branches=GameEngine.normalizeBranchState(s.branches,{castles:s.castles,clan:s.clan,jobs:s.jobs,officers:s.officers,army:s.army,governors:s.governors,isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,validateRole:!reading});}catch{invalid();}
   const jobkeys=new Map();
   for(const j of s.jobs){
     if(!isObj(j)||!['building','castle','research','branch'].includes(j.kind)||!num(j.remaining,1,3)||!num(j.total,1,3)||j.remaining>j.total||j.kind!=='branch'&&j.repair!==undefined)invalid();
@@ -1541,7 +1548,7 @@ function normalizeGameSave(raw, user, now, {reading=false,clock=null}={}) {
   if(!reading&&user.is_secondary_operator&&n.home!=='muromachi_dono')fail(403,'MUROMACHI_FIXED_HOME','上皇の本拠は室町殿に固定されています。');
   if(!reading&&!user.is_sento&&(n.home==='sento_gosho'||n.castles.sento_gosho.owner===n.clan))fail(403,'SENTO_ENTITLEMENT_REQUIRED','仙洞御所は現在の上皇・法皇の専用本拠です。');
   if(staff||serviceSave)n.staffService={baseId:'kyoto_gosho'};
-  const roleState=GameEngine.fromSave({game:'sengoku-tento',version:2,state:n},GAME_OFFICERS,{isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:staff,isCourtProtected:!!user.is_court_protected,deputyReturnHome:user.deputy_return_home}).state;
+  const roleState=GameEngine.fromSave({game:'sengoku-tento',version:2,state:n},GAME_OFFICERS,{isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:staff,isCourtProtected:!!user.is_court_protected,deputyReturnHome:user.deputy_return_home}).state;
   for(const key of Object.keys(roleState))n[key]=roleState[key];
   if(s.cycle===undefined)delete n.cycle;
   n.resources=pick(n.resources,RESOURCES);
@@ -1623,7 +1630,7 @@ async function settlePlayerCycle(db,row,user,now,clock=undefined,{deferActive=tr
     const staffBase=user.is_staff&&!user.is_admin?await staffBaseDto(db,user,clock,now):null;
     const maintenanceAuthority=protectMaintenance(branchAccess,await maintenanceContext(db,user.id,save,clock));
     const estateEconomy=await courtEstateContext(db,user,save,clock,now);
-    const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:estateEconomy.projection,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase,maintenanceAuthority,branchAuthority:{resolvedElapsedMs:branchAccess.resolvedElapsedMs}});
+    const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:estateEconomy.projection,isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase,maintenanceAuthority,branchAuthority:{resolvedElapsedMs:branchAccess.resolvedElapsedMs}});
     const target=Math.min(current*WORLD_CYCLE_MS,(index+2)*WORLD_CYCLE_MS);
     const result=game.applyWorldClock({...clock,elapsedMs:target},{maxSeconds:86400});
     if(!result.ok||!result.changed)return row;
@@ -1656,7 +1663,9 @@ async function publicAchievements(db,url,now) {
   const limit=Number(raw),found=rows(await stmt(db,`SELECT e.*,u.name,u.clan,CASE WHEN u.id=(SELECT value FROM settings WHERE key='adminUserId') THEN 1 ELSE 0 END AS is_admin,
   EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=u.id AND r.source<>'secondary') AS is_sento,
   EXISTS(SELECT 1 FROM secondary_operator_state so WHERE so.user_id=u.id) AS is_secondary_operator,
-  (SELECT so.term_id FROM secondary_operator_state so WHERE so.user_id=u.id) AS secondary_term,EXISTS(SELECT 1 FROM staff_members sm WHERE sm.user_id=u.id) AS is_staff,
+  (SELECT so.term_id FROM secondary_operator_state so WHERE so.user_id=u.id) AS secondary_term,
+  EXISTS(SELECT 1 FROM muromachi_military_officers mm WHERE mm.user_id=u.id AND mm.active=1) AS is_military_officer,
+  COALESCE((SELECT mm.revision FROM muromachi_military_officers mm WHERE mm.user_id=u.id),0) AS military_revision,EXISTS(SELECT 1 FROM staff_members sm WHERE sm.user_id=u.id) AS is_staff,
   EXISTS(SELECT 1 FROM deputy_operator_state ds WHERE ds.user_id=u.id) AS is_deputy,
   (SELECT ds.term_id FROM deputy_operator_state ds WHERE ds.user_id=u.id) AS deputy_term,(SELECT json_extract(b.save_json,'$.state.clan') FROM staff_campaign_backups b WHERE b.user_id=u.id AND b.active=1) AS personal_clan FROM achievement_events e JOIN users u ON u.id=e.user_id WHERE NOT EXISTS(SELECT 1 FROM player_bans pb WHERE pb.user_id=u.id AND pb.active=1) ${point?'AND (e.occurred_at<? OR (e.occurred_at=? AND e.id<?))':''} ORDER BY e.occurred_at DESC,e.id DESC LIMIT ?`,...(point?[point[0],point[0],point[1]]:[]),limit+1).all()),page=found.slice(0,limit),last=page.at(-1);
   return {ok:true,events:page.map(row=>({id:row.id,playerId:row.user_id,playerName:row.name,playerEvaluation:evaluationRef(row.user_id),clan:publicClan(row.clan,row.is_admin,row.is_staff&&!row.is_sento,row.personal_clan),kind:row.kind,title:row.title,detail:row.detail,targetId:row.target_id,targetName:row.target_name,value:row.value,occurredAt:iso(row.occurred_at)})),nextCursor:found.length>limit?btoa(JSON.stringify([Number(last.occurred_at),last.id])).replaceAll('+','-').replaceAll('/','_').replaceAll('=',''):null,serverNow:iso(now)};
@@ -1668,11 +1677,11 @@ function roleCommitGuard(user) {
   return {sql:`EXISTS(SELECT 1 FROM users role_actor WHERE role_actor.id=?
     AND ?=CASE WHEN role_actor.id=COALESCE((SELECT value FROM settings WHERE key='adminUserId'),'') THEN 1 ELSE 0 END
     AND COALESCE((SELECT COALESCE(sm.term_id,'legacy:'||sm.appointed_at) FROM staff_members sm WHERE sm.user_id=role_actor.id),'')=?
-    AND (COALESCE((SELECT term_id FROM deputy_operator_state WHERE user_id=role_actor.id),'')||'|'||COALESCE((SELECT term_id FROM secondary_operator_state WHERE user_id=role_actor.id),''))=?
+    AND (COALESCE((SELECT term_id FROM deputy_operator_state WHERE user_id=role_actor.id),'')||'|'||COALESCE((SELECT term_id FROM secondary_operator_state WHERE user_id=role_actor.id),'')||'|'||COALESCE((SELECT revision FROM muromachi_military_officers WHERE user_id=role_actor.id),0))=?
     AND NOT EXISTS(SELECT 1 FROM player_bans WHERE user_id=role_actor.id AND active=1)
     AND COALESCE((SELECT revision FROM player_bans WHERE user_id=role_actor.id),0)=?
     AND COALESCE((SELECT revision FROM player_expulsions WHERE user_id=role_actor.id),0)=?
-    AND ${courtProtectionSql('role_actor.id')}=? AND EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=role_actor.id AND r.source<>'secondary')=?)`,args:[user.id,user.is_admin?1:0,user.staff_term||'',(user.deputy_term||'')+'|'+(user.secondary_term||''),Number(user.moderation_epoch||0),Number(user.expulsion_epoch||0),user.is_court_protected?1:0,user.is_sento?1:0]};
+    AND ${courtProtectionSql('role_actor.id')}=? AND EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=role_actor.id AND r.source<>'secondary')=?)`,args:[user.id,user.is_admin?1:0,user.staff_term||'',(user.deputy_term||'')+'|'+(user.secondary_term||'')+'|'+Number(user.military_revision||0),Number(user.moderation_epoch||0),Number(user.expulsion_epoch||0),user.is_court_protected?1:0,user.is_sento?1:0]};
 }
 async function requireCurrentStaffBase(db,user,{allowAdmin=false}={}) {await requireAccountAccess(db,user);const current=await getUser(db,user.id);if(!current||current.is_sento||!(allowAdmin?canAdminAll(current)||current.is_staff:current.is_staff&&!current.is_admin)||current.staff_term!==user.staff_term||(current.deputy_term||'')!==(user.deputy_term||'')||(current.secondary_term||'')!==(user.secondary_term||'')||!!current.is_admin!==!!user.is_admin)fail(403,'STAFF_BASE_REQUIRED','スタッフの役職が変更されました。');return current;}
 const STAFF_TERM_SQL="COALESCE(sm.term_id,'legacy:'||sm.appointed_at)";
@@ -1737,7 +1746,7 @@ async function courtEstateContext(db,user,save,clock,now){const estate=await rea
 async function tradeTroopCapacity(db,user,save,clock,now) {
   const staffBase=user.is_staff&&!user.is_admin?await staffBaseDto(db,user,clock,now):null;
   const estateEconomy=await courtEstateContext(db,user,save,clock,now);
-  const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:estateEconomy.projection,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase});
+  const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:estateEconomy.projection,isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase});
   return game.troopTransportCapacity();
 }
 function renameCampaignClan(state,clan) {if(state.clan===clan)return;const previous=state.clan;for(const castle of Object.values(state.castles)){if(castle.owner===previous)castle.owner=clan;else if(castle.owner===clan)castle.owner='在地衆';}state.clan=clan;delete state.treaties[clan];}
@@ -1805,7 +1814,7 @@ async function advanceDepartingStaff(db,row,user,backup,now,clock) {
   const branchAccess=await branchStateGuard(db,user.id,save.state.walking.campaignId);await reconcileBranchProgress(db,user.id,save,{...clock,elapsedMs:until});
   const maintenanceAuthority=protectMaintenance(branchAccess,await maintenanceContext(db,user.id,save,clock));
   const estateEconomy=await courtEstateContext(db,user,save,clock,now);
-  const base=await staffBaseDto(db,historical,clock,now),game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:estateEconomy.projection,isStaff:true,isCourtProtected:!!user.is_court_protected,staffBase:base,maintenanceAuthority,branchAuthority:{resolvedElapsedMs:branchAccess.resolvedElapsedMs}});
+  const base=await staffBaseDto(db,historical,clock,now),game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:estateEconomy.projection,isMilitaryOfficer:!!user.is_military_officer,isStaff:true,isCourtProtected:!!user.is_court_protected,staffBase:base,maintenanceAuthority,branchAuthority:{resolvedElapsedMs:branchAccess.resolvedElapsedMs}});
   const result=game.applyWorldClock({...clock,elapsedMs:until},{maxSeconds:86400});
   if((result.maintenancePending||result.courtEstatePending)&&!result.changed)fail(409,'STAFF_TRANSITION_PENDING','スタッフ任期中の進行を引き継いでいます。自動同期で続きを反映します。');
   if(!result.ok||!result.changed)return row;
@@ -1911,7 +1920,7 @@ async function staffBaseUpgrade(db,user,raw,now,estateAccess=null) {
   if(!save.state.worldClock||clock.elapsedMs-save.state.worldClock.elapsedMs>15000)fail(409,'CLOCK_STALE','共通時刻と個人資源へ同期してから普請してください。');
   const estateEconomy=await courtEstateContext(db,user,save,clock,now);
   if(estateEconomy.projection?.asOfElapsedMs<clock.elapsedMs)fail(409,'COURT_ESTATE_REFRESH_REQUIRED',COURT_ESTATE_REFRESH_MESSAGE);
-  const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:estateEconomy.projection,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isStaff:!!user.is_staff,isDeputy:!!user.is_deputy,isCourtProtected:!!user.is_court_protected,staffBase:user.is_staff&&!user.is_admin?base:null});if(game.isStaff)game._projectStaffAt(clock.elapsedMs);
+  const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:estateEconomy.projection,isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isStaff:!!user.is_staff,isDeputy:!!user.is_deputy,isCourtProtected:!!user.is_court_protected,staffBase:user.is_staff&&!user.is_admin?base:null});if(game.isStaff)game._projectStaffAt(clock.elapsedMs);
   const pricing=estate?courtEstatePricingGame(save,user,base,clock,estateEconomy.projection):game;
   const state=JSON.parse(shared.state_json),chain=state.jobs.filter(j=>j.kind===body.kind&&j.id===body.id).sort((a,b)=>a.targetLevel-b.targetLevel),tail=chain.at(-1),level=body.kind==='castle'?state.castleLevel:tail?.targetLevel??state.buildings[body.id],max=body.kind==='castle'?128:32;
   if(level>=max)fail(409,'BUILDING_MAX','最高レベルに到達しています。');
@@ -2100,7 +2109,7 @@ async function resolveSyncBranches(db,user,save,before,clock,now,{importedStatio
     shared=user.is_staff&&!user.is_admin?await staffBaseDto(db,user,clock,now):null;
     const maintenanceAuthority=protectMaintenance(access,await maintenanceContext(db,user.id,trusted,clock));
     estateEconomy=await courtEstateContext(db,user,trusted,clock,now);
-    const game=GameEngine.fromSave(trusted,GAME_OFFICERS,{courtEstateProjection:estateEconomy.projection,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase:shared,maintenanceAuthority});
+    const game=GameEngine.fromSave(trusted,GAME_OFFICERS,{courtEstateProjection:estateEconomy.projection,isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase:shared,maintenanceAuthority});
     // This replay proves branch/CPU transitions from an older checkpoint. The
     // complete incoming campaign is balanced only after every ledger is merged.
     const result=game.applyWorldClock({...clock,elapsedMs:target},{maxSeconds:86400,deferCycleSettlement:true,rebalanceTroops:false});
@@ -2160,7 +2169,7 @@ async function resolveSyncResidency(db,user,save,before,clock,now,branchAccess){
     const maintenanceAuthority=protectMaintenance(branchAccess,await maintenanceContext(db,user.id,trusted,clock));
     const estateEconomy=await courtEstateContext(db,user,trusted,clock,now);
     Object.assign(seatGuard,withCourtEstateGuard(seatGuard,estateEconomy));
-    const game=GameEngine.fromSave(trusted,GAME_OFFICERS,{courtEstateProjection:estateEconomy.projection,isCourtProtected:!!user.is_court_protected,maintenanceAuthority,branchAuthority:{resolvedElapsedMs:start}}),advanced=game.applyWorldClock({...clock,elapsedMs:target},{maxSeconds:86400,deferCycleSettlement:true,rebalanceTroops:false});
+    const game=GameEngine.fromSave(trusted,GAME_OFFICERS,{courtEstateProjection:estateEconomy.projection,isMilitaryOfficer:!!user.is_military_officer,isCourtProtected:!!user.is_court_protected,maintenanceAuthority,branchAuthority:{resolvedElapsedMs:start}}),advanced=game.applyWorldClock({...clock,elapsedMs:target},{maxSeconds:86400,deferCycleSettlement:true,rebalanceTroops:false});
     if(!advanced.ok||advanced.pending||advanced.courtEstatePending||advanced.settlementRequired||advanced.maintenancePending&&game.state.worldClock.elapsedMs<target)fail(409,'RESIDENCY_CLOCK_STALE','城の防衛を共通時刻へ同期しています。最新の保存を確認してください。');
     events=game.takeHomeDefenseLosses?.()||[];resolved=Math.max(resolved,target);
     reconcileOfficerHealth(save,{state:game.state},clock);durabilityState=game.state;
@@ -2229,6 +2238,8 @@ const FIELD_SELECT=`SELECT u.id,u.name,u.clan,u.last_seen,${courtProtectionSql('
   EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=u.id AND r.source<>'secondary') AS is_sento,
   EXISTS(SELECT 1 FROM secondary_operator_state so WHERE so.user_id=u.id) AS is_secondary_operator,
   (SELECT so.term_id FROM secondary_operator_state so WHERE so.user_id=u.id) AS secondary_term,
+  EXISTS(SELECT 1 FROM muromachi_military_officers mm WHERE mm.user_id=u.id AND mm.active=1) AS is_military_officer,
+  COALESCE((SELECT mm.revision FROM muromachi_military_officers mm WHERE mm.user_id=u.id),0) AS military_revision,
   (SELECT json_extract(b.save_json,'$.state.clan') FROM staff_campaign_backups b WHERE b.user_id=u.id AND b.active=1) AS personal_clan,
   (SELECT json_extract(b.save_json,'$.state.home') FROM staff_campaign_backups b WHERE b.user_id=u.id AND b.active=1) AS personal_home,
   (SELECT json_extract(b.save_json,'$.state.castles.'||json_extract(b.save_json,'$.state.home')) FROM staff_campaign_backups b WHERE b.user_id=u.id AND b.active=1) AS personal_castle_json,
@@ -2262,16 +2273,17 @@ function fieldArmy(army,variants,state) {
   const scores=army.map(id=>(Math.max(...RANKS.map((rank,i)=>variants.includes(id+':'+rank)?powers[i]:0))||1)*GameEngine.officerCombatFactor(state,id));
   return {officerCount:army.length,rankPower:army.length?Math.round(scores.reduce((a,b)=>a+b,0)/army.length*1000)/1000:.75};
 }
-function fieldAttackPower(troops,profile,modifier=1){
-  return Math.max(1,Math.round(troops*(.7+.5*profile.morale/100)*(1+profile.tech.discipline*.06+profile.tech.gunnery*.05)*fieldArmy(profile.army,profile.officerVariants,profile).rankPower*(profile.kugeMultiplier===2?2:1)*modifier*(1+(profile.palaceCombatEffects?.military||0))));
+function fieldAttackPower(troops,profile,modifier=1,militaryStrengthMultiplier=1){
+  return Math.max(1,Math.round(troops*(.7+.5*profile.morale/100)*(1+profile.tech.discipline*.06+profile.tech.gunnery*.05)*fieldArmy(profile.army,profile.officerVariants,profile).rankPower*(profile.kugeMultiplier===2?2:1)*militaryStrengthMultiplier*modifier*(1+(profile.palaceCombatEffects?.military||0))));
 }
 function fieldDefense(s,tactic='balanced',siege=0,castleId=s.home,armyProfile=null) {
   const home=s.castles[castleId],isHome=castleId===s.home,force=home.troops+GameEngine.retainerDefenseTroops(s,castleId)+Math.floor(s.troops*(isHome?.45:.18)),army=armyProfile||fieldArmy(s.army,s.officerVariants,s);
   const durability=castleDurability(s,castleId),fortification=durability.fortificationFactor,wallFactor=Math.max(.2,1-siege*.12)*(tactic==='siege'?.5:1);
+  const militaryForce=(force+200)*(s.militaryStrengthMultiplier===1.5?1.5:1)+(s.militarySupportAdjustment||0);
   const inherited=s.palaceCombatEffects,personalWall=s.home==='muromachi_dono'?s.muromachiDevelopment?.buildings.wall??s.buildings.wall:s.home==='sento_gosho'?s.sentoDevelopment?.buildings.wall??s.buildings.wall:s.buildings.wall,wall=isHome?Math.max(personalWall,inherited?.wall||0):home.wall,level=isHome?Math.max(home.level,inherited?.castleLevel||0):home.level;
-  return {force,power:Math.max(1,Math.round((force+200)*(1+wall*.11*wallFactor*fortification)*(1+s.tech.discipline*.06)*(1+(level-1)*.04*fortification)*(1+(inherited?.defense||0)*fortification)*army.rankPower)),army,durability};
+  return {force,power:Math.max(1,Math.round(militaryForce*(1+wall*.11*wallFactor*fortification)*(1+s.tech.discipline*.06)*(1+(level-1)*.04*fortification)*(1+(inherited?.defense||0)*fortification)*army.rankPower)),army,durability};
 }
-function fieldBranchDefense(state,branch,tactic='balanced',siege=0){const projected={...branch,durability:branchDurability(branch,state.worldClock?.elapsedMs??branch.durability?.updatedElapsedMs??0)};return GameEngine.prototype.branchDefense.call({branch:id=>id===branch.id?projected:null,castle:id=>state.castles[id],_branchRecoveryMode:()=> 'paid'},branch.id,tactic,siege);}
+function fieldBranchDefense(state,branch,tactic='balanced',siege=0){const projected={...branch,durability:branchDurability(branch,state.worldClock?.elapsedMs??branch.durability?.updatedElapsedMs??0)};const defense=GameEngine.prototype.branchDefense.call({branch:id=>id===branch.id?projected:null,castle:id=>state.castles[id],_branchRecoveryMode:()=> 'paid'},branch.id,tactic,siege);return defense?{...defense,power:Math.max(1,Math.round(defense.power*(state.militaryStrengthMultiplier===1.5?1.5:1)))}:null;}
 function fieldBranches(row,castleId,castle,clock,cyclePending,home,baseReason,retained){
   if(!['edo','nijo','osaka','nagoya'].includes(castleId))return[];
   const stored=row.branches_json?JSON.parse(row.branches_json):{branches:[],jobs:[]};
@@ -2283,7 +2295,7 @@ function fieldBranches(row,castleId,castle,clock,cyclePending,home,baseReason,re
   const model=projectBranchState({branches,jobs:stored.jobs.filter(job=>ids.has(job.id))},clock.elapsedMs,Math.min(clock.elapsedMs,savedElapsed));
   return model.branches.map(branch=>{
     const job=model.jobs.find(job=>job.id===branch.id);
-    const site=branchSite(branch.id),defense=fieldBranchDefense({castles:{[castleId]:castle},worldClock:{elapsedMs:clock.elapsedMs}},branch),reason=baseReason||(!branch.level?'建設中の支拠点です。':branch.fallen?'この支拠点はすでに陥落しています。':'');
+    const site=branchSite(branch.id),defense=fieldBranchDefense({militaryStrengthMultiplier:row.is_military_officer?1.5:1,castles:{[castleId]:castle},worldClock:{elapsedMs:clock.elapsedMs}},branch),reason=baseReason||(!branch.level?'建設中の支拠点です。':branch.fallen?'この支拠点はすでに陥落しています。':'');
     return{...branch,durability:branchDurability(branch,clock.elapsedMs),name:site.name,maxLevel:site.maxLevel,building:!!job,repairing:!!job?.repair,defenseTroops:defense?.force||0,defensePower:defense?.power||0,attackable:!reason,attackReason:reason};
   });
 }
@@ -2331,11 +2343,11 @@ function fieldPlayerIdentity(row,clock,{withCastles=false}={}){
 }
 function fieldPlayerProjection(row,clock){
   const identity=fieldPlayerIdentity(row,clock,{withCastles:true});
-  const combat={army:JSON.parse(row.army_json||'[]'),officerVariants:JSON.parse(row.variants_json||'[]'),officers:JSON.parse(row.officers_json||'[]'),officerHealth:JSON.parse(row.officer_health_json||'null')||undefined,turn:Number(row.game_turn)||0,realtime:JSON.parse(row.realtime_json||'null')||{elapsed:0},march:JSON.parse(row.march_json||'null'),marchQueue:JSON.parse(row.march_queue_json||'[]')};
+  const combat={militaryStrengthMultiplier:row.is_military_officer?1.5:1,army:JSON.parse(row.army_json||'[]'),officerVariants:JSON.parse(row.variants_json||'[]'),officers:JSON.parse(row.officers_json||'[]'),officerHealth:JSON.parse(row.officer_health_json||'null')||undefined,turn:Number(row.game_turn)||0,realtime:JSON.parse(row.realtime_json||'null')||{elapsed:0},march:JSON.parse(row.march_json||'null'),marchQueue:JSON.parse(row.march_queue_json||'[]')};
   if(row.imperial_enhancement_token&&row.imperial_enhancement_save&&row.imperial_enhancement_base){
     const save=JSON.parse(row.imperial_enhancement_save),base=JSON.parse(row.imperial_enhancement_base),fromElapsedMs=clock.elapsedMs;
     const projection={version:1,campaignId:save.state.walking.campaignId,revision:0,proof:'verified-public-imperial-palace',asOfElapsedMs:clock.elapsedMs,accessWindows:[{fromElapsedMs,toElapsedMs:null}],enhancementWindows:[{fromElapsedMs,toElapsedMs:null}],base:{...base,id:'kyoto_gosho',revision:Number(row.imperial_enhancement_base_revision||0)}};
-    const game=GameEngine.fromSave(save,GAME_OFFICERS,{isSecondaryOperator:!!row.is_secondary_operator,isSento:!!row.is_sento,isAdmin:!!row.is_admin,isStaff:!!row.is_staff,isDeputy:!!row.is_deputy,courtEstateProjection:projection});
+    const game=GameEngine.fromSave(save,GAME_OFFICERS,{isMilitaryOfficer:!!row.is_military_officer,isSecondaryOperator:!!row.is_secondary_operator,isSento:!!row.is_sento,isAdmin:!!row.is_admin,isStaff:!!row.is_staff,isDeputy:!!row.is_deputy,courtEstateProjection:projection});
     combat.palaceCombatEffects=game.courtEstateCombatEffects(clock.elapsedMs);
   }
   combat.officerHealth=GameEngine.projectOfficerHealth(combat,clock.elapsedMs);
@@ -2365,14 +2377,14 @@ function mapFieldPlayer(row,viewer,relationship,clock,now,targetCastleId=null,in
   if(!row.repair_type&&castleId!=='kyoto_gosho'&&castle.durability)castle.durability={...durabilityRecord(GameEngine.durabilityView(castle.durability,{castleId,level:castle.level,wall:castle.wall,retainerCount:GameEngine.homeRetainerCount(state,castleId),elapsedMs:state.turn*60000+Math.round(state.realtime.elapsed*1000),recoveryMode:'free'})),repairPendingHP:0,repairRemainder:0};
   state.worldClock={elapsedMs:clock.elapsedMs};
   const defense=fieldDefense(state,'balanced',0,castleId,armyProfile),self=viewer?.id===row.id,relation=self?'self':fieldRelationStatus(relationship,viewer?.id,clock.elapsedMs);
-  inspectDefense?.({castleId,isHome,garrisonTroops:castle.troops,fieldTroops:state.troops,homeContribution:Math.floor(state.troops*(isHome?.45:.18)),wallLevel:isHome?Math.max(state.buildings.wall,combat.palaceCombatEffects?.wall||0):castle.wall,castleLevel:isHome?Math.max(castle.level,combat.palaceCombatEffects?.castleLevel||0):castle.level,castleMaxLevel:combat.palaceCombatEffects&&isHome?128:castleLevelLimit(castleId),disciplineLevel:state.tech.discipline,armyCount:defense.army.officerCount,armyRankPower:defense.army.rankPower,...(combat.palaceCombatEffects?{palaceCombatEffects:combat.palaceCombatEffects}:{})});
+  inspectDefense?.({castleId,isHome,militaryStrengthMultiplier:row.is_military_officer?1.5:1,garrisonTroops:castle.troops,fieldTroops:state.troops,homeContribution:Math.floor(state.troops*(isHome?.45:.18)),wallLevel:isHome?Math.max(state.buildings.wall,combat.palaceCombatEffects?.wall||0):castle.wall,castleLevel:isHome?Math.max(castle.level,combat.palaceCombatEffects?.castleLevel||0):castle.level,castleMaxLevel:combat.palaceCombatEffects&&isHome?128:castleLevelLimit(castleId),disciplineLevel:state.tech.discipline,armyCount:defense.army.officerCount,armyRankPower:defense.army.rankPower,...(combat.palaceCombatEffects?{palaceCombatEffects:combat.palaceCombatEffects}:{})});
   const baseReason=!viewer?'領主として接続してください。':self?'自分の城です。':viewer.householdCastleId&&viewer.householdCastleId===row.household_id?'同じ城の領主・家臣には攻撃できません。':castleId==='edo'&&viewer.courtEdoDenied?COURT_EDO_REASON:cyclePending&&Number(row.lease_expires_at)>now?'この領主は領地を精算中です。':relation==='allied'?'同盟の期間中です。':!clock.running?'世界の共通時間が停止中です。':'';
   // Keep the legacy home-based availability while also describing the rules
   // that remain when a different owned departure castle is selected.
   const sourceIndependentBaseReason=!viewer?'領主として接続してください。':self?'自分の城です。':viewer.householdCastleId&&viewer.householdCastleId===row.household_id?'同じ城の領主・家臣には攻撃できません。':cyclePending&&Number(row.lease_expires_at)>now?'この領主は領地を精算中です。':relation==='allied'?'同盟の期間中です。':!clock.running?'世界の共通時間が停止中です。':'';
   const sourceIndependentBranches=fieldBranches(row,castleId,castle,clock,cyclePending,home,sourceIndependentBaseReason,retained),branches=sourceIndependentBranches.map(branch=>({...branch,sourceIndependentAttackable:branch.attackable,sourceIndependentAttackReason:branch.attackReason,...(baseReason?{attackable:false,attackReason:baseReason}:{})}));
   const branchReason=branches.some(branch=>branch.level>0&&!branch.fallen)?'大都市拠点へ攻めるには、残っている支拠点をすべて先に陥落させてください。':'',reason=baseReason||branchReason,sourceIndependentAttackReason=sourceIndependentBaseReason||branchReason;
-  return {playerId:row.id,name:row.name,clan,householdCastleId:row.household_id||null,householdRole:row.household_id?(row.household_lord===row.id?'lord':'retainer'):null,lordEpoch:Number(row.household_epoch||0),retainerCount:state.retainerSupport?.count||0,evaluation:evaluationRef(row.id),avatarVersion:row.avatar_version||null,homeCastleId:home,homeCastleName:CASTLE_BY_ID[home].name,targetCastleId:castleId,targetCastleName:CASTLE_BY_ID[castleId].name,isHome,homeOwnershipProtected:isHome&&(!!row.is_court_protected||regionProtected||battleMode==='reward'),battleMode,capturable:battleMode==='capture',regionProtected,protectedRegion:regionProtected?CASTLE_BY_ID[castleId].region:null,majorCity:MAJOR_CITIES.includes(castleId),level:castle.level,keepLevel,durability:defense.durability,defenseTroops:defense.force,defensePower:defense.power,armySummary:defense.army,branches,...(row.is_secondary_operator?{unitType:'kuge',unitName:'公家',attackMultiplier:2}:{}),isSecondaryOperator:!!row.is_secondary_operator,isSento:!!row.is_sento,isAdmin:!!row.is_admin,isDeputy:!!row.is_deputy,isStaff:!!row.is_staff&&!row.is_admin&&!row.is_sento,self,online:row.presence_seen!==null&&Number(row.presence_seen)>now-ONLINE_WINDOW,relationship:relation,protectedUntilElapsedMs:0,attackable:!reason,attackReason:reason,sourceIndependentAttackable:!sourceIndependentAttackReason,sourceIndependentAttackReason};
+  return {playerId:row.id,name:row.name,clan,militaryRevision:Number(row.military_revision||0),isMilitaryOfficer:!!row.is_military_officer,militaryTitle:row.is_military_officer?'武官':null,militaryStrengthMultiplier:row.is_military_officer?1.5:1,householdCastleId:row.household_id||null,householdRole:row.household_id?(row.household_lord===row.id?'lord':'retainer'):null,lordEpoch:Number(row.household_epoch||0),retainerCount:state.retainerSupport?.count||0,evaluation:evaluationRef(row.id),avatarVersion:row.avatar_version||null,homeCastleId:home,homeCastleName:CASTLE_BY_ID[home].name,targetCastleId:castleId,targetCastleName:CASTLE_BY_ID[castleId].name,isHome,homeOwnershipProtected:isHome&&(!!row.is_court_protected||regionProtected||battleMode==='reward'),battleMode,capturable:battleMode==='capture',regionProtected,protectedRegion:regionProtected?CASTLE_BY_ID[castleId].region:null,majorCity:MAJOR_CITIES.includes(castleId),level:castle.level,keepLevel,durability:defense.durability,defenseTroops:defense.force,defensePower:defense.power,armySummary:defense.army,branches,...(row.is_secondary_operator?{unitType:'kuge',unitName:'公家',attackMultiplier:2}:{}),isMilitaryOfficer:!!row.is_military_officer,isSecondaryOperator:!!row.is_secondary_operator,isSento:!!row.is_sento,isAdmin:!!row.is_admin,isDeputy:!!row.is_deputy,isStaff:!!row.is_staff&&!row.is_admin&&!row.is_sento,self,online:row.presence_seen!==null&&Number(row.presence_seen)>now-ONLINE_WINDOW,relationship:relation,protectedUntilElapsedMs:0,attackable:!reason,attackReason:reason,sourceIndependentAttackable:!sourceIndependentAttackReason,sourceIndependentAttackReason};
 }
 function fieldHoldingTarget(row,home,castleId,castle,{courtEstate=false}={}){
   const level=Math.max(1,Math.min(castleLevelLimit(castleId),Number(castle?.level)||1));
@@ -2421,6 +2433,8 @@ const FIELD_OWNER_SELECT=`/* compact-field-owners */ SELECT u.id,u.name,
   EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=u.id AND r.source<>'secondary') AS is_sento,
   EXISTS(SELECT 1 FROM secondary_operator_state so WHERE so.user_id=u.id) AS is_secondary_operator,
   (SELECT so.term_id FROM secondary_operator_state so WHERE so.user_id=u.id) AS secondary_term,
+  EXISTS(SELECT 1 FROM muromachi_military_officers mm WHERE mm.user_id=u.id AND mm.active=1) AS is_military_officer,
+  COALESCE((SELECT mm.revision FROM muromachi_military_officers mm WHERE mm.user_id=u.id),0) AS military_revision,
   EXISTS(SELECT 1 FROM staff_members sm WHERE sm.user_id=u.id) AS is_staff,
   EXISTS(SELECT 1 FROM deputy_operator_state ds WHERE ds.user_id=u.id) AS is_deputy,
   (SELECT castle_id FROM castle_residents WHERE user_id=u.id) AS household_id,
@@ -2554,6 +2568,8 @@ async function eventGarrison(db,castleId,clock,now,viewerId=null){
   EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=u.id AND r.source<>'secondary') AS is_sento,
   EXISTS(SELECT 1 FROM secondary_operator_state so WHERE so.user_id=u.id) AS is_secondary_operator,
   (SELECT so.term_id FROM secondary_operator_state so WHERE so.user_id=u.id) AS secondary_term,
+  EXISTS(SELECT 1 FROM muromachi_military_officers mm WHERE mm.user_id=u.id AND mm.active=1) AS is_military_officer,
+  COALESCE((SELECT mm.revision FROM muromachi_military_officers mm WHERE mm.user_id=u.id),0) AS military_revision,
     (SELECT term_id FROM staff_members WHERE user_id=u.id) AS staff_term ${candidateSource} ORDER BY u.id LIMIT 2`;
   const args=[...(ordinary?[castleId]:[]),cycle,...params],records=rows(await stmt(db,candidates,...args).all());
   const guard={sql:`(SELECT json_group_array(json_array(id,name,revision,term,is_admin,staff_term)) FROM (${candidates}))=?`,
@@ -2570,6 +2586,7 @@ async function eventGarrison(db,castleId,clock,now,viewerId=null){
   if(records.length!==1)return{opponent:null,guard,...personal};
   const owner=records[0],row=await stmt(db,FIELD_SELECT+' AND u.id=?',cycle,owner.id).first();
   if(!row)return{opponent:null,guard,...personal};
+  guard.sql+=' AND COALESCE((SELECT revision FROM muromachi_military_officers WHERE user_id=?),0)=?';guard.args.push(owner.id,Number(row.military_revision||0));
   guard.sql+=" AND COALESCE((SELECT r.succession_id FROM court_retirement_holders r JOIN court_estate_current c ON c.user_id=r.user_id WHERE r.user_id=?),'')=?";guard.args.push(owner.id,row.imperial_enhancement_token||'');
   if(row.imperial_enhancement_token){guard.sql+=" AND EXISTS(SELECT 1 FROM staff_base WHERE id='kyoto_gosho' AND revision=?)";guard.args.push(row.imperial_enhancement_base_revision);}
   if (ordinary) Object.assign(guard,guardLordSupport(guard,row));
@@ -2582,17 +2599,17 @@ async function eventGarrison(db,castleId,clock,now,viewerId=null){
   const inspectDefense=owner.id===viewerId?profile=>{if(profile.castleId===castleId)defenseProfile=profile;}:null;
   const target=mapFieldTargets(row,null,null,clock,now,inspectDefense).find(t=>t.targetCastleId===castleId);
   if(!target)return{opponent:null,guard,...personal};
-  const aid=`SELECT COALESCE(SUM(u.troops),0) AS troops FROM alliance_units u JOIN guild_members a ON a.user_id=u.owner_id AND a.guild_id=u.guild_id
+  const aid=`SELECT json_array(COALESCE(SUM(u.troops),0),COALESCE(SUM(u.troops*CASE WHEN EXISTS(SELECT 1 FROM muromachi_military_officers mm WHERE mm.user_id=u.owner_id AND mm.active=1) THEN 1.5 ELSE 1 END),0)) AS signature FROM alliance_units u JOIN guild_members a ON a.user_id=u.owner_id AND a.guild_id=u.guild_id
     JOIN guild_members d ON d.user_id=u.target_id AND d.guild_id=u.guild_id
     WHERE u.kind='aid' AND u.state='stationed' AND u.expires_at>? AND u.target_id=? AND u.castle_id=?
     AND COALESCE((SELECT epoch FROM voice_membership_epochs WHERE user_id=u.owner_id),0)=u.owner_epoch
     AND COALESCE((SELECT epoch FROM voice_membership_epochs WHERE user_id=u.target_id),0)=u.target_epoch
     AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id IN (u.owner_id,u.target_id) AND b.active=1)`;
-  const aidArgs=[now,owner.id,castleId],reinforcements=Number((await stmt(db,aid,...aidArgs).first()).troops);
-  guard.sql+=' AND ('+aid+')=?';guard.args.push(...aidArgs,reinforcements);
-  applyFieldReinforcements(target,reinforcements);
+  const aidArgs=[now,owner.id,castleId],aidSignature=(await stmt(db,aid,...aidArgs).first()).signature,[reinforcements,reinforcementMilitaryStrengthTroops]=JSON.parse(aidSignature);
+  guard.sql+=' AND ('+aid+')=?';guard.args.push(...aidArgs,aidSignature);
+  applyFieldReinforcements(target,reinforcements,reinforcementMilitaryStrengthTroops);
   return{opponent:{castleId,castleName:CASTLE_BY_ID[castleId].name,castleOwnerId:owner.id,lordName:owner.name,defenseTroops:target.defenseTroops,defensePower:target.defensePower},guard,...personal,
-    defender:defenseProfile?{userId:owner.id,profile:{...defenseProfile,reinforcementTroops:reinforcements},clockRevision:clock.revision}:null};
+    defender:defenseProfile?{userId:owner.id,profile:{...defenseProfile,reinforcementTroops:reinforcements,reinforcementMilitaryStrengthTroops},clockRevision:clock.revision}:null};
 }
 function vacantCastleCondition(castleId,clock){
   const candidate=eventCastleCandidates(castleId,clock);if(!candidate)return null;
@@ -2617,9 +2634,10 @@ async function listVacantCastles(db,user,clock,now){
   for(const row of rows(await stmt(db,sql,...args).all()))if(!row.vacant)occupied.add(row.castle_id);
   return CASTLES.filter(castle=>!occupied.has(castle.id)).map(castle=>({id:castle.id,name:castle.name,majorCity:MAJOR_CITIES.includes(castle.id)}));
 }
-function applyFieldReinforcements(target,troops){
-  target.reinforcementTroops=troops;
-  if(troops){target.defensePower=Math.round(target.defensePower*(target.defenseTroops+troops)/Math.max(1,target.defenseTroops));target.defenseTroops+=troops;}
+function applyFieldReinforcements(target,troops,militaryStrengthTroops=troops){
+  target.reinforcementTroops=troops;target.reinforcementMilitaryStrengthTroops=militaryStrengthTroops;
+  const ownerStrength=target.militaryStrengthMultiplier===1.5?1.5:1;
+  if(troops){target.defensePower=Math.round(target.defensePower*(target.defenseTroops+militaryStrengthTroops/ownerStrength)/Math.max(1,target.defenseTroops));target.defenseTroops+=troops;}
 }
 async function getFieldList(db,viewer,url,now,request=null) {
   await settleShogunateApprovals(db,now);
@@ -2643,7 +2661,7 @@ async function getFieldList(db,viewer,url,now,request=null) {
   await appendViewerCourtEstate(db,viewer,url,now,clock,targets,found.slice(0,limit),request,{estateAccess});
   // Aggregate only currently stationed, authorized reinforcements. A single
   // query covers the page; combat validates the same membership epochs again.
-  const aids=rows(await stmt(db,`SELECT u.target_id,u.castle_id,SUM(u.troops) AS troops FROM alliance_units u
+  const aids=rows(await stmt(db,`SELECT u.target_id,u.castle_id,SUM(u.troops) AS troops,SUM(u.troops*CASE WHEN EXISTS(SELECT 1 FROM muromachi_military_officers mm WHERE mm.user_id=u.owner_id AND mm.active=1) THEN 1.5 ELSE 1 END) AS military_strength_troops FROM alliance_units u
     JOIN guild_members a ON a.user_id=u.owner_id AND a.guild_id=u.guild_id
     JOIN guild_members d ON d.user_id=u.target_id AND d.guild_id=u.guild_id
     WHERE u.kind='aid' AND u.state='stationed' AND u.expires_at>?
@@ -2652,8 +2670,8 @@ async function getFieldList(db,viewer,url,now,request=null) {
     AND COALESCE((SELECT epoch FROM voice_membership_epochs WHERE user_id=u.target_id),0)=u.target_epoch
     AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id IN (u.owner_id,u.target_id) AND b.active=1)
     GROUP BY u.target_id,u.castle_id`,now,JSON.stringify(found.slice(0,limit).map(row=>row.id))).all());
-  const aidByTarget=new Map(aids.map(aid=>[aid.target_id+':'+aid.castle_id,Number(aid.troops)||0]));
-  for(const player of new Set([...players,...targets]))if(!player.displayOnly)applyFieldReinforcements(player,aidByTarget.get(player.playerId+':'+player.targetCastleId)||0);
+  const aidByTarget=new Map(aids.map(aid=>[aid.target_id+':'+aid.castle_id,{troops:Number(aid.troops)||0,strength:Number(aid.military_strength_troops)||0}]));
+  for(const player of new Set([...players,...targets]))if(!player.displayOnly){const aid=aidByTarget.get(player.playerId+':'+player.targetCastleId);applyFieldReinforcements(player,aid?.troops||0,aid?.strength||0);}
   await decorateProtectedTargets(db,[...new Set([...players,...targets])].filter(target=>!target.displayOnly),viewer,now);
   const palaceControl=await readPalaceControl(db);
   await applyPalaceControl(db,[...players,...targets],palaceControl);
@@ -2768,7 +2786,7 @@ async function departFieldMarch({db,user,target,body,now,clock,attacker,attacker
   const a=attacker.state,site=body.targetBranchId?branchSite(body.targetBranchId):null;
   const travel=globalThis.SengokuTravel.plan({sourceCastleId:rally?.stagingCastleId||body.sourceCastleId||a.home,targetCastleId:castleId,...(site?{branchDirection:site.direction}:{} )});
   if(!travel)fail(409,'MARCH_ROUTE_UNAVAILABLE','この拠点への進軍経路を確認できません。');
-  const attackGame=GameEngine.fromSave(attacker,GAME_OFFICERS,{isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isStaff:!!user.is_staff,isDeputy:!!user.is_deputy,courtEstateProjection:attackerEstate.projection});
+  const attackGame=GameEngine.fromSave(attacker,GAME_OFFICERS,{isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isStaff:!!user.is_staff,isDeputy:!!user.is_deputy,courtEstateProjection:attackerEstate.projection});
   if(a.army.some(id=>GameEngine.marchingOfficerIds(a).includes(id)))fail(409,'OFFICER_MARCHING','進軍中の武将が軍団に含まれています。待機中の武将に編成し直してください。');
   const palaceCombatEffects=attackGame.courtEstateCombatEffects(clock.elapsedMs);
   const record=marchRecord({user,requestId:body.requestId,kind:rally?'rally':'field',save:attacker,travel,targetPlayerId:target.id,targetCampaignId:defender.state.walking.campaignId,targetName:target.name+'・'+(site?.name||CASTLE_BY_ID[castleId].name),troops:body.troops,tactic:body.tactic,foodCost,clock,now,digest,payload:{body:{...body},nobleTerritoryCapture:nobleCaptureApproved,residencyTerm:residencyGuard.term,attackProfile:copy({kugeMultiplier:user.is_secondary_operator?2:1,morale:a.morale,tech:a.tech,army:a.army,officerVariants:a.officerVariants,officerHealth:GameEngine.projectOfficerHealth(a,clock.elapsedMs),...(palaceCombatEffects?{palaceCombatEffects}:{})}),roll:crypto.getRandomValues(new Uint32Array(1))[0]/4294967296,rally:rally?.snapshot||null}});
@@ -2815,7 +2833,7 @@ async function departCampaignMarch(ctx,raw){
   const maintenanceAuthority=protectMaintenance(branchAccess,await maintenanceContext(db,user.id,save,clock));
   if(maintenanceAuthority.hasMore||maintenanceAuthority.asOfElapsedMs>clock.elapsedMs)fail(409,'CLOCK_STALE','維持費の時間経過を同期しています。最新の保存へ同期してください。');
   const estateEconomy=await courtEstateContext(db,user,save,clock,now);
-  const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:estateEconomy.projection,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,isCourtEmperor:emperor.isCourtEmperor,isCourtRegent:emperor.isCourtRegent,staffBase:shared,maintenanceAuthority,branchAuthority:{resolvedElapsedMs:branchAccess.resolvedElapsedMs}});
+  const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:estateEconomy.projection,isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,isCourtEmperor:emperor.isCourtEmperor,isCourtRegent:emperor.isCourtRegent,staffBase:shared,maintenanceAuthority,branchAuthority:{resolvedElapsedMs:branchAccess.resolvedElapsedMs}});
   const advanced=game.applyWorldClock(clock,{maxSeconds:86400,deferCycleSettlement:true});if(!advanced.ok||advanced.pending||advanced.courtEstatePending||advanced.settlementRequired)fail(409,'CLOCK_STALE','共通時計と本拠を同期してください。');
   const result=body.kind==='branch'?game.departBranchAttack(body.targetId,body.tactic,body.troops,body.sourceCastleId):game.departAttack(body.targetId,body.tactic,body.troops,body.sourceCastleId);
   if(!result.ok)fail(409,result.code||'MARCH_UNAVAILABLE',result.message);
@@ -2840,7 +2858,7 @@ async function settleCampaignMarch(ctx,march){
   const maintenanceAuthority=protectMaintenance(branches,await maintenanceContext(db,user.id,save,clock));
   if(maintenanceAuthority.hasMore||maintenanceAuthority.asOfElapsedMs>clock.elapsedMs)fail(409,'MARCH_RETRY','維持費の時間経過を同期しています。');
   const estateEconomy=await courtEstateContext(db,user,save,clock,now);
-  const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:estateEconomy.projection,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,isCourtEmperor:emperor.isCourtEmperor,isCourtRegent:emperor.isCourtRegent,staffBase:shared,maintenanceAuthority,branchAuthority:{resolvedElapsedMs:branches.resolvedElapsedMs}});
+  const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:estateEconomy.projection,isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,isCourtEmperor:emperor.isCourtEmperor,isCourtRegent:emperor.isCourtRegent,staffBase:shared,maintenanceAuthority,branchAuthority:{resolvedElapsedMs:branches.resolvedElapsedMs}});
   const advanced=game.applyWorldClock(clock,{maxSeconds:86400,deferCycleSettlement:true});if(!advanced.ok||advanced.pending||advanced.courtEstatePending||advanced.settlementRequired)fail(409,'MARCH_RETRY','到着した部隊の本拠を同期しています。');
   game.resolveDueMarches();const outcome=game.state.marchHistory.find(x=>x.id===march.id);if(!outcome)fail(409,'MARCH_RETRY','到着した部隊の戦況を確認しています。');
   const next=normalizeGameSave(JSON.parse(game.exportSave()),user,now,{clock}),nonce=crypto.randomUUID(),role=guardLordSupport(roleCommitGuard(user),user),sharedGuard=shared?{sql:"EXISTS(SELECT 1 FROM staff_base WHERE id='kyoto_gosho' AND revision=?)",args:[shared.revision]}:{sql:'1=1',args:[]},cpuLosses=await prepareResidencyCpuLosses(db,{userId:user.id,events:game.takeHomeDefenseLosses?.()||[],now,state:next.state}),guards=[role,estateEconomy.guard,court,branches.guard,sharedGuard,cpuLosses.guard],result={battle:outcome.battle||null,message:outcome.message,resolvedAt:iso(now)},gate="EXISTS(SELECT 1 FROM battle_marches WHERE id=? AND commit_token=? AND status IN ('resolved','cancelled'))",args=[march.id,nonce];
@@ -2879,7 +2897,7 @@ async function anchorImportedSave(db,user,save,clock,now){
   // Local elapsed time must never be compared with the shared clock directly.
   // This first attachment moves the time basis without simulating elapsed
   // income/upkeep. World maintenance authority is checked after that move.
-  const shared=user.is_staff&&!user.is_admin?await staffBaseDto(db,user,clock,now):null,game=GameEngine.fromSave(save,GAME_OFFICERS,{isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase:shared});
+  const shared=user.is_staff&&!user.is_admin?await staffBaseDto(db,user,clock,now):null,game=GameEngine.fromSave(save,GAME_OFFICERS,{isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase:shared});
   const migrated=game.applyWorldClock(clock);if(!migrated.ok||migrated.pending)fail(409,'CLOCK_ANCHOR_REQUIRED','共通時計を確認してから保存を同期してください。');
   game.state.cycle.latestReward=null;for(const march of GameEngine.activeMarches(game.state))if(march.authority==='local')march.cycle=game.state.cycle.index;
   Object.assign(save,JSON.parse(game.exportSave()));
@@ -2985,8 +3003,8 @@ async function fieldAttack(db,user,raw,now,internal={}) {
   const tactic=FIELD_RULES.tactics.find(t=>t.id===body.tactic),foodCost=Math.ceil(body.troops*FIELD_RULES.foodPerTroop*tactic.food)+FIELD_RULES.foodBase;
   if(body.troops>a.troops||!flight&&(a.command<1||a.resources.rice<foodCost))fail(409,'INSUFFICIENT_FORCE','兵数・指示・兵糧が足りません。');
   // Shared palace fortifications are a combat projection, not personal save data.
-  const defenseState=copy(d),sharedGuard=sharedPalace?await fieldStaffDefense(db,defenseState,clock):{sql:'1=1',args:[]};
-  const defenseGame=GameEngine.fromSave(defender,GAME_OFFICERS,{isSecondaryOperator:!!target.is_secondary_operator,isSento:!!target.is_sento,isAdmin:!!target.is_admin,isStaff:!!target.is_staff,isDeputy:!!target.is_deputy,courtEstateProjection:defenderEstate.projection});
+  const defenseState={...copy(d),militaryStrengthMultiplier:target.is_military_officer?1.5:1},sharedGuard=sharedPalace?await fieldStaffDefense(db,defenseState,clock):{sql:'1=1',args:[]};
+  const defenseGame=GameEngine.fromSave(defender,GAME_OFFICERS,{isMilitaryOfficer:!!target.is_military_officer,isSecondaryOperator:!!target.is_secondary_operator,isSento:!!target.is_sento,isAdmin:!!target.is_admin,isStaff:!!target.is_staff,isDeputy:!!target.is_deputy,courtEstateProjection:defenderEstate.projection});
   defenseState.palaceCombatEffects=defenseGame.courtEstateCombatEffects(clock.elapsedMs);
   if(!flight)return departFieldMarch({db,user,target,body,now,clock,attacker,attackerRow,defenderRow,defender,castleId,digest,foodCost,courtGuard,sharedGuard,attackerBranches,defenderBranches,protection,support,rally,residencyGuard,attackerEstate,defenderEstate,nobleCaptureApproved:nobleAccess.eligible&&castleId!==d.home&&battleMode==='capture'});
   d.officerHealth=GameEngine.projectOfficerHealth(d,clock.elapsedMs);
@@ -2994,8 +3012,8 @@ async function fieldAttack(db,user,raw,now,internal={}) {
   if(branch&&branch.durability)branch.durability=durabilityRecord(defenderDurability);
   if(!branch&&castleId!=='kyoto_gosho'&&d.castles[castleId].durability)d.castles[castleId].durability=durabilityRecord(defenderDurability);
   const attackProfile=flightPayload.attackProfile;
-  const attackerBefore=journey?.before||copy(attacker),attackPower=fieldAttackPower(body.troops,attackProfile,tactic.modifier);
-  const defense=branch?fieldBranchDefense(d,branch,tactic.id,attackProfile.tech.siege):fieldDefense({...defenseState,castles:{...defenseState.castles,[castleId]:{...defenseState.castles[castleId],troops:defenseState.castles[castleId].troops+support.troops}}},tactic.id,attackProfile.tech.siege,castleId),ratio=attackPower/defense.power,chance=Math.max(.05,Math.min(.95,.5+Math.log(ratio)*.6));
+  const attackerBefore=journey?.before||copy(attacker),attackPower=fieldAttackPower(body.troops,attackProfile,tactic.modifier,rally?.militaryStrengthMultiplier??(user.is_military_officer?1.5:1));
+  const defense=branch?fieldBranchDefense(defenseState,branch,tactic.id,attackProfile.tech.siege):fieldDefense({...defenseState,militarySupportAdjustment:(support.militaryStrengthTroops??support.troops)-support.troops*(target.is_military_officer?1.5:1),castles:{...defenseState.castles,[castleId]:{...defenseState.castles[castleId],troops:defenseState.castles[castleId].troops+support.troops}}},tactic.id,attackProfile.tech.siege,castleId),ratio=attackPower/defense.power,chance=Math.max(.05,Math.min(.95,.5+Math.log(ratio)*.6));
   const roll=rally?rally.roll:flightPayload.roll,won=roll<chance;
   const attackerLost=Math.min(body.troops,Math.max(1,Math.floor(body.troops*Math.min(.35,(won?.08+.06/Math.max(.3,ratio):.2+.06/Math.max(.3,ratio))*tactic.loss))));
   const castle=d.castles[castleId],protectedForces=battleMode==='reward'||!!branch,defenderLost=protectedForces?{troops:0,garrison:0}:{troops:Math.min(Math.floor(d.troops*.1),Math.floor(body.troops*(won?.04:.015))),garrison:Math.min(Math.floor(castle.troops*.1),Math.floor(body.troops*(won?.08:.03)))};
@@ -3157,6 +3175,7 @@ async function route(request, env, now) {
   if (path === '/health' && method === 'GET') {
     try {
       await stmt(db, 'SELECT (SELECT COUNT(*) FROM users) AS count,EXISTS(SELECT 1 FROM trades) AS trade_schema,EXISTS(SELECT 1 FROM trade_requests) AS trade_request_schema,EXISTS(SELECT 1 FROM trade_deliveries) AS trade_delivery_schema,EXISTS(SELECT 1 FROM player_bans) AS ban_schema,EXISTS(SELECT 1 FROM moderation_requests) AS moderation_schema,EXISTS(SELECT 1 FROM player_deletion_requests) AS player_deletion_schema,EXISTS(SELECT 1 FROM player_deletion_objects) AS player_deletion_object_schema,EXISTS(SELECT 1 FROM player_deletion_rows) AS player_deletion_row_schema,(SELECT content_revision FROM moderation_state WHERE id=1) AS content_revision,EXISTS(SELECT 1 FROM premium_orders) AS premium_order_schema,EXISTS(SELECT 1 FROM premium_events) AS premium_event_schema,EXISTS(SELECT 1 FROM premium_grants) AS premium_grant_schema,EXISTS(SELECT 1 FROM premium_appearances) AS premium_appearance_schema,EXISTS(SELECT 1 FROM timed_events) AS timed_event_schema,EXISTS(SELECT 1 FROM timed_event_requests) AS timed_event_request_schema,EXISTS(SELECT 1 FROM timed_event_participants) AS timed_event_participant_schema,EXISTS(SELECT 1 FROM timed_event_rewards) AS timed_event_reward_schema,EXISTS(SELECT 1 FROM roaming_battles) AS roaming_battle_schema,EXISTS(SELECT 1 FROM covert_states) AS covert_state_schema,EXISTS(SELECT 1 FROM covert_requests) AS covert_request_schema,EXISTS(SELECT 1 FROM covert_battles) AS covert_battle_schema,EXISTS(SELECT 1 FROM covert_incidents) AS covert_incident_schema,EXISTS(SELECT 1 FROM roaming_deployment) AS roaming_deployment_schema,EXISTS(SELECT 1 FROM roaming_deployment_proposals) AS roaming_deployment_proposal_schema,EXISTS(SELECT 1 FROM roaming_deployment_requests) AS roaming_deployment_request_schema,EXISTS(SELECT 1 FROM roaming_unit_cooldowns) AS roaming_unit_cooldown_schema,EXISTS(SELECT 1 FROM court_contributions) AS court_contribution_schema,EXISTS(SELECT 1 FROM court_leader) AS court_leader_schema,EXISTS(SELECT 1 FROM court_chat) AS court_chat_schema,EXISTS(SELECT 1 FROM court_audience_threads) AS court_audience_schema,EXISTS(SELECT 1 FROM court_audience_messages) AS court_audience_message_schema,EXISTS(SELECT 1 FROM court_requests) AS court_request_schema,EXISTS(SELECT 1 FROM branch_states) AS branch_state_schema,EXISTS(SELECT 1 FROM branch_requests) AS branch_request_schema,EXISTS(SELECT 1 FROM deputy_operator_state) AS deputy_schema').first();
+      await stmt(db,'SELECT (SELECT active FROM muromachi_military_officers LIMIT 1) AS officer,(SELECT commit_token FROM muromachi_military_requests LIMIT 1) AS receipt').first();
       const muromachiSchema=await stmt(db,"SELECT (SELECT COUNT(*) FROM secondary_operator_state) AS holder,(SELECT COUNT(*) FROM secondary_role_requests) AS appointments,(SELECT COUNT(*) FROM secondary_campaign_backups) AS backups,(SELECT COUNT(*) FROM muromachi_requests) AS requests,(SELECT COUNT(*) FROM muromachi_effects) AS effects,(SELECT COUNT(*) FROM muromachi_effect_targets) AS targets,(SELECT COUNT(*) FROM muromachi_subjects) AS subjects,(SELECT COUNT(*) FROM muromachi_clock_events) AS clocks,(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('secondary_term_ends','muromachi_clock_update','secondary_capacity_insert','secondary_capacity_update','court_interim_ordination_capacity_insert','court_interim_ordination_capacity_update')) AS triggers").first();
       if(Number(muromachiSchema?.triggers)!==6)throw Error('Muromachi authority migration incomplete');
       const productionSchema=await stmt(db,"SELECT EXISTS(SELECT 1 FROM muromachi_production_state) AS source,EXISTS(SELECT 1 FROM muromachi_production_pending) AS pending,EXISTS(SELECT 1 FROM muromachi_production_segments WHERE evidence_json IS NOT NULL) AS intervals,(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name='muromachi_production_capture') AS triggers").first();
@@ -3334,6 +3353,7 @@ async function route(request, env, now) {
   if(path==='/court/nobles'||path==='/court/nobles/exchange')return handleCourtNobles(expansionContext);
   if(path==='/court/retirement'||path==='/court/retirement/ordain')return handleCourtRetirement(expansionContext);
   if(path==='/court/reaccession'||path.startsWith('/court/reaccession/')||path==='/admin/court/reaccession'||path.startsWith('/admin/court/reaccession/'))return handleCourtReaccession(expansionContext);
+  if(path==='/muromachi/military')return handleMuromachiMilitary(expansionContext);
   if(path==='/muromachi'||path==='/muromachi/action')return handleMuromachi(expansionContext);
   if(path==='/insei'||path==='/insei/action')return handleInsei(expansionContext);
   if(path==='/insei/tax')return handleInseiTax({...expansionContext,helpers:{...expansionContext.helpers,markInseiTaxCommitted:()=>committedInseiTaxRequests.add(request)}});
@@ -3564,7 +3584,7 @@ async function route(request, env, now) {
     const branchProgress=await resolveSyncBranches(db,user,save,before,clock,now,{importedStationedTroops}),branchAccess=branchProgress.access;
     const residencyProgress=await resolveSyncResidency(db,user,save,before,clock,now,branchAccess);cycleHome=save.state.cycle.home;
     let repairAdjustment;
-    try{repairAdjustment=reconcilePaidRepairs(save,healthBefore,clock,{courtEstateProjection:estateBalance.projection,hasRepairReceipt,trustedStates:[branchProgress.replayed?.state,residencyProgress.durabilityState].filter(Boolean),branchState:branchProgress.replayed?.state,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected});}
+    try{repairAdjustment=reconcilePaidRepairs(save,healthBefore,clock,{courtEstateProjection:estateBalance.projection,hasRepairReceipt,trustedStates:[branchProgress.replayed?.state,residencyProgress.durabilityState].filter(Boolean),branchState:branchProgress.replayed?.state,isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected});}
     catch(error){if(error.code==='REPAIR_STATE_CHANGED')fail(409,error.code,error.message);throw error;}
     // Settle one monthly receipt after the authoritative branch pools are
     // merged. An already-settled client may have recruited again afterwards;
@@ -3582,7 +3602,7 @@ async function route(request, env, now) {
     // must reach the appointment backup instead of being restored from it.
     const personalHome=shared?.personalHome,personalCastle=personalHome&&save.state.castles[personalHome];
     const sharedForBalance=hasMonthlyReceipt&&personalCastle?.owner===save.state.clan?{...shared,personalHomeCastle:{...shared.personalHomeCastle,troops:personalCastle.troops}}:shared;
-    const balanced=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:estateBalance.projection,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase:sharedForBalance,maintenanceAuthority:balanceAuthority,branchAuthority:{resolvedElapsedMs:branchProgress.resolvedElapsedMs}});
+    const balanced=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:estateBalance.projection,isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase:sharedForBalance,maintenanceAuthority:balanceAuthority,branchAuthority:{resolvedElapsedMs:branchProgress.resolvedElapsedMs}});
     // Receipts use the same migrated time origin as health and repair. Comparing
     // an old local month with the shared month would restore a future receipt.
     const upkeepBefore=upkeepTroopSnapshot(balanced),upkeepResult=reconcileMonthlyUpkeep(balanced,healthBefore,{hasMonthlyReceipt});
@@ -3642,6 +3662,8 @@ async function route(request, env, now) {
   EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=u.id AND r.source<>'secondary') AS is_sento,
   EXISTS(SELECT 1 FROM secondary_operator_state so WHERE so.user_id=u.id) AS is_secondary_operator,
   (SELECT so.term_id FROM secondary_operator_state so WHERE so.user_id=u.id) AS secondary_term,
+  EXISTS(SELECT 1 FROM muromachi_military_officers mm WHERE mm.user_id=u.id AND mm.active=1) AS is_military_officer,
+  COALESCE((SELECT mm.revision FROM muromachi_military_officers mm WHERE mm.user_id=u.id),0) AS military_revision,
         EXISTS(SELECT 1 FROM staff_members sm WHERE sm.user_id=u.id) AS is_staff,
   EXISTS(SELECT 1 FROM deputy_operator_state ds WHERE ds.user_id=u.id) AS is_deputy,
   (SELECT ds.term_id FROM deputy_operator_state ds WHERE ds.user_id=u.id) AS deputy_term,

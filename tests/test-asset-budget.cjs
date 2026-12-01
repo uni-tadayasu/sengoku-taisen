@@ -291,7 +291,12 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // receipt-aware sync merging. Measured against v5.60.3: +11,497 raw / +3,466
 // gzip bytes (0.26% / 0.29%); totals 4,375,290 / 1,186,772. No dependencies,
 // media or extra polling are added. Retain 710 raw / 228 gzip bytes of room.
-const rawBudget=4376000,gzipBudget=1187000;
+// v5.60.5 confirms the exact saved snapshot before returning to title and adds
+// the sovereign's supplemental military appointments, receipts and role guards.
+// Measured against v5.60.4: +32,341 raw / +7,566 gzip bytes (0.74% / 0.64%);
+// totals 4,407,631 / 1,194,338. No media, dependencies or polling are added.
+// Retain 369 raw / 662 gzip bytes of room for this measured feature addition.
+const rawBudget=4408000,gzipBudget=1195000;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');

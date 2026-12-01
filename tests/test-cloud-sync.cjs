@@ -67,6 +67,38 @@
   const flight=writer.sync.refresh();await settle();await clock.advance(20000);
   check(!writer.sync.getStatus().writable,'the lease watchdog expires authority during a hanging direct renewal');resolve();await flight;writer.sync.stop();
  }
+ // Navigation requires the current exact acknowledgment, including edits
+ // retained while the first PUT is still in flight.
+ {
+  const clock=new Clock(),svc=server(clock),writer=client(clock,svc,'navigation');await writer.start();
+  check(writer.sync.isSaveConfirmed(),'the initial authoritative state is acknowledged');
+  writer.mutate(s=>{s.resources.gold=111;});check(!writer.sync.isSaveConfirmed(),'unsent changes invalidate the saved-state proof');
+  let release,held=false;const gate=new Promise(resolve=>{release=resolve;});
+  svc.intercept(async call=>{const result=await call.process();if(call.opts?.method==='PUT'&&!held){held=true;await gate;}return result;});
+  const before=svc.puts().length,flight=writer.sync.flushConfirmed();await settle();writer.mutate(s=>{s.resources.gold=119;s.army=['later-order'];});release();
+  const saved=await flight;check(saved.ok&&saved.confirmed&&writer.sync.isSaveConfirmed(),'navigation waits until retained late edits are acknowledged');
+  check(svc.puts().length===before+2&&svc.get('navigation').save.state.resources.gold===119&&svc.get('navigation').save.state.army[0]==='later-order','the final navigation receipt covers the later order, not only the first PUT');
+  check(writer.storage.getItem('sengoku-sync-pending-v1')===null,'confirmed navigation clears its pending checkpoint');writer.sync.stop();
+ }
+ for(const mode of ['offline','hidden','conflict','failure','identity']){
+  const clock=new Clock(),svc=server(clock),writer=client(clock,svc,'navigation-'+mode);await writer.start();writer.mutate(s=>{s.resources.gold=222;});
+  if(mode==='offline')writer.online(false);
+  if(mode==='hidden')writer.hidden(true);
+  if(mode==='conflict')svc.get('navigation-'+mode).revision++;
+  if(mode==='failure')svc.intercept(async call=>{if(call.opts?.method==='PUT')throw Error('offline-save');return call.process();});
+  let release;const gate=new Promise(resolve=>{release=resolve;});
+  if(mode==='identity')svc.intercept(async call=>{const result=await call.process();if(call.opts?.method==='PUT')await gate;return result;});
+  const flight=writer.sync.flushConfirmed();await settle();
+  if(mode==='identity'){writer.sync.stop();release();}
+  const saved=await flight;check(!saved?.ok&&!saved?.confirmed,mode+' cannot produce a successful navigation receipt');
+  if(!['identity','conflict'].includes(mode))check(writer.state().resources.gold===222,'failed navigation retains the current local progress');writer.sync.stop();
+ }
+ {
+  const clock=new Clock(),svc=server(clock),writer=client(clock,svc,'navigation-follower'),follower=client(clock,svc,'navigation-follower');await writer.start();await follower.start();
+  const before=svc.puts().length;check((await follower.sync.flushConfirmed()).confirmed===true,'a follower can leave a verified unchanged snapshot');
+  follower.mutate(s=>{s.resources.gold=999;});check(!(await follower.sync.flushConfirmed()).ok,'a follower cannot acknowledge unuploaded local edits');
+  check(svc.puts().length===before&&svc.get('navigation-follower').save.state.resources.gold===100,'navigation never takes over or overwrites the current writer');writer.sync.stop();follower.sync.stop();
+ }
  const rewardId='special_goshirakawa_hoo',rewardPair=rewardId+':U';
  const rewardReceipt={officerId:rewardId,rank:'U',earned:true,earnedAt:1000};
  function award(save){const s=save?.state;if(!s)return;if(!s.officers.includes(rewardId))s.officers.push(rewardId);if(!s.officerVariants.includes(rewardPair))s.officerVariants.push(rewardPair);if(s.officerHealth?.values&&!Object.hasOwn(s.officerHealth.values,rewardId))s.officerHealth.values[rewardId]=100;}

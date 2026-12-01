@@ -184,7 +184,7 @@ export async function residencyStart(ctx,body){
  if(!expelled&&requestedName!==null)h.fail(400,'INVALID_INPUT','領主名の変更はプロフィールから行ってください。');
  const restoredName=requestedName??user.name;
  if(expelled)await requireAvailablePlayerName(db,user.id,restoredName,h.fail);
- const clock=await h.getWorldClock(db,now),game=expelled?GameEngine.fromSave(h.normalizeGameSave(JSON.parse(expelled.source_save_json),user,now,{reading:true,clock}),GAME_OFFICERS,{isCourtProtected:!!user.is_court_protected}):new GameEngine({officers:GAME_OFFICERS,clan:body.clan,difficulty:body.difficulty,startCastle:body.castleId,isCourtProtected:!!user.is_court_protected});
+ const clock=await h.getWorldClock(db,now),game=expelled?GameEngine.fromSave(h.normalizeGameSave(JSON.parse(expelled.source_save_json),user,now,{reading:true,clock}),GAME_OFFICERS,{isMilitaryOfficer:!!user.is_military_officer,isCourtProtected:!!user.is_court_protected}):new GameEngine({officers:GAME_OFFICERS,clan:body.clan,difficulty:body.difficulty,startCastle:body.castleId,isMilitaryOfficer:!!user.is_military_officer,isCourtProtected:!!user.is_court_protected});
  const courtEstate=await h.courtEstateContext(db,user,JSON.parse(game.exportSave()),clock,now);
  const estateApplied=game.setCourtEstateProjection(courtEstate.projection);if(!estateApplied.ok)h.fail(409,'COURT_ESTATE_REFRESH_REQUIRED',estateApplied.message);
  if(expelled){const moved=game.relocateResidence(body.castleId,{role:body.mode,worldClock:clock,residencyCastleId:''});if(!moved.ok)h.fail(409,moved.code,moved.message);}

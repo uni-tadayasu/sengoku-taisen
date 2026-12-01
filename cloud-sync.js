@@ -353,7 +353,7 @@ function create(options={}){
   checkpoint();generation++;pollHolds.clear();queue=Promise.resolve();refreshPending=null;initialized=false;applying=false;attempt=null;leaseDeadline=0;accessRefreshPending=true;clearTimers();roleAccess({},true);session?.onUser?.(null);
   emit({linked:true,ready:false,writable:false,reason:'access-changed',message:message||'領主の利用状態が更新されました。最新の接続状態を確認しています。',leaseExpiresAt:null});schedulePoll();return true;
  }
- function roleAccess(user={},pending=false,entitlements=null){if(pending){branchAuthoritySnapshot=null;branchCorrectionPending=null;maintenanceAuthoritySnapshot=null;courtEstateProjectionSnapshot=null;}const current=bridge(),roles={isAdmin:user.isAdmin===true,isSecondaryOperator:!pending&&user.isSecondaryOperator===true,isStaff:user.isStaff===true&&user.isAdmin!==true,isDeputy:user.isDeputy===true&&user.isAdmin!==true&&user.isStaff!==true,isSento:!pending&&entitlements?.sentoGosho===true,pending};if(current?.setRoleAccess)current.setRoleAccess(roles);else current?.setAdminAccess?.(roles.isAdmin);}
+ function roleAccess(user={},pending=false,entitlements=null){if(pending){branchAuthoritySnapshot=null;branchCorrectionPending=null;maintenanceAuthoritySnapshot=null;courtEstateProjectionSnapshot=null;}const current=bridge(),roles={source:'cloud',playerId:pending?'':String(user.id||''),militaryRevision:user.militaryRevision,isAdmin:user.isAdmin===true,isSecondaryOperator:!pending&&user.isSecondaryOperator===true,isMilitaryOfficer:!pending&&user.isMilitaryOfficer===true,isStaff:user.isStaff===true&&user.isAdmin!==true,isDeputy:user.isDeputy===true&&user.isAdmin!==true&&user.isStaff!==true,isSento:!pending&&entitlements?.sentoGosho===true,pending};if(current?.setRoleAccess)current.setRoleAccess(roles);else current?.setAdminAccess?.(roles.isAdmin);}
  function applyCourtProtection(snapshot,g){if(!valid(g)||String(snapshot.user?.id)!==String(session.id))return;return bridge()?.applyCourtProtection?.({source:'cloud',playerId:String(session.id),entitlements:{courtProtected:snapshot.entitlements?.courtProtected===true,...(typeof snapshot.entitlements?.courtEstate==='boolean'?{courtEstate:snapshot.entitlements.courtEstate}:{})}});}
  function courtEstateProjectionMeta(snapshot){
   const playerId=String(snapshot.user?.id||''),campaignId=String(snapshot.save?.state?.walking?.campaignId||''),raw=snapshot.courtEstateProjection,previous=courtEstateProjectionSnapshot,same=previous&&previous.playerId===playerId&&previous.campaignId===campaignId;
@@ -424,7 +424,8 @@ function create(options={}){
   applyCourtProtection(snapshot,generation);if(courtEstateReplayRequired(snapshot)){void refresh();return{ok:true,deferred:true};}applyCourtEstateProjection(snapshot,generation);applyMaintenanceAuthority(snapshot,generation,{deferFutureBaseline:true});return applyBranchAuthority(snapshot,generation)||{ok:true};
  }
  function setRole(snapshot){
-  const user=snapshot?.user;if(!user||String(user.id)!==String(session?.id))throw Error('同期する領主を確認できませんでした。');
+  let user=snapshot?.user;if(!user||String(user.id)!==String(session?.id))throw Error('同期する領主を確認できませんでした。');
+  user=bridge()?.resolveMilitaryProfile?.(user,{source:'cloud',playerId:String(session.id)})||user;snapshot.user=user;
   roleAccess(user,false,snapshot.entitlements);session.onUser?.(user);applyCourtProtection(snapshot,generation);
  }
  function observeResidency(result){if(Number.isSafeInteger(result?.residencyRevision))global.SengokuResidency?.observe?.(result,{playerId:String(session?.id||''),revision:result.residencyRevision});}
@@ -464,7 +465,7 @@ function create(options={}){
  }
  async function apply(save,snapshot,g,{reason='remote',backup=false,backupRuntime=false}={}){
   if(!valid(g))return false;emit({writable:false,reason:'applying',message:'最新の進行を反映しています…'});applying=true;
-  try{const result=await bridge()?.applyCloudSave?.(save,{isAdmin:snapshot.user.isAdmin===true,isSecondaryOperator:snapshot.user.isSecondaryOperator===true,isStaff:snapshot.user.isStaff===true&&snapshot.user.isAdmin!==true,isDeputy:snapshot.user.isDeputy===true&&snapshot.user.isAdmin!==true&&snapshot.user.isStaff!==true,staffBase:snapshot.staffBase||null,isCourtProtected:snapshot.entitlements?.courtProtected===true,entitlements:snapshot.entitlements||{},...branchAuthorityMeta(snapshot),...maintenanceAuthorityMeta(snapshot),...courtEstateProjectionMeta(snapshot),reason,backup,backupRuntime});if(!valid(g))return false;if(result!==true&&result?.ok!==true)throw Error(result?.message||'最新データをこの端末に保存できませんでした。');return true;}
+  try{const result=await bridge()?.applyCloudSave?.(save,{militaryRevision:snapshot.user.militaryRevision,isAdmin:snapshot.user.isAdmin===true,isSecondaryOperator:snapshot.user.isSecondaryOperator===true,isMilitaryOfficer:snapshot.user.isMilitaryOfficer===true,isStaff:snapshot.user.isStaff===true&&snapshot.user.isAdmin!==true,isDeputy:snapshot.user.isDeputy===true&&snapshot.user.isAdmin!==true&&snapshot.user.isStaff!==true,staffBase:snapshot.staffBase||null,isCourtProtected:snapshot.entitlements?.courtProtected===true,entitlements:snapshot.entitlements||{},...branchAuthorityMeta(snapshot),...maintenanceAuthorityMeta(snapshot),...courtEstateProjectionMeta(snapshot),reason,backup,backupRuntime});if(!valid(g))return false;if(result!==true&&result?.ok!==true)throw Error(result?.message||'最新データをこの端末に保存できませんでした。');return true;}
   finally{if(valid(g))applying=false;}
  }
  async function snapshot(result,g,{force=false,reason='remote'}={}){
@@ -607,6 +608,29 @@ function create(options={}){
   refreshPending=task;task.finally(()=>{if(valid(g)){if(refreshPending===task)refreshPending=null;schedulePoll();}});return task;
  }
  function flush(){if(saveTimer!==null)cancel(saveTimer);saveTimer=null;return enqueue(async g=>{try{return await flushCore(g);}catch(e){fail(e,g);return{ok:false,message:e.message};}});}
+ function isSaveConfirmed(){
+  try{const current=localSnapshot();return Boolean(session&&!banned&&initialized&&!rolePending()&&online()&&!hidden()&&current.save&&current.key===ack&&!branchCorrectionPending);}catch{return false;}
+ }
+ function flushConfirmed(){
+  if(saveTimer!==null)cancel(saveTimer);saveTimer=null;
+  return enqueue(async g=>{
+   try{
+    // The caller pauses gameplay during this bounded drain. Server grants and
+    // canonical corrections can require another write even after a valid PUT.
+    for(let pass=0;pass<4;pass++){
+     if(!valid(g)||banned||!initialized||rolePending()||!online()||hidden())return{ok:false,message:!online()?'通信が戻るまで画面を開いたままお待ちください。進行はこの端末に保存しています。':'保存を確認できる状態になるまで、画面を開いたままお待ちください。'};
+     const current=localSnapshot();
+     // A follower may safely leave its already acknowledged snapshot, but it
+     // must never overwrite the other device or accept unacknowledged edits.
+     if(current.save&&current.key===ack&&!branchCorrectionPending)return{ok:true,confirmed:true,revision};
+     const result=await flushCore(g);
+     if(!result?.ok)return result||{ok:false};
+    }
+    const current=localSnapshot();
+    return valid(g)&&!banned&&initialized&&!rolePending()&&online()&&!hidden()&&current.save&&current.key===ack&&!branchCorrectionPending?{ok:true,confirmed:true,revision}:{ok:false,pending:true,message:'最新の進行を保存しています。画面を開いたまま、もう一度お試しください。'};
+   }catch(error){fail(error,g);return{ok:false,message:error.message};}
+  });
+ }
  async function presence(value,{keepalive=false}={}){
   const g=generation;if(!session||banned||value&&(hidden()||!online()))return;
   try{await request(g,'/presence',{method:'POST',data:{deviceId:device.id,deviceName:device.name,online:value},keepalive});}catch(_){}
@@ -659,7 +683,7 @@ function create(options={}){
   // timestamp. Let the normal reader verify/renew authority in that case.
   if(commandSnapshot&&leaseDeadline<=now())return{ok:false,leaseExpired:true};
   const ok=await snapshot(result,g,{force:true,reason});if(ok)schedulePoll();return{ok};});}
- return{start,stop,refresh,pausePolling,acceptSnapshot,observeBranchSnapshot,suspendAccount,invalidateAccountAccess,takeOver:()=>refresh({takeOver:true}),flush,notifySave,visibilityChanged,connectionChanged,pageHidden,setDeviceName,getStatus:()=>({...status}),getDevice:()=>({...device}),subscribe:fn=>{listeners.add(fn);fn({...status});return()=>listeners.delete(fn);}};
+ return{start,stop,refresh,pausePolling,acceptSnapshot,observeBranchSnapshot,suspendAccount,invalidateAccountAccess,takeOver:()=>refresh({takeOver:true}),flush,flushConfirmed,isSaveConfirmed,notifySave,visibilityChanged,connectionChanged,pageHidden,setDeviceName,getStatus:()=>({...status}),getDevice:()=>({...device}),subscribe:fn=>{listeners.add(fn);fn({...status});return()=>listeners.delete(fn);}};
 }
 const sync=create();sync.create=create;sync.fingerprint=fingerprint;global.SengokuCloudSync=sync;
 global.addEventListener?.('sengoku:game-saved',()=>sync.notifySave());

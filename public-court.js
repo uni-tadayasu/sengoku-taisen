@@ -15,8 +15,11 @@
   上皇:{kind:'retired-emperor',seal:'moon',lineOnly:true,art:'<circle cx="12" cy="12" r="9"/><path d="M15 5a7 7 0 1 0 4 11 7 7 0 0 1-4-11Z M7 20h10"/>'},
   法皇:{kind:'cloistered-emperor',seal:'lotus',lineOnly:true,art:'<circle cx="12" cy="12" r="10"/><path d="M12 5c-4 4-4 7 0 11 4-4 4-7 0-11Z M12 16c-5 0-8-4-7-7 4 0 7 3 7 7Z M12 16c5 0 8-4 7-7-4 0-7 3-7 7Z M6 19h12"/>'},
   摂政:{kind:'regent',seal:'sceptre',lineOnly:true,art:'<path d="m12 2 4 5-4 5-4-5 4-5Z M12 12v9 M6 16h12 M8 21h8 M4 6l2 2 M20 6l-2 2"/>'},
+  武官:{kind:'military',seal:'military',lineOnly:true,art:'<path d="m5 3 14 14 M3 5l14 14 M14 17l3-3 M17 19l2-2 M7 3H3v4 M6 18l12-12 M14 3h7v7 M4 16l4 4"/>'},
   院司:{kind:'inji',seal:'inji',lineOnly:true,art:'<path d="M5 3h11l3 3v15H5Z M15 3v4h4 M8 10h8 M8 14h5 M8 18h3"/><circle cx="16" cy="17" r="2"/>'}
  });
+ const MILITARY_OFFICE=Object.freeze({title:'武官',kind:'military'});
+ const militaryRoles=new Map();
  const HOUSES=Object.freeze({konoe:'近衛家',kujo:'九条家',ichijo:'一条家',nijo:'二条家',takatsukasa:'鷹司家'});
  // Family and social class are public presentation, separate from appointments.
  // Only an explicit server DTO supplies them; a title or saved clan cannot.
@@ -87,11 +90,16 @@
   return primary;
  }
  const designation=value=>jurisdiction(value)==='kyoto'?'正式官職':jurisdiction(value)==='external'?'任命官職':'';
- const description=value=>jurisdiction(value)==='kyoto'?'京都御所の正式官職':jurisdiction(value)==='external'?(appointer(value)?'法皇による任命官職':'太政大臣による任命官職'):'役職';
+ const description=value=>value?.kind==='military'?'上皇による任命・兵士の強さ1.5倍':jurisdiction(value)==='kyoto'?'京都御所の正式官職':jurisdiction(value)==='external'?(appointer(value)?'法皇による任命官職':'太政大臣による任命官職'):'役職';
  const offices=value=>value?[value,...(value.appointedOffice?[value.appointedOffice]:[]),...(value.vassalOffice?[value.vassalOffice]:[])]:[];
  const officeText=value=>offices(value).map(office=>office.title+(designation(office)?'（'+description(office)+'）':'')).join(' · ');
  const FIELDS=[['playerId','playerCourtOffice'],['ownerId','ownerCourtOffice'],['authorId','authorCourtOffice'],['targetPlayerId','targetCourtOffice'],['attackerPlayerId','attackerCourtOffice'],['defenderPlayerId','defenderCourtOffice'],['actorPlayerId','actorCourtOffice'],['lordPlayerId','lordCourtOffice'],['previousLordPlayerId','previousLordCourtOffice']];
  const SKIP=new Set(['save','state','entitlements','staffBase','appearance','courtOffice','courtLineage']);
+ function militaryProfile(player){
+  const id=playerId(player),known=militaryRoles.get(id),candidate=player&&typeof player==='object'&&typeof player.isMilitaryOfficer==='boolean'&&Number.isSafeInteger(player.militaryRevision)&&player.militaryRevision>=0?{isMilitaryOfficer:player.isMilitaryOfficer,militaryRevision:player.militaryRevision}:null;
+  return candidate&&(!known||candidate.militaryRevision>known.militaryRevision)?candidate:known||candidate||{isMilitaryOfficer:false,militaryRevision:0};
+ }
+ const hasMilitary=player=>militaryProfile(player).isMilitaryOfficer;
  function refresh(){
   for(const node of global.document?.querySelectorAll?.('[data-affiliation-player]')||[]){
    const text=affiliationText({id:node.dataset.affiliationPlayer,clan:node.dataset.affiliationClan});
@@ -100,10 +108,10 @@
   for(const node of global.document?.querySelectorAll?.('[data-court-player]')||[]){
    const id=node.dataset.courtPlayer,current=node.dataset.courtSelf==='true'?selfOffice(id):office(id);
    // Keep the mounted artwork and its fallback state on unchanged polls.
-   const visible=offices(current);
-   if(current&&node.childNodes?.length===visible.length&&visible.every((value,index)=>{const child=node.childNodes[index];return child?.dataset?.courtSeal===OFFICES[value.title].seal&&(child.dataset.courtJurisdiction||'')===jurisdiction(value)&&(child.dataset.courtAppointer||'')===appointer(value);}))continue;
-   if(!current&&node.childNodes?.length===0)continue;
-   const html=badgeMarkup(current);
+   const appointed=hasMilitary(id)&&(node.dataset.courtSelf!=='true'||global.SengokuSocial?.getPublicCourtIdentity?.()===id),visible=[...offices(current),...(appointed?[MILITARY_OFFICE]:[])];
+   if(visible.length&&node.childNodes?.length===visible.length&&visible.every((value,index)=>{const child=node.childNodes[index];return child?.dataset?.courtSeal===OFFICES[value.title].seal&&(child.dataset.courtJurisdiction||'')===jurisdiction(value)&&(child.dataset.courtAppointer||'')===appointer(value);}))continue;
+   if(!visible.length&&node.childNodes?.length===0)continue;
+   const html=badgeMarkup(current,appointed);
    // This slot owns its entire contents. Record replacements so its parent
    // can reconcile the same badge after the asynchronously loaded office arrives.
    const stable=global.SengokuStableDOM;
@@ -123,11 +131,14 @@
    if(!value||typeof value!=='object')return;
    const id=playerId(value);
    if(validId(id)){
+    if(typeof value.isMilitaryOfficer==='boolean'&&Number.isSafeInteger(value.militaryRevision)&&value.militaryRevision>=0&&value.militaryRevision>=(militaryRoles.get(id)?.militaryRevision??-1))militaryRoles.set(id,{isMilitaryOfficer:value.isMilitaryOfficer,militaryRevision:value.militaryRevision});
     if(Object.hasOwn(value,'courtOffice'))accept(id,value.courtOffice);
     if(Object.hasOwn(value,'courtLineage'))acceptLineage(id,value.courtLineage);
     if(Object.hasOwn(value,'clan'))acceptClan(id,value.clan);
    }
    for(const [idKey,officeKey]of FIELDS)if(validId(value[idKey])){
+    const prefix=officeKey.replace(/CourtOffice$/,''),flag=value[prefix+'IsMilitaryOfficer'],roleRevision=value[prefix+'MilitaryRevision'];
+    if(typeof flag==='boolean'&&Number.isSafeInteger(roleRevision)&&roleRevision>=0&&roleRevision>=(militaryRoles.get(value[idKey])?.militaryRevision??-1))militaryRoles.set(value[idKey],{isMilitaryOfficer:flag,militaryRevision:roleRevision});
     if(Object.hasOwn(value,officeKey))accept(value[idKey],value[officeKey]);
     const lineageKey=officeKey.replace(/CourtOffice$/,'CourtLineage');
     if(Object.hasOwn(value,lineageKey))acceptLineage(value[idKey],value[lineageKey]);
@@ -160,16 +171,16 @@
  global.document?.addEventListener?.('error',event=>{
   if(event.target?.matches?.('img.public-court-relief'))event.target.hidden=true;
  },true);
- function badgeMarkup(current){return offices(current).map(value=>badgeTitle(value.title,value.jurisdiction,value.appointedBy)).join('');}
- function badge(player){return badgeMarkup(office(player));}
+ function badgeMarkup(current,military=false){return [...offices(current),...(military?[MILITARY_OFFICE]:[])].map(value=>badgeTitle(value.title,value.jurisdiction,value.appointedBy)).join('');}
+ function badge(player){return badgeMarkup(office(player),hasMilitary(player));}
  function slot(player){const id=playerId(player);return validId(id)?`<span class="public-court-slot" data-court-player="${escape(id)}">${badge(player)}</span>`:badge(player);}
  // Self badges follow the verified current connection, never an old campaign,
  // cached role flag, or a caller-supplied office on an arbitrary player object.
  function selfOffice(player){const id=playerId(player),current=global.SengokuSocial?.getPublicCourtIdentity?.();return validId(id)&&id===current?office(id):null;}
- function selfBadge(player){return badge({courtOffice:selfOffice(player)});}
+ function selfBadge(player){const id=playerId(player);return badgeMarkup(selfOffice(player),id===global.SengokuSocial?.getPublicCourtIdentity?.()&&hasMilitary(id));}
  function selfSlot(player){const id=playerId(player);return validId(id)?`<span class="public-court-slot public-court-self" data-court-player="${escape(id)}" data-court-self="true">${selfBadge(id)}</span>`:'';}
- function forget(player){const id=playerId(player);if(!validId(id))return;const revision=++sequence;for(const revisions of [versions,lineageVersions,clanVersions])revisions.set(id,revision);for(const values of [cache,lineages,clans])values.delete(id);refresh();}
- const api={lineage,lineageText,lineageMarkup,currentLineage,clanName,affiliationText,affiliationMarkup,relations,relationsMarkup,update,office,badge,badgeTitle,slot,selfOffice,selfBadge,selfSlot,selfText:player=>officeText(selfOffice(player)),forget,refresh,normalize,beginRequest:()=>++sequence,text:player=>officeText(office(player)),clear(){for(const values of [cache,versions,lineages,lineageVersions,clans,clanVersions])values.clear();floor=++sequence;refresh();}};global.SengokuPublicCourt=api;
+ function forget(player){const id=playerId(player);if(!validId(id))return;const revision=++sequence;for(const revisions of [versions,lineageVersions,clanVersions])revisions.set(id,revision);for(const values of [cache,lineages,clans,militaryRoles])values.delete(id);refresh();}
+ const api={militaryProfile,hasMilitary,lineage,lineageText,lineageMarkup,currentLineage,clanName,affiliationText,affiliationMarkup,relations,relationsMarkup,update,office,badge,badgeTitle,slot,selfOffice,selfBadge,selfSlot,selfText:player=>[officeText(selfOffice(player)),playerId(player)===global.SengokuSocial?.getPublicCourtIdentity?.()&&hasMilitary(player)?'武官':''].filter(Boolean).join(' · '),forget,refresh,normalize,beginRequest:()=>++sequence,text:player=>[officeText(office(player)),hasMilitary(player)?'武官':''].filter(Boolean).join(' · '),clear(){for(const values of [cache,versions,lineages,lineageVersions,clans,clanVersions,militaryRoles])values.clear();floor=++sequence;refresh();}};global.SengokuPublicCourt=api;
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
 

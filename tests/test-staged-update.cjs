@@ -19,7 +19,7 @@ async function bootFixture(){
  Object.assign(document,target(),{readyState:'loading',visibilityState:'visible',hidden:false});
  document.getElementById=id=>document.querySelector('#'+id);document.body.classList.add('at-title');
  const manifest=document.createElement('link');manifest.setAttribute('rel','manifest');manifest.href=url('manifest.webmanifest?v='+edition);document.body.appendChild(manifest);
- const calls={updates:0,saves:0,toasts:[],visits:[],cached:true,save:async()=>({ok:false,message:'保存失敗'}),update:async()=>{}};
+ const calls={updates:0,saves:0,releases:0,toasts:[],visits:[],cached:true,save:async()=>({ok:false,message:'保存失敗'}),update:async()=>{}};
  Object.assign(win,{MessageChannel,navigator:{serviceWorker:api,onLine:true},SENGOKU_AT_TITLE:true,location:{href:scope+'?room=kept#town',protocol:'https:',replace:dest=>calls.visits.push(dest)},
   caches:{has:async()=>calls.cached,open:async()=>({match:async()=>({status:200})})},SengokuArt:{decorate(){},readyCurrent:async()=>{}},
   SengokuBridge:{hasStarted:()=>true,getState:()=>({clan:'織田家',home:'kiyosu',officers:[]}),prepareReleaseSwitch:async()=>{calls.saves++;return calls.save();},toast:message=>calls.toasts.push(message)}});
@@ -43,7 +43,7 @@ async function bootTest(){
  assert.equal(draft.value,'入力中の文章');assert.equal(document.activeElement,draft);
  const save=deferred();calls.save=()=>save.promise;
  const returning=click('game-update-return');await settle();await click('game-update-return');assert.equal(calls.saves,2,'Repeated clicks must share one save operation');
- save.resolve({ok:true});await returning;assert.equal(win.SENGOKU_AT_TITLE,true);assert.deepEqual(calls.visits,[],'Returning to title must not reload');
+ save.resolve({ok:true,release:()=>{calls.releases++;}});await returning;assert.equal(calls.releases,1,'The successful transition releases its gameplay hold after navigation');assert.equal(win.SENGOKU_AT_TITLE,true);assert.deepEqual(calls.visits,[],'Returning to title must not reload');
  assert.equal(node('game-update-open').disabled,false);assert.equal(document.activeElement,node('game-update-open'));assert.equal(draft.value,'入力中の文章');
  assert.equal(node('game-update-notice-status').textContent,'','Completed saving must clear the gameplay progress message');
  await click('launch-enter');await settle();assert.equal(win.SENGOKU_AT_TITLE,false);assert.equal(node('game-update-notice').hidden,false);assert.equal(node('game-update-notice-label').textContent,'新版あり');assert.equal(node('game-update-return').disabled,false);assert.equal(node('game-update-notice-status').textContent,'','Deferring the update and resuming gameplay must not show a stale saving state');assert.equal(calls.saves,2);assert.deepEqual(calls.visits,[]);
@@ -127,16 +127,21 @@ async function settingsUpdateTest(){
  assert.deepEqual(calls.visits,[]);assert.equal(calls.saves,0);
  await stage();assert.equal(open.hidden,false);assert.match(status.textContent,/9\.9\.9/);
  assert.equal(win.SENGOKU_AT_TITLE,false);
- calls.cached=false;await open.onclick();assert.equal(calls.saves,0);assert.match(status.textContent,/新版の準備/);
- calls.cached=true;await open.onclick();assert.equal(calls.saves,1);assert.match(status.textContent,/保存失敗/);
+ calls.cached=false;await open.onclick();assert.equal(calls.saves,1);assert.match(status.textContent,/保存失敗/);
+ assert.equal(win.SENGOKU_AT_TITLE,false,'A failed save stays in the game even when the update cache is missing');
+ assert.equal(open.textContent,'保存してタイトルへ');
  const save=deferred();calls.save=()=>save.promise;
  const pending=open.onclick();await settle();await open.onclick();assert.equal(calls.saves,2);
- dialog.close();dialog.showModal();win.SengokuUpdates.renderSettings();save.resolve({ok:true});await pending;
- assert.deepEqual(calls.visits,[],'Closing settings even briefly must cancel that update choice');
+ dialog.close();dialog.showModal();win.SengokuUpdates.renderSettings();save.resolve({ok:true,release:()=>calls.releases++});await pending;
+ assert.deepEqual(calls.visits,[],'Closing settings even briefly must cancel that update choice');assert.equal(calls.releases,1);
  const replaced=deferred();calls.save=()=>replaced.promise;
- const superseded=open.onclick();await settle();registration.waiting=null;replaced.resolve({ok:true});await superseded;
- assert.deepEqual(calls.visits,[]);assert.equal(open.hidden,true);
- await stage();calls.save=async()=>({ok:true});await open.onclick();
+ const superseded=open.onclick();await settle();registration.waiting=null;replaced.resolve({ok:true,release:()=>calls.releases++});await superseded;
+ assert.deepEqual(calls.visits,[]);assert.equal(win.SENGOKU_AT_TITLE,true,'Saving and returning must not depend on the waiting version or its cache');
+ assert.equal(dialog.open,false);assert.equal(calls.releases,2);
+ await stage();calls.save=async()=>({ok:true});
+ await node('game-update-open')._events.get('click').values().next().value();
+ assert.deepEqual(calls.visits,[],'The separate title update action still requires a usable cache');
+ calls.cached=true;await node('game-update-open')._events.get('click').values().next().value();
  assert.deepEqual(calls.visits,[scope+'?room=kept&sengoku-version='+staged+'#town']);
 }
 
@@ -174,16 +179,33 @@ async function workerTest(){
  assert.equal(forced,0);
 }
 
-async function saveTest(){
- const helper=text('app.js').match(/  async function prepareReleaseSwitch\(\)\{[\s\S]*?\n  \}/)[0];
- let live={state:{turn:5}},local={state:{turn:4}},writes=0,flushes=0;
- const ctx={window:{SengokuCloudSync:{flush:async()=>{flushes++;return{ok:true};}}},startPending:false,fieldActionPending:false,walkingActionPending:false,strategyActionPending:false,worldSettlementPending:false,
-  syncAccess:{linked:true,writable:true},saveEnabled:true,saveChangedInAnotherTab:false,canMutate:()=>true,getGameSave:()=>live,getStoredSave:()=>local,save:()=>{writes++;local=JSON.parse(JSON.stringify(live));return true;}};
- vm.runInNewContext(helper+';this.check=prepareReleaseSwitch;',ctx);
- assert((await ctx.check()).ok);assert.equal(writes,1);assert.equal(flushes,1);
- ctx.saveChangedInAnotherTab=true;local.state.turn=10;assert(!(await ctx.check()).ok);assert.equal(writes,1);assert.equal(local.state.turn,10);
- ctx.fieldActionPending=true;assert(!(await ctx.check()).ok);ctx.fieldActionPending=false;
- ctx.saveChangedInAnotherTab=false;local=live;ctx.window.SengokuCloudSync.flush=async()=>({ok:false});assert(!(await ctx.check()).ok);
+async function normalTitleReturnTest(){
+ const {calls,win,stage}=await bootFixture();win.SengokuTitle.enter();
+ await win.SengokuTitle.saveAndHome();assert.equal(win.SENGOKU_AT_TITLE,false);assert.equal(calls.saves,1);assert.match(calls.toasts.at(-1),/保存失敗/);
+ const save=deferred();calls.save=()=>save.promise;
+ const pending=win.SengokuTitle.saveAndHome();await settle();await win.SengokuTitle.saveAndHome();assert.equal(calls.saves,2);
+ save.resolve({ok:true,release:()=>{assert.equal(win.SENGOKU_AT_TITLE,true);calls.releases++;}});await pending;
+ assert.equal(win.SENGOKU_AT_TITLE,true);assert.equal(calls.releases,1);assert.deepEqual(calls.visits,[]);
+ win.SengokuTitle.enter();await stage();calls.cached=false;calls.save=async()=>({ok:true});
+ await win.SengokuTitle.saveAndHome();assert.equal(win.SENGOKU_AT_TITLE,true,'Normal title return works independently of available releases');
 }
 
-(async()=>{await bootTest();await navigationDuringSaveTest();await discoveryTest();await manualTest();await settingsUpdateTest();await workerTest();await saveTest();console.log('PASS visible/online update discovery, focus and manual coalescing, saved gameplay-to-title choice, save-failure retention, chosen-tab staged offline load and older-tab continuity, including worker restart.');})().catch(error=>{console.error(error);process.exitCode=1;});
+async function saveTest(){
+ const helper=text('app.js').match(/  async function prepareReleaseSwitch\(\)\{[\s\S]*?\n  \}/)[0];
+ let live={state:{turn:5}},local={state:{turn:4}},writes=0,flushes=0,released=0,confirmed=true,releasePermit;
+ const sync={flushConfirmed:async()=>{flushes++;return{ok:true,confirmed:true};},isSaveConfirmed:()=>confirmed,pausePolling:()=>()=>{released++;}};
+ const ctx={window:{SengokuCloudSync:sync},startPending:false,fieldActionPending:false,walkingActionPending:false,strategyActionPending:false,worldSettlementPending:false,branchBookingPending:false,relocationBusy:false,residencyStartPending:false,maintenanceCatchupPending:false,
+  syncAccess:{linked:true,writable:true},saveEnabled:true,saveChangedInAnotherTab:false,canMutate:(...args)=>{releasePermit=args[3];return true;},getGameSave:()=>live,getStoredSave:()=>local,save:()=>{writes++;local=JSON.parse(JSON.stringify(live));return true;},refreshLiveControls(){},queueWorldProgress(){}};
+ vm.runInNewContext(helper+';this.check=prepareReleaseSwitch;',ctx);
+ const first=await ctx.check();assert(first.ok);assert.equal(writes,1);assert.equal(flushes,1);assert.equal(releasePermit,true);assert.equal(ctx.canMutate.releasePending,true);
+ assert(!(await ctx.check()).ok,'A second save cannot release another transition hold');first.release();assert.equal(ctx.canMutate.releasePending,false);assert.equal(released,1);
+ ctx.saveChangedInAnotherTab=true;local.state.turn=10;assert(!(await ctx.check()).ok);assert.equal(writes,1);assert.equal(local.state.turn,10);assert.equal(ctx.canMutate.releasePending,false);
+ ctx.fieldActionPending=true;assert(!(await ctx.check()).ok);ctx.fieldActionPending=false;
+ ctx.saveChangedInAnotherTab=false;local=live;sync.flushConfirmed=async()=>({ok:false});assert(!(await ctx.check()).ok);assert.equal(ctx.canMutate.releasePending,false);
+ sync.flushConfirmed=undefined;assert(!(await ctx.check()).ok,'A linked account cannot fall back to local-only navigation');
+ sync.flushConfirmed=async()=>({ok:true});assert(!(await ctx.check()).ok,'An ordinary successful flush is not an exact saved-state acknowledgment');
+ sync.flushConfirmed=async()=>({ok:true,confirmed:true});confirmed=false;assert(!(await ctx.check()).ok,'A change after the acknowledgment must be caught immediately before navigation');
+ ctx.syncAccess.linked=false;ctx.window.SengokuCloudSync=undefined;const offline=await ctx.check();assert(offline.ok,'A standalone game may return after local readback');first.release();assert.equal(ctx.canMutate.releasePending,true,'A repeated old release cannot unlock a newer save');offline.release();
+}
+
+(async()=>{await bootTest();await navigationDuringSaveTest();await discoveryTest();await manualTest();await settingsUpdateTest();await normalTitleReturnTest();await workerTest();await saveTest();console.log('PASS visible/online update discovery, focus and manual coalescing, saved gameplay-to-title choice, save-failure retention, chosen-tab staged offline load and older-tab continuity, including worker restart.');})().catch(error=>{console.error(error);process.exitCode=1;});
