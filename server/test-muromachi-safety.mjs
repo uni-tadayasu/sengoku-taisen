@@ -7,19 +7,19 @@ const get=async(h,p,path)=>(await h.api(path,{token:p?.token})).data;
 async function role(h,admin,p,action='appoint',expected=200){const state=await get(h,admin,'/admin/secondary-operator');return h.api('/admin/secondary-operator',post(admin,{action,targetPlayerId:p.user.id,expectedRevision:state.revision,requestId:crypto.randomUUID()},expected));}
 async function setup(h){const admin=await fixture(h,'室町検証の運営',{admin:true}),lord=await fixture(h,'室町検証の上皇'),target=await fixture(h,'室町検証の武士',{startCastle:'inuyama'});await role(h,admin,lord);const view=(await get(h,lord,'/muromachi')).muromachi;return{admin,lord,target,termId:view.termId};}
 const body=(termId,action,extra={})=>({action,termId,requestId:crypto.randomUUID(),confirmed:true,...extra});
-const act=(h,p,b,expected=200)=>h.api('/muromachi/action',post(p,b,expected));
+const act=(h,p,b,expected=200)=>h.api('/muromachi/action',post(p,b.action==='ninja'?{deviceId:p.deviceId,expectedRevision:row(h,p).revision,...b}:b,expected));
 const load=s=>GameEngine.fromSave(s.save,GAME_OFFICERS,{isAdmin:s.user.isAdmin,isSecondaryOperator:s.user.isSecondaryOperator,isSento:s.user.isSento,isStaff:s.user.isStaff,isDeputy:s.user.isDeputy,isCourtProtected:s.entitlements.courtProtected,staffBase:s.staffBase,maintenanceAuthority:s.maintenanceAuthority,courtEstateProjection:s.courtEstateProjection,branchAuthority:{resolvedElapsedMs:s.branchResolvedElapsedMs}});
-async function control(h,p){const snap=await get(h,p,'/sync'),game=load(snap),advanced=game.applyWorldClock(snap.clock,{maxSeconds:86400,deferCycleSettlement:true});assert(advanced.ok&&!advanced.pending&&!advanced.settlementRequired);return JSON.parse(game.exportSave());}
 const clock=async(h,p,change)=>{const current=(await get(h,null,'/world-clock')).clock;return(await h.api('/world-clock',{method:'PATCH',token:p.token,body:{revision:current.revision,...change}})).data.clock;};
 let scopes=0,calls=0,maxBindings=0;
 async function scope(name,fn){const h=harness(),batch=h.db.batch.bind(h.db);h.db.batch=statements=>{for(const s of statements){maxBindings=Math.max(maxBindings,s.params.length);assert(s.params.length<=100,'D1 bind limit');}return batch(statements);};try{await fn(h);scopes++;console.log('PASS '+name);}finally{calls+=h.calls;h.close();}}
 
-await scope('ninja settles both accounts before transfer and cannot steal resources already consumed by upkeep',async h=>{
+await scope('ninja follows onmyoji transfers without advancing the offline target or replacing unrelated state',async h=>{
  const {lord,target,termId}=await setup(h);updateSave(h,target,s=>{s.resources={gold:1000,rice:1000,wood:1000,stone:1000};s.troops=50000;s.command=3;for(const key of Object.keys(s.buildings))s.buildings[key]=globalThis.SENGOKU_DATA.buildings.find(b=>b.id===key).core?1:0;});
- h.now+=120000;const targetNow=await control(h,target),lordNow=await control(h,lord);assert(targetNow.state.resources.gold<1000);
- const oldTarget=row(h,target),oldLord=row(h,lord);await act(h,lord,body(termId,'ninja',{targetPlayerId:target.user.id,amounts:{gold:1000,rice:0,wood:0,stone:0}}),409);assert.deepEqual(row(h,target),oldTarget);assert.deepEqual(row(h,lord),oldLord);
- const amount=Math.min(100,targetNow.state.resources.gold);assert(amount>0);const request=body(termId,'ninja',{targetPlayerId:target.user.id,amounts:{gold:amount,rice:0,wood:0,stone:0}});await act(h,lord,request);
- assert.equal(save(h,target).state.worldClock.elapsedMs,targetNow.state.worldClock.elapsedMs);assert.equal(save(h,target).state.resources.gold,targetNow.state.resources.gold-amount);assert.equal(save(h,lord).state.resources.gold,lordNow.state.resources.gold+amount);assert.equal(save(h,target).state.troops,targetNow.state.troops);
+ h.now+=120000;await h.api('/sync/lease',post(lord,{deviceId:lord.deviceId}));
+ const oldTarget=row(h,target),oldLord=row(h,lord);await act(h,lord,body(termId,'ninja',{targetPlayerId:target.user.id,amounts:{gold:1001,rice:0,wood:0,stone:0}}),409);assert.deepEqual(row(h,target),oldTarget);assert.deepEqual(row(h,lord),oldLord);
+ const beforeTarget=save(h,target),beforeLord=save(h,lord),request=body(termId,'ninja',{targetPlayerId:target.user.id,amounts:{gold:1000,rice:0,wood:0,stone:0}});await act(h,lord,request);
+ const afterTarget=save(h,target);assert.equal(afterTarget.state.resources.gold,0);assert.equal(save(h,lord).state.resources.gold,beforeLord.state.resources.gold+1000);assert.deepEqual(afterTarget.state.worldClock,beforeTarget.state.worldClock);assert.equal(afterTarget.state.troops,beforeTarget.state.troops);
+ const expected=structuredClone(beforeTarget);expected.state.resources.gold=0;expected.state.log=afterTarget.state.log;expected.savedAt=afterTarget.savedAt;assert.deepEqual(afterTarget,expected,'Only the transferred resources, receipt log and save timestamp change');
  const acceptedTarget=row(h,target),acceptedLord=row(h,lord);assert((await act(h,lord,request)).data.idempotent);assert.deepEqual(row(h,target),acceptedTarget);assert.deepEqual(row(h,lord),acceptedLord);
 });
 
@@ -33,6 +33,7 @@ await scope('ritual duration follows real time across pause and speed changes wi
 await scope('simultaneous powers do not stack, revoked terms cannot commit, and failed transfers roll back',async h=>{
  const {admin,lord,target,termId}=await setup(h);let entered=0,release;const barrier=new Promise(resolve=>release=resolve);h.beforeBatch=async statements=>{if(!statements.some(s=>s.sql.includes('INSERT INTO muromachi_requests')))return;if(++entered===2){h.beforeBatch=null;release();}await barrier;};
  const attempts=await Promise.all([body(termId,'ritual'),body(termId,'ritual')].map(b=>act(h,lord,b,null)));assert.deepEqual(attempts.map(r=>r.response.status).sort(),[200,409]);assert.equal(h.sql.prepare('SELECT COUNT(*) n FROM muromachi_effects').get().n,1);
+ await h.api('/sync/lease',post(lord,{deviceId:lord.deviceId}));
  const request=body(termId,'ninja',{targetPlayerId:target.user.id,amounts:{gold:10,rice:0,wood:0,stone:0}}),before=[row(h,lord),row(h,target)];h.beforeBatch=statements=>{if(!statements.some(s=>s.sql.includes('INSERT INTO muromachi_requests')))return;h.beforeBatch=null;statements.push(h.db.prepare('UPDATE nonexistent_muromachi_fixture SET n=1'));};await act(h,lord,request,500);assert.deepEqual([row(h,lord),row(h,target)],before);
  h.beforeBatch=statements=>{if(!statements.some(s=>s.sql.includes('INSERT INTO muromachi_requests')))return;h.beforeBatch=null;h.sql.prepare('UPDATE secondary_operator_state SET term_id=?,revision=revision+1,updated_at=? WHERE id=1').run(crypto.randomUUID(),h.now);};await act(h,lord,body(termId,'suppress'),409);assert.equal(h.sql.prepare("SELECT COUNT(*) n FROM muromachi_requests WHERE action='suppress'").get().n,0);
  await role(h,admin,lord,'dismiss');await act(h,lord,body(termId,'ritual'),403);

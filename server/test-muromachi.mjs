@@ -33,7 +33,7 @@ try{
  await h.api('/admin/staff',post(lord,{targetPlayerId:court.user.id,action:'appoint',requestId:crypto.randomUUID()}));
  const initial=(await read(h,lord,'/muromachi')).muromachi;assert(initial.available);assert.equal(initial.facilities.length,8);assert(initial.targets.some(t=>t.id===court.user.id&&t.courtRelated));
  assert(MuromachiUI.clean({ok:true,muromachi:initial}));assert((await read(h,lord,'/muromachi?q='+other.user.id)).muromachi.targets.some(p=>p.id===other.user.id));
- const action=async(kind,extra={},expected=200)=>{const body={action:kind,requestId:crypto.randomUUID(),termId:initial.termId,confirmed:true,...extra};return{body,...await h.api('/muromachi/action',post(lord,body,expected))};};
+ const action=async(kind,extra={},expected=200)=>{const body={action:kind,requestId:crypto.randomUUID(),termId:initial.termId,confirmed:true,...(kind==='ninja'?{deviceId:lord.deviceId,expectedRevision:saved(h,lord).revision}:{}),...extra};return{body,...await h.api('/muromachi/action',post(lord,body,expected))};};
  const ritual=await action('ritual');assert.equal(ritual.data.muromachi.ritual.expiresAt-h.now,600000);assert.equal((await h.api('/muromachi/action',post(lord,ritual.body))).data.idempotent,true);await action('ritual',{},409);
  const suppress=await action('suppress');assert.equal(suppress.data.muromachi.suppression.multiplier,.5);
  const ownEffects=(await read(h,lord,'/sync')).courtEstateProjection.muromachiEffects;assert.equal(ownEffects.intervals.length,1);assert.equal(ownEffects.intervals[0].multiplier,1.5);
@@ -41,6 +41,7 @@ try{
  const courtSnap=await read(h,court,'/sync');assert(!courtSnap.courtEstateProjection?.muromachiEffects);
  await action('subjugate',{targetPlayerId:other.user.id},409);await action('subjugate',{targetPlayerId:court.user.id});assert.equal(h.sql.prepare('SELECT lord_id FROM muromachi_subjects WHERE target_id=?').get(court.user.id).lord_id,lord.user.id);
  const subject=(await read(h,court,'/me')).user;assert.equal(subject.courtRelations.suzerain.id,lord.user.id);assert((await read(h,lord,'/me')).user.courtRelations.vassals.some(p=>p.id===court.user.id));
+ await h.api('/sync/lease',post(lord,{deviceId:lord.deviceId}));
  const before=[value(h,lord).state.resources.gold,value(h,other).state.resources.gold],ninja=await action('ninja',{targetPlayerId:other.user.id,amounts:{gold:20,rice:0,wood:0,stone:0}});
  assert.equal(value(h,lord).state.resources.gold,before[0]+20);assert.equal(value(h,other).state.resources.gold,before[1]-20);await h.api('/muromachi/action',post(lord,ninja.body));assert.equal(value(h,lord).state.resources.gold,before[0]+20);
  const unauthorized={...ritual.body,requestId:crypto.randomUUID()};await h.api('/muromachi/action',post(other,unauthorized,403));
