@@ -21,3 +21,19 @@
 .muromachi-reward{display:grid;grid-template-columns:96px minmax(0,1fr);align-items:center;gap:1rem;padding:1rem;margin-bottom:1rem;border:1px solid #d4b16b;border-radius:12px;background:radial-gradient(ellipse at top right,#986a2b30,transparent 65%),#101f30;min-width:0}.muromachi-reward>img{display:block;width:96px;height:128px;object-fit:cover;border:1px solid #e8cd8b;border-radius:8px;background:#11263c}.muromachi-reward h3{margin:.3rem 0;font-size:1.4rem;color:#fff0bc}.muromachi-reward p{margin:.4rem 0;overflow-wrap:anywhere}.muromachi-reward-rank{display:inline-grid;place-items:center;min-width:1.5em;padding:.1em .3em;border:1px solid #ffe5a3;border-radius:4px;color:#fff3c2;background:linear-gradient(135deg,#5c3d1c,#8c6a2f,#282e51);font:700 1rem/1.2 serif}.muromachi-content .muromachi-reward-note{font-size:.875rem;color:#b6c9db}@media(max-width:420px){.muromachi-reward{grid-template-columns:72px minmax(0,1fr);gap:.7rem;padding:.8rem}.muromachi-reward>img{width:72px;height:96px}.muromachi-reward h3{font-size:1.15rem}.muromachi-reward p{font-size:.875rem}}
 
 .muromachi-reward-stats{display:flex;flex-wrap:wrap;gap:.25rem .7rem}.muromachi-reward-stats>span{white-space:nowrap}
+
+/* Production sharing is automatic; its ledger stays within the Insei dialog. */
+.muromachi-sharing{border-color:#8a9e677d;background:linear-gradient(140deg,#1b302e,#192a36)}
+.muromachi-sharing-badge{padding:.25rem .65rem;border:1px solid #85c4a2;border-radius:6px;background:#16392e;color:#d3f5df!important;font-weight:700}
+.muromachi-sharing-targets strong{color:#fff0c0;font-variant-numeric:tabular-nums}
+.muromachi-sharing-resources{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
+.muromachi-sharing-resource{min-width:0;padding:.8rem;border:1px solid #7185917d;border-radius:8px;background:#11232d}
+.muromachi-sharing-resource.is-active{border-color:#afbe83;background:#1a302c}
+.muromachi-sharing-resource>header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.35rem .75rem}
+.muromachi-sharing h4{margin:0;font-size:1rem}.muromachi-sharing-resource>header>span{font-size:.875rem;color:#cfdbdf}.muromachi-sharing-resource.is-active>header>span{color:#deedbb}
+.muromachi-sharing-resource dl{display:grid;gap:.25rem;margin:.6rem 0 0}.muromachi-sharing-resource dl>div{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.15rem .65rem}
+.muromachi-sharing dt{font-size:.875rem;color:#c8d7df}.muromachi-sharing dd{margin:0;font-variant-numeric:tabular-nums;font-weight:700;overflow-wrap:anywhere}.muromachi-sharing-rate{color:#f6dda5}
+.muromachi-content .muromachi-sharing-note{font-size:.875rem;line-height:1.7;color:#c9d7db;margin:.8rem 0 0}
+.muromachi-sharing-history{margin-top:1rem;padding-top:.85rem;border-top:1px solid #8ba28e66}.muromachi-sharing-history>p{font-size:.875rem;margin:.4rem 0}
+.muromachi-sharing-receipt{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:.6rem;margin:.65rem 0 0}.muromachi-sharing-receipt>div{min-width:0}
+@media(max-width:600px){.muromachi-sharing-resources{grid-template-columns:1fr}.muromachi-sharing-resource{padding:.7rem}.muromachi-sharing-receipt{grid-template-columns:repeat(2,minmax(0,1fr))}}

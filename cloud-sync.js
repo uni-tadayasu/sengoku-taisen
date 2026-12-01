@@ -31,6 +31,35 @@ function fingerprint(save){
  return JSON.stringify(orderedSnapshot(personalState));
 }
 function hash(value){let a=2166136261,b=3339675911;const imul=Math.imul;for(let i=0;i<value.length;i++){const code=value.charCodeAt(i);a=imul(a^code,16777619);b=imul(b^code,2246822519);}return(a>>>0).toString(16)+':'+(b>>>0).toString(16);}
+const PRODUCTION_ASSETS=['gold','rice','wood','stone','magatama'],PRODUCTION_CAP=100000000;
+const productionStock=(state,key)=>key==='magatama'?state?.magatama:state?.resources?.[key];
+function readProductionCredit(snapshot){
+ const dto=snapshot.productionCredit;if(dto==null)return null;
+ const state=snapshot.save?.state,validAmount=value=>Number.isSafeInteger(value)&&value>=0&&value<=PRODUCTION_CAP;
+ if(typeof dto.id!=='string'||!/^[A-Za-z0-9:_-]{1,150}$/.test(dto.id)||dto.committedRevision!==snapshot.revision||typeof dto.campaignId!=='string'||!dto.campaignId||dto.campaignId!==state?.walking?.campaignId||!dto.amounts||Object.keys(dto.amounts).sort().join(',')!==[...PRODUCTION_ASSETS].sort().join(',')||!PRODUCTION_ASSETS.every(key=>validAmount(dto.amounts[key])&&validAmount(productionStock(state,key))&&dto.amounts[key]<=productionStock(state,key))||!Object.values(dto.amounts).some(value=>value>0))throw Error('生産還元の受取記録を確認できませんでした。最新の保存を再確認します。');
+ let logEntry;
+ if(dto.logEntry!==undefined){const entry=dto.logEntry;if(!entry||entry.kind!=='court'||!Number.isSafeInteger(entry.turn)||entry.turn<0||entry.turn>state.turn||typeof entry.text!=='string'||!entry.text||entry.text.length>1000)throw Error('生産還元の受取記録を確認できませんでした。最新の保存を再確認します。');logEntry={turn:entry.turn,text:entry.text,kind:'court'};}
+ return{id:dto.id,committedRevision:dto.committedRevision,campaignId:dto.campaignId,amounts:Object.fromEntries(PRODUCTION_ASSETS.map(key=>[key,dto.amounts[key]])),...(logEntry?{logEntry}:{})};
+}
+// Repair receipts describe the pre-credit balance. Separate the new grant only
+// while reconciling those existing corrections; the canonical save stays intact.
+function withoutProductionCredit(snapshot,credit){
+ if(!credit)return snapshot;const save=JSON.parse(JSON.stringify(snapshot.save));
+ for(const key of PRODUCTION_ASSETS)if(key==='magatama')save.state.magatama-=credit.amounts[key];else save.state.resources[key]-=credit.amounts[key];
+ return{...snapshot,save};
+}
+function mergeProductionCredit(sent,snapshot,current,credit){
+ if(!credit)return{changed:false,save:current};
+ const scope=state=>JSON.stringify([state?.walking?.campaignId,state?.worldClock?.id,state?.cycle?.index]),a=sent?.state,b=snapshot.save?.state,c=current?.state;
+ // A later restart or new cycle resets ordinary assets. Never transfer this
+ // earlier campaign's grant into that new campaign, or roll the restart back.
+ if(scope(a)!==scope(b)||scope(a)!==scope(c))return{changed:false,save:current};
+ if(!PRODUCTION_ASSETS.every(key=>Number.isSafeInteger(productionStock(c,key))&&productionStock(c,key)>=0&&productionStock(c,key)<=PRODUCTION_CAP))return{conflict:true,save:current};
+ const save=JSON.parse(JSON.stringify(current));let changed=false;
+ for(const key of PRODUCTION_ASSETS){const before=productionStock(c,key),after=Math.min(PRODUCTION_CAP,before+credit.amounts[key]);if(after!==before)changed=true;if(key==='magatama')save.state.magatama=after;else save.state.resources[key]=after;}
+ if(credit.logEntry){save.state.log=[{...credit.logEntry},...(save.state.log||[])].slice(0,200);changed=true;}
+ return{changed,save};
+}
 // The server may project an earned, permanent reward before the personal save
 // revision changes. Admit only this known additive grant; economic, campaign
 // and authority changes still use the ordinary canonical recovery path.
@@ -275,7 +304,7 @@ function makeDevice(){
 function create(options={}){
  const device={...(options.device||makeDevice())},deviceStem=device.id.slice(0,36),now=options.now||(()=>Date.now()),hidden=options.hidden||(()=>Boolean(global.document?.hidden)),online=options.online||(()=>global.navigator?.onLine!==false),bridge=options.bridge||(()=>global.SengokuBridge),storage=options.storage||global.localStorage;
  const later=options.setTimeout||global.setTimeout.bind(global),cancel=options.clearTimeout||global.clearTimeout.bind(global);
- const listeners=new Set(),pollHolds=new Set();let session=null,generation=0,queue=Promise.resolve(),initialized=false,applying=false,dirty=false,ack='',revision=0,leaseDeadline=0,lastLeaseAt=0,refreshPending=null,attempt=null,banned=false,banMessage='',accessRefreshPending=false,pollSequence=0;
+ const listeners=new Set(),pollHolds=new Set(),productionCredits=new Set();let session=null,generation=0,queue=Promise.resolve(),initialized=false,applying=false,dirty=false,ack='',revision=0,leaseDeadline=0,lastLeaseAt=0,refreshPending=null,attempt=null,banned=false,banMessage='',accessRefreshPending=false,pollSequence=0;
  let pollTimer=null,saveTimer=null,presenceTimer=null,expiryTimer=null,branchAuthoritySnapshot=null,branchCorrectionPending=null,maintenanceAuthoritySnapshot=null,courtEstateProjectionSnapshot=null,expulsion=null;
  let status={linked:false,ready:true,writable:true,banned:false,reason:'local',message:'',revision:0,updatedAt:null,leaseExpiresAt:null,writerDeviceName:null,deviceName:device.name};
  const valid=g=>Boolean(session&&g===generation);
@@ -507,29 +536,31 @@ function create(options={}){
    const courtEstateProof=courtProjection?.proof;
    const worldRulesVersion=Number(global.SengokuEngine?.worldRulesVersion)||0;
    finishUpkeep=currentBridge?.beginUpkeepSync?.()||null;
-   const result=await request(g,'/sync',{method:'PUT',data:{deviceId:device.id,revision,save,maintenanceRulesVersion,worldRulesVersion,...(Number.isSafeInteger(maintenanceRevision)?{maintenanceRevision}:{}),...(typeof courtEstateProof==='string'?{courtEstateProof}:{})},keepalive});if(!result)return{ok:false};
+   const result=await request(g,'/sync',{method:'PUT',data:{deviceId:device.id,revision,save,maintenanceRulesVersion,worldRulesVersion,productionCreditVersion:1,...(Number.isSafeInteger(maintenanceRevision)?{maintenanceRevision}:{}),...(typeof courtEstateProof==='string'?{courtEstateProof}:{})},keepalive});if(!result)return{ok:false};
    const canonical=fingerprint(result.save);
    if(!Number.isSafeInteger(result.revision)||result.revision<=revision||!canonical)throw Error('自動保存の結果を確認できませんでした。');
+   const credit=readProductionCredit(result),newCredit=credit&&!productionCredits.has(credit.id)?credit:null,correction=withoutProductionCredit(result,credit);
    const estateReplay=courtEstateReplayRequired(result);setRole(result);const journal=finishUpkeep?.(),currentSave=local(),current=fingerprint(currentSave),staleBranch=olderBranchSnapshot(result);let effective=result;
    // A save response must never erase actions performed while that request was in flight.
-   if(staleBranch&&(result.upkeepAdjustment||result.repairAdjustment)){await recoverConflict(g);return{ok:false,conflict:true};}
+   if(staleBranch&&(result.upkeepAdjustment||result.repairAdjustment||credit)){await recoverConflict(g);return{ok:false,conflict:true};}
    if(estateReplay){if(!await apply(result.save,result,g,{reason:'court-estate-authority',backup:true,backupRuntime:true}))return{ok:false};branchCorrectionPending=null;}
    else if(staleBranch)branchCorrectionPending=save;
    else if(current===sent&&canonical!==current){if(!await apply(result.save,result,g,{reason:'canonical',backup:false}))return{ok:false};branchCorrectionPending=null;}
    else if(result.upkeepAdjustment){
-    const corrected=mergeUpkeepCorrection(save,result,currentSave,journal);
+    const corrected=mergeUpkeepCorrection(save,correction,currentSave,journal);
     if(corrected.conflict){if(!await apply(result.save,result,g,{reason:'upkeep-conflict',backup:true,backupRuntime:true}))return{ok:false};}
-    else{const condition=mergeCastleDurabilityCorrection(save,result.save,corrected.save),repair=mergeRepairCorrection(save,result,condition.save);effective=corrected.snapshot;if(condition.conflict||repair.conflict){if(!await apply(result.save,result,g,{reason:'repair-conflict',backup:true,backupRuntime:true}))return{ok:false};effective=result;}else if((corrected.changed||condition.changed||repair.changed)&&!await apply(repair.save,effective,g,{reason:'upkeep-canonical',backup:false}))return{ok:false};}
+    else{const condition=mergeCastleDurabilityCorrection(save,correction.save,corrected.save),repair=mergeRepairCorrection(save,correction,condition.save),credited=mergeProductionCredit(save,result,repair.save||condition.save,newCredit);effective={...corrected.snapshot,save:result.save};if(condition.conflict||repair.conflict||credited.conflict){if(!await apply(result.save,result,g,{reason:'repair-conflict',backup:true,backupRuntime:true}))return{ok:false};effective=result;}else if((corrected.changed||condition.changed||repair.changed||credited.changed)&&!await apply(credited.save,effective,g,{reason:'upkeep-canonical',backup:false}))return{ok:false};}
     branchCorrectionPending=null;
    }
    else{
-    const corrected=mergeBranchCorrection(save,result.save,currentSave),monthly=mergeMonthlyUpkeep(save,result.save,corrected.changed?corrected.save:currentSave),condition=mergeCastleDurabilityCorrection(save,result.save,monthly.save),repair=mergeRepairCorrection(save,result,condition.save),preserved=repair.save||condition.save,home=result.staffBase?.personalHome;
+    const corrected=mergeBranchCorrection(save,correction.save,currentSave),monthly=mergeMonthlyUpkeep(save,correction.save,corrected.changed?corrected.save:currentSave),condition=mergeCastleDurabilityCorrection(save,correction.save,monthly.save),repair=mergeRepairCorrection(save,correction,condition.save),credited=mergeProductionCredit(save,result,repair.save||condition.save,newCredit),preserved=credited.save,home=result.staffBase?.personalHome;
     // The server may have needed no reduction while a later local governor
     // change did. Its old personal-home backup must not replenish that loss.
     if(home&&journal?.current&&!journal.overflow&&save.state.walking?.campaignId===preserved.state.walking?.campaignId&&save.state.clan===preserved.state.clan&&journal.records.some(record=>(record.before.castles[home]||0)>(record.after.castles[home]||0)))effective=staffSnapshotWithTroops(result,preserved.state);
-    branchCorrectionPending=corrected.pending?save:null;if(condition.conflict||repair.conflict){if(!await apply(result.save,result,g,{reason:'repair-conflict',backup:true,backupRuntime:true}))return{ok:false};branchCorrectionPending=null;effective=result;}else if((corrected.changed||monthly.changed||condition.changed||repair.changed)&&!await apply(preserved,effective,g,{reason:repair.changed?'repair-canonical':corrected.changed?'branch-canonical':monthly.changed?'upkeep-month':'durability-canonical',backup:false}))return{ok:false};
+    branchCorrectionPending=corrected.pending?save:null;if(condition.conflict||repair.conflict||credited.conflict){if(!await apply(result.save,result,g,{reason:'repair-conflict',backup:true,backupRuntime:true}))return{ok:false};branchCorrectionPending=null;effective=result;}else if((corrected.changed||monthly.changed||condition.changed||repair.changed||credited.changed)&&!await apply(preserved,effective,g,{reason:repair.changed?'repair-canonical':corrected.changed?'branch-canonical':monthly.changed?'upkeep-month':condition.changed?'durability-canonical':'production-credit',backup:false}))return{ok:false};
    }
    if(!valid(g))return{ok:false};
+   if(credit){productionCredits.add(credit.id);if(productionCredits.size>128)productionCredits.delete(productionCredits.values().next().value);}
    const reward=String(result.user?.id)===String(session.id)?mergePermanentRewards(save,result,local()):null;
    if(reward?.changed&&!await apply(reward.save,effective,g,{reason:reward.reason,backup:false}))return{ok:false};
    applyCourtEstateProjection(effective,g);applyMaintenanceAuthority(effective,g);applyBranchAuthority(effective,g);observeResidency(effective);if(effective.clock)global.SengokuWorldClock?.accept(effective.clock);applyStaffBase(effective,g);revision=result.revision;ack=canonical;const latest=localSnapshot();dirty=latest.key!==ack;initialized=true;attempt=null;checkpoint(latest);status.updatedAt=result.updatedAt||null;lease(result);access();if(dirty&&!suspended)scheduleSave();return{ok:true};
@@ -587,7 +618,7 @@ function create(options={}){
   if(!hidden()){presence(true);schedulePresence();return refresh();}access();return Promise.resolve({ok:false,hidden:true});
  }
  function stop({pending=false}={}){
-  checkpoint();const previous=banned?null:session;generation++;pollHolds.clear();session=null;clearTimers();queue=Promise.resolve();refreshPending=null;initialized=false;applying=false;dirty=false;ack='';revision=0;leaseDeadline=0;banned=false;banMessage='';accessRefreshPending=false;branchAuthoritySnapshot=null;branchCorrectionPending=null;maintenanceAuthoritySnapshot=null;courtEstateProjectionSnapshot=null;
+  checkpoint();const previous=banned?null:session;generation++;pollHolds.clear();productionCredits.clear();session=null;clearTimers();queue=Promise.resolve();refreshPending=null;initialized=false;applying=false;dirty=false;ack='';revision=0;leaseDeadline=0;banned=false;banMessage='';accessRefreshPending=false;branchAuthoritySnapshot=null;branchCorrectionPending=null;maintenanceAuthoritySnapshot=null;courtEstateProjectionSnapshot=null;
   expulsion=null;emit({linked:pending,ready:!pending,writable:!pending,reason:pending?'initializing':'local',message:pending?'領主と最新の保存を確認しています…':'',revision:0,updatedAt:null,leaseExpiresAt:null,writerDeviceName:null});roleAccess({},pending);
   if(previous){for(const [route,data]of [['/presence',{deviceId:device.id,deviceName:device.name,online:false}],['/sync/release',{deviceId:device.id}]]){try{Promise.resolve(previous.request(route,{method:'POST',data,background:true,keepalive:true})).catch(()=>{});}catch(_){}}}
  }

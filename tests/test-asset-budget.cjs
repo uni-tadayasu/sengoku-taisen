@@ -287,7 +287,11 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // bundles grow; no media, dependencies or build/minification changes.
 // Retain 207 raw / 694 gzip bytes of headroom for this measured correction.
 // These byte budgets do not establish device-specific loading latency.
-const rawBudget=4364000,gzipBudget=1184000;
+// v5.60.4 adds capped-production accounting, the five-asset Insei ledger and
+// receipt-aware sync merging. Measured against v5.60.3: +11,497 raw / +3,466
+// gzip bytes (0.26% / 0.29%); totals 4,375,290 / 1,186,772. No dependencies,
+// media or extra polling are added. Retain 710 raw / 228 gzip bytes of room.
+const rawBudget=4376000,gzipBudget=1187000;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
