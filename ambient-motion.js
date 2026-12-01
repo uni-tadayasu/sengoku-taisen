@@ -6,10 +6,12 @@
   if (!root || global.SengokuAmbientMotion) return;
 
   const marker = 'data-ambient-visible', limit = 256;
-  const shells = '.edition-mast,.edition-story,.edition-foot,.chronicle-rail,.chronicle-ledger,.modal-header,.social-header,.navigation-dialog-header,.progress-header';
-  const panels = '.panel,.town-panel,.court-panel,.covert-panel,.roaming-panel,.settings-group';
-  const candidates = shells + ',' + panels;
-  const excluded = 'svg,button,a,input,select,textarea,summary,.sg-map-marker,.hotspot,[data-layout-handle],.layout-resize-handle,[role="separator"],.loading-mon,.ui-motion-layer,.ambient-atmosphere';
+  const shells = '.edition-mast,.edition-story,.edition-foot,.chronicle-rail,.chronicle-ledger,.modal-header,.social-header,.navigation-dialog-header,.progress-header,.site-header,.site-footer,.folio-hero,.english-hero,.mast';
+  const panels = '.panel,.town-panel,.court-panel,.covert-panel,.roaming-panel,.settings-group,.article-section,.guide-quick,.share-journey,.share-support,.discovery-opening,.promotion-first-castle,.promotion-screens,.english-section,.premium-catalog,.player,.lost-layout';
+  const radars = 'span.facility-radar';
+  const candidates = shells + ',' + radars + ',' + panels;
+  const scanExcluded = 'svg,a,input,select,textarea,summary,.sg-map-marker,.hotspot,[data-layout-handle],.layout-resize-handle,[role="separator"],.loading-mon,.ui-motion-layer,.ambient-atmosphere';
+  const excluded = 'button,' + scanExcluded;
   const meaningfulClasses = new Set(Array.from((candidates + ',' + excluded).matchAll(/\.([\w-]+)/g), match => match[1]));
   const classKey = value => String(value || '').split(/\s+/).filter(name => meaningfulClasses.has(name)).sort().join(' ');
   const hidden = '[hidden],[inert],[aria-hidden="true"],dialog:not([open])';
@@ -37,7 +39,7 @@
   function connected(el) { return el?.isConnected && el.nodeType === 1; }
   function selectable(el) {
     return connected(el) && el.namespaceURI !== 'http://www.w3.org/2000/svg' &&
-      el.matches(candidates) && !el.closest(excluded);
+      el.matches(candidates) && !el.closest(el.matches(radars) ? scanExcluded : excluded);
   }
   function eligible(el, dialog) {
     return selectable(el) && !el.closest(hidden) &&
@@ -48,7 +50,7 @@
   function untrack(el) {
     intersections?.unobserve(el); tracked.delete(el); visible.delete(el); active.delete(el); unmark(el);
   }
-  function bucket(el) { return el.matches(shells) ? 0 : 1; }
+  function bucket(el) { return el.matches(shells) ? 0 : el.matches(radars) ? 1 : 2; }
   function register(el) {
     if (tracked.has(el) || !selectable(el)) return;
     if (tracked.size >= limit) { saturated = true; return; }
@@ -56,7 +58,7 @@
     intersections.observe(el);
   }
   function discover(host) {
-    if (!connected(host) || host === atmosphere || host.closest(excluded)) return;
+    if (!connected(host) || host === atmosphere || host.closest(scanExcluded)) return;
     register(host);
     for (const el of host.querySelectorAll(candidates)) register(el);
   }
@@ -64,10 +66,11 @@
     if (!disposed && running && !timer) timer = global.setTimeout(flush, 90);
   }
   function reconcile() {
-    const buckets = [[], []], dialogs = doc.querySelectorAll('dialog[open]');
+    const buckets = [[], [], []], dialogs = doc.querySelectorAll('dialog[open]');
     const dialog = doc.activeElement?.closest?.('dialog[open]') || dialogs[dialogs.length - 1];
     const cap = coarse?.matches ? 4 : 8;
-    // Only panel backgrounds participate; buttons, inputs and portraits do not.
+    // Shell inlays and radar spans share one budget. The radar has priority
+    // over its enclosing panel; buttons, inputs and portraits never animate.
     // Viewport changes only need to reconsider the intersecting subset.
     for (const el of visible) {
       if (eligible(el, dialog)) buckets[tracked.get(el).bucket].push(el);
@@ -134,7 +137,7 @@
         if (name === 'data-layout-handle' || name === 'role') { pending.add(target); prune = true; }
         work = true;
       } else {
-        if (record.target.closest?.(excluded)) continue;
+        if (record.target.closest?.(scanExcluded)) continue;
         for (const node of record.addedNodes) if (node.nodeType === 1 && node !== atmosphere) { pending.add(node); work = true; }
         if (Array.from(record.removedNodes).some(node => node.nodeType === 1 && node !== atmosphere)) { prune = true; work = true; }
       }
@@ -156,7 +159,15 @@
     if (!atmosphere?.isConnected) {
       atmosphere = doc.createElement('div'); atmosphere.className = 'ambient-atmosphere';
       atmosphere.setAttribute('aria-hidden', 'true'); atmosphere.setAttribute('inert', '');
-      atmosphere.inert = true; doc.body.append(atmosphere);
+      atmosphere.inert = true;
+      // Three small light packets move over the stationary network tile. Keep
+      // them in the decorative stage so live DOM updates never touch controls.
+      for (const edge of ['east', 'west', 'north']) {
+        const packet = doc.createElement('span');
+        packet.className = 'ambient-packet ambient-packet-' + edge;
+        atmosphere.append(packet);
+      }
+      doc.body.append(atmosphere);
     }
     root.setAttribute('data-ambient-running', 'true');
     // Older browsers keep the ambient backdrop without polling UI geometry.

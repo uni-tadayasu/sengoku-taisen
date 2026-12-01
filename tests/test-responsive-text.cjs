@@ -60,7 +60,9 @@ let count = 0;
 function test(name, run) { run(); count++; console.log('PASS ' + name); }
 
 test('content corrections load after every legacy game layout and compile cleanly', () => {
-  assert.deepEqual(manifest['game-layout.bundle.css'].slice(-4), ['responsive-text.css', 'tablet-layout.css', 'tablet-landscape.css', 'territory-owners.css']);
+  // Preserve the clipping fixes in order; the reviewed network/radar layouts
+  // follow them so their responsive fit rules also reach the shipped entry.
+  assert.deepEqual(manifest['game-layout.bundle.css'].slice(-6), ['responsive-text.css', 'tablet-layout.css', 'tablet-landscape.css', 'territory-owners.css', 'network-shell.css', 'facility-radar.css']);
   const result = transformSync(css, { loader: 'css', minify: true, target: ['es2020'] });
   assert.equal(result.warnings.length, 0);
   assert(result.code.includes('overflow-wrap:anywhere'));

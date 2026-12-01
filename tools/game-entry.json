@@ -101,7 +101,9 @@
     "responsive-text.css",
     "tablet-layout.css",
     "tablet-landscape.css",
-    "territory-owners.css"
+    "territory-owners.css",
+    "network-shell.css",
+    "facility-radar.css"
   ],
   "game-preferences.bundle.js": [
     "viewport-lock.js",
@@ -166,6 +168,7 @@
   "game-interface.bundle.js": [
     "live-dom.js",
     "deputy-officer.js",
+    "facility-radar.js",
     "app.js",
     "hints-ui.js",
     "scroll-top.js",
@@ -197,6 +200,7 @@
     "ambient-motion.js",
     "image-protect.js",
     "navigation-ui.js",
-    "ui-sounds.js"
+    "ui-sounds.js",
+    "network-ui.js"
   ]
 }
