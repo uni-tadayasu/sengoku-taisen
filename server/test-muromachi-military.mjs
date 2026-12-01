@@ -71,7 +71,7 @@ try{
   h.beforeBatch=items=>{
    if(!items.some(item=>item.sql.startsWith('INSERT INTO muromachi_military_requests')))return;h.beforeBatch=null;
    for(const item of items){maxBindings=Math.max(maxBindings,item.params.length);assert(item.params.length<=100);statements.set(item.sql,item.params);}
-   if(conflict==='target-revision')h.sql.prepare('INSERT INTO muromachi_military_officers VALUES(?,0,1,?,?,NULL,?)').run(target.user.id,emperor.user.id,body.termId,h.now);
+   if(conflict==='target-revision')h.sql.prepare('INSERT INTO muromachi_military_officers(user_id,active,revision,appointed_by,appointed_term,appointed_at,updated_at) VALUES(?,0,1,?,?,NULL,?)').run(target.user.id,emperor.user.id,body.termId,h.now);
    if(conflict==='sovereign-term')h.sql.prepare('UPDATE secondary_operator_state SET term_id=? WHERE id=1').run(crypto.randomUUID());
    if(conflict==='target-ban')h.sql.prepare('INSERT INTO player_bans(user_id,active,revision,reason,banned_by,banned_at,updated_at) VALUES(?,1,1,?,?,?,?)').run(target.user.id,'試験',admin.user.id,h.now,h.now);
    if(conflict==='batch-failure')items.push(h.db.prepare('UPDATE military_missing_test_table SET n=1'));

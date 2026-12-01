@@ -296,7 +296,11 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // Measured against v5.60.4: +32,341 raw / +7,566 gzip bytes (0.74% / 0.64%);
 // totals 4,407,631 / 1,194,338. No media, dependencies or polling are added.
 // Retain 369 raw / 662 gzip bytes of room for this measured feature addition.
-const rawBudget=4408000,gzipBudget=1195000;
+// v5.60.6 adds five military ranks, confirmed promotion/demotion and current
+// rank badges. Measured: 4,416,946 raw / 1,197,236 gzip bytes, +9,315 / +2,898
+// against v5.60.5 (0.21% / 0.24%). No media, dependencies or polling added.
+// Keep under 1 KB of explicit headroom; this is not a latency measurement.
+const rawBudget=4417500,gzipBudget=1198000;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');

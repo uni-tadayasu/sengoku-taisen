@@ -3,7 +3,7 @@ import {harness} from './test-support.mjs';
 import {GAME_OFFICERS} from './game-runtime.js';
 
 const officerNames=new Map(GAME_OFFICERS.map(officer=>[officer.id,officer.name]));
-const profileKeys=['id','name','clan','guildId','guildName','guildRole','avatarVersion','evaluation','courtOffice','courtLineage','courtRelations','isMilitaryOfficer','militaryTitle','militaryStrengthMultiplier','militaryRevision','appearance','commander','cityHonors','homeCastleId','homeCastleName','homeCastleOwnerId','homeCastleAppearance'].sort();
+const profileKeys=['id','name','clan','guildId','guildName','guildRole','avatarVersion','evaluation','courtOffice','courtLineage','courtRelations','isMilitaryOfficer','militaryTitle','militaryRank','militaryRankName','militaryRankLevel','militaryStrengthMultiplier','militaryRevision','appearance','commander','cityHonors','homeCastleId','homeCastleName','homeCastleOwnerId','homeCastleAppearance'].sort();
 const publicCommander=(officerId,rank)=>({officerId,name:officerNames.get(officerId),rank});
 let passed=0;
 async function scenario(name,run){
@@ -17,6 +17,7 @@ async function readProfile(h,id,viewer){
   assert.equal(typeof data.player.isMilitaryOfficer,'boolean');
   assert.equal(data.player.militaryTitle,data.player.isMilitaryOfficer?'武官':null);
   assert.equal(data.player.militaryStrengthMultiplier,data.player.isMilitaryOfficer?1.5:1);
+  if(!data.player.isMilitaryOfficer){assert.equal(data.player.militaryRank,null);assert.equal(data.player.militaryRankName,null);assert.equal(data.player.militaryRankLevel,0);}
   assert(Number.isSafeInteger(data.player.militaryRevision)&&data.player.militaryRevision>=0);
   const appearance=data.player.appearance;
   assert.deepEqual(Object.keys(appearance).sort(),['badge','nameplate','ownedProducts','town']);

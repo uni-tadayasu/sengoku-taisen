@@ -9,10 +9,10 @@ function fn(name){const start=app.indexOf('  function '+name+'('),line=app.index
 function militaryHarness(active=false,revision=0){
  const h=harness();h.server.military={isMilitaryOfficer:active,militaryRevision:revision};
  vm.runInContext(fn('resolveMilitaryProfile'),h.c);h.bridge.resolveMilitaryProfile=h.c.resolveMilitaryProfile;
- const original=h.bridge.getRoleAccess;h.bridge.getRoleAccess=()=>({...original(),isMilitaryOfficer:h.c.game.isMilitaryOfficer,playerId:h.c.setRoleAccess.militaryProfile?.id||'',militaryRevision:h.c.setRoleAccess.militaryProfile?.militaryRevision||0});
+ const original=h.bridge.getRoleAccess;h.bridge.getRoleAccess=()=>({...original(),isMilitaryOfficer:h.c.game.isMilitaryOfficer,playerId:h.c.setRoleAccess.militaryProfile?.id||'',militaryRevision:h.c.setRoleAccess.militaryProfile?.militaryRevision||0,militaryRank:h.c.setRoleAccess.militaryProfile?.militaryRank||null,militaryRankName:h.c.setRoleAccess.militaryProfile?.militaryRankName||null,militaryRankLevel:h.c.setRoleAccess.militaryProfile?.militaryRankLevel||0});
  h.server.hook=(_call,result)=>result.user?{...result,user:{...result.user,...h.server.military}}:result;
  const snapshot=h.snapshot;h.snapshot=()=>{const result=snapshot();result.user={...result.user,...h.server.military};return result;};
- h.privateRole=(active,revision,id='court-player-a')=>h.c.setRoleAccess({source:'social',playerId:id,isMilitaryOfficer:active,militaryRevision:revision});
+ h.privateRole=(active,revision,id='court-player-a',militaryRank)=>h.c.setRoleAccess({source:'social',playerId:id,isMilitaryOfficer:active,militaryRevision:revision,militaryRank});
  return h;
 }
 function socialHarness(){
@@ -31,6 +31,39 @@ function socialHarness(){
 const player=(active,revision,id='military-self')=>({id,name:'検証領主',clan:'織田家',isMilitaryOfficer:active,militaryRevision:revision,isAdmin:false,isStaff:false,isDeputy:false,isSecondaryOperator:false});
 let count=0;async function test(name,run){await run();count++;console.log('PASS '+name);}
 (async()=>{
+ await test('all five private ranks reach runtime metadata without changing saves or the fixed combat multiplier',async()=>{
+  const h=militaryHarness();try{
+   await h.start();const saved=h.storage.getItem('save'),game=h.c.game,state=JSON.stringify(game.state),epoch=h.c.roleEpoch;
+   const ranks=[['konoe_shoso','近衛将曹'],['konoe_shogen','近衛将監'],['konoe_shosho','近衛少将'],['konoe_chujo','近衛中将'],['konoe_taisho','近衛大将']];
+   for(const [i,[militaryRank,name]]of ranks.entries()){
+    h.server.military={isMilitaryOfficer:true,militaryRevision:i+1,militaryRank};await h.sync.refresh();
+    assert.equal(h.bridge.getRoleAccess().militaryRank,militaryRank);assert.equal(h.bridge.getRoleAccess().militaryRankName,name);assert.equal(h.bridge.getRoleAccess().militaryRankLevel,i+1);assert.equal(game.militaryStrengthMultiplier(),1.5);
+   }
+   assert.strictEqual(h.c.game,game);assert.equal(JSON.stringify(game.state),state);assert.equal(h.storage.getItem('save'),saved);assert.equal(h.c.roleEpoch,epoch+1,'Rank-only updates do not restart gameplay authority or strategies');
+   h.server.military={isMilitaryOfficer:false,militaryRevision:6,militaryRank:null};await h.sync.refresh();assert.equal(h.bridge.getRoleAccess().militaryRank,null);assert.equal(game.militaryStrengthMultiplier(),1);
+  }finally{h.sync.stop();}
+ });
+ await test('delayed cloud rank and a newer complete save cannot reverse a confirmed promotion or demotion',async()=>{
+  const h=militaryHarness(true,3);try{
+   h.server.military.militaryRank='konoe_shosho';await h.start();const gate=deferred();let held=false;
+   h.server.hook=async(call,result)=>{const reply=result.user?{...result,user:{...result.user,...h.server.military}}:result;if(call.route.startsWith('/sync?')&&!held){held=true;await gate.promise;}return reply;};
+   const pending=h.sync.refresh();await until(()=>held);h.privateRole(true,4,'court-player-a','konoe_taisho');gate.resolve();await pending;assert.equal(h.bridge.getRoleAccess().militaryRank,'konoe_taisho');
+   h.privateRole(true,5,'court-player-a','konoe_shogen');const old=h.snapshot();old.revision++;old.save.state.resources.gold+=3;assert((await h.sync.acceptSnapshot(old)).ok);assert.equal(h.bridge.getRoleAccess().militaryRank,'konoe_shogen');assert.equal(h.c.game.militaryStrengthMultiplier(),1.5);
+  }finally{h.sync.stop();}
+ });
+ await test('legacy rank enrichment is one-way and same revision cannot replace a known rank or dismissal',async()=>{
+  const h=militaryHarness(true,1);try{
+   await h.start();assert.equal(h.bridge.getRoleAccess().militaryRank,'konoe_shoso');
+   h.privateRole(true,1,'court-player-a','konoe_chujo');assert.equal(h.bridge.getRoleAccess().militaryRank,'konoe_chujo');
+   h.privateRole(true,1);h.privateRole(true,1,'court-player-a','konoe_taisho');h.privateRole(true,1,'court-player-a','<img onerror=alert(1)>');assert.equal(h.bridge.getRoleAccess().militaryRank,'konoe_chujo');
+   h.privateRole(false,1);h.privateRole(true,1,'court-player-a','konoe_taisho');assert.equal(h.bridge.getRoleAccess().militaryRank,null);
+  }finally{h.sync.stop();}
+ });
+ await test('social profile and event metadata retain the latest rank despite an older /me response',async()=>{
+  const h=socialHarness(),prior={...player(true,7),militaryRank:'konoe_shogen'},latest={...player(true,8),militaryRank:'konoe_taisho'};h.t.acceptUser(prior);
+  const gate=deferred();h.respond(()=>gate.promise);const pending=h.t.loadMe();await until(()=>h.requests.length===1);h.t.acceptUser(latest);gate.resolve({ok:true,user:prior,friends:[],requests:[]});await pending;
+  assert.equal(h.t.s.user.militaryRank,'konoe_taisho');assert.equal(h.roles.at(-1).militaryRank,'konoe_taisho');assert.equal(h.t.getEventContext().user.militaryRankName,'近衛大将');assert.equal(h.storage.size,0);
+ });
  await test('private military grants and dismissals reach the engine at unchanged save revisions',async()=>{
   const h=militaryHarness();try{
    await h.start();const original=h.c.game,stored=h.storage.getItem('save'),state=JSON.stringify(original.state);

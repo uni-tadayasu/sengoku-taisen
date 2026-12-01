@@ -2,6 +2,7 @@
 // account, staff-term and appointment guards. Military office labels are
 // supplemental presentation and never grant management permissions.
 import {COURT_OFFICES} from './court-offices.js';
+import {militaryRankFields} from './military-ranks.js';
 import {publicCourtLineage} from './court-lineage.js';
 import {shogunateServiceAllowedSql} from './shogunate-independence.js';
 const statement=(db,sql,...args)=>db.prepare(sql).bind(...args);
@@ -48,6 +49,7 @@ export async function resolvePublicCourtOffices(db,payload,now=Date.now()){
   queries.push(statement(db,`/* public-court-office */ SELECT u.id,
    COALESCE((SELECT mm.active FROM muromachi_military_officers mm WHERE mm.user_id=u.id),0) AS military_active,
    COALESCE((SELECT mm.revision FROM muromachi_military_officers mm WHERE mm.user_id=u.id),0) AS military_revision,
+   (SELECT mm.rank_id FROM muromachi_military_officers mm WHERE mm.user_id=u.id AND mm.active=1) AS military_rank,
    cl.house_id AS court_house_id,cl.original_clan AS court_original_clan,cl.imperial_house_name,
    EXISTS(SELECT 1 FROM court_retirement_history cr WHERE cr.actor_id=u.id) AS imperial_heritage,
    EXISTS(SELECT 1 FROM secondary_operator_state so WHERE so.user_id=u.id) AS is_secondary_operator,
@@ -82,7 +84,7 @@ export async function resolvePublicCourtOffices(db,payload,now=Date.now()){
   // Every public participant uses the same current family as their profile.
   // Read it beside the office so lists, chat and field labels agree without
   // rewriting the original gameplay clan or adding one query per player.
-  military.set(row.id,{isMilitaryOfficer:!!row.military_active,militaryTitle:row.military_active?'武官':null,militaryStrengthMultiplier:row.military_active?1.5:1,militaryRevision:Number(row.military_revision||0)});
+  military.set(row.id,{isMilitaryOfficer:!!row.military_active,militaryTitle:row.military_active?'武官':null,...militaryRankFields(row.military_active,row.military_rank),militaryStrengthMultiplier:row.military_active?1.5:1,militaryRevision:Number(row.military_revision||0)});
   lineages.set(row.id,publicCourtLineage({...row,is_admin:row.chancellor,is_staff:row.official,court_retained_term:row.retained_member}));
   if(row.chancellor)offices.set(row.id,{title:'太政大臣',kind:'chancellor'});
   else if(row.official&&row.emperor)offices.set(row.id,{title:'天皇',kind:'emperor'});
@@ -106,7 +108,7 @@ export async function resolvePublicCourtOffices(db,payload,now=Date.now()){
   const office=offices.get(ref.id),lineage=lineages.get(ref.id),lineageKey=ref.key==='courtOffice'?'courtLineage':ref.key.replace(/CourtOffice$/,'CourtLineage');
   ref.value[ref.key]=office?{...office,...(office.appointedOffice?{appointedOffice:{...office.appointedOffice}}:{}),...(office.vassalOffice?{vassalOffice:{...office.vassalOffice}}:{})}:null;
   ref.value[lineageKey]=lineage?{...lineage}:null;
-  const militaryRole=military.get(ref.id)||{isMilitaryOfficer:false,militaryTitle:null,militaryStrengthMultiplier:1,militaryRevision:0};
+  const militaryRole=military.get(ref.id)||{isMilitaryOfficer:false,militaryTitle:null,...militaryRankFields(false,null),militaryStrengthMultiplier:1,militaryRevision:0};
   if(ref.key==='courtOffice')Object.assign(ref.value,militaryRole);
   else{const prefix=ref.key.replace(/CourtOffice$/,'');for(const [key,value]of Object.entries(militaryRole))ref.value[prefix+key[0].toUpperCase()+key.slice(1)]=value;}
  }
