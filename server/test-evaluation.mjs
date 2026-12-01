@@ -11,7 +11,7 @@ const saved=(h,p)=>JSON.parse(row(h,p).save_json);
 const evaluate=state=>E.publicEvaluation(state,{officers});
 const zero=evaluate(null);
 const ordinaryCrest={id:'castle_lord',cityName:'一般拠点',title:'城主の紋章'};
-const ordinaryMilitary={isMilitaryOfficer:false,militaryRevision:0,militaryStrengthMultiplier:1,militaryTitle:null};
+const ordinaryMilitary={isMilitaryOfficer:false,militaryRevision:0,militaryStrengthMultiplier:1,militaryTitle:null,militaryRank:null,militaryRankName:null,militaryRankLevel:0};
 const json=value=>JSON.parse(JSON.stringify(value));
 function gameplay(h){return createHash('sha256').update(JSON.stringify(['player_saves','staff_campaign_backups','staff_base','field_battles','field_requests','cycle_receipts'].map(table=>h.sql.prepare('SELECT * FROM '+table+' ORDER BY 1').all()))).digest('hex');}
 async function scope(name,run){const h=harness();try{await run(h);checks.push(name);console.log('PASS '+name);}finally{calls+=h.calls;h.close();}}
