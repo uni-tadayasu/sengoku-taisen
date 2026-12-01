@@ -80,7 +80,14 @@ async function change(ctx){
     WHERE ${commitGuard}
     ON CONFLICT(actor_id,request_id) DO NOTHING RETURNING request_id`,user.id,requestId,targetId,body.action,digest,nonce,JSON.stringify(receipt),now,targetId,body.expectedRevision,state.user_id||'',row?.revision||0,...actorRole.args,...targetRole.args,...journey.branches.guard.args,...cpuLosses.guard.args,clock.revision,...(appoint?[targetId,targetId,targetId,targetId]:[]),targetId,targetId),
     ...cpuLosses.statements(GATE,gateArgs),
+    // Settle the last interval under the departing 上皇's exact old term before
+    // clearing that authority; the normal save trigger intentionally cannot
+    // observe an already-dismissed holder.
+    ...(!appoint&&journey.resolvedElapsedMs>(raw?.state.worldClock?.elapsedMs??Infinity)?[S(db,`INSERT INTO muromachi_production_segments(source_id,term_id,source_revision,before_json,through_elapsed_ms,created_at)
+      SELECT ?,?,?,?,?,? WHERE ${GATE} AND NOT EXISTS(SELECT 1 FROM player_bans WHERE user_id=? AND active=1)
+      ON CONFLICT(source_id,term_id,source_revision) DO NOTHING`,targetId,state.term_id,Number(row.revision)+1,row.save_json,journey.resolvedElapsedMs,now,...gateArgs,targetId)]:[]),
     S(db,`UPDATE secondary_operator_state SET user_id=?,term_id=?,revision=revision+1,appointed_by=?,appointed_at=?,updated_at=? WHERE id=1 AND ${GATE}`,appoint?targetId:null,appoint?nonce:null,appoint?user.id:null,appoint?now:null,now,...gateArgs),
+    ...(appoint?[S(db,`INSERT INTO muromachi_production_state(source_id,term_id,processed_elapsed_ms,updated_at) SELECT ?,?,?,? WHERE ${GATE} ON CONFLICT(source_id,term_id) DO NOTHING`,targetId,nonce,clock.elapsedMs,now,...gateArgs)]:[]),
     ...(appoint?[S(db,`INSERT INTO secondary_campaign_backups(user_id,term_id,original_home,save_json,active,updated_at) SELECT ?,?,?,?,1,? WHERE ${GATE} ON CONFLICT(user_id) DO UPDATE SET term_id=excluded.term_id,original_home=excluded.original_home,save_json=excluded.save_json,active=1,updated_at=excluded.updated_at`,targetId,nonce,originalHome,JSON.stringify(normalized),now,...gateArgs)]:[S(db,`UPDATE secondary_campaign_backups SET active=0,updated_at=? WHERE user_id=? AND ${GATE}`,now,targetId,...gateArgs)]),
     S(db,`UPDATE castle_seats SET lord_user_id=NULL,lord_epoch=lord_epoch+1,revision=revision+1 WHERE lord_user_id=? AND ${GATE}`,targetId,...gateArgs),
     S(db,`DELETE FROM castle_residents WHERE user_id=? AND ${GATE}`,targetId,...gateArgs),

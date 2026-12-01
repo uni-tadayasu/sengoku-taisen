@@ -324,6 +324,50 @@
   // The displayed domestic ledger is a local runtime choice, never a saved role or home.
   const DOMESTIC_BASE=new WeakMap();
   const UPKEEP_TRACKS=new WeakMap(),MAX_UPKEEP_TRACKS=128;
+  // A trusted server replay may observe production that cannot enter a full
+  // depot. This transient collector is never loaded from or exported in saves.
+  const PRODUCTION_OVERFLOW=new WeakMap();
+  // Local evidence can only reduce the independently replayed server grant.
+  // Its runtime epoch is never restored from an imported save or a title flag.
+  const PRODUCTION_EVIDENCE=new WeakMap(),PRODUCTION_EVIDENCE_DISABLED=new WeakSet();
+  const emptyProductionOverflow=()=>Object.fromEntries(GIFT_FIELDS.map(key=>[key,0]));
+  function productionEvidenceFor(game){
+    if(PRODUCTION_EVIDENCE_DISABLED.has(game)||!game.isSecondaryOperator){PRODUCTION_EVIDENCE.delete(game);return null;}
+    const clock=game.state?.worldClock,campaignId=game.state?.walking?.campaignId;
+    if(typeof clock?.id!=='string'||!clock.id||!Number.isSafeInteger(clock.elapsedMs)||clock.elapsedMs<0||typeof campaignId!=='string'||!campaignId)return null;
+    let evidence=PRODUCTION_EVIDENCE.get(game);
+    if(!evidence||evidence.clockId!==clock.id||evidence.campaignId!==campaignId||clock.elapsedMs<evidence.fromElapsedMs){
+      evidence={version:1,id:newWalkingCampaign(),clockId:clock.id,campaignId,fromElapsedMs:clock.elapsedMs,amounts:emptyProductionOverflow(),remainders:emptyProductionOverflow()};PRODUCTION_EVIDENCE.set(game,evidence);
+    }
+    return evidence;
+  }
+  function exportProductionEvidence(game){
+    const evidence=productionEvidenceFor(game);
+    return evidence?{...evidence,throughElapsedMs:game.state.worldClock.elapsedMs,amounts:{...evidence.amounts},remainders:{...evidence.remainders}}:null;
+  }
+  function createProductionOverflow(options){
+    if(options?.collect!==true)return null;
+    const initial=options.initialRemainders??{};
+    if(!initial||typeof initial!=='object'||Array.isArray(initial)||Object.keys(initial).some(key=>!GIFT_FIELDS.includes(key)))throw new Error('生産還元の端数を確認できません。');
+    const remainders=emptyProductionOverflow();
+    for(const key of GIFT_FIELDS){const value=initial[key]??0;if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>=1)throw new Error('生産還元の端数を確認できません。');remainders[key]=value;}
+    return{amounts:emptyProductionOverflow(),remainders};
+  }
+  function collectProductionOverflow(game,key,amount){
+    if(!game.isSecondaryOperator||!(amount>0))return;
+    const ledger=PRODUCTION_OVERFLOW.get(game),evidence=productionEvidenceFor(game);
+    // A recipient's stock and pending delivery share the same one-depot cap.
+    // Saturating this one replay also bounds unlimited residence production.
+    if(ledger)addProductionOverflow(ledger,key,amount,ASSET_CAP);
+    // Evidence is cumulative across autosaves, so its counter must not stop
+    // at one depot. Returning evidence never drains or restarts this epoch.
+    if(evidence)addProductionOverflow(evidence,key,amount,Number.MAX_SAFE_INTEGER);
+  }
+  function addProductionOverflow(ledger,key,amount,limit){
+    const bounded=Math.min(limit,amount),whole=Math.floor(bounded),fraction=ledger.remainders[key]+(bounded-whole),carry=Math.floor(fraction+1e-9);
+    ledger.amounts[key]=Math.min(limit,ledger.amounts[key]+whole+carry);
+    ledger.remainders[key]=Math.max(0,fraction-carry);
+  }
   const MAX_HOME_DEFENSE_LOSSES=256;
   const WORLD_CALENDAR=Object.freeze({startYear:1560,yearsPerCycle:56,monthsPerCycle:672,secondsPerMonth:60});
   // Regional conquest is shared by players and the authoritative server.
@@ -924,6 +968,8 @@
   class SengokuEngine {
     constructor(options={}) {
       ADMIN_ACCESS.set(this,options.isAdmin===true);STAFF_ACCESS.set(this,options.isStaff===true);DEPUTY_ACCESS.set(this,options.isDeputy===true);SENTO_ACCESS.set(this,options.isSento===true);SECONDARY_ACCESS.set(this,options.isSecondaryOperator===true);COURT_PROTECTION.set(this,options.isCourtProtected===true);COURT_ACCESS.set(this,options.isCourtEmperor===true&&options.isStaff===true&&options.isAdmin!==true);REGENT_ACCESS.set(this,options.isCourtRegent===true&&options.isAdmin!==true&&!this.isCourtEmperor);
+      const productionOverflow=createProductionOverflow(options.productionOverflow);if(productionOverflow)PRODUCTION_OVERFLOW.set(this,productionOverflow);
+      if(options.productionEvidence===false)PRODUCTION_EVIDENCE_DISABLED.add(this);
       this.roster = options.officers || root.SENGOKU_OFFICERS || [];
       this.officerMap = Object.assign(Object.create(null),Object.fromEntries(this.roster.map(o=>[o.id,o])));
       if(!this.isAdmin&&!this.isStaff&&options.clan===ADMIN_ASSETS.clanName)throw new Error('德川家は運営・スタッフ専用です。通常の徳川家は選択できます。');
@@ -1344,7 +1390,7 @@
     }
     setRoleAccess({isAdmin=false,isStaff=false,isDeputy=false,isSento=false,isSecondaryOperator=false}={},options={}){
       if(typeof isAdmin!=='boolean'||typeof isStaff!=='boolean'||typeof isDeputy!=='boolean'||typeof isSento!=='boolean'||typeof isSecondaryOperator!=='boolean')return fail('役職の認証状態が正しくありません。');
-      const wasSento=this.isSento,wasSecondary=this.isSecondaryOperator,changed=this.isSecondaryOperator!==(!isAdmin&&isSecondaryOperator)||this.isAdmin!==isAdmin||this.isSento!==(!isAdmin&&isSento)||this.isStaff!==(!isAdmin&&!isSento&&isStaff)||this.isDeputy!==(!isAdmin&&(isSento||!isStaff)&&isDeputy);if(changed){DOMESTIC_BASE.delete(this);COURT_ACCESS.set(this,false);REGENT_ACCESS.set(this,false);COURT_PROTECTION.set(this,false);BRANCH_AUTHORITY.delete(this);BRANCH_PARENT_LOSSES.delete(this);}if(this.isStaff&&(!isStaff||isAdmin||isSento))this._clearStaffProjection();STAFF_ACCESS.set(this,isStaff);DEPUTY_ACCESS.set(this,isDeputy);SENTO_ACCESS.set(this,isSento);SECONDARY_ACCESS.set(this,isSecondaryOperator);
+      const wasSento=this.isSento,wasSecondary=this.isSecondaryOperator,changed=this.isSecondaryOperator!==(!isAdmin&&isSecondaryOperator)||this.isAdmin!==isAdmin||this.isSento!==(!isAdmin&&isSento)||this.isStaff!==(!isAdmin&&!isSento&&isStaff)||this.isDeputy!==(!isAdmin&&(isSento||!isStaff)&&isDeputy);if(changed){DOMESTIC_BASE.delete(this);COURT_ACCESS.set(this,false);REGENT_ACCESS.set(this,false);COURT_PROTECTION.set(this,false);BRANCH_AUTHORITY.delete(this);BRANCH_PARENT_LOSSES.delete(this);}if(wasSecondary!==(!isAdmin&&isSecondaryOperator))PRODUCTION_EVIDENCE.delete(this);if(this.isStaff&&(!isStaff||isAdmin||isSento))this._clearStaffProjection();STAFF_ACCESS.set(this,isStaff);DEPUTY_ACCESS.set(this,isDeputy);SENTO_ACCESS.set(this,isSento);SECONDARY_ACCESS.set(this,isSecondaryOperator);
       if(wasSecondary&&!isSecondaryOperator)this._enforceMuromachiHome();
       if(wasSento&&!isSento)this._enforceSentoHome();
       const result=this._setAdminAccess(isAdmin,options),migrated=this._enforceStaffHome(),deputyMigrated=this._enforceDeputyHome(options.deputyReturnHome),sentoMigrated=this._enforceSentoHome(),muromachiMigrated=this._enforceMuromachiHome(),deputyRestored=this.isDeputy&&options.restoreAssets!==false?this.restoreDeputyAssets():null;if(!this.isStaff){this.state.command=Math.min(this.state.command,this.commandMax());this.state.governors=Object.fromEntries(Object.entries(this.state.governors).filter(([id])=>this.state.buildings[id]>0||this.state.sentoDevelopment?.buildings[id]>0||this.state.muromachiDevelopment?.buildings[id]>0));if(this.constructionChains()>this.constructionSlots())this.state.staffService={baseId:STAFF_BASE_ID};}this._updateCampaignOutcome();return {...result,isStaff:this.isStaff,isDeputy:this.isDeputy,isSento:this.isSento,isSecondaryOperator:this.isSecondaryOperator,deputyRestored,changed:changed||result.changed||migrated||deputyMigrated||sentoMigrated||muromachiMigrated||Boolean(deputyRestored?.changed)};
@@ -1936,6 +1982,11 @@
     _guard(){if(this.isStaff&&!STAFF_VIEW.get(this))return fail('京都御所の共同拠点を確認しています。');if(this.state.gameOver)return fail('本拠を失いました。新しい物語を始めてください。');if(!MARCH_CONTEXT.has(this)&&this.state.command<1)return fail('指示を使い切りました。1倍速では20秒ごとに1回復します。');return null;}
     _canPay(cost){return RESOURCES.every(k=>this.state.resources[k]>=(cost[k]||0));}
     _pay(cost){if(MARCH_CONTEXT.has(this))return;for(const k of RESOURCES)this.state.resources[k]=clamp(this.state.resources[k]-(cost[k]||0),0,ASSET_CAP);}
+    takeProductionOverflow(){
+      const ledger=PRODUCTION_OVERFLOW.get(this);
+      if(!ledger)return{amounts:emptyProductionOverflow(),remainders:emptyProductionOverflow()};
+      const result={amounts:{...ledger.amounts},remainders:{...ledger.remainders}};ledger.amounts=emptyProductionOverflow();return result;
+    }
     _gain(reward){const credited={};for(const k of GIFT_FIELDS){const holder=k==='magatama'?this.state:this.state.resources,before=holder[k];holder[k]=clamp(before+(reward[k]||0),0,ASSET_CAP);credited[k]=Math.max(0,holder[k]-before);}return credited;}
     static normalizeWalkingState(raw){return walkingState(raw);}
     static normalizeRoamingState(raw,campaignId){return roamingState(raw,campaignId);}
@@ -3040,6 +3091,7 @@
       return this._advanceRealtime(Math.min(5,deltaSeconds)*this.state.realtime.speed);
     }
     _advanceRealtime(seconds,{rebalanceTroops=true,settleRepairs=true}={}){
+      productionEvidenceFor(this);
       const maintenance=MAINTENANCE_AUTHORITY.get(this),authority=maintenance?.campaignId===this.state.walking.campaignId?maintenance:null,estateView=this._courtEstateView(),elapsedBefore=elapsedMillis(this.state),maintenancePending=Boolean(authority&&seconds>(authority.asOfElapsedMs-elapsedBefore)/1000),courtEstatePending=Boolean(estateView&&seconds>(estateView.projection.asOfElapsedMs-elapsedBefore)/1000);
       if(authority)seconds=Math.max(0,Math.min(seconds,(authority.asOfElapsedMs-elapsedBefore)/1000));
       if(estateView)seconds=Math.max(0,Math.min(seconds,(estateView.projection.asOfElapsedMs-elapsedBefore)/1000));
@@ -3076,6 +3128,7 @@
           const accrued=rt.incomeRemainders[key]+(income.operatingNet||income)[key]*step/60;
           const units=Math.trunc(accrued+Math.sign(accrued)*1e-9);
           const before=s.resources[key],after=clamp(before+units,0,ASSET_CAP);
+          if(after===ASSET_CAP&&(income.operatingNet||income)[key]>0)collectProductionOverflow(this,key,Math.max(0,accrued-(after-before)));
           s.resources[key]=after;
           rt.incomeRemainders[key]=Math.abs(accrued-units)<1e-8?0:accrued-units;
           if((after===0&&accrued<0)||(after===ASSET_CAP&&accrued>0))rt.incomeRemainders[key]=0;
@@ -3138,7 +3191,7 @@
       const s=this.state,events=[];s.turn++;this._projectStaffAt(s.turn*60000);
       if(settleRepairs){const repaired=this.settleMonthlyRepairs();if(repaired.message)events.push(repaired.message);}
       const cycleReset=this._settleCycle(Math.floor(s.turn/WORLD_CALENDAR.monthsPerCycle));
-      this._gain({magatama:GACHA.monthlyReward});events.push(`月次褒賞として勾玉${GACHA.monthlyReward}を受け取りました。`);
+      const monthlyReward=this._gain({magatama:GACHA.monthlyReward});collectProductionOverflow(this,'magatama',GACHA.monthlyReward-monthlyReward.magatama);events.push(`月次褒賞として勾玉${GACHA.monthlyReward}を受け取りました。`);
       // Production, jobs and command recovery already progressed continuously in tick().
       s.morale=clamp(s.morale+2,15,100);
       for(const c of CASTLES){const v=s.castles[c.id];if(v.owner===s.clan)v.troops=Math.min(ASSET_CAP,Math.max(v.troops,1200+this.domesticCapabilityLevel('wall')*300),v.troops+60);else v.troops=Math.min(s.difficulty==='hard'?8500:6500,v.troops+(s.difficulty==='hard'?110:s.difficulty==='easy'?40:70));}
@@ -3160,7 +3213,7 @@
       const message=`「${q.name}」の報酬を受け取りました。${limited?'所持上限に達した資産は、空きのある分まで加算しました。':''}`;
       this.log(message,'quest');return{ok:true,message,rewards};
     }
-    exportSnapshot(){this._pruneBranches();this._rememberStaffPersonalProgress();const state=copy(this.state),view=this.isStaff?STAFF_VIEW.get(this):null;if(view){state.buildings=copy(view.personalBuildings);state.castles[STAFF_BASE_ID].level=view.personalBaseLevel;state.castles[STAFF_BASE_ID].wall=view.personalBaseWall;}if(this.isStaff){const origin=STAFF_ORIGIN.get(this),homeCastle=view?.personalHomeCastle||origin?.homeCastle;state.staffService={baseId:STAFF_BASE_ID,...(origin?{personalClan:origin.clan,personalHome:origin.home,personalCycleHome:origin.cycleHome}:{}),...(homeCastle?{personalHomeCastle:copy(homeCastle)}:{})};}normalizeAssets(state);return{game:'sengoku-tento',version:2,savedAt:new Date().toISOString(),state};}
+    exportSnapshot(){this._pruneBranches();this._rememberStaffPersonalProgress();const state=copy(this.state),view=this.isStaff?STAFF_VIEW.get(this):null;if(view){state.buildings=copy(view.personalBuildings);state.castles[STAFF_BASE_ID].level=view.personalBaseLevel;state.castles[STAFF_BASE_ID].wall=view.personalBaseWall;}if(this.isStaff){const origin=STAFF_ORIGIN.get(this),homeCastle=view?.personalHomeCastle||origin?.homeCastle;state.staffService={baseId:STAFF_BASE_ID,...(origin?{personalClan:origin.clan,personalHome:origin.home,personalCycleHome:origin.cycleHome}:{}),...(homeCastle?{personalHomeCastle:copy(homeCastle)}:{})};}normalizeAssets(state);const productionEvidence=exportProductionEvidence(this);return{game:'sengoku-tento',version:2,savedAt:new Date().toISOString(),state,...(productionEvidence?{productionEvidence}:{})};}
     exportSave({compact=false}={}){return JSON.stringify(this.exportSnapshot(),null,compact?undefined:2);}
     static fromSave(raw,officers,options={}){
       let obj;try{obj=typeof raw==='string'?JSON.parse(raw):copy(raw);}catch(e){throw new Error('セーブデータを読み取れません。JSONファイルを選んでください。');}
@@ -3171,7 +3224,7 @@
       if(!isObj(s)||s.version!==2||obj?.game&&obj.game!=='sengoku-tento')invalid();
       if(s.clan!==ADMIN_ASSETS.clanName&&!CLANS.some(c=>c.name===s.clan)||!CASTLE_BY_ID[s.home]||!['easy','normal','hard'].includes(s.difficulty))invalid();
       if(s.magatama===undefined)s.magatama=GACHA.initial;try{normalizeAssets(s);}catch(error){invalid();}
-      const g=new SengokuEngine({clan:s.clan===ADMIN_ASSETS.clanName?'徳川家':s.clan,difficulty:s.difficulty,officers,isAdmin:options?.isAdmin===true,isStaff:options?.isStaff===true,isDeputy:options?.isDeputy===true,isSento:options?.isSento===true,isSecondaryOperator:options?.isSecondaryOperator===true,isCourtEmperor:options?.isCourtEmperor===true,isCourtRegent:options?.isCourtRegent===true,isCourtProtected:options?.isCourtProtected===true});
+      const g=new SengokuEngine({clan:s.clan===ADMIN_ASSETS.clanName?'徳川家':s.clan,difficulty:s.difficulty,officers,isAdmin:options?.isAdmin===true,isStaff:options?.isStaff===true,isDeputy:options?.isDeputy===true,isSento:options?.isSento===true,isSecondaryOperator:options?.isSecondaryOperator===true,isCourtEmperor:options?.isCourtEmperor===true,isCourtRegent:options?.isCourtRegent===true,isCourtProtected:options?.isCourtProtected===true,productionOverflow:options?.productionOverflow,productionEvidence:options?.productionEvidence});
       if(s.muromachiDevelopment!==undefined)try{s.muromachiDevelopment=normalizeMuromachiDevelopment(s.muromachiDevelopment);}catch{invalid();}
       if(isObj(s.castles)&&!Object.hasOwn(s.castles,MUROMACHI_BASE_ID)){const original=CASTLE_BY_ID[MUROMACHI_BASE_ID];s.castles[MUROMACHI_BASE_ID]={owner:original.clan===s.clan?'在地衆':original.clan,troops:original.initialTroops,wall:original.wall,level:1};}
       if(s.sentoDevelopment!==undefined)try{s.sentoDevelopment=normalizeSentoDevelopment(s.sentoDevelopment,{retainedKeep:s.buildings?.keep});}catch{invalid();}

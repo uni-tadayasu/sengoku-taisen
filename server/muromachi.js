@@ -4,6 +4,7 @@ import {GameEngine} from './game-runtime.js';
 import {advanceReservedMarch} from './marches.js';
 import {prepareResidencyCpuLosses} from './residency.js';
 import {withCourtEstateGuard} from './court-estate-guard.js';
+import {settleMuromachiProduction,muromachiProductionStatus} from './muromachi-production.js';
 const S=(db,sql,...args)=>db.prepare(sql).bind(...args),R=result=>result?.results||[];
 const KEYS=['gold','rice','wood','stone'],DURATION=600000;
 const BASE={id:'muromachi_dono',name:'室町殿'};
@@ -19,6 +20,7 @@ export async function muromachiStatus(ctx){
  const {db,user,now,helpers:h}=ctx,role=await holder(db),available=role?.user_id===user.id&&!user.ban_active&&!user.expulsion_pending;
  const result={version:1,available,reason:available?null:'室町殿の上皇として任命されているサブサブ運営専用です。',holder:role?.user_id?{id:role.user_id,name:role.name,title:'上皇'}:null,revision:Number(role?.revision||0),termId:available?role.term_id:null,base:BASE,rank:'正一位',title:'上皇',serverNow:now,ritual:status(null,now,1.5),suppression:status(null,now,.5),subjects:[],targets:[],facilities:[],history:[]};
  if(!available)return result;
+ try{await settleMuromachiProduction(ctx);}catch{console.warn('Muromachi production settlement deferred');}
  const q=(ctx.url?.searchParams.get('q')||'').trim();if(q.length>80)h.fail(400,'INVALID_INPUT','検索語は80文字以内にしてください。');
  const pattern='%'+q.replace(/[\\%_]/g,'\\$&')+'%';
  const batches=await db.batch([
@@ -29,7 +31,8 @@ export async function muromachiStatus(ctx){
   S(db,'SELECT save_json FROM player_saves WHERE user_id=?',user.id)
  ]);
  const effects=R(batches[0]),save=JSON.parse(R(batches[4])[0]?.save_json||'null'),facilities=globalThis.SENGOKU_DATA.buildings.filter(item=>item.core).map(item=>({id:item.id,name:item.name,level:save?.state?.muromachiDevelopment?.buildings?.[item.id]||1,maxLevel:null}));
- const targets=R(batches[2]);return{...result,ritual:status(effects.find(e=>e.kind==='ritual'),now,1.5),suppression:status(effects.find(e=>e.kind==='suppression'),now,.5),subjects:R(batches[1]).map(row=>({id:row.id,name:row.name,title:'院司',createdAt:row.created_at})),targets:targets.slice(0,50).map(row=>({id:row.id,name:row.name,courtRelated:!!row.court_related,warrior:!!row.warrior,eligible:!!row.court_related,homeCastleId:row.home})),hasMore:targets.length>50,facilities,history:R(batches[3]).map(row=>JSON.parse(row.result_json))};
+ const productionSharing=await muromachiProductionStatus(ctx,role,save);
+ const targets=R(batches[2]);return{...result,productionSharing,ritual:status(effects.find(e=>e.kind==='ritual'),now,1.5),suppression:status(effects.find(e=>e.kind==='suppression'),now,.5),subjects:R(batches[1]).map(row=>({id:row.id,name:row.name,title:'院司',createdAt:row.created_at})),targets:targets.slice(0,50).map(row=>({id:row.id,name:row.name,courtRelated:!!row.court_related,warrior:!!row.warrior,eligible:!!row.court_related,homeCastleId:row.home})),hasMore:targets.length>50,facilities,history:R(batches[3]).map(row=>JSON.parse(row.result_json))};
 }
 function input(raw,h){
  const allowed=['action','requestId','termId','confirmed','targetPlayerId','amounts','deviceId','expectedRevision'];
