@@ -303,7 +303,7 @@ function fixture(markup, {intersection = true} = {}) {
 }
 
 // The requested network runs continuously, but the full-page pattern stays
-// stationary. Only small packets and admitted inlays may animate, and their
+// stationary. Only a bounded aurora, small packets and admitted inlays animate; their
 // keyframes must contain compositor-only properties. Verify emitted CSS so
 // paint-heavy changes cannot slip into the packaged stylesheet.
 const sheet = fs.readFileSync(require.resolve('../ambient-motion.css'), 'utf8');
@@ -332,15 +332,20 @@ for (const [, body, delimiter] of code.matchAll(/([^{}]*)([{}])/g)) {
       decorated.push(selector);
     }
     if (animation) {
-      assert(!selector.includes('.ambient-atmosphere'), 'The full-screen stage and its tile must remain stationary.');
-      assert(selector.includes('.ambient-packet') || (selector.includes('data-ambient-visible=true') && selector.includes('::after')), 'Only packets or admitted inlays animate.');
+      assert(!/\.ambient-atmosphere(?:::before)?$/.test(selector), 'The full-screen stage and its tile must remain stationary.');
+      assert(selector.endsWith('.ambient-atmosphere::after') || selector.includes('.ambient-packet') || (selector.includes('data-ambient-visible=true') && selector.includes('::after')), 'Only the bounded aurora, packets or admitted inlays animate.');
       animated.push(selector);
     }
   }
   scopes.pop();
 }
 assert(frames.length >= 6 && animated.length >= 3, 'Continuous animation remains present.');
-assert.equal(decorated.filter(selector => selector.includes('.ambient-atmosphere')).length, 1, 'One stationary atmospheric pattern.');
+assert.equal(decorated.filter(selector => selector.endsWith('.ambient-atmosphere::before')).length, 1, 'One stationary atmospheric pattern.');
+assert.equal(decorated.filter(selector => selector.endsWith('.ambient-atmosphere::after')).length, 1, 'One bounded aurora, shared by every screen.');
+const aurora = rules.find(rule => rule.selector.endsWith('.ambient-atmosphere::after') && rule.body.includes('background:'));
+assert(aurora.body.includes('width:min(480px,') && aurora.body.includes('height:min(480px,'), 'The aurora never becomes a page-sized animation.');
+assert(aurora.body.includes('contain:strict') && aurora.body.includes('pointer-events:none'), 'The glow cannot affect input or layout.');
+assert(rules.some(rule => rule.selector.endsWith('.ambient-atmosphere::after') && rule.body.includes('width:min(280px,') && rule.body.includes('height:min(280px,')), 'Touch devices use a smaller light field.');
 const inlay = rules.find(rule => rule.selector.includes('data-ambient-visible=true') && rule.body.includes('background:'));
 assert(inlay.body.includes('width:min(160px,') && inlay.body.includes('height:min(96px,'), 'Animated inlays have hard compositor bounds.');
 assert(inlay.body.includes('contain:strict') && inlay.body.includes('pointer-events:none'));

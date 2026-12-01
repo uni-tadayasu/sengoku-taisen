@@ -306,7 +306,13 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // +35,620 / +7,898 bytes (0.81% / 0.66%) from 4,416,098 / 1,197,988.
 // No media or runtime dependencies are added. Retain only 282 raw / 614 gzip
 // bytes of headroom; these payload measurements are not a loading-time claim.
-const rawBudget=4452000,gzipBudget=1206500;
+// v5.62.1 separates the title copy from its controls at every viewport and
+// adds one bounded aurora while retaining the existing animation lifecycle.
+// Measured against v5.62.0 main (86f2908): 4,455,753 raw / 1,206,461 gzip,
+// +4,035 / +575 bytes (0.091% / 0.048%). Only the CSS bundle changes;
+// there are no new images, dependencies, JavaScript bytes or polling loops.
+// Keep 247 raw bytes of headroom and the unchanged gzip ceiling (39 bytes).
+const rawBudget=4456000,gzipBudget=1206500;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
