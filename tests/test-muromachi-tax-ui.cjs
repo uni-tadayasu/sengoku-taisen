@@ -14,9 +14,9 @@ const storageFixture=()=>{const entries=new Map();return{entries,getItem:key=>en
 const contextFixture=()=>({playerId:OWNER,user:{id:OWNER,name:'試験上皇',isSecondaryOperator:true},epoch:1,accountEpoch:1,privilegeEpoch:1,connected:true,pending:false,banned:false,writable:true,gameWritable:true});
 function fixture({storage=storageFixture(),server=null,context=contextFixture()}={}) {
   const {doc}=domSetup(), entry=doc.createElement('button'); entry.id='tax-fixture-launcher';doc.body.appendChild(entry);entry.focus();
-  let contextValue=copy(context), campaign='campaign-one', serial=0, handler=null, flushHandler=null, acceptHandler=null, refreshHandler=null;
+  let contextValue=copy(context), campaign='campaign-one', serial=0, handler=null, flushHandler=null, acceptHandler=null, refreshHandler=null, takeOverHandler=null, prepareAccessHandler=null;
   server ||= {resources:values(10000),targets:[values(10000),values(1000),values()],receipts:new Map(),commits:0,revision:17,available:true};
-  const calls=[],events=[],adopted=[],sounds=[],status={linked:true,ready:true,writable:true,revision:server.revision};
+  const calls=[],events=[],adopted=[],sounds=[],status={linked:true,ready:true,writable:true,reason:'writer',revision:server.revision};
   function taxView(ratePercent=10,resource='all') {
     const totals=values(),selected=resource==='all'?KEYS:[resource];let chargedCount=0;
     for(const target of server.targets){let charged=false;for(const key of selected){const amount=Math.floor(target[key]*ratePercent/100);totals[key]+=amount;charged ||= amount>0;}if(charged)chargedCount++;}
@@ -42,9 +42,10 @@ function fixture({storage=storageFixture(),server=null,context=contextFixture()}
     flush:async()=>{events.push('flush');return flushHandler?flushHandler():{ok:true};},
     pausePolling:()=>{events.push('pause');return()=>events.push('resume');},
     acceptSnapshot:async(result,settings)=>{events.push('accept');adopted.push({result:copy(result),settings:copy(settings)});if(acceptHandler)return acceptHandler(result,settings);status.revision=result.revision;return{ok:true};},
-    refresh:async()=>{events.push('refresh');if(refreshHandler)return refreshHandler();status.revision=server.revision;return{ok:true};}};
+    refresh:async()=>{events.push('refresh');if(refreshHandler)return refreshHandler();status.revision=server.revision;return{ok:true};},
+    takeOver:async()=>{events.push('takeover');if(takeOverHandler)return takeOverHandler();status.writable=true;status.reason='writer';status.message='';return{ok:true};}};
   const window={document:doc,SengokuStableDOM:stableDOM,localStorage:storage,crypto:{randomUUID:()=>`tax-request-${++serial}`},SengokuCloudSync:cloud,
-    SengokuBridge:{getExpansionAccess:()=>contextValue,getState:()=>({walking:{campaignId:campaign}}),playInterfaceSound:sound=>sounds.push(sound)},
+    SengokuBridge:{getExpansionAccess:()=>contextValue,prepareExpansionAccess:()=>{events.push('prepare-access');return prepareAccessHandler?prepareAccessHandler():contextValue;},getState:()=>({walking:{campaignId:campaign}}),playInterfaceSound:sound=>sounds.push(sound)},
     SengokuSocial:{expansionRequest:async(route,options)=>{calls.push({route,options:copy(options)});events.push(options.method);return handler?handler(route,options,service):service(route,options);}}};
   doc.defaultView=window;const moduleFixture={exports:{}};vm.runInNewContext(source,{window,module:moduleFixture,console},{filename:'muromachi-tax.js'});
   const exports=moduleFixture.exports,api=exports.createUI(),control=api.controller,$=selector=>doc.querySelector(selector);
@@ -52,7 +53,7 @@ function fixture({storage=storageFixture(),server=null,context=contextFixture()}
   return{doc,$,entry,api,control,exports,window,storage,server,cloud,status,calls,events,adopted,sounds,taxView,service,response,
     posts:()=>calls.filter(call=>call.options.method==='POST'),reads:()=>calls.filter(call=>call.options.method==='GET'),
     get context(){return contextValue;},set context(value){contextValue=value;},get campaign(){return campaign;},set campaign(value){campaign=value;},
-    set handler(value){handler=value;},set flushHandler(value){flushHandler=value;},set acceptHandler(value){acceptHandler=value;},set refreshHandler(value){refreshHandler=value;},
+    set handler(value){handler=value;},set flushHandler(value){flushHandler=value;},set acceptHandler(value){acceptHandler=value;},set refreshHandler(value){refreshHandler=value;},set takeOverHandler(value){takeOverHandler=value;},set prepareAccessHandler(value){prepareAccessHandler=value;},
     click:selector=>{const node=$(selector);assert(node,'missing '+selector);return event('click',node);},
     edit:(selector,value,type='input')=>{const node=$(selector);assert(node);node.value=value;event(type,node);return node;},
     submit:()=>event('submit',$('[data-muromachi-tax-form]')),dispose:()=>api.dispose()};
@@ -121,11 +122,48 @@ test('closing cancels stale reads, restores launcher focus, and does not reopen 
   const f=fixture(),waiting=deferred();await f.api.open();f.handler=()=>waiting.promise;const read=f.control.refresh();await settle();f.click('[data-muromachi-tax="close"]');assert.equal(f.doc.activeElement,f.entry);waiting.resolve({ok:true,tax:f.taxView()});assert.equal(await read,false);assert.equal(f.$('dialog'),null);f.handler=null;await f.api.open();
   const submitted=deferred();f.handler=()=>submitted.promise;f.control.prepare();const write=f.control.confirm();await settle();f.api.close();submitted.resolve(await f.service('/insei/tax',f.posts()[0].options));assert(await write);assert.equal(f.$('dialog'),null);assert.equal(f.server.commits,1);assert.equal(f.api.getState().pending,null);f.dispose();
 });
-test('read-only guidance opens the existing device-sync room without claiming control or sending a levy',async()=>{
-  const f=fixture(),opened=[];f.status.writable=false;f.window.SengokuSocial.open=destination=>opened.push(destination);await f.api.open();
-  assert(f.$('[data-muromachi-tax="sync"]'));assert.equal(f.control.prepare(),false);const requests=f.calls.length,events=f.events.length;
-  f.click('[data-muromachi-tax="sync"]');
-  assert.deepEqual(opened,['sync']);assert.equal(f.$('dialog'),null);assert.equal(f.api.isOpen(),false);assert.equal(f.posts().length,0);assert.equal(f.calls.length,requests);assert.equal(f.events.length,events,'opening the sync room must not flush or claim control');assert.equal(f.status.writable,false);f.dispose();
+test('in-room synchronization coalesces repeated clicks and keeps the draft without taking over or taxing',async()=>{
+  const f=fixture(),opened=[],waiting=deferred();f.status.writable=false;f.status.reason='applying';f.window.SengokuSocial.open=destination=>opened.push(destination);await f.api.open();
+  const rate=f.edit('#muromachi-tax-rate','35'),resource=f.edit('#muromachi-tax-resource','rice','change');await f.control.refresh();
+  const dialog=f.$('dialog'),body=f.$('.muromachi-tax-content');body.scrollTop=215;rate.focus();assert.equal(f.control.prepare(),false);assert.equal(f.$('[data-muromachi-tax="takeover"]'),null);
+  f.refreshHandler=()=>waiting.promise;const events=f.events.length,reads=f.reads().length;
+  f.click('[data-muromachi-tax="sync"]');const recovery=f.control.recover();assert.equal(f.control.recover(),recovery,'repeated calls share the in-flight synchronization');f.click('[data-muromachi-tax="sync"]');
+  assert.equal(f.events.slice(events).filter(e=>e==='refresh').length,1);assert(f.$('[data-muromachi-tax="sync"]').disabled);assert.equal(f.control.update('rate','99'),false);assert.equal(f.control.prepare(),false);assert.equal(await f.control.confirm(),false);
+  f.status.writable=true;f.status.reason='writer';waiting.resolve({ok:true});assert(await recovery);
+  assert.deepEqual(opened,[]);assert.equal(f.$('dialog'),dialog);assert.equal(f.api.isOpen(),true);assert.equal(f.$('#muromachi-tax-rate'),rate);assert.equal(rate.value,'35');assert.equal(f.$('#muromachi-tax-resource'),resource);assert.equal(resource.value,'rice');assert.equal(body.scrollTop,215);assert.equal(f.doc.activeElement,rate);
+  assert.equal(f.events.slice(events).filter(e=>e==='flush').length,1);assert.equal(f.reads().length,reads+1);assert.match(f.reads().at(-1).route,/ratePercent=35&resource=rice$/);assert(!f.events.includes('takeover'));assert.equal(f.posts().length,0);assert.equal(f.api.getState().confirmation,null);assert.equal(f.$('[data-muromachi-tax="prepare"]').disabled,false);
+  assert.equal(await f.control.confirm(),false,'successful synchronization still requires reviewing the levy');f.dispose();
+});
+test('a follower only takes control through its explicit button and retains the reviewed levy for a separate confirmation',async()=>{
+  const f=fixture();await f.api.open();f.edit('#muromachi-tax-rate','27');f.edit('#muromachi-tax-resource','wood','change');await f.control.refresh();assert(f.control.prepare());
+  const reviewed=copy(f.api.getState().confirmation),dialog=f.$('dialog'),rate=f.$('#muromachi-tax-rate');f.status.writable=false;f.status.reason='follower';f.status.message='別の端末で進行中です。';f.api.refreshAccess();
+  assert(f.$('[data-muromachi-tax="takeover"]'));const events=f.events.length,reads=f.reads().length;
+  f.click('[data-muromachi-tax="sync"]');await settle();assert.equal(f.api.getState().recovering,false);assert.equal(f.status.writable,false);assert.equal(f.events.slice(events).filter(e=>e==='refresh').length,1);assert.equal(f.events.slice(events).filter(e=>e==='flush').length,0);assert(!f.events.includes('takeover'));assert.match(f.api.getState().error,/別の端末/);assert.deepEqual(copy(f.api.getState().confirmation),reviewed);
+  f.click('[data-muromachi-tax="takeover"]');await settle();
+  assert.equal(f.events.filter(e=>e==='takeover').length,1);assert.equal(f.events.slice(events).filter(e=>e==='flush').length,1);assert.equal(f.reads().length,reads,'recovery must not replace the quote that was already reviewed');assert.equal(f.$('dialog'),dialog);assert.equal(f.$('#muromachi-tax-rate'),rate);assert.deepEqual(copy(f.api.getState().confirmation),reviewed);assert.equal(f.posts().length,0);assert.equal(f.$('[data-muromachi-tax="confirm"]').disabled,false);assert.equal(f.$('[data-muromachi-tax="takeover"]'),null);
+  assert.equal(await f.control.recover({takeOver:true}),false,'an active writer cannot trigger another takeover');assert.equal(f.events.filter(e=>e==='takeover').length,1);
+  f.click('[data-muromachi-tax="confirm"]');await settle();assert.equal(f.posts().length,1);assert.equal(f.posts()[0].options.data.quoteToken,reviewed.quoteToken);assert.equal(f.posts()[0].options.data.ratePercent,27);assert.equal(f.posts()[0].options.data.resource,'wood');assert.equal(f.server.commits,1);f.dispose();
+});
+test('failed recovery keeps the actual blocker visible and never flushes or takes over',async()=>{
+  for(const failure of ['refresh','game']){
+    const f=fixture();f.status.writable=false;f.status.reason='applying';await f.api.open();
+    const reason=failure==='refresh'?'最新の保存の確認に失敗しました。':'共通時刻までの進行を反映しています。';
+    f.refreshHandler=()=>{if(failure==='refresh')return{ok:false,message:reason};f.status.writable=true;f.status.reason='writer';f.context.gameWritable=false;f.context.reason=reason;return{ok:true};};
+    const events=f.events.length;assert.equal(await f.control.recover(),false);assert.equal(f.api.getState().error,reason);assert.match(f.$('[role="alert"]').textContent,new RegExp(reason));assert.equal(f.events.slice(events).filter(e=>e==='flush').length,0);assert(!f.events.includes('takeover'));assert.equal(f.posts().length,0);assert(f.$('[data-muromachi-tax="prepare"]').disabled);assert.equal(f.api.getState().recovering,false);f.dispose();
+  }
+});
+test('identity, appointment and campaign changes during synchronization cancel every later tax step',async()=>{
+  for(const phase of ['recovery','confirmation'])for(const change of ['account','role','campaign']){
+    const f=fixture(),waiting=deferred();await f.api.open();assert(f.control.prepare());let task;
+    if(phase==='recovery'){f.status.writable=false;f.status.reason='applying';f.api.refreshAccess();f.refreshHandler=()=>waiting.promise;task=f.control.recover();}
+    else{f.flushHandler=()=>waiting.promise;task=f.control.confirm();}
+    await settle();const events=f.events.length,requests=f.calls.length;
+    if(change==='account')f.context={...f.context,playerId:OTHER,accountEpoch:2,user:{id:OTHER,isSecondaryOperator:true}};
+    if(change==='role')f.context={...f.context,privilegeEpoch:2,user:{...f.context.user,isSecondaryOperator:false}};
+    if(change==='campaign')f.campaign='campaign-two';
+    f.api.refreshAccess();assert.equal(f.$('dialog'),null,phase+' '+change);waiting.resolve({ok:true});assert.equal(await task,false,phase+' '+change);
+    assert.equal(f.calls.length,requests,'stale synchronization must not read or submit another player\'s levy');assert.equal(f.events.length,events,'stale synchronization must not prepare access, flush or take over');assert.equal(f.posts().length,0);assert.equal(f.storage.entries.size,0);assert.equal(f.api.getState().confirmation,null);assert.equal(f.api.getState().pending,null);assert.equal(f.$('dialog'),null);f.dispose();
+  }
 });
 test('authority notifications survive snapshot reads and retain the reviewed inputs and confirmation',async()=>{
   const f=fixture();await f.api.open();const rate=f.edit('#muromachi-tax-rate','27'),resource=f.edit('#muromachi-tax-resource','wood','change');await f.control.refresh();f.control.prepare();const review=copy(f.api.getState().confirmation),body=f.$('.muromachi-tax-content');body.scrollTop=190;
@@ -135,7 +173,8 @@ test('authority notifications survive snapshot reads and retain the reviewed inp
 });
 test('access recovery keeps uncertain receipts intact and never offers synchronization before their resolution',async()=>{
   const f=fixture();await f.api.open();f.handler=async(route,settings,service)=>{const result=await service(route,settings);if(settings.method==='POST')throw Error('lost committed reply');return result;};f.control.prepare();assert.equal(await f.control.confirm(),false);const pending=copy(f.api.getState().pending),posts=f.posts().length;
-  f.status.writable=false;f.api.getState();f.api.refreshAccess();assert.equal(f.$('[data-muromachi-tax="sync"]'),null);assert(f.$('[data-muromachi-tax="retry"]'));assert.deepEqual(copy(f.api.getState().pending),pending);
+  f.status.writable=false;f.status.reason='follower';f.api.getState();f.api.refreshAccess();assert.equal(f.$('[data-muromachi-tax="sync"]'),null);assert.equal(f.$('[data-muromachi-tax="takeover"]'),null);assert(f.$('[data-muromachi-tax="retry"]'));assert.deepEqual(copy(f.api.getState().pending),pending);
+  const events=f.events.length,requests=f.calls.length;assert.equal(await f.control.recover(),false);assert.equal(await f.control.recover({takeOver:true}),false);assert.equal(await f.control.refresh(),false);assert.equal(f.control.prepare(),false);assert(await f.api.open());assert.equal(f.events.length,events,'an unresolved receipt must prohibit prepare-access, flush, refresh and takeover');assert.equal(f.calls.length,requests);assert.deepEqual(copy(f.api.getState().pending),pending);
   f.status.writable=true;f.api.getState();f.api.refreshAccess();assert.deepEqual(copy(f.api.getState().pending),pending);assert.equal(f.posts().length,posts);assert.equal(f.server.commits,1);
   f.handler=null;assert(await f.control.retry());assert.equal(f.posts().at(-1).options.data.requestId,pending.body.requestId);assert.equal(f.server.commits,1);assert.equal(f.api.getState().pending,null);f.dispose();
 });

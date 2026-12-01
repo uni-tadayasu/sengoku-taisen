@@ -34,7 +34,7 @@ for(const [id,name] of [['himeji','姫路城'],['kyoto_gosho','京都御所'],['
       select(id);const scene=context.SengokuArt.castleScene(id,phase,appearance);
       assert.equal($('[data-town-caption-title]').textContent,name);
       assert.equal($('[data-town-caption-description]').textContent,scene.description);
-      assert.equal($('[data-town-scene-type]').textContent,'特別城下町');
+      assert.equal($('[data-town-scene-type]').textContent,id==='muromachi_dono'?'独立拠点':'特別城下町');
       assert.equal($('.town-scene-image').getAttribute('width'),'1536');
       assert.equal($('.town-scene-image').getAttribute('height'),'864');
       assert.equal($('.town-scene').dataset.townScenery,scene.scenery);
@@ -77,6 +77,19 @@ assert.strictEqual($('.town-scene-image'),front);
 assert.strictEqual(board.querySelector('.hotspot'),marker);
 assert.strictEqual(doc.activeElement,marker,'Equipment and daylight refresh preserve facility controls and focus');
 console.log('PASS ownership revocation, equipment changes and time refresh update all captions in place without replacing facility controls');
+
+phase='morning';select('muromachi_dono');
+const muromachiState=JSON.stringify(context.game.state),muromachiBoard=$('.town-scene-board'),muromachiType=$('[data-town-scene-type]');
+for(phase of ['day','night','morning']){
+  context.refreshTownArt(true);
+  assert.equal(muromachiType.textContent,'独立拠点','a daypart or appearance refresh must keep the independent residence label');
+  assert.equal($('[data-town-caption-title]').textContent,'室町殿');
+  assert.equal($('.town-scene').dataset.townDaypart,phase);
+  assert.strictEqual($('.town-scene-board'),muromachiBoard);
+  assert.strictEqual($('[data-town-scene-type]'),muromachiType);
+  assert.equal(JSON.stringify(context.game.state),muromachiState,'live title/artwork presentation does not rename the campaign clan or holdings');
+}
+console.log('PASS Muromachi remains an independent residence across live artwork refreshes without mutating the campaign');
 
 for(const id of ['himeji','kyoto_gosho','kagoshima','muromachi_dono']){
   select(id);

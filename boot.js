@@ -50,9 +50,9 @@ function enter(){
  void ready();
 }
 function updateTitleAction(){
- const hasSave=global.SengokuBridge?.hasStarted?.()===true;
- enterButton.querySelector('[data-enter-label]').textContent=hasSave?'物語の続きをひらく':'城を選んで始める';
- title.querySelector('[data-title-status]').textContent=hasSave?'':'開始する城を選んで、物語を始めます';
+ const hasSave=global.SengokuBridge?.hasStarted?.()===true,roles=global.SengokuBridge?.getRoleAccess?.(),pending=roles?.pending===true,secondary=!pending&&roles?.isSecondaryOperator===true;
+ enterButton.querySelector('[data-enter-label]').textContent=hasSave?'物語の続きをひらく':secondary?'室町殿から始める':'城を選んで始める';
+ title.querySelector('[data-title-status]').textContent=pending?'領主の所属と本拠を確認しています。':hasSave?'':secondary?'上皇専用の室町殿から、物語を始めます。':'開始する城を選んで、物語を始めます';
  const resume=byId('title-resume');
  const state=hasSave?global.SengokuBridge?.getState?.():null;
  if(resume){
@@ -60,13 +60,14 @@ function updateTitleAction(){
   if(state){
    const home=global.SENGOKU_DATA?.castles?.find(castle=>castle.id===state.home);
    const name=byId('title-resume-name'),detail=byId('title-resume-detail');
-   if(name)name.textContent=[state.clan,home?.name].filter(Boolean).join(' · ');
+   if(name)name.textContent=pending?'所属・本拠を確認中':secondary?'天皇家 · 室町殿':[state.clan,home?.name].filter(Boolean).join(' · ');
    const officers=Array.isArray(state.officers)?state.officers.length:0;
-   if(detail)detail.textContent=state.gameOver?'戦役の記録を確認して、再起へ。':`家臣 ${officers}名 · 前回の進行から再開`;
+   if(detail)detail.textContent=pending?'最新の本拠と進行を同期しています。':state.gameOver?'戦役の記録を確認して、再起へ。':`家臣 ${officers}名 · 前回の進行から再開`;
   }
  }
  enterButton.disabled=false;
 }
+function refreshTitle(){if(title&&enterButton&&global.SENGOKU_AT_TITLE===true)updateTitleAction();}
 function home(){screenEpoch++;artworkGeneration++;const status=byId('art-load-status');if(status)status.hidden=true;setSkipTarget(true);global.SENGOKU_AT_TITLE=true;started=false;document.body.classList.add('at-title');document.documentElement?.classList?.add('sengoku-at-title');byId('app').inert=true;byId('app').setAttribute('aria-hidden','true');title.hidden=false;updateTitleAction();global.SengokuBridge?.syncMusic?.();enterButton.focus({preventScroll:true});}
 function init(){title=byId('launch-screen');enterButton=byId('launch-enter');overlay=byId('game-loading');overlay.addEventListener('cancel',e=>e.preventDefault());
  // Only the named start button enters the game. Touching artwork or the
@@ -262,6 +263,6 @@ if(offlineEntrySupported){
  if(document.readyState==='complete')register();
  else global.addEventListener('load',register,{once:true});
 }
-global.SengokuLoading={begin,progress,end,ready};global.SengokuTitle={enter,home};
+global.SengokuLoading={begin,progress,end,ready};global.SengokuTitle={enter,home,refresh:refreshTitle};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })(window);

@@ -51,10 +51,11 @@
     const getCampaign = options.getCampaign || (() => global.SengokuBridge?.getState?.()?.walking?.campaignId || '');
     const request = options.request || ((route, settings) => global.SengokuSocial.expansionRequest(route, settings));
     const sync = () => options.cloudSync || global.SengokuCloudSync;
+    const prepareAccess = options.prepareAccess || (() => global.SengokuBridge?.prepareExpansionAccess?.());
     const uuid = options.uuid || (() => global.crypto.randomUUID());
     let storage = options.storage; try { storage ||= global.localStorage; } catch (_) {}
-    let stamp = '', generation = 0, readSequence = 0, disposed = false, emittedAccess = null;
-    const empty = () => ({open:false, ownerId:'', authorized:false, writable:false, loading:false, sending:false, rate:'10', resource:'all', quote:null, confirmation:null, pending:null, receipt:null, error:'', message:''});
+    let stamp = '', generation = 0, readSequence = 0, disposed = false, emittedAccess = null, recoveryTask = null;
+    const empty = () => ({open:false, ownerId:'', authorized:false, writable:false, accessReason:'', canTakeOver:false, loading:false, sending:false, recovering:false, rate:'10', resource:'all', quote:null, confirmation:null, pending:null, receipt:null, error:'', message:''});
     let state = empty();
     const storageKey = owner => STORE + encodeURIComponent(owner);
     const saved = owner => { try { return cleanPending(JSON.parse(storage?.getItem(storageKey(owner)) || 'null'), owner); } catch (_) { return null; } };
@@ -66,33 +67,42 @@
       const c = getContext(), owner = String(c.playerId || c.user?.id || ''), campaign = getCampaign();
       const authorized = !!owner && c.user?.id === owner && c.user.isSecondaryOperator === true && !c.pending && !c.banned && !c.user.isBanned;
       const status = sync()?.getStatus?.();
-      return {owner, campaign, authorized, writable:authorized && c.writable !== false && c.gameWritable !== false && c.connected !== false && status?.linked === true && status.ready === true && status.writable === true,
+      const cloudWritable = status?.linked === true && status.ready === true && status.writable === true;
+      const writable = authorized && c.writable !== false && c.gameWritable !== false && c.connected !== false && cloudWritable;
+      const reason = writable ? '' : !cloudWritable ? status?.message || c.reason || 'この端末の操作権と保存の同期を確認してください。' : c.connected === false ? '通信への接続を確認してから、同期を更新してください。' : c.reason || '進行と保存の同期を確認してから、もう一度お試しください。';
+      return {owner, campaign, authorized, writable, reason, canTakeOver:authorized && status?.linked === true && status.ready === true && status.writable !== true && status.reason === 'follower',
         stamp:JSON.stringify([owner, campaign, c.epoch, c.accountEpoch, c.privilegeEpoch, c.user?.isSecondaryOperator, c.pending, c.banned, c.user?.isBanned])};
     }
     function identity() {
       const who = auth();
       if (who.stamp !== stamp) { stamp = who.stamp; generation++; readSequence++; state = {...empty(), ownerId:who.owner, authorized:who.authorized, writable:who.writable, pending:who.authorized ? saved(who.owner) : null}; }
-      state.writable = who.writable; return who;
+      state.writable = who.writable; state.accessReason = who.reason; state.canTakeOver = who.canTakeOver; return who;
     }
     const current = (g, key) => !disposed && generation === g && stamp === key && auth().stamp === key;
     const snapshot = () => { identity(); return copy(state); };
     const emit = () => {
       if (disposed) return;
       const view = snapshot();
-      emittedAccess = {stamp, open:view.open, writable:view.writable};
+      emittedAccess = {stamp, open:view.open, writable:view.writable, accessReason:view.accessReason, canTakeOver:view.canTakeOver};
       options.onChange?.(view);
     };
     const rate = () => /^\d{1,3}$/.test(state.rate) && integer(Number(state.rate), 1, 100) ? Number(state.rate) : null;
-    const busy = () => state.loading || state.sending || !!state.pending;
+    const busy = () => state.loading || state.sending || state.recovering || !!state.pending;
     const ready = () => state.authorized && state.writable && state.quote?.available && state.quote.canCollect && state.quote.holder.id === state.ownerId && state.quote.ratePercent === rate() && state.quote.resource === state.resource && !busy();
-    async function refresh() {
-      const who = identity(), selection = {ratePercent:rate(), resource:state.resource};
-      if (disposed || !who.authorized || state.sending || state.pending || state.confirmation || selection.ratePercent === null) return false;
+    async function refresh({synchronized = false} = {}) {
+      let who = identity(); const selection = {ratePercent:rate(), resource:state.resource};
+      if (disposed || !who.authorized || state.sending || state.recovering || state.pending || state.confirmation || selection.ratePercent === null) return false;
       const g = generation, key = stamp, sequence = ++readSequence;
       state.loading = true; state.quote = null; state.error = ''; emit();
       const valid = () => current(g, key) && sequence === readSequence && rate() === selection.ratePercent && state.resource === selection.resource;
       try {
-        if (who.writable && !(await sync().flush())?.ok) throw Error('最新の資産を同期してから、徴税額を確認してください。');
+        await prepareAccess(); if (!valid()) return false; who = identity();
+        if (who.writable && !synchronized) {
+          const flushed = await sync().flush();
+          if (!valid()) return false;
+          if (!flushed?.ok) throw Error(flushed?.message || '最新の資産を同期してから、徴税額を確認してください。');
+          await prepareAccess();
+        }
         if (!valid()) return false;
         const result = await request(API + '?ratePercent=' + selection.ratePercent + '&resource=' + selection.resource, {method:'GET'});
         if (!valid()) return false;
@@ -103,14 +113,49 @@
       finally { if (valid()) { state.loading = false; emit(); } }
     }
     function update(field, value) {
-      identity(); if (!state.authorized || state.sending || state.pending || state.confirmation) return false;
+      identity(); if (!state.authorized || state.sending || state.recovering || state.pending || state.confirmation) return false;
       if (field === 'rate') state.rate = String(value).slice(0, 12);
       else if (field === 'resource' && RESOURCES.includes(value)) state.resource = value;
       else return false;
       readSequence++; state.loading = false; state.quote = null; state.error = ''; emit(); return rate() !== null;
     }
     function prepare() { identity(); if (!ready() || state.confirmation) return false; state.confirmation = copy(state.quote); state.error = ''; state.message = ''; emit(); return true; }
-    function cancel() { identity(); if (state.sending || state.pending) return false; state.confirmation = null; emit(); return true; }
+    function cancel() { identity(); if (state.sending || state.recovering || state.pending) return false; state.confirmation = null; emit(); return true; }
+    function recover({takeOver = false} = {}) {
+      const who = identity();
+      if (recoveryTask) return recoveryTask;
+      if (disposed || !who.authorized || !state.open || state.pending || state.sending || state.loading || state.recovering) return Promise.resolve(false);
+      if (takeOver && !who.canTakeOver) { state.error = who.reason || '操作端末の状態が変わりました。同期を更新してください。'; emit(); return Promise.resolve(false); }
+      const g = generation, key = stamp, cloud = sync(), valid = () => current(g, key) && state.open;
+      state.recovering = true; state.error = ''; state.message = ''; emit();
+      const task = (async () => {
+        try {
+          // Taking over another device requires its separately labelled button.
+          // Ordinary recovery only reads/renews this device's existing lease.
+          const result = await (takeOver ? cloud?.takeOver?.() : cloud?.refresh?.());
+          if (!valid()) return false;
+          if (!result?.ok) throw Error(result?.message || auth().reason || '端末の同期を更新できませんでした。');
+          await prepareAccess(); if (!valid()) return false;
+          if (!identity().writable) throw Error(state.accessReason);
+          const flushed = await cloud.flush();
+          if (!valid()) return false;
+          if (!flushed?.ok) throw Error(flushed?.message || '進行を保存できませんでした。同期状態を確認してください。');
+          await prepareAccess(); if (!valid()) return false;
+          if (!identity().writable) throw Error(state.accessReason);
+          state.message = '端末と保存の同期を確認しました。徴税内容を確認してから実行してください。';
+          state.recovering = false; emit();
+          return state.confirmation ? true : refresh({synchronized:true});
+        } catch (error) {
+          if (valid()) { state.error = error.message || '端末の同期を確認できませんでした。'; emit(); }
+          return false;
+        } finally {
+          if (current(g, key)) { state.recovering = false; emit(); }
+        }
+      })();
+      recoveryTask = task;
+      task.finally(() => { if (recoveryTask === task) recoveryTask = null; });
+      return task;
+    }
     async function synchronize(result, record, g, key) {
       if (options.synchronize) return (await options.synchronize(result))?.ok === true;
       const cloud = sync();
@@ -126,7 +171,7 @@
     }
     async function retry() {
       const who = identity();
-      if (disposed || !who.authorized || !state.pending || state.loading || state.sending) return false;
+      if (disposed || !who.authorized || !state.pending || state.loading || state.sending || state.recovering) return false;
       const g = generation, key = stamp, record = copy(state.pending), cloud = sync(), status = cloud?.getStatus?.(), deviceId = cloud?.getDevice?.().id;
       const changedCampaign = record.campaignId !== who.campaign;
       if (!status?.linked || !status.ready || !integer(status.revision) || !id(deviceId)) { state.error = '端末の接続と保存状態を確認してから、同じ徴税結果を再確認してください。'; emit(); return false; }
@@ -164,13 +209,21 @@
     }
     async function confirm() {
       const who = identity();
-      if (disposed || !ready() || !state.confirmation || !id(who.campaign)) return false;
+      if (disposed || !ready() || !state.confirmation || !id(who.campaign)) {
+        if (!disposed && who.authorized && state.confirmation && !who.writable && !busy()) { state.error = who.reason; emit(); }
+        return false;
+      }
       const reviewed = copy(state.confirmation), g = generation, key = stamp;
       if (reviewed.quoteToken !== state.quote.quoteToken || reviewed.holder.successionId !== state.quote.holder.successionId || reviewed.ratePercent !== rate() || reviewed.resource !== state.resource) return false;
       state.sending = true; state.error = ''; emit(); let stored = false;
       try {
-        if (!(await sync().flush())?.ok) throw Error('進行を同期できませんでした。確認内容を見直してから、もう一度実行してください。');
-        if (!current(g, key) || !auth().writable) return false;
+        const flushed = await sync().flush();
+        if (!current(g, key)) return false;
+        if (!flushed?.ok) throw Error(flushed?.message || '進行を同期できませんでした。確認内容を見直してから、もう一度実行してください。');
+        // A successful save may install a newer authoritative clock before the
+        // app's queued clock tick. Settle through the same guarded app path.
+        await prepareAccess(); if (!current(g, key)) return false;
+        const access = identity(); if (!access.writable) throw Error(access.reason);
         const record = cleanPending({ownerId:who.owner, campaignId:who.campaign, expectedRevision:sync().getStatus?.().revision, body:{contractVersion:1, ratePercent:reviewed.ratePercent, resource:reviewed.resource, quoteToken:reviewed.quoteToken, successionId:reviewed.holder.successionId, requestId:uuid(), confirmed:true}}, who.owner);
         if (!record || !persist(record)) throw Error('再確認用の受付番号を保存できませんでした。ブラウザの保存設定を確認してください。');
         state.pending = record; state.confirmation = null; stored = true;
@@ -178,7 +231,7 @@
       finally { if (current(g, key)) { state.sending = false; emit(); } }
       return stored && current(g, key) ? retry() : false;
     }
-    return {snapshot, refresh, update, prepare, cancel, confirm, retry,
+    return {snapshot, refresh, update, prepare, cancel, confirm, retry, recover,
       async open() { const who = identity(); if (disposed || !who.authorized) return false; state.open = true; emit(); return state.pending ? true : refresh(); },
       close() { identity(); state.open = false; if (!state.sending) state.confirmation = null; readSequence++; state.loading = false; emit(); },
       refreshAccess() {
@@ -186,7 +239,7 @@
         // Sync, clock catch-up and other game commands can change writability
         // without changing the emperor. Compare with the last rendered access,
         // not a snapshot read, and leave closed or unchanged rooms alone.
-        if ((state.open || emittedAccess?.open) && (stamp !== emittedAccess?.stamp || state.open !== emittedAccess.open || state.writable !== emittedAccess.writable)) emit();
+        if ((state.open || emittedAccess?.open) && (stamp !== emittedAccess?.stamp || state.open !== emittedAccess.open || state.writable !== emittedAccess.writable || state.accessReason !== emittedAccess.accessReason || state.canTakeOver !== emittedAccess.canTakeOver)) emit();
       },
       dispose() { disposed = true; generation++; readSequence++; state = empty(); }};
   }
@@ -197,7 +250,7 @@
   }
   function markup(state) {
     if (!state.authorized) return '<p class="muromachi-tax-notice">室町殿に任命された上皇本人だけが、この徴税を利用できます。</p>';
-    const locked = state.loading || state.sending || !!state.pending || !!state.confirmation, quote = state.quote;
+    const locked = state.loading || state.sending || state.recovering || !!state.pending || !!state.confirmation, quote = state.quote;
     const validRate = /^\d{1,3}$/.test(state.rate) && integer(Number(state.rate), 1, 100);
     let html = '<p class="muromachi-tax-intro">自分以外の全プレイヤーの保存済み資産から徴税します。ログアウト中の領主も対象です。徴収分は上皇本人の所持資産へ加算します。</p><p class="muromachi-tax-muted">BAN・追放手続き中・有効な保存データのない領主は対象外です。</p>';
     if (state.error) html += '<p class="muromachi-tax-notice is-error" role="alert">' + esc(state.error) + '</p>';
@@ -205,11 +258,11 @@
     if (state.pending) html += '<section class="muromachi-tax-pending"><h3>前の徴税結果を確認</h3><p>結果が未確認の間は、新しい徴税を実行できません。同じ受付番号で再確認するため、二重には徴収しません。</p><p>受付番号 <code>' + esc(state.pending.body.requestId) + '</code></p><button type="button" class="button gold" data-muromachi-tax="retry"' + (state.sending ? ' disabled' : '') + '>' + (state.sending ? '結果を確認中…' : '同じ操作の結果を確認') + '</button></section>';
     if (state.receipt) html += '<section class="muromachi-tax-result"><h3>今回の徴税結果</h3><p>' + number(state.receipt.ratePercent) + '% · 対象 ' + number(state.receipt.targetCount) + '人 · 徴収 ' + number(state.receipt.chargedCount) + '人</p>' + assetTable(state.receipt, true) + '</section>';
     html += '<form data-muromachi-tax-form><div class="muromachi-tax-fields"><label for="muromachi-tax-resource">徴収する資産<select id="muromachi-tax-resource"' + (locked ? ' disabled' : '') + '>' + RESOURCES.map(resource => '<option value="' + resource + '"' + (state.resource === resource ? ' selected' : '') + '>' + esc(assetLabel(resource)) + '</option>').join('') + '</select></label><label for="muromachi-tax-rate">税率（1〜100%）<input id="muromachi-tax-rate" type="number" min="1" max="100" step="1" inputmode="numeric" value="' + esc(state.rate) + '" aria-invalid="' + !validRate + '" aria-describedby="muromachi-tax-help' + (validRate ? '' : ' muromachi-tax-rate-error') + '"' + (locked ? ' disabled' : '') + '></label></div>' + (validRate ? '' : '<p id="muromachi-tax-rate-error" class="muromachi-tax-notice is-error">税率は1〜100の整数で入力してください。</p>') + '<p id="muromachi-tax-help" class="muromachi-tax-muted">各資産に税率を掛け、小数点以下を切り捨てます。資産は各1億まで。受取後に上限を超える場合は、全体を実行しません。</p><button type="submit" class="button"' + (locked || !validRate ? ' disabled' : '') + '>' + (state.loading ? '徴収額を確認中…' : '徴収見込みを更新') + '</button></form>';
-    if (!state.writable) html += '<div class="muromachi-tax-notice"><p>徴税の実行には、この端末の操作権と保存の同期が必要です。同期が完了すると、この画面の操作状態も更新されます。</p>' + (!state.pending ? '<p>別の端末で進行中の場合は、端末同期で「この端末で続ける」を選んでください。</p><button type="button" class="button" data-muromachi-tax="sync"' + (state.sending ? ' disabled' : '') + '>端末同期を確認</button>' : '') + '</div>';
+    if (!state.writable || state.recovering) html += '<div class="muromachi-tax-notice" role="status"><p>' + esc(state.recovering ? '端末の操作権と最新の進行を同期しています。' : state.accessReason || 'この端末の操作権と保存の同期を確認してください。') + '</p>' + (!state.pending ? '<button type="button" class="button" data-muromachi-tax="sync"' + (state.sending || state.loading || state.recovering ? ' disabled' : '') + '>' + (state.recovering ? '同期を確認中…' : '同期して徴税を続ける') + '</button>' + (state.canTakeOver ? '<p>別の端末で進行中です。「この端末で続ける」を選ぶと、この端末へ操作権を移します。</p><button type="button" class="button" data-muromachi-tax="takeover"' + (state.sending || state.loading || state.recovering ? ' disabled' : '') + '>この端末で続ける</button>' : '') : '') + '</div>';
     if (quote && !state.confirmation) html += '<section class="muromachi-tax-quote"><h3>今回の徴収見込み</h3><p>対象 ' + number(quote.targetCount) + '人 · 徴収見込み ' + number(quote.chargedCount) + '人</p>' + assetTable(quote) + '<p class="muromachi-tax-muted">' + esc(date(quote.serverNow)) + '（日本時間）の保存済み資産による見込みです。</p>' + (quote.reason ? '<p class="muromachi-tax-notice">' + esc(quote.reason) + '</p>' : '') + '<button type="button" class="button gold" data-muromachi-tax="prepare"' + (locked || !state.writable || !quote.canCollect ? ' disabled' : '') + '>徴税内容を確認</button></section>';
     if (state.confirmation) {
       const reviewed = state.confirmation;
-      html += '<section class="muromachi-tax-confirm" role="region" aria-labelledby="muromachi-tax-confirm-title"><h3 id="muromachi-tax-confirm-title" tabindex="-1">自分以外の全プレイヤーから徴税しますか？</h3><p><strong>' + esc(assetLabel(reviewed.resource)) + 'の' + number(reviewed.ratePercent) + '%</strong>を徴収します。対象 ' + number(reviewed.targetCount) + '人 · 徴収見込み ' + number(reviewed.chargedCount) + '人。</p>' + assetTable(reviewed) + '<p>金額と人数は見込みです。実行時点の保存済み資産から、ここに表示した税率で徴収します。対象の増減や資産の変化により、実際の結果は変動します。</p><div class="muromachi-tax-actions"><button type="button" class="button" data-muromachi-tax="cancel"' + (state.sending ? ' disabled' : '') + '>戻る</button><button type="button" class="button gold" data-muromachi-tax="confirm"' + (state.sending || !state.writable ? ' disabled' : '') + '>' + (state.sending ? '徴税を確認中…' : '徴税を実行する') + '</button></div></section>';
+      html += '<section class="muromachi-tax-confirm" role="region" aria-labelledby="muromachi-tax-confirm-title"><h3 id="muromachi-tax-confirm-title" tabindex="-1">自分以外の全プレイヤーから徴税しますか？</h3><p><strong>' + esc(assetLabel(reviewed.resource)) + 'の' + number(reviewed.ratePercent) + '%</strong>を徴収します。対象 ' + number(reviewed.targetCount) + '人 · 徴収見込み ' + number(reviewed.chargedCount) + '人。</p>' + assetTable(reviewed) + '<p>金額と人数は見込みです。実行時点の保存済み資産から、ここに表示した税率で一度だけ徴収します。対象の増減や資産の変化により、実際の結果は変動します。</p><div class="muromachi-tax-actions"><button type="button" class="button" data-muromachi-tax="cancel"' + (state.sending || state.recovering ? ' disabled' : '') + '>戻る</button><button type="button" class="button gold" data-muromachi-tax="confirm"' + (state.sending || state.recovering || !state.writable ? ' disabled' : '') + '>' + (state.sending ? '徴税を確認中…' : '徴税を実行する') + '</button></div></section>';
     }
     if (quote?.history.length) html += '<details class="muromachi-tax-history"><summary>最近の徴税履歴 ' + quote.history.length + '件</summary><ol>' + quote.history.map(receipt => '<li><strong>' + number(receipt.ratePercent) + '% · ' + esc(assetLabel(receipt.resource)) + '</strong><span>' + esc(date(receipt.at)) + '（日本時間） · ' + number(receipt.chargedCount) + '人から徴収</span><p>' + KEYS.filter(key => receipt.totals[key]).map(key => ASSETS[key] + ' ' + number(receipt.totals[key])).join('・') + '</p></li>').join('') + '</ol></details>';
     return html;
@@ -235,7 +288,7 @@
         const button = event.target?.closest?.('[data-muromachi-tax]'); if (!button || button.disabled || !dialog?.contains(button)) return;
         event.preventDefault(); event.stopPropagation(); const action = button.getAttribute('data-muromachi-tax');
         if (action === 'close') controller.close(); else if (action === 'cancel') controller.cancel(); else if (action === 'confirm') void controller.confirm(); else if (action === 'retry') void controller.retry();
-        else if (action === 'sync') { const state = controller.snapshot(); if (!state.authorized || state.sending || state.pending) return; controller.close(); global.SengokuSocial?.open?.('sync'); }
+        else if (action === 'sync' || action === 'takeover') void controller.recover({takeOver:action === 'takeover'});
         else if (action === 'prepare' && controller.prepare()) { dialog?.querySelector('#muromachi-tax-confirm-title')?.focus?.({preventScroll:true}); dialog?.querySelector('.muromachi-tax-confirm')?.scrollIntoView?.({block:'nearest'}); }
       });
       dialog.addEventListener('input', event => {if (event.target?.id === 'muromachi-tax-rate') controller.update('rate', event.target.value);});

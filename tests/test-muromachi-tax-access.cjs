@@ -20,24 +20,26 @@ function fixture(access={}){
     applyWorldClock(clock){clockSteps++;game.state.worldClock={id:clock.id,elapsedMs:clock.elapsedMs};return{ok:true,changed:true};}};
   const scope={game,window:f.window,document:f.doc,Promise,Date:class extends Date{static now(){return now;}},performance:{now:()=>now},
     syncAccess:{linked:true,ready:true,writable:true,rolePending:false,banned:false,reason:'writer',message:'',leaseExpiresAt:new Date(now+60000).toISOString(),...access},
-    evaluationOwnerId:OWNER,roleEpoch:1,currentView:'town',startPending:false,saveEnabled:true,fieldActionPending:false,walkingActionPending:false,strategyActionPending:false,worldSettlementPending:false,worldCatchingUp:false,worldCatchupTimer:null,maintenanceCatchupPending:false,worldClockStatusKey:'true:true:1:1:null',activeModal:'',lastRealtime:0,saveCounter:0,
+    evaluationOwnerId:OWNER,roleEpoch:1,currentView:'town',startPending:false,saveEnabled:true,saveWarning:'',fieldActionPending:false,walkingActionPending:false,strategyActionPending:false,worldSettlementPending:false,worldCatchingUp:false,worldCatchupTimer:null,maintenanceCatchupPending:false,worldClockStatusKey:'true:true:1:1:null',activeModal:'',lastRealtime:0,saveCounter:0,
     setTimeout(callback){const id=++serial;timers.set(id,callback);return id;},clearTimeout:id=>timers.delete(id),
     $:selector=>f.$(selector),state:()=>game.state,save:()=>true,
     refreshEvaluationUI(){},refreshTouchHeaderStatus(){},syncDomesticResidence(){},refreshBranchDeploymentPanels(){},refreshJobTimers(){},renderHeader(){},refreshActiveModal(){},syncMusic(){},
-    toast:message=>notices.push(message),syncMessage:()=>scope.syncAccess.message||scope.syncAccess.reason,
+    toast:message=>notices.push(message),
     render(){scope.refreshLiveControls();},preserveInteraction:(_host,render)=>render(),deferGameplayRefresh:()=>false};
   f.window.SengokuSocial.getExpansionContext=()=>f.context;
   f.window.SengokuSocial.getUser=()=>f.context.user;
   f.window.SengokuWorldClock={snapshot:()=>shared};
   f.window.SengokuBridge.getExpansionAccess=()=>scope.getExpansionAccess();
+  f.window.SengokuBridge.prepareExpansionAccess=()=>scope.prepareExpansionAccess();
   f.window.SengokuBridge.getState=()=>game.state;
   f.window.SengokuMuromachiTax=f.api;
   f.cloud.getStatus=()=>({...scope.syncAccess,revision:f.status.revision});
   vm.createContext(scope);
-  vm.runInContext(['confirmedWorldClock','clockIsApplied','canMutate','queueWorldProgress','getExpansionAccess','refreshLiveControls','setSyncAccess','processWorldClock'].map(productionFunction).join('\n'),scope,{filename:'app-tax-access-fixture.js'});
-  return{...f,scope,notices,timers,clockSteps:()=>clockSteps,
+  vm.runInContext(['confirmedWorldClock','clockIsApplied','canMutate','queueWorldProgress','syncMessage','getExpansionAccess','prepareExpansionAccess','refreshLiveControls','setSyncAccess','processWorldClock'].map(productionFunction).join('\n'),scope,{filename:'app-tax-access-fixture.js'});
+  return Object.assign(f,{scope,notices,timers,clockSteps:()=>clockSteps,
     advanceClock(elapsedMs){shared={...shared,clock:{...shared.clock,elapsedMs,confirmedElapsedMs:elapsedMs,calendar:{elapsed:elapsedMs/1000,cycle:1}}};},
-    drain(){const queued=[...timers.entries()];for(const[id,callback]of queued){timers.delete(id);callback();}}};
+    setClock(value){shared=value;},
+    drain(){const queued=[...timers.entries()];for(const[id,callback]of queued){timers.delete(id);callback();}}});
 }
 const tests=[],test=(name,run)=>tests.push([name,run]);
 
@@ -61,10 +63,10 @@ test('save application locks a reviewed levy, and writer recovery restores the s
 });
 
 test('world-clock catch-up restores the mounted tax controls through the actual live-control update',async()=>{
-  const f=fixture();f.advanceClock(5000);assert.equal(f.scope.canMutate(),false);await f.api.open();
+  const f=fixture();await f.api.open();const previousSteps=f.clockSteps();f.advanceClock(5000);f.api.refreshAccess();assert.equal(f.scope.canMutate(),false);
   const dialog=f.$('dialog'),rate=f.$('#muromachi-tax-rate');assert(f.$('[data-muromachi-tax="prepare"]').disabled);
   f.scope.processWorldClock();
-  assert.equal(f.clockSteps(),1);assert.equal(f.scope.canMutate(),true);assert.equal(f.$('dialog'),dialog);assert.equal(f.$('#muromachi-tax-rate'),rate);
+  assert.equal(f.clockSteps(),previousSteps+1);assert.equal(f.scope.canMutate(),true);assert.equal(f.$('dialog'),dialog);assert.equal(f.$('#muromachi-tax-rate'),rate);
   assert.equal(f.$('[data-muromachi-tax="prepare"]').disabled,false,'clock settlement must propagate to the independently mounted tax room');assert.equal(f.posts().length,0);f.dispose();
 });
 
@@ -78,8 +80,51 @@ test('completion of another game command refreshes tax access without a cloud st
 
 test('real authority loss stays blocked through clock and live-control refreshes',async()=>{
   for(const access of [{writable:false,reason:'follower'},{writable:false,reason:'applying'},{rolePending:true},{banned:true,writable:false,reason:'banned'},{leaseExpiresAt:new Date(1800000000000).toISOString()}]){
-    const f=fixture();await f.api.open();f.scope.setSyncAccess(access);f.advanceClock(5000);f.scope.processWorldClock();f.scope.refreshLiveControls();
-    assert.equal(f.scope.canMutate(),false);assert(f.$('[data-muromachi-tax="prepare"]').disabled);assert.equal(f.control.prepare(),false);assert.equal(await f.control.confirm(),false);assert.equal(f.posts().length,0);assert.equal(f.clockSteps(),0);f.dispose();
+    const f=fixture();await f.api.open();const previousSteps=f.clockSteps();f.scope.setSyncAccess(access);f.advanceClock(5000);f.scope.processWorldClock();f.scope.refreshLiveControls();
+    assert.equal(f.scope.canMutate(),false);assert(f.$('[data-muromachi-tax="prepare"]').disabled);assert.equal(f.control.prepare(),false);assert.equal(await f.control.confirm(),false);assert.equal(f.posts().length,0);assert.equal(f.clockSteps(),previousSteps);f.dispose();
+  }
+});
+
+test('a successful save with a newer confirmed clock settles before the reviewed levy is submitted once',async()=>{
+  const f=fixture();await f.api.open();assert(f.control.prepare());const dialog=f.$('dialog'),review=copy(f.api.getState().confirmation);
+  f.flushHandler=()=>{
+    f.advanceClock(5000);f.scope.queueWorldProgress();
+    assert.equal(f.scope.canMutate(true),true,'the writer lease remains valid after the save');
+    assert.equal(f.scope.canMutate(),false,'the accepted clock has not reached its queued timer yet');
+    assert.equal(f.timers.size,1);return{ok:true};
+  };
+  f.handler=(route,options,service)=>{
+    if(options.method==='POST'){
+      assert.equal(f.scope.game.state.worldClock.elapsedMs,5000,'settle the authoritative clock before submitting');
+      assert.equal(f.scope.canMutate(),true);assert.equal(options.data.quoteToken,review.quoteToken);
+    }
+    return service(route,options);
+  };
+  assert(await f.control.confirm(),'the flush continuation must not silently strand a valid writer');
+  assert.equal(f.posts().length,1);assert.equal(f.server.commits,1);assert.equal(f.$('dialog'),dialog);assert.equal(f.api.getState().pending,null);assert.equal(f.api.getState().error,'');assert.equal(f.timers.size,0,'settling consumes the queued clock task without waiting for another timer');f.dispose();
+});
+
+test('successful saves cannot override a lost lease, pending role or revoked writer',async()=>{
+  for(const access of [{writable:false,reason:'follower',message:'別の端末に操作権があります。'},{rolePending:true,message:'役職を確認しています。'},{banned:true,writable:false,reason:'banned',message:'この領主の操作を停止しています。'},{leaseExpiresAt:new Date(1800000000000).toISOString()}]){
+    const f=fixture();await f.api.open();assert(f.control.prepare());const reviewed=copy(f.api.getState().confirmation),previousSteps=f.clockSteps();
+    f.flushHandler=()=>{f.advanceClock(5000);f.scope.setSyncAccess(access);return{ok:true};};
+    assert.equal(await f.control.confirm(),false,JSON.stringify(access));
+    assert.equal(f.posts().length,0);assert.equal(f.storage.entries.size,0);assert.equal(f.clockSteps(),previousSteps,'authority must be checked before replaying the clock');assert.equal(f.scope.canMutate(),false);assert.deepEqual(copy(f.api.getState().confirmation),reviewed);assert(f.api.getState().error,'the blocked confirmation must show a reason');assert(f.$('[data-muromachi-tax="confirm"]').disabled);f.dispose();
+  }
+});
+
+test('clock preparation keeps unavailable clocks, hidden catch-up and other pending gameplay locked',async()=>{
+  const blocked=[
+    ['missing-clock',f=>f.setClock({ready:true,clock:null}),/共通時刻/],
+    ['reconnecting',f=>f.setClock({ready:false,clock:null,message:'共通時刻への接続を確認しています。'}),/接続/],
+    ['hidden',f=>{f.doc.hidden=true;f.advanceClock(5000);},/共通時刻/],
+    ...['fieldActionPending','walkingActionPending','strategyActionPending','worldSettlementPending'].map(field=>[field,f=>{f.scope[field]=true;f.advanceClock(5000);},field==='worldSettlementPending'?/集計と報酬/:/操作結果/]),
+    ['bounded-replay',f=>{f.advanceClock(5000);f.scope.game.applyWorldClock=()=>({ok:true,changed:true,pending:true});},/共通時刻/]
+  ];
+  for(const [label,block,reason]of blocked){
+    const f=fixture();await f.api.open();assert(f.control.prepare());
+    f.flushHandler=()=>{block(f);return{ok:true};};
+    assert.equal(await f.control.confirm(),false,label);assert.equal(f.scope.canMutate(),false,label);assert.equal(f.posts().length,0,label);assert.equal(f.api.getState().pending,null,label);assert.match(f.api.getState().error,reason,label);assert(f.$('[data-muromachi-tax="confirm"]').disabled,label);f.dispose();
   }
 });
 
