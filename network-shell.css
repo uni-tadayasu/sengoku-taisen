@@ -35,80 +35,93 @@ html.sengoku-network body :is(button,a,input,select,textarea,summary):focus-visi
   /* The painting is a separate window beside the title, with generous clear
      space for the start action and the existing save summary. */
   html.sengoku-network #launch-screen.launch-screen {
-    background: radial-gradient(ellipse at 70% 5%, #16403966, transparent 60%), #06131c;
+    background:
+      radial-gradient(ellipse at 76% 0%, #17657869, transparent 54%),
+      radial-gradient(ellipse at 3% 76%, #47328350, transparent 42%), #06131c;
     --line: #6a968866; --paper: #edf6ed; --gilt: var(--network-gold);
   }
-  #launch-screen .edition-shell { max-width: 1680px; margin-inline: auto; padding-inline: clamp(12px,2.8vw,48px); }
-  #launch-screen .edition-mast {
+  html.sengoku-network #launch-screen .edition-shell { max-width: 1680px; margin-inline: auto; padding-inline: clamp(12px,2.8vw,48px); }
+  html.sengoku-network #launch-screen .edition-mast {
     min-height: 72px; padding-block: 8px; border-image: none; border-bottom: 1px solid #56807870;
     background: transparent; box-shadow: none;
   }
-  #launch-screen .edition-wordmark { color: #e6d6b5; letter-spacing: .14em; }
-  #launch-screen .edition-wordmark img { border-radius: 50%; box-shadow: 0 0 0 1px #bb9d64, 0 0 0 5px #162c31; }
-  #launch-screen .edition-mast nav { gap: clamp(12px,2.4vw,30px); }
-  #launch-screen .edition-mast nav a { color: #c5d6d3; font-size: .875rem; }
-  #launch-screen .edition-settings { border: 1px solid #537c77; border-radius: 6px; background: #102a2f; color: #d6e5df; }
-  #launch-screen .edition-cover {
-    min-height: min(730px,76svh); margin-top: 24px; overflow: hidden; border: 1px solid #54766c;
+  html.sengoku-network #launch-screen .edition-wordmark { color: #e6d6b5; letter-spacing: .14em; }
+  html.sengoku-network #launch-screen .edition-wordmark img { border-radius: 50%; box-shadow: 0 0 0 1px #bb9d64, 0 0 0 5px #162c31; }
+  html.sengoku-network #launch-screen .edition-mast nav { flex-wrap: wrap; min-width: 0; max-width: 100%; gap: clamp(12px,2.4vw,30px); }
+  html.sengoku-network #launch-screen .edition-mast nav a { color: #c5d6d3; font-size: .875rem; }
+  html.sengoku-network #launch-screen .edition-settings { border: 1px solid #537c77; border-radius: 6px; background: #102a2f; color: #d6e5df; }
+  html.sengoku-network #launch-screen .edition-cover {
+    min-height: min(730px,76svh); height: auto; margin-top: 24px; overflow: hidden; border: 1px solid #699f9b;
     border-radius: 3px 30px 3px 3px; border-image: none; background: #0a1b23;
     box-shadow: 0 18px 52px #01080d60;
   }
-  #launch-screen .edition-print { inset: 0 0 0 34%; width: 66%; }
-  #launch-screen .edition-print img { object-fit: cover; object-position: 68% 45%; }
-  #launch-screen .edition-cover::before {
-    background: linear-gradient(90deg, #071922 0%, #071922fa 32%, #071922dc 41%, #07192226 61%, transparent 78%),
+  html.sengoku-network #launch-screen .edition-print { inset: 0 0 0 34%; width: 66%; }
+  html.sengoku-network #launch-screen .edition-print img { object-fit: cover; object-position: 68% 45%; }
+  html.sengoku-network #launch-screen .edition-cover::before {
+    background: linear-gradient(90deg, #071922 0%, #071922fa 36%, #071922ed 47%, #07192242 64%, transparent 82%),
       linear-gradient(0deg,#03101c99,transparent 34%);
   }
-  #launch-screen .edition-cover::after {
+  html.sengoku-network #launch-screen .edition-cover::after {
     inset: 12px; border: 0; clip-path: none; border-radius: 2px 18px 2px 2px;
     background: linear-gradient(#7ce7d8,#7ce7d8) left top / 56px 2px no-repeat,
       linear-gradient(#7ce7d8,#7ce7d8) left top / 2px 56px no-repeat,
       linear-gradient(#d7b678,#d7b678) right bottom / 56px 2px no-repeat,
       linear-gradient(#d7b678,#d7b678) right bottom / 2px 56px no-repeat;
   }
-  #launch-screen .edition-story { width: min(46%,620px); max-width: none; padding: clamp(26px,3.4vw,56px); }
-  #launch-screen .edition-genre { color: #a4ddd3; font-size: .875rem; letter-spacing: .08em; }
-  #launch-screen .edition-genre::before { width: 9px; height: 9px; background: #134b4e; border-color: #7ddbd1; box-shadow: none; }
-  #launch-screen #launch-title { margin-block: 17px 8px; font-size: clamp(72px,8vw,142px); line-height: 1.12; color: #f3e8cc; }
-  #launch-screen #launch-title span { background: #8b3f38; color: #ffebc9; border-color: #d6ae79; box-shadow: inset 0 0 0 3px #622f2e; }
-  #launch-screen .edition-tagline { color: #a4e5d8; font-size: clamp(24px,2.1vw,36px); }
-  #launch-screen .edition-start { margin-block: 23px; }
-  #launch-screen .edition-resume { border: 1px solid #53756a; border-inline-start: 3px solid #c7a361; border-image: none; border-radius: 0 10px 0 0; background: #0a242c; }
-  #launch-screen .edition-resume::before { content: none; }
-  #launch-screen #launch-enter.edition-enter {
-    width: min(100%,340px); min-height: 58px; margin-top: 16px; border: 1px solid #9ae5cd;
-    border-radius: 3px 14px 3px 3px; background: linear-gradient(112deg,#21584f,#17383c) !important;
-    color: #eefff1; font-size: 1.0625rem; font-weight: 700;
+  html.sengoku-network #launch-screen .edition-story { display: block; position: relative; z-index: 2; align-self: center;
+    width: min(57%,700px); max-width: none; padding: clamp(24px,3.4vw,52px); }
+  html.sengoku-network #launch-screen .edition-genre { color: #a4ddd3; font-size: .875rem; letter-spacing: .08em; }
+  html.sengoku-network #launch-screen .edition-genre::before { width: 9px; height: 9px; background: #134b4e; border-color: #7ddbd1; box-shadow: none; }
+  html.sengoku-network #launch-screen #launch-title { margin-block: 17px 8px; font-size: clamp(3.5rem,7.2vw,7.4rem); line-height: 1.12; white-space: nowrap; color: #f3e8cc; }
+  html.sengoku-network #launch-screen #launch-title span { background: #8b3f38; color: #ffebc9; border-color: #d6ae79; box-shadow: inset 0 0 0 3px #622f2e; }
+  html.sengoku-network #launch-screen .edition-tagline { color: #a4e5d8; font-size: clamp(1.3rem,2.1vw,2rem); letter-spacing: .06em; text-wrap: balance; }
+  html.sengoku-network #launch-screen .edition-start { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; width: min(100%,400px); margin-block: 22px 18px; }
+  html.sengoku-network #launch-screen .edition-resume { width: 100%; margin: 0; padding: 12px 16px; grid-template-columns: minmax(0,1fr); border: 1px solid #53756a; border-inline-start: 3px solid #c7a361; border-image: none; border-radius: 0 10px 0 0; background: #0a242c; }
+  html.sengoku-network #launch-screen .edition-resume::before { content: none; }
+  html.sengoku-network #launch-screen .edition-resume > * { grid-column: 1; min-width: 0; overflow-wrap: anywhere; }
+  html.sengoku-network #launch-screen .edition-resume-label { font-size: .8125rem; letter-spacing: .05em; }
+  html.sengoku-network #launch-screen #launch-enter.edition-enter {
+    width: 100%; min-width: 0; min-height: 58px; height: auto; margin: 0; padding: 12px 18px; gap: 10px; border: 1px solid #9ae5cd;
+    border-radius: 3px 14px 3px 3px; background: linear-gradient(112deg,#246d62,#1b4858 66%,#443d73) !important;
+    color: #eefff1; font-size: 1.0625rem; font-weight: 700; line-height: 1.6; letter-spacing: .035em;
     box-shadow: inset 3px 0 #8ce9d2, 0 6px 18px #020d1466;
   }
-  #launch-screen #launch-enter.edition-enter:hover:not(:disabled) { background: #2d6b5d !important; border-color: #d1ffdf; }
-  #launch-screen #launch-enter.edition-enter::after { content: none; }
-  #launch-screen .launch-introduction { color: #d4e0dc; font-size: 1rem; line-height: 1.9; margin-block: 16px; }
-  #launch-screen .launch-start-note { color: #b4c6c3; font-size: .875rem; }
-  #launch-screen .edition-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-  #launch-screen .edition-profile-link { font-size: .875rem; color: #bddecf; }
-  #launch-screen .title-music-status { font-size: .8125rem; }
-  #launch-screen .network-signature {
+  html.sengoku-network #launch-screen #launch-enter.edition-enter:hover:not(:disabled) { background: #2d6b5d !important; border-color: #d1ffdf; }
+  html.sengoku-network #launch-screen #launch-enter.edition-enter::after { content: none; }
+  html.sengoku-network #launch-screen #launch-enter [data-enter-label] { flex: 0 1 auto; min-width: 0; }
+  html.sengoku-network #launch-screen #launch-enter :is(svg,.button-art-icon) { flex-shrink: 0; }
+  html.sengoku-network #launch-screen .launch-introduction { color: #d4e0dc; font-size: 1rem; line-height: 1.9; margin-block: 16px; }
+  html.sengoku-network #launch-screen .launch-start-note { color: #b4c6c3; font-size: .875rem; }
+  html.sengoku-network #launch-screen .edition-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 0; background: transparent; }
+  html.sengoku-network #launch-screen .edition-tools > * { min-width: 0; max-width: 100%; }
+  html.sengoku-network #launch-screen .title-music-controls { flex-basis: 100%; margin-top: 0; }
+  html.sengoku-network #launch-screen .edition-profile-link { margin: 0; min-height: 44px; text-align: start; overflow-wrap: anywhere; }
+  html.sengoku-network #launch-screen .title-music-toggle { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  html.sengoku-network #launch-screen #game-update-action { flex-basis: 100%; }
+  html.sengoku-network #launch-screen .edition-profile-link { font-size: .875rem; color: #bddecf; }
+  html.sengoku-network #launch-screen .title-music-status { font-size: .8125rem; }
+  html.sengoku-network #launch-screen .network-signature {
     position: absolute; right: 32px; bottom: 30px; display: grid; gap: 4px; text-align: right;
     color: #f4e4ba; pointer-events: none; text-shadow: 0 2px 5px #06131c;
   }
-  #launch-screen .network-signature b { font-size: 30px; }
-  #launch-screen .network-signature small { font-size: .8125rem; color: #c1dfd3; --font-gyosho: var(--network-sans); }
-  #launch-screen .launch-guide-nav { gap: 12px; padding-block: 18px; }
-  #launch-screen .launch-guide-nav a {
+  html.sengoku-network #launch-screen .network-signature b { font-size: 30px; }
+  html.sengoku-network #launch-screen .network-signature small { font-size: .8125rem; color: #c1dfd3; --font-gyosho: var(--network-sans); }
+  html.sengoku-network #launch-screen .launch-guide-nav { gap: 12px; padding-block: 18px; }
+  html.sengoku-network #launch-screen .launch-guide-nav a {
     min-height: 94px; padding: 14px 18px; border: 1px solid #4e6d66; border-radius: 2px 12px 2px 2px;
     background: #10262d; box-shadow: none;
   }
-  #launch-screen .launch-guide-nav a::before { background: linear-gradient(90deg,#092029f5,#092029c4 55%,#09202966); }
-  #launch-screen .launch-guide-nav a::after { background: linear-gradient(90deg,#82dccc,#e0bb7b) left bottom / 70px 2px no-repeat; }
-  #launch-screen .launch-guide-nav strong { font-size: 1.25rem; }
-  #launch-screen .launch-guide-nav small { color: #b8ceca; font-size: .875rem; }
-  #launch-screen .edition-foot { background: transparent; border-image: none; color: #a5bcb9; font-size: .8125rem; }
+  html.sengoku-network #launch-screen .launch-guide-nav a::before { background: linear-gradient(90deg,#092029f5,#092029c4 55%,#09202966); }
+  html.sengoku-network #launch-screen .launch-guide-nav a::after { background: linear-gradient(90deg,#82dccc,#e0bb7b) left bottom / 70px 2px no-repeat; }
+  html.sengoku-network #launch-screen .launch-guide-nav strong { font-size: 1.25rem; }
+  html.sengoku-network #launch-screen .launch-guide-nav small { color: #b8ceca; font-size: .875rem; }
+  html.sengoku-network #launch-screen .edition-foot { background: transparent; border-image: none; color: #a5bcb9; font-size: .8125rem; }
 
   /* The game uses the same materials. Text and numeric readings have opaque
      backing; the network lives at edges, away from controls. */
   html.sengoku-network #app.chronicle-shell #main {
-    background: radial-gradient(ellipse at 75% 0,#163b3c30,transparent 55%), #07161e;
+    background: radial-gradient(ellipse at 92% 0,#244e715c,transparent 46%),
+      radial-gradient(ellipse at 2% 90%,#44315a38,transparent 42%), #07161e;
     scrollbar-color: #477d77 #0a2028;
   }
   html.sengoku-network #app.chronicle-shell .chronicle-rail {
@@ -237,41 +250,43 @@ html.sengoku-desktop-fit #app.chronicle-shell .network-wayfinder[hidden] { displ
   html.sengoku-desktop-fit #app.chronicle-shell .network-wayfinder { padding-block: 4px; }
   .network-route { min-height: 44px; }
 }
-@media (max-width: 900px) {
-  #launch-screen .edition-mast { min-height: 60px; }
-  #launch-screen .edition-cover { min-height: 620px; margin-top: 14px; }
-  #launch-screen .edition-story { width: 62%; padding: 30px; }
-  #launch-screen .edition-print { inset-inline-start: 28%; width: 72%; }
-  #launch-screen .edition-cover::before { background: linear-gradient(90deg,#071922fa,#071922e6 33%,#07192299 52%,transparent 90%); }
-  #launch-screen .edition-genre { display: flex; }
-  #launch-screen #launch-title { font-size: clamp(72px,10vw,110px); }
-  #launch-screen .network-signature { right: 24px; bottom: 22px; }
+@media (max-width: 980px) {
+  html.sengoku-network #launch-screen .edition-mast { min-height: 60px; }
+  html.sengoku-network #launch-screen .edition-cover { min-height: 620px; margin-top: 14px; }
+  html.sengoku-network #launch-screen .edition-story { width: 66%; max-width: none; padding: 26px; }
+  html.sengoku-network #launch-screen .edition-print { inset-inline-start: 28%; width: 72%; }
+  html.sengoku-network #launch-screen .edition-cover::before { background: linear-gradient(90deg,#071922fa,#071922e6 33%,#07192299 52%,transparent 90%); }
+  html.sengoku-network #launch-screen .edition-genre { display: flex; }
+  html.sengoku-network #launch-screen #launch-title { font-size: clamp(3.4rem,8.5vw,5.4rem); }
+  html.sengoku-network #launch-screen .network-signature { right: 24px; bottom: 22px; }
+}
+@media (max-width: 760px) {
+  html.sengoku-network #launch-screen .edition-mast { flex-wrap: wrap; gap: 8px; padding-block: 12px; }
+  html.sengoku-network #launch-screen .edition-wordmark { font-size: .875rem; }
+  html.sengoku-network #launch-screen .edition-wordmark img { width: 28px; height: 28px; }
+  html.sengoku-network #launch-screen .edition-mast nav { gap: 8px; }
+  html.sengoku-network #launch-screen .edition-mast nav :is(a,button) { font-size: .875rem; min-height: 44px; padding-inline: 7px; }
+  html.sengoku-network #launch-screen .edition-cover { display: block; min-height: 0; border-radius: 3px 20px 3px 3px; }
+  html.sengoku-network #launch-screen .edition-print { position: relative; inset: auto; width: 100%; height: clamp(170px,30vw,270px); aspect-ratio: auto; z-index: 0; }
+  html.sengoku-network #launch-screen .edition-print img { object-position: 73% 41%; }
+  html.sengoku-network #launch-screen .edition-cover::before { content: none; }
+  html.sengoku-network #launch-screen .edition-story { position: relative; z-index: 2; width: 100%; max-width: none; padding: 18px clamp(16px,4vw,28px) 24px; background: #0a1b23; }
+  html.sengoku-network #launch-screen .edition-genre { font-size: .875rem; }
+  html.sengoku-network #launch-screen #launch-title { font-size: clamp(3.125rem,15vw,5.5rem); margin-block: 10px 4px; }
+  html.sengoku-network #launch-screen .edition-tagline { font-size: clamp(1.125rem,4.8vw,1.5rem); }
+  html.sengoku-network #launch-screen .edition-start { width: 100%; margin-block: 18px; }
+  html.sengoku-network #launch-screen .edition-resume { max-width: none; }
+  html.sengoku-network #launch-screen #launch-enter.edition-enter { width: 100%; min-width: 0; }
+  html.sengoku-network #launch-screen .launch-introduction { font-size: 1rem; }
+  html.sengoku-network #launch-screen .network-signature { display: none; }
+  html.sengoku-network #launch-screen .launch-guide-nav { grid-template-columns: minmax(0,1fr); gap: 9px; padding-block: 12px; }
+  html.sengoku-network #launch-screen .launch-guide-nav a { min-height: 78px; padding: 12px 18px; }
+  html.sengoku-network #launch-screen .launch-guide-nav strong { font-size: 1.125rem; }
+  html.sengoku-network #launch-screen .launch-guide-nav small { font-size: .875rem; }
+  html.sengoku-network #launch-screen .edition-foot { align-items: flex-start; gap: 8px; flex-direction: column; padding-block: 14px; }
+  html.sengoku-network #launch-screen .launch-copyright { text-align: start; line-height: 2; }
 }
 @media (max-width: 600px) {
-  #launch-screen .edition-mast { flex-wrap: wrap; gap: 8px; padding-block: 12px; }
-  #launch-screen .edition-wordmark { font-size: .875rem; }
-  #launch-screen .edition-wordmark img { width: 28px; height: 28px; }
-  #launch-screen .edition-mast nav { gap: 8px; }
-  #launch-screen .edition-mast nav :is(a,button) { font-size: .875rem; min-height: 44px; padding-inline: 7px; }
-  #launch-screen .edition-cover { display: block; min-height: 0; border-radius: 3px 20px 3px 3px; }
-  #launch-screen .edition-print { position: relative; inset: auto; width: 100%; height: clamp(170px,24svh,210px); aspect-ratio: auto; z-index: 0; }
-  #launch-screen .edition-print img { object-position: 73% 41%; }
-  #launch-screen .edition-cover::before { content: none; }
-  #launch-screen .edition-story { position: relative; z-index: 2; width: 100%; max-width: none; padding: 16px 18px 24px; }
-  #launch-screen .edition-genre { font-size: .875rem; }
-  #launch-screen #launch-title { font-size: clamp(62px,18vw,88px); margin-block: 10px 4px; }
-  #launch-screen .edition-tagline { font-size: 24px; }
-  #launch-screen .edition-start { margin-block: 17px; }
-  #launch-screen .edition-resume { max-width: none; }
-  #launch-screen #launch-enter.edition-enter { width: 100%; min-width: 0; }
-  #launch-screen .launch-introduction { font-size: 1rem; }
-  #launch-screen .network-signature { display: none; }
-  #launch-screen .launch-guide-nav { grid-template-columns: minmax(0,1fr); gap: 9px; padding-block: 12px; }
-  #launch-screen .launch-guide-nav a { min-height: 78px; padding: 12px 18px; }
-  #launch-screen .launch-guide-nav strong { font-size: 1.125rem; }
-  #launch-screen .launch-guide-nav small { font-size: .875rem; }
-  #launch-screen .edition-foot { align-items: flex-start; gap: 8px; flex-direction: column; padding-block: 14px; }
-  #launch-screen .launch-copyright { text-align: start; line-height: 2; }
   html:not(.sengoku-desktop-fit) #app.chronicle-shell .sidebar-bottom { background: #0b232cf5; border-top: 1px solid #7ca88a; }
   html:not(.sengoku-desktop-fit) #app.chronicle-shell #main { padding-inline: 10px; }
   html.sengoku-network #app.chronicle-shell #main .page-heading { padding: 14px; }
