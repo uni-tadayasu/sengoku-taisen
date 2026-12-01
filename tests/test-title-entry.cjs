@@ -143,28 +143,6 @@ async function testEntry() {
   win.SengokuTitle.refresh();
   assert.equal(titleName.textContent, '織田家 · 清洲城', 'the title refresh hook is inert while gameplay is open');
   await Promise.resolve();waiting.at(-1)();
-  win.SengokuTitle.home();
-  let resolveStyles,rejectStyles,styleRequests=0;
-  win.SengokuGameLayout={isReady:()=>false,ready(){styleRequests++;return new Promise((resolve,reject)=>{resolveStyles=resolve;rejectStyles=reject;});}};
-  const paintsBefore=steps.length;
-  win.SengokuTitle.enter();win.SengokuTitle.enter();
-  assert.equal(styleRequests,1,'repeated clicks share the pending stylesheet');
-  assert.equal(steps.length,paintsBefore,'gameplay stays hidden until the game stylesheet is ready');
-  assert.equal(doc.getElementById('launch-enter').getAttribute('aria-busy'),'true');
-  win.SengokuTitle.refresh();
-  assert.match(doc.querySelector('[data-title-status]').textContent,/準備/,'an affiliation refresh must preserve loading feedback');
-  rejectStyles(new Error('offline'));await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(win.SENGOKU_AT_TITLE,true);assert.equal(doc.getElementById('launch-enter').disabled,false);
-  assert.match(doc.querySelector('[data-title-status]').textContent,/もう一度/);
-  win.SengokuTitle.refresh();assert.match(doc.querySelector('[data-title-status]').textContent,/もう一度/,'an affiliation refresh must preserve retry feedback');
-  win.SengokuTitle.enter();resolveStyles();await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(steps.length,paintsBefore+2,'a successful retry paints and opens selection once');
-  assert.equal(doc.getElementById('launch-enter').hasAttribute('aria-busy'),false);
-  await Promise.resolve();waiting.at(-1)();
-  win.SengokuTitle.home();win.SengokuTitle.enter();win.SengokuTitle.home();resolveStyles();
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(steps.length,paintsBefore+2,'a stale stylesheet completion cannot leave a newer title screen');
-  assert.equal(win.SENGOKU_AT_TITLE,true);
   console.log('PASS title entry, verified noble/imperial families, pending/confirmed/revoked upper-emperor identity, account isolation, audio startup/scene wiring, skip targets and stale-artwork handling.');
 }
 testEntry().catch(error => {console.error(error);process.exitCode = 1;});

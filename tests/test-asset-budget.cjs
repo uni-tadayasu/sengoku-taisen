@@ -300,14 +300,7 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // rank badges. Measured: 4,416,946 raw / 1,197,236 gzip bytes, +9,315 / +2,898
 // against v5.60.5 (0.21% / 0.24%). No media, dependencies or polling added.
 // Keep under 1 KB of explicit headroom; this is not a latency measurement.
-// v5.61 replaces accumulated decorative layers and global brush fonts with a
-// shared network theme. The title uses its own small blocking stylesheet;
-// the complete game stylesheet loads independently and entry waits for it.
-// Keep the total delivery budget lower than v5.60.6 and separately guard the
-// title's critical CSS so future feature styles cannot block its first paint.
-const titleStyle=rows.find(row=>row.file==='title-layout.bundle.css');
-assert(titleStyle&&titleStyle.bytes<40000&&titleStyle.gzipBytes<9000,'Keep title CSS independent and compact');
-const rawBudget=4250000,gzipBudget=1150000;
+const rawBudget=4417500,gzipBudget=1198000;
 assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');

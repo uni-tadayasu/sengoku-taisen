@@ -6,20 +6,6 @@
  if(root){root.SengokuVariants=api;const doc=root.document;if(doc){const start=()=>{if(!api.instance)api.instance=api.create({document:doc});};if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',start,{once:true});else start();}}
 })(typeof window!=='undefined'?window:null,function(root){
  'use strict';
- // The script URL works at the game root and on every static guide route.
- // Do not load the 84 fallback faces for ordinary UI text.
- const assetBase=root?.document?.currentScript?.src;
- const fontSheets=new WeakSet();
- function requestVariantFont(doc){
-  if(!doc.head||fontSheets.has(doc))return;
-  const base=assetBase||doc.baseURI;if(!base)return;
-  const sheet=doc.createElement('link');sheet.rel='stylesheet';
-  sheet.href=new URL('typography-variants.css?v=72d3b8ad4483',base).href;
-  // A failed optional sheet leaves native fallback text usable. Retry only
-  // when a later real name refresh needs it, never in an automatic loop.
-  sheet.addEventListener('error',()=>{sheet.remove();fontSheets.delete(doc);},{once:true});
-  fontSheets.add(doc);doc.head.appendChild(sheet);
- }
  const VARIANT=/[\u3006\u3007\u3400-\u9fff\uf900-\ufaff\u{20000}-\u{323af}][\ufe00-\ufe0f\u{e0100}-\u{e01ef}]/u;
  const VARIANTS=/[\u3006\u3007\u3400-\u9fff\uf900-\ufaff\u{20000}-\u{323af}][\ufe00-\ufe0f\u{e0100}-\u{e01ef}]/gu;
  const EXTENDER=/[\p{Mark}\ufe00-\ufe0f\u{e0100}-\u{e01ef}\u{1f3fb}-\u{1f3ff}]/u;
@@ -59,7 +45,7 @@
   const tag=node=>String(node?.localName||node?.tagName||'').toUpperCase();
   const editable=node=>node?.hasAttribute?.('contenteditable')&&['','true','plaintext-only'].includes(String(node.getAttribute('contenteditable')).toLowerCase());
   function mark(node,attribute,enabled){
-   if(enabled){requestVariantFont(doc);if(!node.hasAttribute(attribute))node.setAttribute(attribute,'');}
+   if(enabled&&!node.hasAttribute(attribute))node.setAttribute(attribute,'');
    if(!enabled&&node.hasAttribute(attribute))node.removeAttribute(attribute);
   }
   function fieldOwner(node){

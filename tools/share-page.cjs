@@ -60,10 +60,10 @@ function renderSharePage({ site, metadataHtml, jsonLd, iconHtml, header, footer,
     <section class="hero share-hero chapter-hero folio-hero" aria-labelledby="page-title">
       ${artwork}
       <div class="hero-copy">
-        <p class="eyebrow">和風サイバー戦略シミュレーション</p>
+        <p class="eyebrow">公式ゲーム紹介</p>
         <h1 id="page-title">戦国VS</h1>
         <p class="share-tagline">${esc(site.tagline || '一城の志が、天下を動かす。')}</p>
-        <p class="hero-lead">城を育て、武将を率い、仲間と天下を競う。ひとりでCPU勢力との戦役を進め、領主を登録したら共通フィールドへ。同盟・交易・合戦で、自分の戦国を築くブラウザゲームです。</p>
+        <p class="hero-lead">好きな城を選び、町を育て、武将を率いて次の一城へ。ひとりでCPU勢力との戦役を進めるほか、領主を登録して同盟や交易を楽しめる、日本語の戦国戦略シミュレーションです。</p>
         <div class="hero-actions"><a class="action-link" href="../">基本プレイ無料で始める</a><a class="text-link" href="#invite-trailer">仲間と遊ぶ準備を動画で見る</a></div>
         <p class="discovery-availability"><span class="availability-item">基本プレイ無料</span><span class="availability-divider" aria-hidden="true">/</span><span class="availability-item">インストール不要</span></p>
         <p class="share-platform">PC・スマホ・タブレットのブラウザに対応。<br>任意の外観・月額支援・武将再抽選パスがあります。<a href="#before-you-play">始める前のQ&amp;A</a></p>

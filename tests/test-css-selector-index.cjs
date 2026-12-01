@@ -70,9 +70,8 @@ test('the shipped stylesheet keeps every rule, declaration block and media condi
     }
     return prelude;
   });
-  assert(rules > 1000 && unkeyed < 60, JSON.stringify({rules, unkeyed}));
-  assert(groups['game-layout.bundle.css'].includes('network-theme.css'));
-  assert(!groups['game-layout.bundle.css'].includes('vivid-theme.css'),'retired paint layers must not return to the game payload');
+  assert(rules > 10000 && unkeyed < 60, JSON.stringify({rules, unkeyed}));
+  assert(groups['game-layout.bundle.css'].includes('vivid-theme.css'));
 });
 
 console.log(`${checks} CSS selector indexing checks passed.`);

@@ -72,8 +72,8 @@ function renderPressContent(p, { section, table, site }) {
       <h3>共有用画像</h3>
       <p>5種類とも1200×630pxのJPEGです。イラストを用いた紹介画像で、ゲームの操作画面を撮影したスクリーンショットとは異なります。</p>
       <ul class="press-media-grid">${media.map(([label, image]) => `<li><figure><img src="${esc(p.file(image.path))}" alt="${esc(image.alt)}" width="${image.width}" height="${image.height}" loading="lazy" decoding="async"><figcaption><strong>${esc(label)}</strong><span>JPEG · ${image.width}×${image.height}px</span></figcaption></figure>${link(image.path, `${label}の画像を保存（JPEG）`)}</li>`).join('')}</ul>
-      <h3>ブランドロゴと紋章</h3>
-      <div class="press-logo"><img src="${esc(p.file(site.logo.path))}" alt="金の天守と青緑の軍扇を、四方へつながる回路で結んだ戦国VSの紋章" width="128" height="128" loading="lazy" decoding="async"><ul class="press-downloads"><li>${link(site.logo.wordmarkPath, '戦国VS ブランドロゴを保存（SVG）')}</li><li>${link(site.logo.vectorPath, '紋章のベクター画像を保存（SVG）')}</li><li>${link(site.logo.path, '紋章の画像を保存（512×512px PNG）')}</li></ul></div>
+      <h3>ブランド紋章</h3>
+      <div class="press-logo"><img src="${esc(p.file(site.logo.path))}" alt="翡翠色の月を背に、金の三層天守と軍扇を八角に収めた戦国VSの紋章" width="128" height="128" loading="lazy" decoding="async"><ul class="press-downloads"><li>${link(site.logo.vectorPath, '紋章のベクター画像を保存（SVG）')}</li><li>${link(site.logo.path, '紋章の画像を保存（512×512px PNG）')}</li></ul></div>
       <section class="promotion-trailer" id="press-invite-trailer" aria-labelledby="press-invite-trailer-title">
         <div class="promotion-trailer-copy"><p class="section-kicker">仲間と遊ぶための準備</p><h3 id="press-invite-trailer-title">${esc(inviteTrailer.title)}（${inviteTrailer.seconds}秒）</h3><p>${esc(inviteTrailer.description)}</p>
           <p class="promotion-trailer-note">${esc(inviteTrailer.note)}</p>

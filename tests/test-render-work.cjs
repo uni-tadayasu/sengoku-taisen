@@ -60,20 +60,6 @@ function uiFixture(){
 test('a screen render evaluates fresh hints once, including after the throttle interval',()=>{
  const f=uiFixture();f.scope.render();assert.equal(f.calls(),1);f.advance();f.scope.render();assert.equal(f.calls(),2);assert.equal(f.doc.querySelector('[data-hint-title]').textContent,'ready');
 });
-test('one full-screen paint shares header, content and control projections, then reads fresh state',()=>{
- const f=uiFixture(),c=f.scope,game=c.game,roster=game.roster,values=[];let reads=0;
- Object.defineProperty(game,'roster',{get(){reads++;return roster;}});
- const read=()=>{const income=game.income();values.push(income.gross.gold);return income;};
- c.renderHeader=()=>game.withReadSnapshot(read);
- c.renderTown=()=>{read();return f.markup;};
- const controls=c.refreshLiveControls;c.refreshLiveControls=options=>game.withReadSnapshot(()=>{read();return controls(options);});
- const before=JSON.stringify(game.state);
- c.render();assert.equal(reads,1,'the rank projection is shared across all three paint regions');
- assert.equal(new Set(values).size,1);assert.equal(JSON.stringify(game.state),before,'painting must not change a campaign');
- const first=values[0];values.length=0;game.state.buildings.market++;c.render();
- assert.equal(reads,2,'a subsequent paint creates a new read set');assert.equal(new Set(values).size,1);assert(values[0]>first,'in-place changes are reflected on the next paint');
- values.length=0;game.income();assert.equal(reads,3,'an action outside the paint cannot reuse its projections');
-});
 test('independent control refreshes still update hints and respect their normal throttle',()=>{
  const f=uiFixture();f.scope.render();f.scope.refreshLiveControls();assert.equal(f.calls(),1);f.advance();f.scope.refreshLiveControls();assert.equal(f.calls(),2);
 });

@@ -1,5 +1,5 @@
 /* 本体は先に保存。大きな絵巻は、実際に開いたものから保存します。 */
-const RELEASE='5.61.0-20261201';
+const RELEASE='5.60.7-20261201';
 const CACHE='sengoku-taisen-v'+RELEASE;
 const scopeURL=()=>self.registration?.scope||self.location.origin+'/';
 const currentMatch=(request,name=CACHE)=>caches.open(name).then(cache=>cache.match(request));
@@ -8,7 +8,7 @@ const optionalCode=new Set([
   './shogunate-governance.js','./shogunate-governance.css','./insei.js','./insei.css','./interim-abdication.js','./interim-abdication.css',
   './moderation.js','./premium-admin.js','./promotion-admin.js','./court-event-room.js',
   './muromachi-tax.js','./muromachi-tax.css',
-  './public-theme.bundle.css','./public-reading.bundle.css','./typography-variants.css',
+  './public-theme.bundle.css','./public-reading.bundle.css',
   './operator-message-templates.js','./operator-template-picker.js','./operator-template-picker.css',
   './promotion.css','./promotion-share.js','./public-growth.js','./english-introduction.css','./guide.css','./share.css','./brand-discovery.css','./public-luxury.js','./public-luxury.css','./public-search.js','./variant-text.js','./premium-catalog.js','./premium.js','./premium.css',
   './interaction-motion.js','./interaction-motion.css','./selection-lock.js','./selection-lock.css','./image-protect.js','./image-protect.css','./button-artwork.css',
@@ -26,15 +26,13 @@ const compactTownStems=new Set([
   'muromachi-town-morning','muromachi-town-day','muromachi-town-night'
 ]);
 const compactTownURL=stem=>'./assets/responsive/'+stem+'-400.webp';
-const brandEdition='20261201-network';
-const wordmarkURL='./assets/branding/sengoku-vs-wordmark-'+brandEdition+'.svg';
-const installedStems={'neon-command':'network-castle',war:'war-jade',town:'town-jade',archive:'archive-jade',brand:'brand-'+brandEdition,emblem:'emblem-'+brandEdition};
+const brandEdition='20261127-jade';
+const installedStems={'neon-command':'neon-command-raden',war:'war-jade',town:'town-jade',archive:'archive-jade',brand:'brand-'+brandEdition,emblem:'emblem-'+brandEdition};
 const compactURL=(family,stem)=>'./assets/responsive/'+(stem||installedStems[family]||family)+'-'+compactArtwork[family]+'.webp';
 
 // A staged tab can read a different edition while this worker still controls
 // both tabs. Derive the compact filename from the requested artwork first.
 function compactAlternatives(relative){
-  if(/^\.\/assets\/responsive\/network-castle-\d+\.webp$/.test(relative))return [compactURL('neon-command')];
   const castle=/^\.\/assets\/castle-scenes\/([a-z0-9_]+)-(?:400|720|1080|1536)\.webp$/.exec(relative);
   if(castle)return ['./assets/castle-scenes/'+castle[1]+'-400.webp'];
   const town=/^\.\/assets\/responsive\/([a-z-]+)-\d+\.webp$/.exec(relative)
@@ -64,7 +62,7 @@ function shellEntries(html){
     entries.add('./'+path.replace(/^\.\//,''));
   }
   if(!entries.has('./manifest.webmanifest?v='+RELEASE)||![...entries].some(url=>/\.js\?/.test(url)))throw Error('Release entry is unavailable');
-  return [...entries,wordmarkURL,...Object.keys(compactArtwork).map(name=>compactURL(name)),...Array.from(compactTownStems,compactTownURL)];
+  return [...entries,...Object.keys(compactArtwork).map(name=>compactURL(name)),...Array.from(compactTownStems,compactTownURL)];
 }
 function entryMime(url,response){
   const type=(response.headers.get('Content-Type')||'').split(';')[0].trim().toLowerCase(),path=new URL(url).pathname;
@@ -72,7 +70,6 @@ function entryMime(url,response){
   if(path.endsWith('.css'))return type==='text/css';
   if(path.endsWith('/public-search-index.json'))return type==='application/json';
   if(path.endsWith('.webmanifest'))return ['application/manifest+json','application/json','application/octet-stream'].includes(type);
-  if(path.endsWith('.svg'))return type==='image/svg+xml';
   return type==='image/webp';
 }
 async function installShell(){

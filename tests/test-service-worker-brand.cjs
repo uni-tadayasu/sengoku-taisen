@@ -35,7 +35,7 @@ function fixture({offline = false, failInstall = false, updating = false, cacheC
     if(offline)throw new Error('offline');
     const url=key(request);calls.push(['fetch',url]);
     if(failInstall&&url.includes('mini.bundle.js'))throw new Error('precache failed');
-    const document=url.endsWith('index.html'),type=document?'text/html':url.includes('.js?')?'text/javascript':url.includes('.webmanifest?')?'application/manifest+json':url.includes('.webp')?'image/webp':url.endsWith('.svg')?'image/svg+xml':'text/plain';
+    const document=url.endsWith('index.html'),type=document?'text/html':url.includes('.js?')?'text/javascript':url.includes('.webmanifest?')?'application/manifest+json':url.includes('.webp')?'image/webp':'text/plain';
     return {ok: true,status:200,type:'basic',brand:'network',headers:new Headers({'Cache-Control':cacheControl,'Content-Type':type}),clone(){return {...this};},text:async()=>document?html:''};
   }});
   async function dispatch(name, request) {

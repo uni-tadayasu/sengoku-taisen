@@ -28,15 +28,8 @@
     const gap=4, margin=5;
     const intersects=(a,b)=>a.left < b.left+b.width+gap && a.left+a.width+gap > b.left && a.top < b.top+b.height+gap && a.top+a.height+gap > b.top;
     const pins=items.map(item=>{const size=item.pinSize||44;return{left:item.x-size/2,top:item.y-size/2,width:size,height:size};});
-    const preferredLabels=items.map(item=>labelRect(item.x,item.y,width,height,item.width,item.height,item.pinSize,item.above));
-    // Most desktop/tablet scenes already have enough room for their preferred
-    // labels. Verify that complete arrangement before generating the thousands
-    // of fallback positions needed only by crowded phone layouts.
-    if(preferredLabels.every((label,index)=>!pins.some(pin=>intersects(label,pin))&&!preferredLabels.slice(index+1).some(other=>intersects(label,other)))){
-      return preferredLabels.map(label=>({...label,unplaced:false}));
-    }
     const choices=items.map((item,index)=>{
-      const preferred=preferredLabels[index];
+      const preferred=labelRect(item.x,item.y,width,height,item.width,item.height,item.pinSize,item.above);
       const maxLeft=Math.max(margin,width-preferred.width-margin),maxTop=Math.max(margin,height-preferred.height-margin);
       const xs=new Set([margin,maxLeft,preferred.left]),ys=new Set([margin,maxTop,preferred.top]);
       for(const pin of pins){

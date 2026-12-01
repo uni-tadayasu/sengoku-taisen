@@ -13,7 +13,7 @@ const vm=require('node:vm');
     const url=new URL(req.url,'http://localhost'),name=url.pathname.replace(/^\/game\//,'').replace(/\/$/,'/index.html')||'index.html';
     requests.push(req.url);
     try{
-      const file=await readFile(path.join(root,name)),mime={'.js':'text/javascript','.css':'text/css','.html':'text/html','.webmanifest':'application/manifest+json','.webp':'image/webp','.svg':'image/svg+xml'}[path.extname(name)];
+      const file=await readFile(path.join(root,name)),mime={'.js':'text/javascript','.css':'text/css','.html':'text/html','.webmanifest':'application/manifest+json','.webp':'image/webp'}[path.extname(name)];
       res.writeHead(200,{'Content-Type':mime||'application/octet-stream','Cache-Control':'public, max-age=600'});res.end(file);
     }catch{res.writeHead(404);res.end();}
   });
@@ -49,8 +49,8 @@ const vm=require('node:vm');
       'kagoshima-town-morning','kagoshima-town-day','kagoshima-town-night',
       'muromachi-town-morning','muromachi-town-day','muromachi-town-night'
     ];
-    const installedArt=['network-castle-480',...chapters.map(name=>name+'-jade-240'),'brand-'+brandEdition+'-48','emblem-'+brandEdition+'-96',...compactTowns.map(stem=>stem+'-400')];
-    assert.deepEqual([...stored.keys()].filter(key=>key.startsWith(scope+'assets/')).sort(),[...installedArt.map(stem=>scope+'assets/responsive/'+stem+'.webp'),scope+'assets/branding/sengoku-vs-wordmark-'+brandEdition+'.svg'].sort(),'Install compact entry illustrations and the fifteen compact time-of-day panoramas');
+    const installedArt=['neon-command-raden-480',...chapters.map(name=>name+'-jade-240'),'brand-'+brandEdition+'-48','emblem-'+brandEdition+'-96',...compactTowns.map(stem=>stem+'-400')];
+    assert.deepEqual([...stored.keys()].filter(key=>key.startsWith(scope+'assets/')).sort(),installedArt.map(stem=>scope+'assets/responsive/'+stem+'.webp').sort(),'Install compact entry illustrations and the fifteen compact time-of-day panoramas');
     const home=await (await emit('fetch',request('./','navigate'))).text();
     const scripts=[...home.matchAll(/(?:src|href)="([^"]+\.(?:js|css)(?:\?[^"]*)?)"/g)].map(m=>m[1].replaceAll('&amp;','&'));
     for(const file of scripts)assert((await (await emit('fetch',request(file))).arrayBuffer()).byteLength>100);
@@ -72,11 +72,8 @@ const vm=require('node:vm');
       assert.equal(actual.headers.get('Content-Type'),'image/webp',file);
       assert.deepEqual(Buffer.from(await actual.arrayBuffer()),Buffer.from(await expected.clone().arrayBuffer()),file);
     }
-    await matchesCompact('assets/responsive/network-castle-1680.webp','network-castle-480');
-    await matchesCompact('assets/responsive/neon-command-raden-1536.webp','network-castle-480');
-    await matchesCompact('assets/responsive/neon-command-1536.webp','network-castle-480');
-    const wordmark=await emit('fetch',request('assets/branding/sengoku-vs-wordmark-'+brandEdition+'.svg'));
-    assert.equal(wordmark.headers.get('Content-Type'),'image/svg+xml');assert((await wordmark.text()).includes('<svg'));
+    await matchesCompact('assets/responsive/neon-command-raden-1536.webp','neon-command-raden-480');
+    await matchesCompact('assets/responsive/neon-command-1536.webp','neon-command-raden-480');
     for(const name of chapters){
       const stem=name+'-jade';
       await matchesCompact('assets/responsive/'+stem+'-1200.webp',stem+'-240');
