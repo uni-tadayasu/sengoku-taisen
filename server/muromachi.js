@@ -1,9 +1,6 @@
 // Muromachi authority is an operator appointment, never a client-supplied title.
 // Every action and transfer commits once under the exact current appointment.
 import {GameEngine} from './game-runtime.js';
-import {advanceReservedMarch} from './marches.js';
-import {prepareResidencyCpuLosses} from './residency.js';
-import {withCourtEstateGuard} from './court-estate-guard.js';
 import {settleMuromachiProduction,muromachiProductionStatus} from './muromachi-production.js';
 const S=(db,sql,...args)=>db.prepare(sql).bind(...args),R=result=>result?.results||[];
 const KEYS=['gold','rice','wood','stone'],DURATION=600000;
@@ -36,18 +33,84 @@ export async function muromachiStatus(ctx){
 }
 function input(raw,h){
  const allowed=['action','requestId','termId','confirmed','targetPlayerId','amounts','deviceId','expectedRevision'];
- if(!raw||Object.keys(raw).some(key=>!allowed.includes(key))||!['ritual','suppress','subjugate','ninja'].includes(raw.action)||raw.confirmed!==true)h.fail(400,'INVALID_INPUT','室町殿の命令内容を確認してください。');
+ if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(key=>!allowed.includes(key))||!['ritual','suppress','subjugate','ninja'].includes(raw.action)||raw.confirmed!==true)h.fail(400,'INVALID_INPUT','室町殿の命令内容を確認してください。');
  const body={...raw,requestId:h.idField(raw.requestId,'操作番号'),termId:h.idField(raw.termId,'任命期間')};
  if(['subjugate','ninja'].includes(raw.action))body.targetPlayerId=h.idField(raw.targetPlayerId,'対象の領主');
  else if(raw.targetPlayerId!==undefined||raw.amounts!==undefined)h.fail(400,'INVALID_INPUT','この儀式には対象・資源量を指定できません。');
  if(raw.action==='ninja'){
   if(!raw.amounts||Array.isArray(raw.amounts)||Object.keys(raw.amounts).sort().join(',')!==[...KEYS].sort().join(',')||!KEYS.every(key=>Number.isSafeInteger(raw.amounts[key])&&raw.amounts[key]>=0&&raw.amounts[key]<=GameEngine.ASSET_CAP)||!KEYS.some(key=>raw.amounts[key]>0))h.fail(400,'INVALID_INPUT','奪取量は各資源0〜1億の整数で指定し、1種類以上を1以上にしてください。');
+  body.amounts=Object.fromEntries(KEYS.map(key=>[key,raw.amounts[key]]));
  }else if(raw.amounts!==undefined)h.fail(400,'INVALID_INPUT','資源量は忍者の命令だけに指定できます。');
  if(raw.deviceId!==undefined)body.deviceId=h.idField(raw.deviceId,'端末識別子');
  return body;
 }
+const validResources=save=>save?.game==='sengoku-tento'&&save.version===2&&save.state?.version===2&&KEYS.every(key=>Number.isSafeInteger(save.state.resources?.[key])&&save.state.resources[key]>=0&&save.state.resources[key]<=GameEngine.ASSET_CAP);
+async function ninjaReceipt(ctx,body,digest){
+ const {db,user,helpers:h}=ctx,record=await S(db,'SELECT * FROM muromachi_requests WHERE actor_id=? AND request_id=?',user.id,body.requestId).first();
+ if(record&&record.request_hash!==digest){
+  // Older versions hashed the input's property order. The immutable receipt
+  // supplies the same semantic identity without accepting a changed command.
+  const receipt=JSON.parse(record.result_json);
+  if(record.action!=='ninja'||receipt.action!=='ninja'||receipt.termId!==body.termId||receipt.target?.id!==body.targetPlayerId||!KEYS.every(key=>receipt.amounts?.[key]===body.amounts[key]))h.fail(409,'REQUEST_ID_REUSED','この操作番号は別の命令に使われています。');
+ }
+ return record;
+}
+async function ninjaResult(ctx,record,deviceId,idempotent){
+ const {db,helpers:h}=ctx;h.markNinjaCommitted?.();
+ const user=await h.getUser(db,ctx.user.id);await h.requireAccountAccess(db,user);
+ const now=Date.now(),snapshot=await h.syncSnapshot(db,await h.getSyncRow(db,user.id),user,deviceId,now);
+ return{...snapshot,muromachi:await muromachiStatus({...ctx,user,now}),receipt:JSON.parse(record.result_json),idempotent};
+}
+function ninjaDebit(db,targetId,amounts,text,now,gateArgs){
+ const changes=KEYS.map(()=>`?,json_extract(p.save_json,?)-CAST(? AS INTEGER)`).join(','),parameters=KEYS.flatMap(key=>['$.state.resources.'+key,'$.state.resources.'+key,amounts[key]]);
+ const log=`(SELECT json_group_array(json(entry)) FROM (SELECT json_object('turn',COALESCE(json_extract(p.save_json,'$.state.turn'),0),'text',?,'kind','court') AS entry,-1 AS position UNION ALL SELECT value AS entry,key AS position FROM json_each(CASE WHEN json_type(p.save_json,'$.state.log')='array' THEN json_extract(p.save_json,'$.state.log') ELSE '[]' END) WHERE key<199 ORDER BY position))`;
+ // Match the onmyoji transfer: another player's clock, marches, buildings and
+ // independent ledgers are never advanced or replaced by resource seizure.
+ return S(db,`UPDATE player_saves AS p SET save_json=json_set(p.save_json,${changes},'$.state.log',json(${log}),'$.savedAt',?),revision=revision+1,updated_at=? WHERE p.user_id=? AND ${GATE}`,...parameters,text,new Date(now).toISOString(),now,targetId,...gateArgs);
+}
+async function seizeNinja(ctx,body){
+ const {db,user,helpers:h}=ctx,digest=await h.hash(JSON.stringify(['muromachi-v1',body.action,body.termId,body.targetPlayerId,body.amounts]));
+ const prior=await ninjaReceipt(ctx,body,digest);if(prior)return ninjaResult(ctx,prior,body.deviceId,true);
+ const role=await holder(db);
+ if(!user.is_secondary_operator||role?.user_id!==user.id)h.fail(403,'MUROMACHI_REQUIRED','この命令は室町殿の上皇専用です。');
+ if(role.term_id!==body.termId)h.fail(409,'MUROMACHI_TERM_CHANGED','上皇の任命期間が変わりました。最新の情報を確認してください。');
+ // A legacy pending command may only recover an existing receipt. Do not
+ // attach a new save revision to an uncommitted instruction from an old game.
+ if(body.deviceId===undefined||body.expectedRevision===undefined)h.fail(409,'MUROMACHI_NINJA_REVIEW_REQUIRED','この命令はまだ受理されていません。最新の保存に同期し、対象と奪取量を確認し直してください。');
+ if(!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision<0)h.fail(400,'INVALID_INPUT','忍者への命令の保存番号を確認してください。');
+ if(body.targetPlayerId===user.id)h.fail(400,'INVALID_TARGET','自分以外の領主を選んでください。');
+ const saved=await h.settleWriterCycle(db,user,body.deviceId,body.expectedRevision,ctx.now),clock=await h.getWorldClock(db,ctx.now),now=Date.now();
+ const target=await h.getUser(db,body.targetPlayerId);if(!target||target.ban_active||target.expulsion_pending)h.fail(404,'PLAYER_NOT_FOUND','対象の領主が見つかりません。');
+ const targetSaved=await h.getSyncRow(db,target.id);let other;try{other=JSON.parse(targetSaved?.save_json||'null');}catch{}
+ if(!validResources(other))h.fail(409,'MUROMACHI_SAVE_REQUIRED','対象の領主の保存済み資源を確認できません。対象を確認し直してください。');
+ const own=h.normalizeGameSave(JSON.parse(saved.save_json),user,now,{reading:true,clock});
+ if(!validResources(own))h.fail(409,'MUROMACHI_SAVE_REQUIRED','最新の保存に資源を同期してからお試しください。');
+ if(KEYS.some(key=>other.state.resources[key]<body.amounts[key]||own.state.resources[key]+body.amounts[key]>GameEngine.ASSET_CAP))h.fail(409,'MUROMACHI_RESOURCE_SHORTAGE','対象の資源不足、または受取上限を超えています。奪取量を確認してください。資源は移動していません。');
+ for(const key of KEYS)own.state.resources[key]+=body.amounts[key];
+ own.savedAt=new Date(now).toISOString();own.state.log.unshift({turn:own.state.turn,text:'室町殿の忍者が指定した資源を奪取しました。',kind:'court'});own.state.log=own.state.log.slice(0,200);
+ const next=h.normalizeGameSave(own,user,now,{clock}),nonce=crypto.randomUUID(),gateArgs=[user.id,body.requestId,nonce],actorGuard=h.roleCommitGuard(user),targetGuard=h.accountCommitGuard(target);
+ const receipt={id:body.requestId,requestId:body.requestId,action:'ninja',name:'忍者の資源奪取',at:now,termId:body.termId,target:{id:target.id,name:target.name},amounts:body.amounts};
+ await h.budget(db,'muromachi:'+user.id,60,60000,now);
+ // Keep this condition shallow: nesting both players' progression guards
+ // exceeded D1's expression-depth limit before any transfer could commit.
+ const statements=[
+  S(db,`INSERT INTO muromachi_requests(actor_id,request_id,term_id,action,request_hash,commit_token,result_json,created_at)
+   SELECT ?,?,?,'ninja',?,?,?,? WHERE EXISTS(SELECT 1 FROM player_saves WHERE user_id=? AND revision=? AND writer_device_id=? AND lease_expires_at>?)
+   AND EXISTS(SELECT 1 FROM player_saves WHERE user_id=? AND revision=? AND save_json=?)
+   AND EXISTS(SELECT 1 FROM secondary_operator_state WHERE id=1 AND user_id=? AND term_id=?)
+   AND EXISTS(SELECT 1 FROM world_clock WHERE id=? AND revision=?) AND ${actorGuard.sql} AND ${targetGuard.sql}
+   ON CONFLICT(actor_id,request_id) DO NOTHING RETURNING *`,user.id,body.requestId,body.termId,digest,nonce,JSON.stringify(receipt),now,user.id,body.expectedRevision,body.deviceId,now,target.id,targetSaved.revision,targetSaved.save_json,user.id,body.termId,h.worldClockId,clock.revision,...actorGuard.args,...targetGuard.args),
+  S(db,`UPDATE player_saves SET save_json=?,revision=revision+1,updated_at=?,lease_expires_at=? WHERE user_id=? AND ${GATE}`,JSON.stringify(next),now,now+h.syncLease,user.id,...gateArgs),
+  ninjaDebit(db,target.id,body.amounts,'室町殿の忍者に資源を奪取されました。',now,gateArgs)
+ ];
+ const executed=await db.batch(statements),accepted=R(executed[0])[0]||await ninjaReceipt(ctx,body,digest);
+ if(!accepted){await h.requireAccountAccess(db,user);h.fieldWriter(await h.getSyncRow(db,user.id),body.deviceId,body.expectedRevision,Date.now());h.fail(409,'MUROMACHI_CHANGED','任命・対象・資源の状態が更新されました。最新の状態で確認してください。');}
+ return ninjaResult(ctx,accepted,body.deviceId,accepted.commit_token!==nonce);
+}
 async function act(ctx){
- const {db,user,now,helpers:h}=ctx,body=input(await h.readBody(ctx.request),h),role=await holder(db);
+ const {db,user,now,helpers:h}=ctx,body=input(await h.readBody(ctx.request),h);
+ if(body.action==='ninja')return seizeNinja(ctx,body);
+ const role=await holder(db);
  if(!user.is_secondary_operator||role?.user_id!==user.id)h.fail(403,'MUROMACHI_REQUIRED','この命令は室町殿の上皇専用です。');
  if(role.term_id!==body.termId)h.fail(409,'MUROMACHI_TERM_CHANGED','上皇の任命期間が変わりました。最新の情報を確認してください。');
  await h.requireAccountAccess(db,user);
@@ -57,31 +120,15 @@ async function act(ctx){
  const prior=await previous();if(prior)return respond(prior,true);
  if(body.targetPlayerId===user.id)h.fail(400,'INVALID_TARGET','自分以外の領主を選んでください。');
  const kind=body.action==='suppress'?'suppression':body.action,clock=await h.getWorldClock(db,now),guard=combine(combine(h.roleCommitGuard(user),authority(user,body.termId)),{sql:"EXISTS(SELECT 1 FROM world_clock WHERE id='world-v1' AND revision=?)",args:[clock.revision]});
- let condition='1=1',params=[],target=null,transfers=[];
+ let condition='1=1',params=[],target=null;
  if(['ritual','suppress'].includes(body.action)){
   condition='NOT EXISTS(SELECT 1 FROM muromachi_effects WHERE actor_id=? AND term_id=? AND kind=? AND expires_at>?)';params=[user.id,body.termId,kind,now];
   if(await S(db,'SELECT 1 AS found WHERE NOT('+condition+')',...params).first())h.fail(409,'MUROMACHI_COOLDOWN','効果は10分間続きます。終了後に再び発動できます。');
  }else{
   target=await h.getUser(db,body.targetPlayerId);if(!target||target.ban_active||target.expulsion_pending)h.fail(404,'PLAYER_NOT_FOUND','対象の領主が見つかりません。');
-  if(body.action==='subjugate'){
-   if(target.is_admin||target.is_secondary_operator)h.fail(403,'MUROMACHI_TARGET_PROTECTED','運営本人は支配下にできません。');
-   condition=`EXISTS(SELECT 1 FROM users u WHERE u.id=? AND ${COURT} AND ${ACTIVE} AND u.id<>COALESCE((SELECT value FROM settings WHERE key='adminUserId'),''))`;params=[target.id];
-   if(!await S(db,'SELECT 1 AS found WHERE '+condition,...params).first())h.fail(409,'MUROMACHI_COURT_TARGET_REQUIRED','京都御所の正式加入者・任命官職者・皇族など朝廷に関わる領主を選んでください。');
-  }else{
-   for(const person of [user,target]){
-    let saved=await h.getSyncRow(db,person.id);if(!saved?.save_json)h.fail(409,'MUROMACHI_SAVE_REQUIRED','両方の領主がゲームの進行を同期している必要があります。');
-    saved=await h.settlePlayerCycle(db,saved,person,now,clock,{deferActive:false});
-    const journey=await advanceReservedMarch({...ctx,user:person},saved,clock),save=journey.save;
-    if(journey.result.settlementRequired||save.state.walking.campaignId!==JSON.parse(saved.save_json).state.walking.campaignId)h.fail(409,'CYCLE_SETTLEMENT_REQUIRED','双方の本拠の戦役を精算しています。最新の状態で再度お試しください。');
-    const cpu=await prepareResidencyCpuLosses(db,{userId:person.id,events:journey.game.takeHomeDefenseLosses?.()||[],now,state:save.state});
-    transfers.push({user:person,row:saved,journey,save,cpu});
-   }
-   const own=transfers[0].save,other=transfers[1].save;
-   if(!KEYS.every(key=>Number.isSafeInteger(other.state.resources[key])&&other.state.resources[key]>=body.amounts[key]&&Number.isSafeInteger(own.state.resources[key])&&own.state.resources[key]+body.amounts[key]<=GameEngine.ASSET_CAP))h.fail(409,'MUROMACHI_RESOURCE_SHORTAGE','対象の資源不足、または受取上限を超えています。奪取量を確認してください。');
-   for(const key of KEYS){own.state.resources[key]+=body.amounts[key];other.state.resources[key]-=body.amounts[key];}
-   const guards=transfers.flatMap(payment=>[h.roleCommitGuard(payment.user),payment.journey.branches.guard,payment.cpu.guard,{sql:'EXISTS(SELECT 1 FROM player_saves WHERE user_id=? AND revision=?)',args:[payment.user.id,payment.row.revision]}]);
-   const paymentGuard=withCourtEstateGuard({sql:'1=1',args:[]},{guard:{sql:guards.map(g=>'('+g.sql+')').join(' AND '),args:guards.flatMap(g=>g.args)}});condition=paymentGuard.sql;params=paymentGuard.args;
-  }
+  if(target.is_admin||target.is_secondary_operator)h.fail(403,'MUROMACHI_TARGET_PROTECTED','運営本人は支配下にできません。');
+  condition=`EXISTS(SELECT 1 FROM users u WHERE u.id=? AND ${COURT} AND ${ACTIVE} AND u.id<>COALESCE((SELECT value FROM settings WHERE key='adminUserId'),''))`;params=[target.id];
+  if(!await S(db,'SELECT 1 AS found WHERE '+condition,...params).first())h.fail(409,'MUROMACHI_COURT_TARGET_REQUIRED','京都御所の正式加入者・任命官職者・皇族など朝廷に関わる領主を選んでください。');
  }
  await h.budget(db,'muromachi:'+user.id,60,60000,now);
  const nonce=crypto.randomUUID(),gateArgs=[user.id,body.requestId,nonce],receipt={id:body.requestId,requestId:body.requestId,action:body.action,name:{ritual:'豊穣の儀式',suppress:'武家抑制の院宣',subjugate:'朝廷領主の支配',ninja:'忍者の資源奪取'}[body.action],at:now,termId:body.termId,...(target?{target:{id:target.id,name:target.name}}:{}),...(['ritual','suppress'].includes(body.action)?{startedAt:now,expiresAt:now+DURATION,multiplier:body.action==='ritual'?1.5:.5}:{}),...(body.amounts?{amounts:body.amounts}:{})};
@@ -90,16 +137,6 @@ async function act(ctx){
   statements.push(S(db,`INSERT INTO muromachi_effects(id,actor_id,term_id,kind,started_at,expires_at,start_elapsed_ms,end_elapsed_ms,running,speed) SELECT ?,?,?,?,?,?,?,?,?,? WHERE ${GATE}`,nonce,user.id,body.termId,kind,now,now+DURATION,Math.floor(clock.elapsedMs),Math.floor(clock.elapsedMs+(clock.running?DURATION*clock.speed:0)),clock.running?1:0,clock.speed,...gateArgs));
   statements.push(body.action==='ritual'?S(db,`INSERT INTO muromachi_effect_targets(effect_id,user_id) SELECT ?,? WHERE ${GATE}`,nonce,user.id,...gateArgs):S(db,`INSERT INTO muromachi_effect_targets(effect_id,user_id) SELECT ?,u.id FROM users u JOIN player_saves ps ON ps.user_id=u.id WHERE ps.save_json IS NOT NULL AND u.id<>? AND ${ACTIVE} AND ${WARRIOR} AND ${GATE}`,nonce,user.id,...gateArgs));
  }else if(body.action==='subjugate')statements.push(S(db,`DELETE FROM court_vassals WHERE vassal_id=? AND ${GATE}`,target.id,...gateArgs),S(db,`INSERT INTO muromachi_subjects(target_id,lord_id,term_id,created_at,request_token) SELECT ?,?,?,?,? WHERE ${GATE} ON CONFLICT(target_id) DO UPDATE SET lord_id=excluded.lord_id,term_id=excluded.term_id,created_at=excluded.created_at,request_token=excluded.request_token`,target.id,user.id,body.termId,now,nonce,...gateArgs));
- else{
-  for(const payment of transfers){
-   const {save,user:person,journey,cpu}=payment;
-   save.savedAt=new Date(now).toISOString();save.state.log.unshift({turn:save.state.turn,text:person.id===user.id?'室町殿の忍者が指定した資源を奪取しました。':'室町殿の忍者に資源を奪取されました。',kind:'court'});save.state.log=save.state.log.slice(0,200);
-   const next=h.normalizeGameSave(save,person,now,{clock});
-   statements.push(S(db,`UPDATE player_saves SET save_json=?,revision=revision+1,updated_at=? WHERE user_id=? AND ${GATE}`,JSON.stringify(next),now,person.id,...gateArgs),...h.branchProgressStatements(db,person.id,next,now,GATE,gateArgs,{resolvedElapsedMs:journey.resolvedElapsedMs}),...h.covertIncidentStatements(db,person.id,next,now,GATE,gateArgs),...cpu.statements(GATE,gateArgs));
-   const personal=await h.staffPersonalProgressStatement(db,person,next,now,GATE,gateArgs,journey.game.getStaffPersonalProgress?.());if(personal)statements.push(personal);
-   for(const event of h.saveAchievements(journey.before,next))statements.push(h.achievementStatement(db,person.id,event,now,GATE,gateArgs));
-  }
- }
  const executed=await db.batch(statements),accepted=R(executed[0])[0]||await previous();
  if(!accepted)h.fail(409,'MUROMACHI_CHANGED','任命・対象・資源・儀式の状態が更新されました。最新の状態で確認してください。');
  return respond(accepted,!R(executed[0]).length);

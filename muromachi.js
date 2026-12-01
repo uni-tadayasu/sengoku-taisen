@@ -4,7 +4,7 @@
 const API='/muromachi',STORE='sengoku-muromachi-pending-v1:',ID=/^[A-Za-z0-9:_-]{1,150}$/;
 const RES={gold:'金銭',rice:'兵糧',wood:'木材',stone:'石材'},ACTIONS={ritual:'豊穣の儀式',suppress:'武士への抑制令',subjugate:'朝廷関係者を支配下へ',ninja:'忍者による資源奪取'};
 const SHARING_RES={...RES,magatama:'勾玉'},SHARING_KEYS=Object.keys(SHARING_RES);
-const NINJA_REJECTIONS=new Set(['INVALID_INPUT','INVALID_TARGET','REQUEST_ID_REUSED','MUROMACHI_REQUIRED','MUROMACHI_TERM_CHANGED','PLAYER_NOT_FOUND','MUROMACHI_TARGET_PROTECTED','MUROMACHI_COURT_TARGET_REQUIRED','MUROMACHI_SAVE_REQUIRED','MUROMACHI_RESOURCE_SHORTAGE','MUROMACHI_CHANGED']);
+const NINJA_REJECTIONS=new Set(['INVALID_INPUT','INVALID_TARGET','REQUEST_ID_REUSED','MUROMACHI_REQUIRED','MUROMACHI_TERM_CHANGED','PLAYER_NOT_FOUND','MUROMACHI_TARGET_PROTECTED','MUROMACHI_COURT_TARGET_REQUIRED','MUROMACHI_SAVE_REQUIRED','MUROMACHI_RESOURCE_SHORTAGE','MUROMACHI_CHANGED','MUROMACHI_NINJA_REVIEW_REQUIRED','REVISION_CONFLICT','LEASE_REQUIRED']);
 const copy=v=>JSON.parse(JSON.stringify(v)),integer=v=>Number.isSafeInteger(v)&&v>=0,time=v=>integer(v)&&Number.isFinite(new Date(v).getTime());
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>Math.max(0,Math.floor(Number(v)||0)).toLocaleString('ja-JP');
@@ -25,18 +25,20 @@ function clean(v){
 }
 function cleanAmounts(v){if(!v||Object.keys(v).sort().join(',')!=='gold,rice,stone,wood'||Object.values(v).some(n=>!integer(n)||n>100000000)||!Object.values(v).some(n=>n>0))return null;return Object.fromEntries(Object.keys(RES).map(k=>[k,v[k]]));}
 function createController(options={}){
- const context=options.getContext||(()=>global.SengokuSocial?.getExpansionContext?.()||{}),request=options.request||((route,o)=>global.SengokuSocial.muromachiRequest(route,o)),uuid=options.uuid||(()=>global.crypto.randomUUID()),now=options.now||(()=>Date.now()),onChange=options.onChange||(()=>{});
+ const context=options.getContext||(()=>global.SengokuSocial?.getExpansionContext?.()||{}),request=options.request||((route,o)=>{if(route===API+'/action'&&o?.data?.action==='ninja'){if(!global.SengokuBridge?.requestExpansion)throw Error('進行の同期を確認してから、忍者を派遣してください。');return global.SengokuBridge.requestExpansion(route,o);}return global.SengokuSocial.muromachiRequest(route,o);}),uuid=options.uuid||(()=>global.crypto.randomUUID()),now=options.now||(()=>Date.now()),onChange=options.onChange||(()=>{});
  const cloudSync=()=>options.cloudSync||global.SengokuCloudSync;
+ const bridgedNinja=()=>!options.request&&typeof global.SengokuBridge?.requestExpansion==='function';
  let storage=options.storage;try{storage||=global.localStorage;}catch{}
  let generation=0,sequence=0,stamp='',emittedStamp='',disposed=false;
  const empty=()=>({ownerId:'',authorized:false,signedIn:false,view:null,loading:false,sending:false,query:'',error:'',status:'',confirmation:null,pending:null,receivedAt:0,amounts:{gold:'',rice:'',wood:'',stone:''},ninjaTarget:''});let state=empty();
  const auth=()=>{const c=context(),owner=String(c.playerId||c.user?.id||''),signedIn=!!owner&&String(c.user?.id||'')===owner&&!c.pending&&!c.banned&&c.user.isBanned!==true;return{owner,signedIn,authorized:signedIn&&c.user.isSecondaryOperator===true,stamp:JSON.stringify([owner,c.epoch,c.privilegeEpoch,c.accountEpoch,c.user?.isSecondaryOperator===true,c.pending,c.banned,c.user?.isBanned===true])};};
  const key=id=>STORE+encodeURIComponent(id);
- function validPending(p,owner){const b=p?.body;if(p?.ownerId!==owner||!b||!Object.hasOwn(ACTIONS,b.action)||!ID.test(String(b.requestId||''))||!ID.test(String(b.termId||''))||b.confirmed!==true||['ninja','subjugate'].includes(b.action)&&(!ID.test(String(b.targetPlayerId||''))||b.targetPlayerId===owner)||b.action==='ninja'&&!cleanAmounts(b.amounts))return null;return copy(p);}
+ function validPending(p,owner){const b=p?.body;if(p?.ownerId!==owner||!b||!Object.hasOwn(ACTIONS,b.action)||!ID.test(String(b.requestId||''))||!ID.test(String(b.termId||''))||b.confirmed!==true||['ninja','subjugate'].includes(b.action)&&(!ID.test(String(b.targetPlayerId||''))||b.targetPlayerId===owner)||b.action==='ninja'&&(!cleanAmounts(b.amounts)||b.expectedRevision!==undefined&&!integer(b.expectedRevision)))return null;return copy(p);}
  function saved(owner){try{return validPending(JSON.parse(storage?.getItem(key(owner))||'null'),owner);}catch{return null;}}
  function persist(record){try{const text=JSON.stringify(record);storage.setItem(key(record.ownerId),text);return storage.getItem(key(record.ownerId))===text;}catch{return false;}}
  function forget(record){try{if(saved(record.ownerId)?.body.requestId===record.body.requestId)storage.removeItem(key(record.ownerId));}catch{}}
- function identity(){const c=auth();if(c.stamp!==stamp){stamp=c.stamp;generation++;sequence++;state={...empty(),ownerId:c.owner,signedIn:c.signedIn,authorized:c.authorized,pending:c.authorized?saved(c.owner):null};}return c;}
+ function accessiblePending(c){const pending=c.signedIn?saved(c.owner):null;return c.authorized||pending?.body.action==='ninja'?pending:null;}
+ function identity(){const c=auth();if(c.stamp!==stamp){stamp=c.stamp;generation++;sequence++;state={...empty(),ownerId:c.owner,signedIn:c.signedIn,authorized:c.authorized,pending:accessiblePending(c)};}return c;}
  const current=(g,k)=>!disposed&&generation===g&&stamp===k&&auth().stamp===k;
  function snapshot(){identity();return copy(state);}
  function emit(){if(!disposed){const value=snapshot();emittedStamp=stamp;onChange(value);}}
@@ -68,26 +70,29 @@ function createController(options={}){
   }
   return refreshed?.ok===true&&(!ninja||!hasRevision||sync?.getStatus?.().revision>=value.revision);
  }
- async function retry(){const c=identity();if(disposed||!c.authorized||!state.pending||state.loading||state.sending)return false;const g=generation,k=stamp,record=copy(state.pending),ninja=record.body.action==='ninja',sync=cloudSync();let resumePolling;state.sending=true;state.error='';emit();try{
+ async function retry(initial=false){const c=identity();if(disposed||!c.signedIn||!state.pending||!c.authorized&&state.pending.body.action!=='ninja'||state.loading||state.sending)return false;const g=generation,k=stamp,record=copy(state.pending),ninja=record.body.action==='ninja',sync=cloudSync();let resumePolling;state.sending=true;state.error='';emit();try{
   if(ninja)resumePolling=sync?.pausePolling?.();
   // The device only selects the current connection's authoritative snapshot.
   // Keep the reviewed target, amounts, term and receipt number unchanged.
-  const deviceId=ninja?sync?.getDevice?.().id:null,data={...copy(record.body),...(deviceId?{deviceId}:{})};
-  const value=await request(API+'/action',{method:'POST',data});if(!current(g,k)){identity();return false;}const r=value?.receipt;
+  const deviceId=ninja&&c.authorized?sync?.getDevice?.().id:null,data={...copy(record.body),...(deviceId?{deviceId}:{})};
+  if(ninja&&!c.authorized){delete data.expectedRevision;delete data.deviceId;}
+  const value=await request(API+'/action',{method:'POST',data,...(ninja&&bridgedNinja()?{muromachiRecovery:!initial}:{})});if(!current(g,k)){identity();return false;}const r=value?.receipt;
   if(value?.ok!==true||typeof value.idempotent!=='boolean'||!r||(r.requestId??r.id)!==record.body.requestId||r.action!==record.body.action||r.termId!==record.body.termId||record.body.targetPlayerId&&r.target?.id!==record.body.targetPlayerId||record.body.amounts&&(!cleanAmounts(r.amounts)||Object.keys(RES).some(key=>r.amounts[key]!==record.body.amounts[key])))throw Error('操作の受付番号を確認できませんでした。');
+  if(ninja){record.committed=true;persist(record);state.pending=record;}
   adopt(value);state.status=ACTIONS[record.body.action]+'の受付を確認しました。'+(record.target?' 対象：'+record.target.name+'。':'')+(record.body.amounts?' 奪取：'+Object.keys(RES).filter(key=>record.body.amounts[key]>0).map(key=>RES[key]+' '+num(record.body.amounts[key])).join(' / ')+'。':'');if(!ninja){forget(record);state.pending=null;}
   // Only an accepted server receipt updates balances; never credit a local estimate.
   try{if(!await synchronize(value,record,g,k))throw Error('SYNC_PENDING');}catch{if(current(g,k))state.status+=ninja?' 資源の反映を確認できていません。「同じ操作の結果を確認」で、同じ受付番号から再確認してください。':' 資源と効果の表示は、接続を確認して更新してください。';if(ninja)return false;}
   if(!current(g,k)){identity();return false;}if(ninja){forget(record);state.pending=null;state.amounts={gold:'',rice:'',wood:'',stone:''};}return true;
- }catch(e){if(!current(g,k)){identity();return false;}if(e?.status>=400&&e.status<500&&![408,429].includes(e.status)&&(!ninja||NINJA_REJECTIONS.has(e.code))){forget(record);state.pending=null;state.error=e.message||'現在の在位・対象・効果時間を確認してください。';state.view=null;}else state.error='通信結果が未確認です。「同じ操作の結果を確認」で受付結果を確認してください。';return false;}finally{resumePolling?.();if(current(g,k)){state.sending=false;emit();}}}
+ }catch(e){if(!current(g,k)){identity();return false;}if(e?.status>=400&&e.status<500&&![408,429].includes(e.status)&&(!ninja||!record.committed&&e.retryable!==true&&NINJA_REJECTIONS.has(e.code))){forget(record);state.pending=null;state.error=e.message||'現在の在位・対象・効果時間を確認してください。';state.view=null;}else state.error='通信結果が未確認です。「同じ操作の結果を確認」で受付結果を確認してください。';return false;}finally{resumePolling?.();if(current(g,k)){state.sending=false;emit();}}}
  async function confirm(){identity();if(!state.confirmation||!state.authorized||state.loading||state.sending||state.pending)return false;const review=copy(state.confirmation),g=generation,k=stamp;
   const sync=cloudSync(),syncStatus=sync?.getStatus?.();
-  // Flush a current writer before any new effect changes the authoritative income timeline.
+  // Ninja commands flush under the common app lock; other effects save here.
+  // A retry must resolve its receipt before writing any newer local progress.
   // Read-only devices may issue non-resource decrees; ninja transfers require the writer.
-  if(review.action==='ninja'||options.flush||syncStatus?.linked&&syncStatus.ready&&syncStatus.writable){state.sending=true;emit();try{if(options.flush){if((await options.flush())?.ok===false)throw Error('進行の保存を確認してから、もう一度実行してください。');}else if(syncStatus?.linked){if(!syncStatus.ready||!syncStatus.writable)throw Error('操作中の端末を確認してから、忍者を派遣してください。');const result=await sync.flush();if(!result?.ok)throw Error(result?.message||'進行を保存できませんでした。');}}catch(e){if(current(g,k))state.error=e.message;return false;}finally{if(current(g,k)){state.sending=false;emit();}}if(!current(g,k))return false;}
+  if(review.action==='ninja'?!bridgedNinja():options.flush||syncStatus?.linked&&syncStatus.ready&&syncStatus.writable){state.sending=true;emit();try{if(options.flush){if((await options.flush())?.ok===false)throw Error('進行の保存を確認してから、もう一度実行してください。');}else if(syncStatus?.linked){if(!syncStatus.ready||!syncStatus.writable)throw Error('操作中の端末を確認してから、忍者を派遣してください。');const result=await sync.flush();if(!result?.ok)throw Error(result?.message||'進行を保存できませんでした。');}}catch(e){if(current(g,k))state.error=e.message;return false;}finally{if(current(g,k)){state.sending=false;emit();}}if(!current(g,k))return false;}
   let requestId;try{requestId=uuid();}catch{}if(!ID.test(String(requestId||''))){state.error='操作番号を準備できませんでした。';emit();return false;}
-  const record={ownerId:state.ownerId,target:review.target,body:{action:review.action,requestId,termId:review.termId,confirmed:true,...(review.target?{targetPlayerId:review.target.id}:{}),...(review.amounts?{amounts:review.amounts}:{})}};
-  if(!persist(record)){state.error='再確認に必要な情報を保存できませんでした。ブラウザの保存設定を確認してください。';emit();return false;}state.pending=record;state.confirmation=null;return retry();
+  const record={ownerId:state.ownerId,target:review.target,body:{action:review.action,requestId,termId:review.termId,confirmed:true,...(review.target?{targetPlayerId:review.target.id}:{}),...(review.amounts?{amounts:review.amounts}:{}),...(review.action==='ninja'&&!bridgedNinja()&&integer(sync?.getStatus?.().revision)?{expectedRevision:sync.getStatus().revision}:{})}};
+  if(!persist(record)){state.error='再確認に必要な情報を保存できませんでした。ブラウザの保存設定を確認してください。';emit();return false;}state.pending=record;state.confirmation=null;return retry(true);
  }
  return{refresh,setQuery,setAmount,setNinjaTarget,prepare,cancel,confirm,retry,snapshot,getState:snapshot,estimatedNow,refreshAccess(){identity();if(stamp!==emittedStamp)emit();},dispose(){disposed=true;generation++;sequence++;state=empty();}};
 }
@@ -112,7 +117,7 @@ function markup(s,now=s.view?.serverNow||0){
  if(!s.signedIn)return html+'<p>交流で領主登録・接続を確認してください。</p>';
  if(!m)return html+'<p class="muromachi-loading">'+(s.loading?'室町殿の在位と能力を確認しています…':'最新の状態を確認してください。')+'</p>'+(s.pending?pendingMarkup(s):'');
  html+='<section class="muromachi-intro"><div><span class="muromachi-eyebrow">上皇の御座所</span><h3>室町殿</h3><p>九条家 · 正一位 · 上皇</p></div>'+(m.holder?personMarkup(m.holder):'<span>現在は空席</span>')+'</section>';
- if(!m.available)return html+'<p class="muromachi-access">任命された上皇本人だけが、室町殿の院政を実行できます。</p>';
+ if(!m.available)return html+'<p class="muromachi-access">任命された上皇本人だけが、室町殿の院政を実行できます。</p>'+(s.pending?pendingMarkup(s):'');
  html+=productionSharingMarkup(m.productionSharing);
  html+='<section class="muromachi-section"><h3>全国徴税</h3><p>税率と資産を指定し、自分以外の領主から徴収します。</p><button type="button" class="button gold" data-muromachi="tax"'+disabled+'>全国徴税</button></section>';
  html+='<section class="muromachi-section muromachi-military-entry" aria-labelledby="muromachi-military-entry-title"><header><div><span class="muromachi-eyebrow">上皇の院政</span><h3 id="muromachi-military-entry-title">武官の任命・階級変更・解任</h3></div><span class="muromachi-military-role is-appointed">全階級で兵士の強さ 1.5倍</span></header><p>自分以外の全プレイヤーを、近衛将曹から近衛大将まで五つの階級で任命できます。昇格・降格・解任も選べます。どの階級でも兵士の攻撃・防御の強さは1.5倍となり、解任すると強化が解除されます。現在の官職・位階は保持されます。</p><button type="button" class="button gold" data-muromachi="military"'+disabled+'>武官の階級・任命を開く</button></section>';
@@ -156,6 +161,6 @@ function open(){const c=current(),s=c.snapshot();if(!s.signedIn){global.SengokuB
  global.document.body.appendChild(dialog);dialog.showModal?.();render();timer=global.setInterval?.(()=>{if(!dialog||global.document.hidden)return;const s=c.snapshot(),now=c.estimatedNow(),locked=!s.authorized||!s.view?.available||s.loading||s.sending||!!s.pending||!!s.confirmation;for(const action of ['ritual','suppress']){const e=action==='ritual'?s.view?.ritual:s.view?.suppression,node=dialog.querySelector('[data-muromachi-countdown="'+action+'"]');if(!e||!node)continue;const text=e.expiresAt>now?'効果中 · 残り '+remaining(e.expiresAt,now):'発動できます';if(node.textContent!==text)node.textContent=text;const button=dialog.querySelector('[data-action-kind="'+action+'"]');if(button)button.disabled=locked||e.nextAvailableAt>now;}},1000);return c.refresh();
 }
 function refreshAccess(){global.SengokuMuromachiTax?.refreshAccess?.();global.SengokuMuromachiMilitary?.refreshAccess?.();controller?.refreshAccess();if(dialog&&controller&&!controller.snapshot().signedIn)close();}
-const exported={createController,clean,cleanAmounts,cleanProductionSharing,markup,open,close,refresh:()=>current().refresh(),refreshAccess,dispose(){global.SengokuMuromachiTax?.dispose?.();global.SengokuMuromachiMilitary?.dispose?.();close();controller?.dispose();controller=null;}};
+const exported={createController,hasPendingNinja:()=>current().snapshot().pending?.body.action==='ninja',clean,cleanAmounts,cleanProductionSharing,markup,open,close,refresh:()=>current().refresh(),refreshAccess,dispose(){global.SengokuMuromachiTax?.dispose?.();global.SengokuMuromachiMilitary?.dispose?.();close();controller?.dispose();controller=null;}};
 global.SengokuMuromachi=exported;if(typeof module!=='undefined'&&module.exports)module.exports=exported;
 })(typeof window!=='undefined'?window:globalThis);
