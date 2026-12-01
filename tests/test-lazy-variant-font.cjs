@@ -9,7 +9,7 @@ const root=path.join(__dirname,'..');
 const {doc,host}=setup();
 doc.head=doc.createElement('head');doc.readyState='loading';
 doc.baseURI='https://game.test/guide/data-recovery/';
-doc.currentScript={src:'https://game.test/variant-text.js?v=5.61.0-20261201'};
+doc.currentScript={src:'https://game.test/variant-text.js?v=5.62.0-20261201'};
 const window={document:doc};
 vm.runInNewContext(fs.readFileSync(path.join(root,'variant-text.js'),'utf8'),{window,URL,setTimeout,clearTimeout});
 host.innerHTML='<p id="player">徳川家康</p>';

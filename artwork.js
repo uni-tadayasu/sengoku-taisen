@@ -249,62 +249,19 @@ function reveal(el,rect){
  return request.done;
 }
 
-const backgrounds={court:0,town:1,map:2,field:2,officers:3,army:4,roaming:4,trade:5,research:6,council:7,facilities:8,gacha:9,settings:10,save:10,music:11,mail:12};
-function decorateBackground(el,type){
- const index=Object.hasOwn(backgrounds,type)?backgrounds[type]:backgrounds.council;
- el.dataset.ghostTheme='1';
- el.dataset.ghostUrl=previewUrl('controls');
- el.style.setProperty('--item-x',(index%4)/3*100+'%');
- el.style.setProperty('--item-y',Math.floor(index/4)/3*100+'%');
- el.style.setProperty('--item-size','400% 400%');
- el.style.setProperty('--button-art-size','400% 400%');
- observePaint(el);
-}
-const buttonSelector='button,[role="button"],[role="tab"],[role="switch"],input[type="button"],input[type="submit"],input[type="reset"],summary,a.button,a.action-link,a.nav-play,.decision-list a';
-function buttonArtwork(el){
- if(el.dataset.buttonArtEnhanced)return;
- el.dataset.buttonArtEnhanced='1';
- // Use the existing lazy image observer. Hundreds of unopened roster or
- // facility controls must not eagerly download all illustration atlases.
- if(!el.dataset.ghostUrl){
-  const action=String(el.dataset.artTheme||el.dataset.view||el.dataset.action||el.dataset.roamingAction||el.dataset.tradeAction||el.dataset.socialAction||'council');
-  let type=action;
-  if(el.hasAttribute('data-roaming-action')||/roaming|attack|battle|tactic|army|troop|train/.test(action))type='army';
-  else if(el.hasAttribute('data-trade-action')||/trade/.test(action))type='trade';
-  else if(/gacha|draw|rank/.test(action))type='gacha';
-  else if(/officer|recruit/.test(action))type='officers';
-  else if(/music|sound|mute/.test(action))type='music';
-  else if(/save|export|import|sync|recovery|settings/.test(action))type='save';
-  else if(/mail|letter|message|friend/.test(action))type='mail';
-  else if(/castle|building|upgrade|town/.test(action))type='town';
-  decorateBackground(el,type);
- }
-}
-// A one-character control already has its own visible symbol. Adding a second
-// icon pushes close/step controls outside their fixed hit area.
-function hasSymbolLabel(el){return /^[×✕✖+＋−－–‹›«»←→…⋯]$/.test((el.textContent||'').trim());}
-// The game fills explicit icon slots on render. Keep them reserved even before their SVG is mounted.
-function hasArtworkIcon(el){return Boolean(el.querySelector('svg,img,.painted-art,.portrait-frame,[data-icon]'));}
 function matching(root,selector){
  const nodes=Array.from(root.querySelectorAll(selector));
  if(root.nodeType===1&&root.matches(selector))nodes.unshift(root);
  return nodes;
 }
+// Only real illustrations (portraits, facilities, castles, scenes) are
+// subscribed here. Controls, panels and headings keep the label and icon of
+// their own template: the former painted wash and generic symbol on every
+// button made the network theme inconsistent, and cost one visibility
+// subscription, several style writes and an extra texture atlas per control.
 function decorate(root=document){
  if(root===document){scheduled=false;decorationRoots.clear();}
  matching(root,'[data-art-url]:not([data-art-observed])').forEach(el=>{el.dataset.artObserved='1';observePaint(el);});
- // Dialogs may reuse detached controls. Their decoration is already present,
- // but an unfinished background still needs a fresh visibility subscription.
- matching(root,'[data-ghost-url]').forEach(el=>{if(!el.dataset.artReady||el.dataset.artSource!==el.dataset.ghostUrl)observePaint(el);});
- const selector='.button,.text-link,.launch-enter,.nav-item,.resource,.building-card,.facility-entry,.territory-row,.research-card,.quest-row,.tactic-card,.music-track,.settings-stack>.button,.social-tabs button,.social-list-card,.social-mail-row,.social-profile-section,.social-gift,.clan-choice,.gacha-banner,.title-feature,.panel,.notice,.officer-content';
- matching(root,selector).forEach(el=>{if(el.dataset.artEnhanced)return;el.dataset.artEnhanced='1';el.classList.add('illustrated-item');
-  let type=el.dataset.artTheme||el.dataset.view||el.dataset.action||'council';if(type.includes('gacha')||type.includes('draw'))type='gacha';if(type.includes('music')||type==='sound')type='music';if(type.includes('save')||type.includes('export')||type.includes('import'))type='save';
-  decorateBackground(el,type);
-  if(el.matches('button')&&!hasSymbolLabel(el)&&!hasArtworkIcon(el)&&!el.classList.contains('territory-row'))el.insertAdjacentHTML('afterbegin',icon(type));
- });
- matching(root,buttonSelector).forEach(buttonArtwork);
- matching(root,'button,.title-feature').forEach(el=>{if(!hasSymbolLabel(el)&&!hasArtworkIcon(el)){let type=el.dataset.artTheme||el.dataset.view||el.dataset.action||'default';if(type.includes('gacha')||type.includes('draw'))type='gacha';else if(type.includes('music')||type.includes('sound'))type='music';else if(type.includes('rank'))type='rank';else if(type.includes('officer')||type.includes('recruit'))type='officers';else if(type.includes('castle')||type.includes('building')||type.includes('upgrade'))type='town';else if(type.includes('save')||type.includes('export')||type.includes('import'))type='save';el.insertAdjacentHTML('afterbegin',icon(type));}});
- matching(root,'.section-heading h2,.panel-heading h2,.social-profile-section h3').forEach(el=>{if(!el.querySelector('svg'))el.insertAdjacentHTML('afterbegin',icon(el.closest('.social-profile-section')?'save':'council'));});
 }
 function flushDecorations(){
  if(!scheduled)return;
@@ -345,7 +302,6 @@ function artworkMutations(records){
   const target=record.target;
   if(target?.closest?.('.ui-motion-layer'))continue;
   for(const node of record.removedNodes)if(node.nodeType===1)releaseDetachedPaints(node);
-  if(target?.matches?.('button,.title-feature,.section-heading h2,.panel-heading h2,.social-profile-section h3'))schedule(target);
   for(const node of record.addedNodes)if(node.nodeType===1&&!node.matches?.('.ui-motion-layer,.ui-motion-clip,.ui-motion-wave'))schedule(node);
  }
 }

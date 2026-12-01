@@ -60,7 +60,7 @@ let count = 0;
 function test(name, run) { run(); count++; console.log('PASS ' + name); }
 
 test('content corrections retain their order after legacy layouts, before the current visual theme', () => {
-  assert.deepEqual(manifest['game-layout.bundle.css'].slice(-5), ['responsive-text.css', 'tablet-layout.css', 'tablet-landscape.css', 'territory-owners.css', 'network-theme.css']);
+  assert.deepEqual(manifest['game-layout.bundle.css'].slice(-7), ['responsive-text.css', 'tablet-layout.css', 'tablet-landscape.css', 'territory-owners.css', 'network-theme.css', 'heading-brush.css', 'network-console.css']);
   const result = transformSync(css, { loader: 'css', minify: true, target: ['es2020'] });
   assert.equal(result.warnings.length, 0);
   assert(result.code.includes('overflow-wrap:anywhere'));

@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../artwork.js'),'utf8');
-const start=source.indexOf('function load(url)'),end=source.indexOf('\nconst backgrounds=',start);
+const start=source.indexOf('function load(url)'),end=source.indexOf('\nfunction matching(',start);
 function setup(){
  const requests=[],scope={global:{},document:{hidden:false},observer:null,cache:new Map(),loaded:new Set(),paintRequests:new WeakMap(),Image:class{set src(url){this.url=url;requests.push(this);}}};
  vm.createContext(scope);vm.runInContext(source.slice(start,end),scope);
@@ -45,11 +45,12 @@ function headerIconSlots(){
  window.SengokuArt.decorate();
  assert.equal($('#command').querySelectorAll('svg').length,0);
  assert.equal($('#magatama').querySelectorAll('svg').length,0);
- assert.equal($('#plain').querySelectorAll('svg').length,1);
+ assert.equal($('#plain').querySelectorAll('svg').length,0,'A text control gains no generic symbol');
  for(const id of ['command','magatama'])$('#'+id).querySelector('[data-icon]').innerHTML='<svg class="icon"></svg>';
  window.SengokuArt.decorate();
- for(const id of ['command','magatama','plain'])assert.equal($('#'+id).querySelectorAll('svg').length,1);
- console.log('PASS command and magatama retain a single authored icon before and after game rendering');
+ for(const id of ['command','magatama'])assert.equal($('#'+id).querySelectorAll('svg').length,1);
+ assert.equal($('#plain').querySelectorAll('svg').length,0);
+ console.log('PASS command and magatama retain a single authored icon before and after game rendering; text controls stay text-only');
 }
 async function run(){
  {
@@ -78,12 +79,19 @@ async function run(){
   console.log('PASS artwork batches overlapping changed roots and ignores text, ripples and detached views');
  }
  {
-  const {doc,host,$}=require('./helpers/dom-model.cjs').setup();host.innerHTML='<button id="untouched">別の画面</button><button id="added">追加</button>';
+  const {doc,host,$}=require('./helpers/dom-model.cjs').setup();host.innerHTML='<button id="untouched">別の画面</button><button id="added">追加</button><section id="gallery"><span id="painting" data-art-url="portrait.webp"></span></section>';
   const window={SENGOKU_AT_TITLE:true};vm.runInNewContext(source,{window,document:doc});window.SengokuArt.decorate($('#added'));
-  assert.equal($('#added').querySelectorAll('svg').length,1);assert.equal($('#added').dataset.buttonArtEnhanced,'1');
-  assert.equal($('#untouched').querySelectorAll('svg').length,0);assert.equal($('#untouched').dataset.buttonArtEnhanced,undefined);
-  $('#added').textContent='変更後';window.SengokuArt.decorate($('#added'));assert.equal($('#added').querySelectorAll('svg').length,1,'A replaced button label regains exactly one icon');
-  console.log('PASS scoped artwork preserves new buttons and replaced icons without touching unrelated controls');
+  // Controls keep their own template: no generic symbol, painted wash or
+  // per-control visibility subscription is added by the artwork pass.
+  for(const id of ['#added','#untouched']){
+   assert.equal($(id).querySelectorAll('svg').length,0,'A control keeps its own label without a generic icon');
+   assert.equal($(id).dataset.buttonArtEnhanced,undefined);assert.equal($(id).dataset.ghostUrl,undefined);assert.equal($(id).dataset.artEnhanced,undefined);
+   assert(!$(id).classList.contains('illustrated-item'));
+  }
+  $('#added').textContent='変更後';window.SengokuArt.decorate($('#added'));assert.equal($('#added').querySelectorAll('svg').length,0,'A replaced button label stays exactly as rendered');
+  assert.equal($('#painting').dataset.artObserved,undefined,'A scoped pass does not touch other sections');
+  window.SengokuArt.decorate($('#gallery'));assert.equal($('#painting').dataset.artObserved,'1','Real illustrations remain subscribed for lazy loading');
+  console.log('PASS scoped artwork subscribes illustrations and leaves controls to their own template');
  }
  {
   const reads=new Map(),make=(id,dataset)=>({id,dataset,getBoundingClientRect(){reads.set(id,(reads.get(id)||0)+1);return{width:80,height:40,top:0,bottom:40,left:0,right:80};}});

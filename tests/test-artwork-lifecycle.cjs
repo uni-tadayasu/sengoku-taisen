@@ -28,7 +28,7 @@ const deadline=setTimeout(()=>{throw Error('Artwork lifecycle checks did not set
 (async()=>{
  const f=fixture('<div id="roster">'+row().repeat(120)+'</div><div id="next"></div>');
  const roster=f.$('#roster'),targets=[...f.observed];
- assert.equal(targets.length,240,'Each card and control has one visibility subscription');
+ assert.equal(targets.length,120,'Each illustration has one visibility subscription; controls have none');
  roster.remove();f.mutate([{target:f.host,removedNodes:[roster],addedNodes:[]}]);
  assert.equal(f.observed.size,0,'Changing screens releases every detached observer target');
  for(const target of targets)f.intersect(target);
@@ -36,21 +36,21 @@ const deadline=setTimeout(()=>{throw Error('Artwork lifecycle checks did not set
 
  f.host.appendChild(roster);f.mutate([{target:f.host,removedNodes:[],addedNodes:[roster]}]);
  f.frames.shift()();
- assert.equal(f.observed.size,240,'Reopened cached dialogs restore unfinished image subscriptions');
- assert.equal(roster.querySelectorAll('button svg').length,120,'Reusing a dialog never duplicates its decoration');
+ assert.equal(f.observed.size,120,'Reopened cached dialogs restore unfinished image subscriptions');
+ assert.equal(roster.querySelectorAll('button svg').length,0,'Controls keep their own label; reusing a dialog adds no decoration');
 
  f.$('#next').appendChild(roster);f.mutate([{target:f.host,removedNodes:[roster],addedNodes:[]},{target:f.$('#next'),removedNodes:[],addedNodes:[roster]}]);
- assert.equal(f.observed.size,240,'Moving a still-connected tree preserves active subscriptions');
+ assert.equal(f.observed.size,120,'Moving a still-connected tree preserves active subscriptions');
  while(f.frames.length)f.frames.shift()();
- assert.equal(f.observed.size,240);
+ assert.equal(f.observed.size,120);
 
  const image=roster.querySelector('[data-art-url]');
  f.intersect(image);assert.equal(f.requests.length,1);f.requests[0].onload();await Promise.resolve();await Promise.resolve();
  assert.equal(image.dataset.artReady,'1');assert(!f.observed.has(image));
- console.log('PASS 240 detached targets released, reused dialogs restored, connected moves preserved, stale callbacks ignored.');
+ console.log('PASS 120 detached illustration targets released, reused dialogs restored, connected moves preserved, stale callbacks ignored.');
 
  const large=fixture('<section id="large"></section>'),list=large.$('#large');
- const rows=Array.from({length:600},()=>{const node=large.doc.createElement('section');node.innerHTML='<button>選択</button>';list.append(node);return node;});
+ const rows=Array.from({length:600},()=>{const node=large.doc.createElement('section');node.innerHTML='<button>選択</button><span data-art-url="row.webp"></span>';list.append(node);return node;});
  let comparisons=0;
  for(const node of rows){
   // Browser isConnected is constant time; avoid counting the fixture's
@@ -68,7 +68,7 @@ const deadline=setTimeout(()=>{throw Error('Artwork lifecycle checks did not set
  assert(comparisons<=rows.length*4,'Queueing 600 sibling additions must use bounded ancestor walks, not pairwise subtree comparisons.');
  assert.equal(large.frames.length,1,'A large insertion shares one decoration frame.');
  large.frames.shift()();
- assert.equal(list.querySelectorAll('button svg').length,600);
+ assert.equal(list.querySelectorAll('button svg').length,0,'Controls gain no generic symbol');
  assert.equal(large.observed.size,600);
  console.log('PASS 600 sibling insertions coalesced in one frame with no quadratic subtree comparisons.');
 

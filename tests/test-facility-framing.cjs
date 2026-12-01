@@ -50,7 +50,7 @@ async function rendering(){
  const {doc,host}=require('./helpers/dom-model.cjs').setup(),requests=[];
  const paintScope={global:{},document:doc,observer:null,cache:new Map(),loaded:new Set(),paintRequests:new WeakMap(),esc:s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),Image:class{set src(url){this.url=url;requests.push(this);}}};
  vm.createContext(paintScope);
- vm.runInContext(source.slice(source.indexOf('function load(url)'),source.indexOf('\nconst backgrounds=')),paintScope);
+ vm.runInContext(source.slice(source.indexOf('function load(url)'),source.indexOf('\nfunction matching(')),paintScope);
  host.innerHTML=art.facility('keep','',1);const el=host.querySelector('.facility-painting'),surface=el.querySelector('.art-surface');
  for(const kind of ['small','native','original']){
   const tile=art.tileInfo('facility','keep',1),url=kind==='original'?tile.url:tile[kind].url;

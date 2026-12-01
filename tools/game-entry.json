@@ -96,7 +96,9 @@
     "tablet-layout.css",
     "tablet-landscape.css",
     "territory-owners.css",
-    "network-theme.css"
+    "network-theme.css",
+    "heading-brush.css",
+    "network-console.css"
   ],
   "game-preferences.bundle.js": [
     "viewport-lock.js",

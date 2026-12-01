@@ -55,3 +55,10 @@ PR #45（https://github.com/uni-tadayasu/sengoku-taisen/pull/45）をmainへマ�
 ## 既知の基準版テスト差分
 
 v5.8.0の元コードでも、`test-ui-helpers.cjs` のU家康の表示名、`test-staff-base-ui.cjs` の徳川/德川の期待文字列で不一致があることを別担当が再現した。今回の操作改善による新規失敗と混同しない。全テストが無条件に通ったとは報告せず、実行した検証と結果を分けて記録する。
+
+## 追記: v5.62.0（2026-12-01）
+
+- 操作部品の見た目は `network-console.css`（ゲームCSSの最終層）に集約した。`artwork.js` はボタン・パネルへ絵柄背景や汎用アイコンを挿入しない。原画（武将・施設・城・景観）の遅延読込だけを担う。
+- 入口の4バンドルは `index.html` の `<link rel="preload" as="script">` で並列取得する。`tools/build-game-entry.cjs` が `<script>` と先読みの両方の指紋を更新する。
+- 画面見出しの筆文字は `python3 tools/build-heading-font.py` で再生成する（fontTools・Brotliが必要。`--check` で照合）。見出しの文字を増やす場合は、このツールの `HEADINGS` に追加する。
+- 計測方法と数値は [v5.62.0検証記録](release-5.62.0-verification.md) を参照。

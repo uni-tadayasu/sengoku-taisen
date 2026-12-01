@@ -1,0 +1,337 @@
+/* 戦国VS · NETWORK CONSOLE
+   The final in-game layer (game bundle only, after network-theme.css).
+   - One control language for buttons, toggles, inputs, dialogs and notices.
+   - Compact, readable chrome on phones so the screen belongs to the game.
+   - Static surfaces: no live backdrop blur, which re-renders whenever
+     anything behind it moves (notice ticker, map panning, scrolling). */
+
+:root {
+  --nc-ink: #eaf0ee;
+  --nc-muted: #a7bac3;
+  --nc-gold: #cbb17a;
+  --nc-gold-hi: #e3c994;
+  --nc-gold-ink: #13222b;
+  --nc-teal: #69ddcc;
+  --nc-teal-ink: #9cebdc;
+  --nc-teal-bg: #173a43;
+  --nc-raised: #1a3040;
+  --nc-raised-hi: #22404f;
+  --nc-sunken: #0b1926;
+  --nc-line: #3d5866;
+  --nc-line-soft: #2b414d;
+  --nc-radius: 5px;
+  --nc-heading: "Sengoku Heading Brush", "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", serif;
+}
+
+/* ---------- Static surfaces ---------- */
+html body :is(.scene-label, .scene-topright button, .toast, .sidebar, .social-launcher, .social-confirm,
+  .game-loading, .sg-map-zoom, .sg-map-layers, .sg-map-tooltip, .sg-map-legend, .voice-dock, .icon-button, .label) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html body :is(.sg-map-zoom, .sg-map-layers) { background: #0b2231f5; }
+html body .sg-map-tooltip { background: #0f2833fa; }
+html body .sg-map-legend { background: #0b2231f0; }
+html body .social-launcher { background: #1d2a31; }
+html body dialog[open]::backdrop {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgba(3, 8, 13, .74);
+}
+
+/* ---------- Headings ---------- */
+/* Brush lettering for fixed titles only (tools/build-heading-font.py).
+   Names of castles, lords and officers keep the reading serif. */
+html #app.chronicle-shell #main .page-heading .chapter-copy h1,
+html body :is(#events-title, #hints-title, #letters-title, #social-dialog-title, #trade-dialog-title) {
+  font-family: var(--nc-heading);
+  font-weight: 400;
+  letter-spacing: .06em;
+}
+html #app.chronicle-shell .sidebar .brand b { font-family: var(--nc-heading); font-weight: 400; letter-spacing: .04em; }
+html #app.chronicle-shell #main .page-heading .chapter-copy h1 {
+  margin: 2px 0 4px;
+  color: #f3edda;
+  font-size: clamp(1.7rem, 1.25rem + 1.2vw, 2.35rem);
+  line-height: 1.15;
+}
+html #app.chronicle-shell #main :is(.section-heading, .panel-heading) > :is(h2, h3) {
+  color: #eee9dc;
+  letter-spacing: .04em;
+}
+
+/* ---------- Page masthead ---------- */
+/* One band: title and summary, the shared actions, then a small plate.
+   About 100px instead of 245px, so maps and lists start higher. */
+html #app.chronicle-shell #main .page-heading {
+  margin-bottom: 12px;
+  padding: 14px 18px;
+  row-gap: 8px;
+}
+html #app.chronicle-shell #main .page-heading .chapter-copy { padding: 0; }
+@media (min-width: 701px) {
+  html #app.chronicle-shell #main:not([data-view="town"]) .page-heading {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-rows: auto;
+    align-items: center;
+    column-gap: 18px;
+    min-height: 0;
+    padding: 10px 10px 10px 20px;
+  }
+  html #app.chronicle-shell #main:not([data-view="town"]) .page-heading > .chapter-copy { grid-area: 1 / 1; }
+  html #app.chronicle-shell #main:not([data-view="town"]) .page-heading > .page-heading-actions {
+    grid-area: 1 / 2;
+    align-self: center;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  html #app.chronicle-shell #main:not([data-view="town"]) .page-heading > .chapter-plate {
+    grid-area: 1 / 3;
+    align-self: stretch;
+    width: clamp(140px, 18vw, 260px);
+    min-height: 84px;
+    height: auto;
+    border-radius: 3px;
+  }
+  html #app.chronicle-shell #main .page-heading .subtitle {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+html #app.chronicle-shell #main .page-heading .subtitle {
+  margin: 0;
+  color: #aec1c9;
+  font-size: .875rem;
+  line-height: 1.6;
+}
+html #app.chronicle-shell #main .realtime-strip {
+  margin: -4px 0 12px;
+  padding: 4px 10px;
+  gap: 10px;
+  font-size: 12px;
+}
+
+/* ---------- Controls ---------- */
+/* Every button family shares the same three looks: a raised secondary
+   action, a gold primary action and a vermilion destructive action. */
+html body :is(#app, dialog, .cq-shell) :is(.social-button, .field-button, .events-button, .cq-button,
+  .troop-garrison-button, .progress-button, .moderation-button, .letters-button, .cer-button,
+  .premium-admin-button, .trade-button, .field-inline-button, .town-facility-button, .voice-button,
+  .defense-ledger-base-button, .field-icon-button, .social-icon-button) {
+  color: #d7e4e7;
+  background-color: var(--nc-raised);
+  background-image: none;
+  border: 1px solid var(--nc-line);
+  border-radius: var(--nc-radius);
+  box-shadow: none;
+  font-family: var(--sans);
+}
+html body :is(#app, dialog, .cq-shell) :is(.social-button, .field-button, .events-button, .cq-button,
+  .troop-garrison-button, .progress-button, .moderation-button, .letters-button, .cer-button,
+  .premium-admin-button, .trade-button, .field-inline-button, .town-facility-button, .voice-button,
+  .defense-ledger-base-button, .field-icon-button, .social-icon-button):not(:disabled):hover {
+  color: #f4fcfa;
+  background-color: var(--nc-raised-hi);
+  border-color: #6fa9a8;
+}
+html body :is(#app, dialog, .cq-shell) :is(.button, .social-button, .field-button, .events-button, .cq-button,
+  .troop-garrison-button, .progress-button, .moderation-button, .letters-button, .cer-button,
+  .premium-admin-button, .trade-button):is(.primary, .gold):not(:disabled) {
+  color: var(--nc-gold-ink);
+  background: var(--nc-gold) !important;
+  border-color: var(--nc-gold-hi);
+  font-weight: 700;
+  text-shadow: none;
+}
+html body :is(#app, dialog, .cq-shell) :is(.button, .social-button, .field-button, .events-button, .cq-button,
+  .troop-garrison-button, .progress-button, .moderation-button, .letters-button, .cer-button,
+  .premium-admin-button, .trade-button):is(.primary, .gold):not(:disabled):hover {
+  background: #dcc390 !important;
+  border-color: #f0d9a8;
+}
+html body :is(#app, dialog, .cq-shell) :is(.button, .social-button, .field-button, .events-button, .cq-button,
+  .troop-garrison-button, .progress-button, .moderation-button, .letters-button, .cer-button,
+  .premium-admin-button, .trade-button).danger:not(:disabled) {
+  color: #ffd9d4;
+  background: #4a2832 !important;
+  border-color: #b06d6d;
+}
+html body :is(#app, dialog, .cq-shell) :is(.button, .social-button, .field-button, .events-button):is(.subtle, .ghost):not(:disabled) {
+  color: #bcd0d6;
+  background: transparent !important;
+  border-color: var(--nc-line-soft);
+}
+html body :is(#app, dialog, .cq-shell) :is(.button, .icon-button, .social-button, .field-button, .events-button, .cq-button,
+  .troop-garrison-button, .progress-button, .moderation-button, .letters-button, .cer-button,
+  .premium-admin-button, .trade-button, .field-inline-button):disabled {
+  opacity: .52;
+  cursor: not-allowed;
+  filter: none;
+}
+/* Selected toggles and tabs read as "on" with the network teal, while gold
+   stays reserved for the action that moves the game forward. */
+html body :is(#app, dialog) :is(.button, .social-button, .field-button, .events-button):is([aria-pressed="true"], [aria-selected="true"]):not(.primary, .gold) {
+  color: var(--nc-teal-ink);
+  background: var(--nc-teal-bg) !important;
+  border-color: #4f8c8d;
+  box-shadow: inset 0 -2px #76d6c6;
+}
+html body :is(#app, dialog) :is(.tabs, .social-tabs, .facility-layout-switch, .catalog-filter-chips, .town-console-nav) button:is(.active, [aria-selected="true"], [aria-pressed="true"]),
+html body #app.chronicle-shell #main :is(.tabs, .facility-layout-switch, .catalog-filter-chips, .town-console-nav) :is(button, .button):is(.active, [aria-selected="true"], [aria-pressed="true"]) {
+  color: var(--nc-teal-ink);
+  background: var(--nc-teal-bg) !important;
+  border-color: #4f8c8d;
+  box-shadow: inset 0 -2px #76d6c6;
+}
+/* Field frames stay with each component (some draw the frame on a wrapping
+   label with an icon); only text colour and the focus ring are shared. */
+html body :is(#app, dialog) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea) {
+  color: #e8f0ed;
+}
+html body :is(#app, dialog) :is(input, select, textarea):focus-visible {
+  outline: 2px solid #69ddcc99;
+  outline-offset: 1px;
+}
+html body :is(#app, dialog) :is(input, select, textarea)::placeholder { color: #7f96a1; }
+#settings-release-version:empty { display: none; }
+
+/* ---------- Desktop rail ---------- */
+/* Six utility shortcuts on short rows (icon beside label), so the chapter
+   menu above keeps more visible entries on 768–900px tall windows. */
+html.sengoku-desktop-fit body #app.chronicle-shell .sidebar-bottom > .nav-item {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 8px;
+  font-size: .75rem;
+  line-height: 1.25;
+  text-align: start;
+}
+html.sengoku-desktop-fit body #app.chronicle-shell .sidebar-bottom > .nav-item .icon { flex: none; width: 16px; height: 16px; }
+html.sengoku-desktop-fit body #app.chronicle-shell .sidebar-bottom > .nav-item > span:last-child { word-break: auto-phrase; }
+
+/* ---------- Town board ---------- */
+/* Facility pins: the symbol follows the pin colour (it kept the dark ink of
+   the former gold pin and disappeared on the dark network pin). */
+html #app.chronicle-shell #main .town-scene-board .hotspot .pin svg { color: inherit; }
+html #app.chronicle-shell #main .town-scene-board .hotspot .pin {
+  border-width: 1.5px;
+  box-shadow: 0 0 0 3px #08161f80, 0 2px 6px #0008;
+}
+
+/* ---------- Notices ---------- */
+html body #toast.toast {
+  max-width: min(520px, calc(100vw - 24px));
+  padding: 10px 16px;
+  border: 1px solid #3f7f80;
+  border-left: 3px solid var(--nc-teal);
+  border-radius: var(--nc-radius);
+  background: #12303b;
+  color: #eef7f2;
+  font-size: 14px;
+  line-height: 1.55;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .42);
+}
+
+/* ---------- Touch chrome (phones) ---------- */
+@media (max-width: 700px) {
+  html:not(.sengoku-desktop-fit) body .social-announcement { min-height: 34px; padding-top: 3px; padding-bottom: 3px; }
+  html:not(.sengoku-desktop-fit) body .social-announcement button.social-announcement-label { min-height: 30px; }
+  html:not(.sengoku-desktop-fit) #app.chronicle-shell #main { padding-top: 12px; }
+  html #app.chronicle-shell #main .page-heading { padding: 10px 12px; }
+  html #app.chronicle-shell #main .page-heading .chapter-plate { display: none; }
+  html #app.chronicle-shell #main .page-heading .chapter-copy h1 { font-size: 1.65rem; }
+  html #app.chronicle-shell #main .page-heading .subtitle {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: .8125rem;
+  }
+  html.sengoku-navigation-ready:not(.sengoku-desktop-fit) body #app .sidebar-bottom .navigation-quick {
+    padding-inline: 1px;
+    font-size: 11.5px;
+    line-height: 1.25;
+  }
+  html.sengoku-navigation-ready:not(.sengoku-desktop-fit) body #app .sidebar-bottom .navigation-quick > span {
+    word-break: auto-phrase;
+    text-wrap: balance;
+    font-feature-settings: "palt";
+  }
+}
+@media (max-width: 360px) {
+  html.sengoku-navigation-ready:not(.sengoku-desktop-fit) body #app .sidebar-bottom .navigation-quick { font-size: 10.5px; letter-spacing: -.01em; }
+}
+
+/* Six balances as a 3 × 2 ledger on common phones (a 2 × 3 ledger below a
+   340px ledger, so 100,000,000 keeps one line at 320px). Each card is two
+   short lines: the name, then the amount with its income. */
+@supports (container-type: inline-size) {
+  @container balances (min-width: 340px) and (max-width: 715px) {
+    html body #app.chronicle-shell header.topbar.chronicle-ledger .header-balances :is(#resources, #touch-header-status) > button { grid-column: span 2; }
+  }
+}
+html:not(.sengoku-desktop-fit):not(.sengoku-tablet-portrait):not(.sengoku-tablet-landscape) body #app.chronicle-shell header.topbar.chronicle-ledger .header-balances :is(#resources, #touch-header-status) > button {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 4px;
+  row-gap: 0;
+  min-height: 0;
+  height: auto;
+  padding: 5px 7px 6px;
+  text-align: start;
+}
+html:not(.sengoku-desktop-fit):not(.sengoku-tablet-portrait):not(.sengoku-tablet-landscape) body #app.chronicle-shell header.topbar.chronicle-ledger .header-balances #resources > button > span:first-child,
+html:not(.sengoku-desktop-fit):not(.sengoku-tablet-portrait):not(.sengoku-tablet-landscape) body #app.chronicle-shell header.topbar.chronicle-ledger .header-balances .touch-header-stat-icon {
+  grid-area: 1 / 1;
+  display: grid;
+  width: 16px;
+  height: 16px;
+}
+html:not(.sengoku-desktop-fit):not(.sengoku-tablet-portrait):not(.sengoku-tablet-landscape) body #app.chronicle-shell header.topbar.chronicle-ledger .header-balances :is(#resources > button > div, .touch-header-stat-copy) {
+  display: contents;
+}
+html:not(.sengoku-desktop-fit):not(.sengoku-tablet-portrait):not(.sengoku-tablet-landscape) body #app.chronicle-shell header.topbar.chronicle-ledger .header-balances #resources .resource-amount {
+  grid-area: 2 / 1 / 3 / 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 4px;
+  min-width: 0;
+}
+html:not(.sengoku-desktop-fit):not(.sengoku-tablet-portrait):not(.sengoku-tablet-landscape) body #app.chronicle-shell header.topbar.chronicle-ledger .header-balances .resource-label {
+  grid-area: 1 / 2 / 2 / 4;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+html:not(.sengoku-desktop-fit):not(.sengoku-tablet-portrait):not(.sengoku-tablet-landscape) body #app.chronicle-shell header.topbar.chronicle-ledger .header-balances #resources .resource-gain {
+  margin: 0 0 0 auto;
+  font-size: 10.5px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+html:not(.sengoku-desktop-fit):not(.sengoku-tablet-portrait):not(.sengoku-tablet-landscape) body #app.chronicle-shell header.topbar.chronicle-ledger .header-balances :is(#resources .resource-amount > span, .touch-header-stat-value) {
+  min-width: 0;
+  font-size: clamp(14px, 13cqi, 17px);
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+html:not(.sengoku-desktop-fit):not(.sengoku-tablet-portrait):not(.sengoku-tablet-landscape) body #app.chronicle-shell header.topbar.chronicle-ledger .header-balances .touch-header-stat-value { grid-area: 2 / 1 / 3 / 4; }
+
+/* ---------- Motion preference ---------- */
+@media (prefers-reduced-motion: reduce) {
+  html body .social-announcement-text { animation: none; padding-left: 0; }
+}

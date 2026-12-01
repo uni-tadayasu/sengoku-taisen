@@ -44,8 +44,8 @@ test('the mounted Sento panel keeps courtier choices, station labels and confirm
 
 test('resource ticks keep real decorated artwork, metadata, controls, open reports and caret',async()=>{
  const f=await fixture({linked:false}),{doc,host,$,mounted}=f,help=$('.covert-help'),report=$('[data-covert-key="report-report-a"]'),input=$('#covert-search'),source=$('.covert-source-art'),svg=$('[data-covert-action="reload"]').querySelector('svg');
- assert(source&&source.classList.contains('art-ready'));assert(help.querySelector('summary').classList.contains('art-ready'));
- const paint=observedPaint(host.querySelectorAll('[data-art-ready]')),removed=[],mutations=[];assert(paint.length>20,'production decorator enhanced visible controls');
+ assert(source&&source.classList.contains('art-ready'));assert(!help.querySelector('summary').classList.contains('illustrated-item'),'controls keep their own template');
+ const paint=observedPaint(host.querySelectorAll('[data-art-ready]')),removed=[],mutations=[];assert(paint.length>0,'production artwork painted');
  help.open=true;report.open=true;input.focus();input.value='入力途中';input.setSelectionRange(1,3);host.scrollTop=320;report.scrollTop=42;
  doc.onRemove=node=>removed.push(node);doc.onAttributeChange=change=>mutations.push(change);const decorated=f.paintCalls.decorate,loaded=f.loads.length;
  for(let i=0;i<60;i++){f.game.state.resources.gold++;f.game.state.resources.rice++;mounted.refresh();}
