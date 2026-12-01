@@ -121,6 +121,29 @@ test('closing cancels stale reads, restores launcher focus, and does not reopen 
   const f=fixture(),waiting=deferred();await f.api.open();f.handler=()=>waiting.promise;const read=f.control.refresh();await settle();f.click('[data-muromachi-tax="close"]');assert.equal(f.doc.activeElement,f.entry);waiting.resolve({ok:true,tax:f.taxView()});assert.equal(await read,false);assert.equal(f.$('dialog'),null);f.handler=null;await f.api.open();
   const submitted=deferred();f.handler=()=>submitted.promise;f.control.prepare();const write=f.control.confirm();await settle();f.api.close();submitted.resolve(await f.service('/insei/tax',f.posts()[0].options));assert(await write);assert.equal(f.$('dialog'),null);assert.equal(f.server.commits,1);assert.equal(f.api.getState().pending,null);f.dispose();
 });
+test('read-only guidance opens the existing device-sync room without claiming control or sending a levy',async()=>{
+  const f=fixture(),opened=[];f.status.writable=false;f.window.SengokuSocial.open=destination=>opened.push(destination);await f.api.open();
+  assert(f.$('[data-muromachi-tax="sync"]'));assert.equal(f.control.prepare(),false);const requests=f.calls.length,events=f.events.length;
+  f.click('[data-muromachi-tax="sync"]');
+  assert.deepEqual(opened,['sync']);assert.equal(f.$('dialog'),null);assert.equal(f.api.isOpen(),false);assert.equal(f.posts().length,0);assert.equal(f.calls.length,requests);assert.equal(f.events.length,events,'opening the sync room must not flush or claim control');assert.equal(f.status.writable,false);f.dispose();
+});
+test('authority notifications survive snapshot reads and retain the reviewed inputs and confirmation',async()=>{
+  const f=fixture();await f.api.open();const rate=f.edit('#muromachi-tax-rate','27'),resource=f.edit('#muromachi-tax-resource','wood','change');await f.control.refresh();f.control.prepare();const review=copy(f.api.getState().confirmation),body=f.$('.muromachi-tax-content');body.scrollTop=190;
+  f.status.writable=false;assert.equal(f.api.getState().writable,false);f.api.refreshAccess();assert(f.$('[data-muromachi-tax="confirm"]').disabled);assert.equal(await f.control.confirm(),false);
+  f.status.writable=true;assert.equal(f.api.getState().writable,true);f.api.refreshAccess();
+  assert.equal(f.$('[data-muromachi-tax="confirm"]').disabled,false,'observing state must not consume the pending DOM access update');assert.deepEqual(copy(f.api.getState().confirmation),review);assert.equal(f.$('#muromachi-tax-rate'),rate);assert.equal(rate.value,'27');assert.equal(f.$('#muromachi-tax-resource'),resource);assert.equal(resource.value,'wood');assert.equal(body.scrollTop,190);assert.equal(f.posts().length,0);f.dispose();
+});
+test('access recovery keeps uncertain receipts intact and never offers synchronization before their resolution',async()=>{
+  const f=fixture();await f.api.open();f.handler=async(route,settings,service)=>{const result=await service(route,settings);if(settings.method==='POST')throw Error('lost committed reply');return result;};f.control.prepare();assert.equal(await f.control.confirm(),false);const pending=copy(f.api.getState().pending),posts=f.posts().length;
+  f.status.writable=false;f.api.getState();f.api.refreshAccess();assert.equal(f.$('[data-muromachi-tax="sync"]'),null);assert(f.$('[data-muromachi-tax="retry"]'));assert.deepEqual(copy(f.api.getState().pending),pending);
+  f.status.writable=true;f.api.getState();f.api.refreshAccess();assert.deepEqual(copy(f.api.getState().pending),pending);assert.equal(f.posts().length,posts);assert.equal(f.server.commits,1);
+  f.handler=null;assert(await f.control.retry());assert.equal(f.posts().at(-1).options.data.requestId,pending.body.requestId);assert.equal(f.server.commits,1);assert.equal(f.api.getState().pending,null);f.dispose();
+});
+test('unchanged access notifications do not repeat DOM reconciliation or recreate a closed room',async()=>{
+  const f=fixture();let paints=0;f.window.SengokuStableDOM={...stableDOM,patch(...args){paints++;return stableDOM.patch(...args);}};await f.api.open();const mounted=f.$('dialog'),initialPaints=paints,requests=f.calls.length;
+  for(let i=0;i<100;i++)f.api.refreshAccess();assert.equal(paints,initialPaints);assert.equal(f.$('dialog'),mounted);assert.equal(f.calls.length,requests);
+  f.api.close();for(let i=0;i<20;i++){f.status.writable=i%2===0;f.api.refreshAccess();}assert.equal(f.$('dialog'),null);assert.equal(paints,initialPaints);assert.equal(f.calls.length,requests);f.dispose();
+});
 test('validators strip unrelated private fields and reject malformed or privacy-leaking summaries and receipts',async()=>{
   const f=fixture(),good=f.taxView();good.privatePlayers=[{id:OTHER,resources:values(123)}];good.holder.isAdmin=true;const clean=f.exports.cleanTax(good);assert(clean);assert(!('privatePlayers'in clean));assert(!('isAdmin'in clean.holder));
   for(const mutate of [v=>v.ratePercent=0,v=>v.resource='coins',v=>v.totals.gold=-1,v=>v.totals.rice=Infinity,v=>v.resources.gold=CAP+1,v=>v.capacity.gold--,v=>v.chargedCount=v.targetCount+1,v=>v.canCollect='yes',v=>v.holder.kind='cloistered-emperor',v=>v.quoteToken='bad',v=>v.available=false]){const bad=f.taxView();mutate(bad);assert.equal(f.exports.cleanTax(bad),null,String(mutate));}

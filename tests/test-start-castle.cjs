@@ -139,6 +139,33 @@ await test('first bootstrap remains unsaved and opens an explicit 123-castle cho
   const html=b.nodes.get('modal-content').innerHTML;assert.match(html,/以前の領主を復元/);assert.match(html,/data-action="open-recovery"/);assert.equal(b.query('#new-start-castle').value,'');for(const id of SENGOKU_DATA.majorCityIds)assert(!html.includes(`<option value="${id}"`));assert.match(html,/本拠にする城を一つ選択 · 123城/);
   await b.click('start-new');assert.equal(b.c.SengokuBridge.hasStarted(),false);assert(!b.stored.has(SAVE));
 });
+await test('a first ordinary campaign requires a chosen house and never substitutes a previously selected castle for a blank field',async()=>{
+  const b=browser();b.c.SengokuBridge.openStartSelection();await b.click('choose-residency-mode','local');
+  assert.doesNotMatch(b.nodes.get('modal-content').innerHTML,/class="clan-choice active"/,'no house or starting commander is chosen on the player’s behalf');assert.match(b.nodes.get('modal-content').innerHTML,/仕える家を選んでください/);
+  b.query('#new-start-castle').value='himeji';await b.click('start-new');
+  assert.equal(b.c.SengokuBridge.hasStarted(),false);assert(!b.stored.has(SAVE),'a castle alone cannot silently select the Oda house');
+  await b.click('choose-clan','武田家');assert.equal(b.query('#new-start-castle').value,'himeji');
+  b.query('#new-start-castle').value='';await b.click('start-new');
+  assert.equal(b.c.SengokuBridge.hasStarted(),false);assert(!b.stored.has(SAVE),'a blank visible selection cannot fall back to the earlier castle draft');
+  b.query('#new-start-castle').value='himeji';await b.click('start-new');
+  assert.equal(b.c.SengokuBridge.hasStarted(),true);assert.equal(b.c.SengokuBridge.getSave().state.home,'himeji');assert.equal(b.c.SengokuBridge.getSave().state.clan,'武田家');
+});
+await test('deferring the first castle choice keeps the main view and header unstarted without a provisional commander or castle',async()=>{
+  const b=browser();b.c.SengokuBridge.openStartSelection();await b.click('close');b.c.SengokuBridge.renderGameplay();
+  assert.equal(b.c.SengokuBridge.hasStarted(),false);assert.equal(b.c.SengokuBridge.getLocalCommander(),null);assert.equal(b.c.SengokuBridge.getSave(),null);assert(!b.stored.has(SAVE));
+  assert.match(b.nodes.get('main').innerHTML,/はじまりの城を選ぶ/);assert.match(b.nodes.get('clan-panel').innerHTML,/本拠はまだ確定していません/);
+  for(const id of ['main','clan-panel','resources'])assert.doesNotMatch(b.nodes.get(id).innerHTML,/清洲城|織田信長|織田家/,id+' must not present the provisional engine as an accepted campaign');
+});
+await test('registering an ordinary identity before choosing a castle never uploads the provisional Oda campaign',async()=>{
+  const b=browser(),bridge=b.c.SengokuBridge,requests=[];let writer=null;
+  const snapshot=()=>({ok:true,user:{id:'new-name-only',name:'名前だけの領主',clan:'浪人',isAdmin:false,isStaff:false},save:null,revision:0,serverTime:new Date().toISOString(),writerDeviceId:writer,leaseExpiresAt:writer?new Date(Date.now()+30000).toISOString():null,writable:Boolean(writer)});
+  const request=async(route,options={})=>{requests.push({route,method:options.method||'GET'});if(route==='/presence'||route==='/sync/release')return{ok:true};if(route==='/sync/lease'){writer=options.data.deviceId;return snapshot();}if(route.startsWith('/sync?'))return snapshot();throw Error('Unexpected campaign write '+route);};
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'../cloud-sync.js'),'utf8'),b.c);
+  const sync=b.c.SengokuCloudSync.create({bridge:()=>bridge,storage:b.c.localStorage,device:{id:'new-name-only-device',name:'test'},setTimeout:()=>1,clearTimeout(){}});
+  await sync.start({id:'new-name-only',request});await sync.flush();await sync.refresh();
+  assert.equal(sync.getStatus().writable,true);assert.equal(sync.getStatus().awaitingStart,true);assert.equal(bridge.hasStarted(),false);assert.equal(bridge.getSave(),null);assert.equal(bridge.getLocalCommander(),null);assert(!b.stored.has(SAVE));assert.equal(requests.filter(row=>row.method==='PUT').length,0);
+  bridge.openStartSelection();assert.equal(b.query('#new-start-castle').value,'');assert.doesNotMatch(b.nodes.get('modal-content').innerHTML,/class="clan-choice active"/);await b.click('close');bridge.renderGameplay();assert.match(b.nodes.get('main').innerHTML,/はじまりの城を選ぶ/);sync.stop();
+});
 await test('registration opens without a castle or clock and cancel returns to the uncommitted choices',async()=>{
   const b=browser();b.c.SengokuBridge.openStartSelection();
   b.c.SengokuWorldClock={snapshot:()=>({ready:false,message:'確認中'})};
@@ -205,6 +232,11 @@ await test('operator recovery preview is non-mutating, then confirmed recovery r
 });
 await test('operator identity changes an open first-start chooser to the fixed Edo choice',async()=>{
   const b=browser();b.c.SengokuBridge.openStartSelection();b.c.SengokuBridge.setAdminAccess(true);const html=b.nodes.get('modal-content').innerHTML;assert.match(html,/本拠 · 江戸城固定/);assert.equal(b.query('#new-start-castle'),null);await b.click('start-new');assert.equal(b.c.SengokuBridge.getState().home,'edo');assert.equal(Object.values(b.c.SengokuBridge.getState().castles).filter(c=>c.owner===b.c.SengokuBridge.getState().clan).length,1);
+});
+await test('the upper emperor keeps the fixed Muromachi start without choosing an ordinary house or castle',async()=>{
+  const b=browser();b.c.SengokuBridge.openStartSelection();b.c.SengokuBridge.setRoleAccess({isSecondaryOperator:true});
+  assert.equal(b.query('#new-start-castle'),null);assert.match(b.nodes.get('modal-content').innerHTML,/上皇専用本拠 · 室町殿固定/);
+  await b.click('start-new');assert.equal(b.c.SengokuBridge.hasStarted(),true);assert.equal(b.c.SengokuBridge.getSave().state.home,'muromachi_dono');assert.equal(b.c.SengokuBridge.getRoleAccess().isSecondaryOperator,true);
 });
 await test('the dedicated Sento choice keeps the personal house and offers no ordinary castle selector',async()=>{
   const b=browser();b.c.SengokuBridge.openStartSelection();b.c.SengokuBridge.setRoleAccess({isSento:true});
