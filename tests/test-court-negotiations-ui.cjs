@@ -44,6 +44,27 @@ test('new offers require a checked eligible recipient, positive integer resource
  for(const value of ['-1','1.5','1e3','1000001','Infinity']){h.controller.update('negotiationGold',value);assert.equal(h.controller.confirmNegotiation('propose'),false);}
  for(const key of RULES.resources)h.controller.update('negotiation'+key[0].toUpperCase()+key.slice(1),'0');assert.equal(h.controller.confirmNegotiation('propose'),false);h.controller.update('negotiationGold','1000000');assert(h.controller.confirmNegotiation('propose'));assert.equal(posts(h).length,0);assert.match(html(h),/支払う主君/);assert.match(html(h),/受け取る領主/);assert.match(html(h),/支払済みの対価は返還しません/);assert.equal(await h.controller.submitNegotiation(),true);assert.deepEqual(posts(h)[0].data,{requestId:'negotiation-request-1',confirmed:true,targetPlayerId:'warrior',offer:{gold:1000000,rice:0,wood:0,stone:0}});assert.equal(h.records.size,0);h.controller.dispose();
 });
+test('negotiation recipient, detail and confirmation show current imperial and noble families without changing eligibility',async()=>{
+ const previous=global.SengokuPublicCourt,publicCourt=require('../public-court.js'),{host}=setup();global.SengokuPublicCourt=publicCourt;
+ const lineage={class:'kuge',houseId:'kujo',houseName:'九条家',imperialHouseName:null,originalClan:'天皇家',needsHouseSelection:false};
+ try{
+  for(const [id,office,expected]of [['u_sovereign',{title:'上皇',kind:'retired-emperor'},'天皇家 · 九条家'],['u_noble',null,'公家 · 九条家']]){
+   const player={id,name:'確認する領主',clan:'織田家',courtOffice:office,courtLineage:clone(lineage),privateToken:'discard'},recipient=fixture({owner:'lord',seed:false});recipient.eligible=false;
+   recipient.hook=(route,args)=>{const response=recipient.respond(route,args);return route.includes('/recipient?')?{...response,player:clone(player)}:response;};
+   try{
+    await recipient.controller.load();recipient.controller.update('negotiationTarget',id);assert(await recipient.controller.lookupNegotiationRecipient());recipient.controller.update('negotiationGold','1200');
+    const checked=recipient.controller.snapshot().negotiationRecipient;assert.equal(checked.eligible,false);assert.equal(checked.player.clan,'織田家');assert.deepEqual(checked.player.courtOffice,office);assert.deepEqual(checked.player.courtLineage,lineage);assert.equal(checked.player.privateToken,undefined);
+    host.innerHTML=html(recipient);const label=host.querySelector('.court-negotiation-recipient');assert(label.textContent.includes(expected));assert.doesNotMatch(label.textContent,/織田家/);assert(label.querySelector('[data-affiliation-player]'));assert(host.querySelector('.court-negotiation-offer button').disabled);assert.equal(recipient.controller.confirmNegotiation('propose'),false);assert.equal(posts(recipient).length,0);
+   }finally{recipient.controller.dispose();}
+   const existing=fixture({owner:'lord'});existing.eligible=false;existing.rows.get(ID).warrior=clone(player);
+   try{
+    await detail(existing);const warrior=existing.controller.snapshot().negotiation.warrior;assert.equal(warrior.clan,'織田家');assert.deepEqual(warrior.courtOffice,office);assert.deepEqual(warrior.courtLineage,lineage);assert.equal(warrior.privateToken,undefined);
+    host.innerHTML=html(existing);assert(host.querySelector('.court-negotiation-direction').textContent.includes(expected));assert.doesNotMatch(host.querySelector('.court-negotiation-direction').textContent,/織田家/);
+    assert(existing.controller.confirmNegotiation('cancel'));host.innerHTML=html(existing);const review=host.querySelector('.court-negotiation-confirm');assert(review.textContent.includes(expected));assert.doesNotMatch(review.textContent,/織田家/);assert.equal(existing.controller.confirmNegotiation('accept'),false);assert.equal(posts(existing).length,0);
+   }finally{existing.controller.dispose();}
+  }
+ }finally{publicCourt.clear();if(previous===undefined)delete global.SengokuPublicCourt;else global.SengokuPublicCourt=previous;}
+});
 test('cancelling or editing a preview makes no command and discards the previous exact offer',async()=>{
  const h=fixture({owner:'lord',seed:false});await proposal(h);assert(h.controller.confirmNegotiation('propose'));h.controller.cancel();assert.equal(await h.controller.submitNegotiation(),false);assert(h.controller.confirmNegotiation('propose'));h.controller.update('negotiationGold','2300');assert.equal(h.controller.snapshot().confirmation,null);assert.equal(await h.controller.submitNegotiation(),false);assert.equal(posts(h).length,0);assert(h.controller.confirmNegotiation('propose'));assert.equal(await h.controller.submitNegotiation(),true);assert.equal(posts(h)[0].data.offer.gold,2300);h.controller.dispose();
 });

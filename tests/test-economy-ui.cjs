@@ -17,7 +17,7 @@ function harness(game=new E({seed:4910})){
   facilityCategory:'all',facilityQuery:'',facilitySort:'default',facilityLayout:'cards',categoryNames:{},staffBaseNotice:()=>'',governorAssignmentEntry:()=>'',facilitiesResults:()=>'<input id="facility-search-test" value="">'
  };
  Object.assign(c,{syncDomesticResidence:()=>c.game.domesticBaseId?.()||c.game.state.home,retainedResidenceMarkup:()=>'',retainedDomesticPanel:()=>''});
- vm.createContext(c);vm.runInContext(['patchHTML','constructionJobs','constructionCount','facilityPlannerTools','economyNumber','economyBalanceTitle','economyPanel','refreshEconomyPanels','facilityMaintenanceHtml','recruitmentPreviewHtml','refreshRecruitmentPreview','selectRecommendedRecruitment','selectMaximumRecruitment','maximumRecruitAmount','recruitLimitText','renderHeader','renderArmy','renderFacilities'].map(fn).join('\n'),c);
+ vm.createContext(c);vm.runInContext(['currentAffiliationPlayer','playerClanName','playerAffiliationText','patchHTML','constructionJobs','constructionCount','facilityPlannerTools','economyNumber','economyBalanceTitle','economyPanel','refreshEconomyPanels','facilityMaintenanceHtml','recruitmentPreviewHtml','refreshRecruitmentPreview','selectRecommendedRecruitment','selectMaximumRecruitment','maximumRecruitAmount','recruitLimitText','renderHeader','renderArmy','renderFacilities'].map(fn).join('\n'),c);
  return{c,doc,host,game,clock};
 }
 let count=0;function test(name,run){run();count++;console.log('PASS '+name);}

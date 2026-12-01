@@ -151,7 +151,7 @@ async function main(){
  await emit('click',browse);
  assert.equal(browse.textContent,'一覧');assert.equal(picker.trigger,browse);assert(picker.valid());
  const online=await picker.load('');
- assert.equal(onlineReads,1);assert.deepEqual(Array.from(online,row=>[row.value,row.label,row.detail]),[['u_one','同名','u_one'],['u_two','同名','u_two']]);
+ assert.equal(onlineReads,1);assert.deepEqual(Array.from(online,row=>[row.value,row.label,row.detail]),[['u_one','同名','上杉家 · u_one'],['u_two','同名','上杉家 · u_two']]);
  const previousQueries=queries.length;
  assert.equal((await picker.load('一')).length,0);assert.equal(queries.length,previousQueries);
  const hits=await picker.load('伊達');assert.equal(hits[0].value,'u_az');assert.equal(hits[0].token,undefined);

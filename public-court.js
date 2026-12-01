@@ -31,15 +31,38 @@
  }
  const lineageText=player=>{const value=lineage(player);return value?value.className+(value.imperialHouseName||value.houseName?' · '+(value.imperialHouseName||value.houseName):value.class==='imperial'?'':' · 家柄未選択'):'';};
  const lineageMarkup=player=>{const value=lineage(player);return value?`<span class="public-court-lineage" data-court-class="${value.class}">${escape(lineageText(player))}</span>`:'';};
- const cache=new Map(),versions=new Map();
+ const cache=new Map(),versions=new Map(),lineages=new Map(),lineageVersions=new Map(),clans=new Map(),clanVersions=new Map();
  let sequence=0,floor=0;
  const validId=value=>typeof value==='string'&&(/^(?:u_)[A-Za-z0-9_]{1,96}$/.test(value)||/^vc_[a-f0-9]{32}$/.test(value));
  const playerId=player=>typeof player==='string'?player:player?.playerId||player?.userId||player?.id||player?.sessionId;
  const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
  const relationName=value=>typeof value==='string'&&value.trim()&&Array.from(value).length<=80&&!/[\u0000-\u001f\u007f]/u.test(value)?value:null;
+ // A player's campaign clan is also an economy/ownership key. Resolve their
+ // visible affiliation separately, using the current public court snapshot.
+ // Sparse DTOs may omit family data; only an explicit null clears it.
+ function currentLineage(player){const id=playerId(player);return validId(id)&&lineageVersions.has(id)?lineages.get(id)||null:lineage(player);}
+ function affiliationOffice(player){const id=playerId(player);return validId(id)&&versions.has(id)?normalize(cache.get(id)):office(player);}
+ function originalClan(player){const id=playerId(player);return validId(id)&&clanVersions.has(id)?clans.get(id)||'浪人':relationName(player?.clan)||'浪人';}
+ function royalAffiliation(player){return ['emperor','retired-emperor','cloistered-emperor'].includes(affiliationOffice(player)?.kind);}
+ function clanName(player){
+  if(royalAffiliation(player))return '天皇家';
+  const family=currentLineage(player);
+  if(family?.class==='imperial')return family.imperialHouseName||family.houseName||'天皇家';
+  return family?.houseName||(family?'公家':originalClan(player));
+ }
+ function affiliationText(player){
+  const family=currentLineage(player);
+  if(royalAffiliation(player))return ['天皇家',family?.houseName].filter(Boolean).join(' · ');
+  if(family)return family.className+' · '+(family.imperialHouseName||family.houseName||(family.class==='imperial'?'天皇家':'家柄未選択'));
+  return originalClan(player);
+ }
+ function affiliationMarkup(player){
+  const id=playerId(player),text=escape(affiliationText(player));
+  return validId(id)?`<span class="public-court-affiliation" data-affiliation-player="${escape(id)}" data-affiliation-clan="${escape(originalClan(player))}">${text}</span>`:text;
+ }
  function relations(player){
   const value=player?.courtRelations,self=playerId(player),seen=new Set();
-  const person=entry=>entry&&validId(entry.id)&&entry.id.startsWith('u_')&&entry.id!==self&&relationName(entry.name)?{id:entry.id,name:entry.name,clan:relationName(entry.clan),houseName:relationName(entry.houseName),imperialHouseName:relationName(entry.imperialHouseName),...(Object.hasOwn(entry,'courtOffice')?{courtOffice:normalize(entry.courtOffice)}:{})}:null;
+  const person=entry=>entry&&validId(entry.id)&&entry.id.startsWith('u_')&&entry.id!==self&&relationName(entry.name)?{id:entry.id,name:entry.name,clan:relationName(entry.clan),houseName:relationName(entry.houseName),imperialHouseName:relationName(entry.imperialHouseName),...(Object.hasOwn(entry,'courtOffice')?{courtOffice:normalize(entry.courtOffice)}:{}),...(Object.hasOwn(entry,'courtLineage')?{courtLineage:lineage(entry)}:{})}:null;
   const suzerain=person(value?.suzerain),vassals=[];
   for(const entry of Array.isArray(value?.vassals)?value.vassals.slice(0,50):[]){const member=person(entry);if(member&&!seen.has(member.id)&&member.id!==suzerain?.id){seen.add(member.id);vassals.push(member);}}
   const vassalCount=Number.isSafeInteger(value?.vassalCount)&&value.vassalCount>=vassals.length?value.vassalCount:vassals.length;
@@ -48,8 +71,9 @@
  function relationsMarkup(player){
   const value=relations(player);if(!value.suzerain&&!value.vassalCount)return '';
   const linked=entry=>`<span class="player-evaluation-person">${global.SengokuAvatar?.markup?.(entry,'inline')||''}${global.SengokuCityHonors?.slot?.(entry.id)||''}<button type="button" class="lord-profile-name" data-public-profile="${escape(entry.id)}" aria-label="${escape(entry.name)}の公開プロフィールを見る">${escape(entry.name)}</button>${slot(entry)}</span>`;
-  const lord=value.suzerain,house=lord&&(lord.imperialHouseName||lord.houseName||lord.clan);
-  return `<section class="lord-public-relations" aria-label="領主同士の主従関係"><h3>主従関係</h3>${lord?`<p>主君：${linked(lord)}${house?' · '+escape(house):''}</p>`:''}${value.vassalCount?`<p>支配下の領主：${value.vassalCount.toLocaleString('ja-JP')}人</p><ul>${value.vassals.map(member=>`<li>${linked(member)}${member.clan?' · '+escape(member.clan):''}</li>`).join('')}</ul>${value.vassalCount>value.vassals.length?'<p>このプロフィールには最大50人を表示しています。</p>':''}`:''}</section>`;
+  const family=entry=>!Object.hasOwn(entry,'courtLineage')&&!lineageVersions.has(entry.id)&&!royalAffiliation(entry)&&(entry.imperialHouseName||entry.houseName)?escape(entry.imperialHouseName||entry.houseName):affiliationMarkup(entry);
+  const lord=value.suzerain;
+  return `<section class="lord-public-relations" aria-label="領主同士の主従関係"><h3>主従関係</h3>${lord?`<p>主君：${linked(lord)} · ${family(lord)}</p>`:''}${value.vassalCount?`<p>支配下の領主：${value.vassalCount.toLocaleString('ja-JP')}人</p><ul>${value.vassals.map(member=>`<li>${linked(member)} · ${family(member)}</li>`).join('')}</ul>${value.vassalCount>value.vassals.length?'<p>このプロフィールには最大50人を表示しています。</p>':''}`:''}</section>`;
  }
  const jurisdiction=value=>value?.kind==='official'&&['kyoto','external'].includes(value.jurisdiction)?value.jurisdiction:'';
  const appointer=value=>jurisdiction(value)==='external'&&value.appointedBy==='cloistered-emperor'?'cloistered-emperor':'';
@@ -67,8 +91,12 @@
  const offices=value=>value?[value,...(value.appointedOffice?[value.appointedOffice]:[]),...(value.vassalOffice?[value.vassalOffice]:[])]:[];
  const officeText=value=>offices(value).map(office=>office.title+(designation(office)?'（'+description(office)+'）':'')).join(' · ');
  const FIELDS=[['playerId','playerCourtOffice'],['ownerId','ownerCourtOffice'],['authorId','authorCourtOffice'],['targetPlayerId','targetCourtOffice'],['attackerPlayerId','attackerCourtOffice'],['defenderPlayerId','defenderCourtOffice'],['actorPlayerId','actorCourtOffice'],['lordPlayerId','lordCourtOffice'],['previousLordPlayerId','previousLordCourtOffice']];
- const SKIP=new Set(['save','state','entitlements','staffBase','appearance','courtOffice']);
+ const SKIP=new Set(['save','state','entitlements','staffBase','appearance','courtOffice','courtLineage']);
  function refresh(){
+  for(const node of global.document?.querySelectorAll?.('[data-affiliation-player]')||[]){
+   const text=affiliationText({id:node.dataset.affiliationPlayer,clan:node.dataset.affiliationClan});
+   if(node.textContent!==text)node.textContent=text;
+  }
   for(const node of global.document?.querySelectorAll?.('[data-court-player]')||[]){
    const id=node.dataset.courtPlayer,current=node.dataset.courtSelf==='true'?selfOffice(id):office(id);
    // Keep the mounted artwork and its fallback state on unchanged polls.
@@ -87,18 +115,30 @@
  }
  function update(payload,{requestSequence}={}){
   const revision=Number.isSafeInteger(requestSequence)?requestSequence:++sequence;if(revision<floor)return payload;
+  sequence=Math.max(sequence,revision);
   const accept=(id,value)=>{if(revision<(versions.get(id)||0))return;versions.set(id,revision);cache.set(id,normalize(value));};
+  const acceptLineage=(id,value)=>{if(revision<(lineageVersions.get(id)||0))return;lineageVersions.set(id,revision);lineages.set(id,lineage({courtLineage:value}));};
+  const acceptClan=(id,value)=>{if(revision<(clanVersions.get(id)||0))return;const name=relationName(value);if(!name)return;clanVersions.set(id,revision);clans.set(id,name);};
   function visit(value){
    if(!value||typeof value!=='object')return;
-   const id=value.playerId||value.userId||value.id||value.sessionId;if(validId(id)&&Object.hasOwn(value,'courtOffice'))accept(id,value.courtOffice);
-   for(const [idKey,officeKey]of FIELDS)if(validId(value[idKey])&&Object.hasOwn(value,officeKey))accept(value[idKey],value[officeKey]);
-   for(const [key,child]of Object.entries(value))if(!SKIP.has(key))visit(child);
+   const id=playerId(value);
+   if(validId(id)){
+    if(Object.hasOwn(value,'courtOffice'))accept(id,value.courtOffice);
+    if(Object.hasOwn(value,'courtLineage'))acceptLineage(id,value.courtLineage);
+    if(Object.hasOwn(value,'clan'))acceptClan(id,value.clan);
+   }
+   for(const [idKey,officeKey]of FIELDS)if(validId(value[idKey])){
+    if(Object.hasOwn(value,officeKey))accept(value[idKey],value[officeKey]);
+    const lineageKey=officeKey.replace(/CourtOffice$/,'CourtLineage');
+    if(Object.hasOwn(value,lineageKey))acceptLineage(value[idKey],value[lineageKey]);
+   }
+   for(const [key,child]of Object.entries(value))if(!SKIP.has(key)&&!/Court(?:Office|Lineage)$/.test(key))visit(child);
   }
   visit(payload);
   // Only the explicit shared base DTO carries verified construction owners.
   // Local saves and their nested projections remain outside the identity cache.
   const jobs=payload?.staffBase?.jobs;
-  if(Array.isArray(jobs))for(const job of jobs){const owner=job?.startedBy;if(validId(owner?.id)&&Object.hasOwn(owner,'courtOffice'))accept(owner.id,owner.courtOffice);}
+  if(Array.isArray(jobs))for(const job of jobs){const owner=job?.startedBy;if(validId(owner?.id))visit(owner);}
   refresh();return payload;
  }
  function office(player){
@@ -128,8 +168,8 @@
  function selfOffice(player){const id=playerId(player),current=global.SengokuSocial?.getPublicCourtIdentity?.();return validId(id)&&id===current?office(id):null;}
  function selfBadge(player){return badge({courtOffice:selfOffice(player)});}
  function selfSlot(player){const id=playerId(player);return validId(id)?`<span class="public-court-slot public-court-self" data-court-player="${escape(id)}" data-court-self="true">${selfBadge(id)}</span>`:'';}
- function forget(player){const id=playerId(player);if(!validId(id))return;versions.set(id,++sequence);cache.delete(id);refresh();}
- const api={lineage,lineageText,lineageMarkup,relations,relationsMarkup,update,office,badge,badgeTitle,slot,selfOffice,selfBadge,selfSlot,selfText:player=>officeText(selfOffice(player)),forget,refresh,normalize,beginRequest:()=>++sequence,text:player=>officeText(office(player)),clear(){cache.clear();versions.clear();floor=++sequence;refresh();}};global.SengokuPublicCourt=api;
+ function forget(player){const id=playerId(player);if(!validId(id))return;const revision=++sequence;for(const revisions of [versions,lineageVersions,clanVersions])revisions.set(id,revision);for(const values of [cache,lineages,clans])values.delete(id);refresh();}
+ const api={lineage,lineageText,lineageMarkup,currentLineage,clanName,affiliationText,affiliationMarkup,relations,relationsMarkup,update,office,badge,badgeTitle,slot,selfOffice,selfBadge,selfSlot,selfText:player=>officeText(selfOffice(player)),forget,refresh,normalize,beginRequest:()=>++sequence,text:player=>officeText(office(player)),clear(){for(const values of [cache,versions,lineages,lineageVersions,clans,clanVersions])values.clear();floor=++sequence;refresh();}};global.SengokuPublicCourt=api;
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
 

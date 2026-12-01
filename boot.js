@@ -60,7 +60,11 @@ function updateTitleAction(){
   if(state){
    const home=global.SENGOKU_DATA?.castles?.find(castle=>castle.id===state.home);
    const name=byId('title-resume-name'),detail=byId('title-resume-detail');
-   if(name)name.textContent=pending?'所属・本拠を確認中':secondary?'天皇家 · 室町殿':[state.clan,home?.name].filter(Boolean).join(' · ');
+   // The saved campaign clan remains its ownership key. Only the currently
+   // verified connection may supply a different public family on this screen.
+   const user=!pending?global.SengokuSocial?.getUser?.():null,identity=global.SengokuSocial?.getPublicCourtIdentity?.();
+   const affiliation=user&&!user.isBanned&&identity&&String(user.id)===String(identity)?global.SengokuPublicCourt?.affiliationText?.(user):'';
+   if(name)name.textContent=pending?'所属・本拠を確認中':secondary?'天皇家 · 室町殿':[affiliation||state.clan,home?.name].filter(Boolean).join(' · ');
    const officers=Array.isArray(state.officers)?state.officers.length:0;
    if(detail)detail.textContent=pending?'最新の本拠と進行を同期しています。':state.gameOver?'戦役の記録を確認して、再起へ。':`家臣 ${officers}名 · 前回の進行から再開`;
   }

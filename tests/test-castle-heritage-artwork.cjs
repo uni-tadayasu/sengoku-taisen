@@ -81,11 +81,11 @@ const selected={id:'castle:himeji',name:'姫路城の戦い',category:'castle',d
 assert(!events.catalogSelectionMarkup({catalog:[selected],battleId:selected.id}).includes('castle-scenes/himeji'),'A neutral event catalog does not assume the viewer owns the castle');
 console.log('PASS event opponent normalization, readback appearance and neutral battle catalog isolation');
 
-const profile=read('public-profile.js'),profileFunctions=['negotiationOwner','detail'];
-context.commanderCard=()=>'';context.clanName=clan=>clan||'浪人';
-for(const name of profileFunctions){const start=profile.indexOf('function '+name+'('),end=profile.indexOf('\nfunction ',start+1);vm.runInContext(profile.slice(start,end),context);}
+vm.runInContext(read('public-court.js'),context);
+vm.runInContext(read('public-profile.js').replace('global.SengokuLordProfile={open,','global.SengokuLordProfile={detail,open,'),context);
+const profileDetail=context.SengokuLordProfile.detail;
 const person={id:'u_retainer',name:'家臣',clan:'織田家',homeCastleId:'himeji',appearance:unowned(),homeCastleAppearance:paid()};
-const visible=context.detail(person);assert(visible.includes('castle-scenes/himeji'));assert(visible.includes('本拠 · 姫路城'));assert(!/無料|購入不要|無料対象/.test(visible));
-assert(!context.detail({...person,appearance:paid(),homeCastleAppearance:unowned()}).includes('castle-scenes/himeji'));
-assert(!context.detail({...person,homeCastleId:'../../private'}).includes('lord-public-castle'));
+const visible=profileDetail(person);assert(visible.includes('castle-scenes/himeji'));assert(visible.includes('本拠 · 姫路城'));assert(!/無料|購入不要|無料対象/.test(visible));
+assert(!profileDetail({...person,appearance:paid(),homeCastleAppearance:unowned()}).includes('castle-scenes/himeji'));
+assert(!profileDetail({...person,homeCastleId:'../../private'}).includes('lord-public-castle'));
 console.log('PASS anonymous public profile scenery uses the current castle lord and keeps invalid home IDs out of image paths');

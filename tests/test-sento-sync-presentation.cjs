@@ -47,7 +47,7 @@ function fixture({deputy=false,guard=false,header=false}={}){
  if(header){
   const top=doc.createElement('header');top.innerHTML='<div id="calendar"></div><div id="resources"></div><div id="clan-panel"></div><button id="sound-button"></button>';doc.body.insertBefore(top,host);
   Object.assign(c,{settings:{sound:false},economyNumber:String,economyBalanceTitle:()=>'',refreshEconomyPanels(){},getEvaluation:()=>null,clanInfo:()=>({leader:'将軍'}),clanCrest:()=>'',evaluationEntry:()=>''});
-  vm.runInContext(fn('date')+'\n'+fn('renderHeader'),c);c.renderHeader();
+  vm.runInContext(['currentAffiliationPlayer','playerClanName','playerAffiliationText','date','renderHeader'].map(fn).join('\n'),c);c.renderHeader();
  }
  doc.onAttributeChange=event=>{if(event.node===button&&event.name==='disabled')disabledChanges.push(event.after!==null);};
  const content=doc.querySelector('#modal-content');doc.onRemove=node=>{if(node===button||node.contains(button))writes.push('button removed');};

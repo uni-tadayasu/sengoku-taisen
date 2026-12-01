@@ -1,10 +1,11 @@
 // Public offices are presentation data. Authority remains in the existing
 // account, staff-term and appointment guards; no role flag is projected here.
 import {COURT_OFFICES} from './court-offices.js';
+import {publicCourtLineage} from './court-lineage.js';
 import {shogunateServiceAllowedSql} from './shogunate-independence.js';
 const statement=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const validId=value=>typeof value==='string'&&/^u_[A-Za-z0-9_]{1,96}$/.test(value);
-const SKIP=new Set(['save','state','entitlements','staffBase','appearance','courtOffice']);
+const SKIP=new Set(['save','state','entitlements','staffBase','appearance','courtOffice','courtLineage']);
 const FIELDS=[
  ['playerId','playerName','playerCourtOffice'],
  ['ownerId','ownerName','ownerCourtOffice'],
@@ -38,12 +39,15 @@ export async function resolvePublicCourtOffices(db,payload,now=Date.now()){
  }
  // Voice rooms intentionally publish session IDs instead of account IDs.
  // Resolve only the visible session's office without adding its private ID.
- if(voiceRefs.length){const sessions=[...new Set(voiceRefs.map(value=>value.sessionId))],mapping=new Map();for(let offset=0;offset<sessions.length;offset+=80){const page=sessions.slice(offset,offset+80),found=await statement(db,`SELECT id,user_id FROM voice_sessions WHERE id IN (${page.map(()=>'?').join(',')}) AND lease_until>?`,...page,now).all();for(const row of found.results||[])mapping.set(row.id,row.user_id);}for(const value of voiceRefs){value.courtOffice=null;if(mapping.has(value.sessionId))add(value,mapping.get(value.sessionId),'courtOffice');}}
+ if(voiceRefs.length){const sessions=[...new Set(voiceRefs.map(value=>value.sessionId))],mapping=new Map();for(let offset=0;offset<sessions.length;offset+=80){const page=sessions.slice(offset,offset+80),found=await statement(db,`SELECT id,user_id FROM voice_sessions WHERE id IN (${page.map(()=>'?').join(',')}) AND lease_until>?`,...page,now).all();for(const row of found.results||[])mapping.set(row.id,row.user_id);}for(const value of voiceRefs){value.courtOffice=null;value.courtLineage=null;if(mapping.has(value.sessionId))add(value,mapping.get(value.sessionId),'courtOffice');}}
  if(!ids.size)return payload;
  const selected=[...ids],queries=[];
  for(let offset=0;offset<selected.length;offset+=80){
   const page=selected.slice(offset,offset+80);
   queries.push(statement(db,`/* public-court-office */ SELECT u.id,
+   cl.house_id AS court_house_id,cl.original_clan AS court_original_clan,cl.imperial_house_name,
+   EXISTS(SELECT 1 FROM court_retirement_history cr WHERE cr.actor_id=u.id) AS imperial_heritage,
+   EXISTS(SELECT 1 FROM secondary_operator_state so WHERE so.user_id=u.id) AS is_secondary_operator,
    CASE WHEN u.id=(SELECT value FROM settings WHERE key='adminUserId') THEN 1 ELSE 0 END AS chancellor,
    CASE WHEN sm.user_id IS NOT NULL AND sm.appointed_at<=? THEN 1 ELSE 0 END AS official,
    EXISTS(SELECT 1 FROM court_retained_memberships cm WHERE cm.user_id=u.id) AS retained_member,
@@ -65,13 +69,17 @@ export async function resolvePublicCourtOffices(db,payload,now=Date.now()){
       AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=r.user_id AND b.active=1)
       AND NOT EXISTS(SELECT 1 FROM player_expulsions e WHERE e.user_id=r.user_id AND e.pending=1)
     ))) AS inji
-   FROM users u LEFT JOIN staff_members sm ON sm.user_id=u.id
+   FROM users u LEFT JOIN staff_members sm ON sm.user_id=u.id LEFT JOIN court_lineages cl ON cl.user_id=u.id
    WHERE u.id IN (${page.map(()=>'?').join(',')})
     AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=u.id AND b.active=1)`,now,now,now,now,now,now,now,now,now,...page));
  }
  // One ordered batch supplies a consistent snapshot for every visible label.
- const result=await db.batch(queries),offices=new Map();
+ const result=await db.batch(queries),offices=new Map(),lineages=new Map();
  for(const batch of result)for(const row of batch.results||[]){
+  // Every public participant uses the same current family as their profile.
+  // Read it beside the office so lists, chat and field labels agree without
+  // rewriting the original gameplay clan or adding one query per player.
+  lineages.set(row.id,publicCourtLineage({...row,is_admin:row.chancellor,is_staff:row.official,court_retained_term:row.retained_member}));
   if(row.chancellor)offices.set(row.id,{title:'太政大臣',kind:'chancellor'});
   else if(row.official&&row.emperor)offices.set(row.id,{title:'天皇',kind:'emperor'});
   else if(row.regent)offices.set(row.id,{title:'摂政',kind:'regent'});
@@ -90,6 +98,10 @@ export async function resolvePublicCourtOffices(db,payload,now=Date.now()){
   // replaces an appointment, writes a role, or grants any palace permissions.
   if(row.inji){const office={title:'院司',kind:'inji'},primary=offices.get(row.id);offices.set(row.id,primary?{...primary,vassalOffice:office}:office);}
  }
- for(const ref of refs){const office=offices.get(ref.id);ref.value[ref.key]=office?{...office,...(office.appointedOffice?{appointedOffice:{...office.appointedOffice}}:{}),...(office.vassalOffice?{vassalOffice:{...office.vassalOffice}}:{})}:null;}
+ for(const ref of refs){
+  const office=offices.get(ref.id),lineage=lineages.get(ref.id),lineageKey=ref.key==='courtOffice'?'courtLineage':ref.key.replace(/CourtOffice$/,'CourtLineage');
+  ref.value[ref.key]=office?{...office,...(office.appointedOffice?{appointedOffice:{...office.appointedOffice}}:{}),...(office.vassalOffice?{vassalOffice:{...office.vassalOffice}}:{})}:null;
+  ref.value[lineageKey]=lineage?{...lineage}:null;
+ }
  return payload;
 }

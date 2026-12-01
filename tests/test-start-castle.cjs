@@ -195,7 +195,7 @@ await test('an upper-emperor login refreshes the mounted title after authenticat
   assert.match(town,/山城国 · 天皇家 · 上皇専用の独立拠点 · 城郭 Lv\.80/);
   assert.match(town,/data-town-scene-type>独立拠点<\/span>/);
   assert.doesNotMatch(town,/山城国 · 織田家|織田家の本拠/);
-  assert.match(header,/<b>九条家<\/b>/);assert.match(header,/上皇 · 室町殿/);
+  assert.match(header,/<b>天皇家<\/b>/);assert.match(header,/<small>上皇 · 九条家 · 室町殿<\/small>/,'the public affiliation and preserved pedigree remain separate');
   assert.doesNotMatch(header,/織田家|織田信長/);
   const beforeRerender=plain(bridge.getState()),storedBeforeRerender=b.stored.get(SAVE);
   bridge.renderGameplay();

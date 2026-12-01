@@ -74,6 +74,17 @@ function fixture(){
   h.doc.querySelector('[data-trade-form="compose"]').dispatchEvent({type:'submit'});
   assert.equal(h.api.getState().confirm,null);assert.equal(h.api.getState().target,null);assert.match(h.doc.querySelector('[data-trade-prepare-status]').textContent,/領主名の入力だけでは宛先は確定しません/);assert.strictEqual(h.doc.activeElement,query);assert(query.scrollIntoViewCalls>0);assert.equal(h.writes.length,0);
   console.log('PASS a missing recipient has visible guidance beside review and focuses the chooser without guessing or sending');
-  console.log('5 actual trade stability UI checks passed. No live requests.');
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../public-court.js'),'utf8'),{window:h.window});
+  const sovereign={id:'u_sovereign',name:'御院',clan:'織田家',courtOffice:{title:'上皇',kind:'retired-emperor'},courtLineage:{class:'kuge',houseId:'kujo',imperialHouseName:null,originalClan:'天皇家'}};
+  const originalRequest=h.window.SengokuSocial.tradeRequest;
+  h.window.SengokuSocial.tradeRequest=async route=>route.startsWith('/trades/recipient?')?{ok:true,player:copy(sovereign)}:route.startsWith('/players?q=')?{ok:true,players:[copy(sovereign)]}:originalRequest(route);
+  await h.api.openCompose({playerId:sovereign.id});
+  assert.match(h.doc.querySelector('[data-trade-target]').textContent,/天皇家 · 九条家/);assert.doesNotMatch(h.doc.querySelector('[data-trade-target]').textContent,/織田家/);
+  assert.equal(h.api.getState().target.playerId,sovereign.id);assert.equal(h.api.getState().target.clan,'織田家');
+  const familyQuery=h.doc.querySelector('#trade-recipient-query');familyQuery.value='御院';familyQuery.dispatchEvent({type:'input'});
+  h.doc.querySelector('[data-trade-form="search"]').dispatchEvent({type:'submit'});await drain();
+  assert.match(h.doc.querySelector('[data-trade-results]').textContent,/天皇家 · 九条家/);assert.doesNotMatch(h.doc.querySelector('[data-trade-results]').textContent,/織田家/);assert.equal(h.writes.length,0);
+  console.log('PASS verified court families remain visible in trade search and selected recipients without changing raw clan or submitting');
+  console.log('6 actual trade stability UI checks passed. No live requests.');
  }finally{h.dispose();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

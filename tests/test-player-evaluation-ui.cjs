@@ -6,7 +6,7 @@ const source=fs.readFileSync(require.resolve('../app.js'),'utf8'),assets={window
 vm.runInNewContext(fs.readFileSync(require.resolve('../officers-data.js'),'utf8'),assets);
 const roster=assets.window.SENGOKU_OFFICERS,plain=value=>JSON.parse(JSON.stringify(value));
 function fn(name){const start=source.indexOf(`  function ${name}(`);assert(start>=0,name);const lineEnd=source.indexOf('\n',start),end=source.slice(start,lineEnd).endsWith('}')?lineEnd:source.indexOf('\n  }',start)+4;assert(end>start,name);return source.slice(start,end);}
-function harness({linked=false,pending=false,game=new E({officers:roster,seed:17})}={}){
+function harness({linked=false,pending=false,court=false,game=new E({officers:roster,seed:17})}={}){
   const handlers=new Map(),storage=new Map(),writes=[],classes=new Set(),calls={queued:0,renders:0};let user={id:'player-a',name:'領主A'};
   class Node{
     constructor(){this.attrs=new Map();this.dataset={};this.hidden=false;this.textContent='';this.buttons=[];this._html='';}
@@ -28,14 +28,15 @@ function harness({linked=false,pending=false,game=new E({officers:roster,seed:17
     syncAccess:{linked,ready:!linked,writable:!linked,rolePending:pending},evaluationOwnerId:'',startPending:false,activeModal:'',activeModalContext:null,gachaPresentation:null,settings:{sound:false},worldCatchingUp:false,renderedSyncBanner:'',lastRealtime:0,saveCounter:0,saveKey:'save',saveEnabled:true,saveWarning:'',staffBaseReady:false,pendingRoleSave:null,selectedCastle:'',importedGame:null,
     document:{addEventListener:(name,handler)=>handlers.set(name,handler),querySelectorAll:selector=>selector==='[data-player-evaluation-self]'?buttons().filter(node=>node.attrs.has('data-player-evaluation-self')):selector==='[data-action]'?buttons():[]},
     $:selector=>selector==='#player-evaluation-ranks'?nodes['modal-content'].details:nodes[selector.slice(1)]||null,
-    window:{SengokuEvaluationUI:UI,SengokuSocial:{getUser:()=>user?{...user}:null}},performance:{now:()=>100},
+    window:{SengokuEvaluationUI:UI,SengokuSocial:{getUser:()=>user?{...user}:null,getPublicCourtIdentity:()=>c.syncAccess.linked&&!c.syncAccess.rolePending&&!c.syncAccess.banned?user?.id||'':''}},performance:{now:()=>100},
     localStorage:{getItem:key=>storage.get(key)||null,setItem(key,value){storage.set(key,value);writes.push(key);}},
     esc:value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])),num:value=>Math.floor(Number(value)||0).toLocaleString('ja-JP'),icon:()=>'',clanCrest:()=>'',resNames:{gold:'金銭',rice:'兵糧',wood:'木材',stone:'石材'},resIcons:{},
     clearGachaPresentation(){},syncMusic(){},refreshLiveControls(){},refreshJobTimers(){},syncBanner:()=>'',canMutate:()=>!c.syncAccess.linked||c.syncAccess.ready&&c.syncAccess.writable&&!c.syncAccess.rolePending,requireWritable:()=>false,queueWorldProgress(){calls.queued++;},backupCurrentSave(){},updateBattlePreview(){},preserveInteraction:(_node,draw)=>draw(),render(){calls.renders++;c.renderHeader();}
   };
   c.syncDomesticResidence=()=>c.game.domesticBaseId?.()||c.game.state.home;vm.createContext(c);
+  if(court){c.window.document=c.document;vm.runInContext(fs.readFileSync(require.resolve('../public-court.js'),'utf8'),c);}
   const declaration=source.slice(source.indexOf('  const mutationActions='),source.indexOf('\n',source.indexOf('  const mutationActions=')));
-  vm.runInContext([declaration,...['patchHTML','date','clanInfo','getEvaluation','evaluationCourtPlayer','evaluationCourtSlot','evaluationDescription','evaluationEntryContent','evaluationEntry','evaluationModalKey','refreshEvaluationUI','showEvaluation','modal','closeModal','refreshTouchHeaderStatus','economyNumber','economyBalanceTitle','refreshEconomyPanels','renderHeader','heading','refreshActiveModal','setSyncAccess','trustedBranchAuthority','applyBranchAuthority','trustedMaintenanceAuthority','applyMaintenanceAuthority','trustedCourtProtection','trustedSentoAccess','applyCourtProtection','trustedCourtEstateProjection','applyCloudSave','applyStaffBase','constructionJobs','jobKey','jobDuration','jobClockText','sharedJobAttribution','jobsHtml'].map(fn)].join('\n'),c);
+  vm.runInContext([declaration,...['patchHTML','date','clanInfo','getEvaluation','currentAffiliationPlayer','playerClanName','playerAffiliationText','evaluationCourtPlayer','evaluationCourtSlot','evaluationDescription','evaluationEntryContent','evaluationEntry','evaluationModalKey','refreshEvaluationUI','showEvaluation','modal','closeModal','refreshTouchHeaderStatus','economyNumber','economyBalanceTitle','refreshEconomyPanels','renderHeader','heading','refreshActiveModal','setSyncAccess','trustedBranchAuthority','applyBranchAuthority','trustedMaintenanceAuthority','applyMaintenanceAuthority','trustedCourtProtection','trustedSentoAccess','applyCourtProtection','trustedCourtEstateProjection','applyCloudSave','applyStaffBase','constructionJobs','jobKey','jobDuration','jobClockText','sharedJobAttribution','jobsHtml'].map(fn)].join('\n'),c);
   const start=source.indexOf("  document.addEventListener('click',async event=>"),end=source.indexOf("  document.addEventListener('input'",start);vm.runInContext(source.slice(start,end),c);
   function draw(){c.renderHeader();nodes.main.innerHTML=c.heading('城下町','CASTLE TOWN','領国を育てる');}
   async function click(action){const node=buttons().find(node=>node.dataset.action===action);assert(node,action);await handlers.get('click')({target:node});}
@@ -78,6 +79,38 @@ await test('identity switching hides the previous campaign until the new user an
   assert(h.c.applyCloudSave(JSON.parse(replacement.exportSave()),{reason:'initial'}).ok);assert.equal(h.c.getEvaluation(),null,'loading a save alone is not a completed session');assert(!h.html().includes('data-evaluation-category='));
   h.c.setSyncAccess({ready:true,writable:false,rolePending:false});const second=h.c.getEvaluation();assert.equal(second.score,h.c.game.evaluation().score);assert.notEqual(first.score,second.score);assert(h.html().includes('領主B'));assert(h.html().includes('武田家'));assert(!h.html().includes('領主A'));
   h.setUser({id:'player-a',name:'領主A'});assert.equal(h.c.getEvaluation(),null,'switching back also requires a confirmed session');h.c.refreshEvaluationUI();assert(!h.html().includes('領主B'));
+});
+await test('actual header and evaluation use current sovereign and noble families without changing campaign ownership',()=>{
+  const h=harness({linked:true,court:true}),court=h.c.window.SengokuPublicCourt;
+  const house={class:'kuge',houseId:'kujo',houseName:'九条家',imperialHouseName:null,originalClan:'天皇家',needsHouseSelection:false};
+  let user={id:'u_family',name:'院の領主',clan:'織田家',courtLineage:house,courtOffice:{title:'上皇',kind:'retired-emperor'}};
+  h.setUser(user);court.update({user});h.c.setSyncAccess({ready:true,writable:false,rolePending:false});
+  const before=JSON.stringify(h.c.game.state),score=h.c.game.evaluation().score;h.draw();h.c.showEvaluation();
+  assert.match(h.nodes['clan-panel'].innerHTML,/<b>天皇家<\/b>/);assert.match(h.nodes['clan-panel'].innerHTML,/<small>上皇 · 九条家<\/small>/);
+  assert.match(h.html(),/天皇家 · 九条家の現在の評価/);assert.doesNotMatch(h.html(),/織田家の現在の評価/);
+  h.nodes['modal-content'].details.open=true;
+  user={...user,courtOffice:{title:'左大臣',kind:'official',jurisdiction:'kyoto'},courtLineage:{...house,houseId:'konoe',houseName:'近衛家'}};
+  h.setUser(user);court.update({user});const previousContext=h.c.activeModalContext;h.c.renderHeader();
+  assert.match(h.nodes['clan-panel'].innerHTML,/<b>近衛家<\/b>/);assert.match(h.nodes['clan-panel'].innerHTML,/<small>公家<\/small>/);
+  assert.match(h.html(),/公家 · 近衛家の現在の評価/);assert.doesNotMatch(h.html(),/天皇家 · 九条家の現在の評価/);
+  assert.notEqual(h.c.activeModalContext,previousContext,'A family-only change refreshes the visible evaluation context');
+  assert(h.nodes['modal-content'].details.open,'Expanded rank guidance survives a family-only update');
+  const sameContext=h.c.activeModalContext;court.update({user:{...user}});h.c.refreshEvaluationUI();
+  assert.equal(h.c.activeModalContext,sameContext,'Unchanged metadata does not recreate the open evaluation');
+  user={...user,courtLineage:{...house,class:'imperial',imperialHouseName:'桜宮家'},courtOffice:null};
+  h.setUser(user);court.update({user});h.c.renderHeader();
+  assert.match(h.nodes['clan-panel'].innerHTML,/<b>桜宮家<\/b>/);assert.match(h.html(),/皇族 · 桜宮家の現在の評価/);
+  assert.equal(h.c.game.evaluation().score,score);assert.equal(JSON.stringify(h.c.game.state),before);assert.equal(h.writes.length,0);
+});
+await test('a different or pending player cannot apply their family to the current header or evaluation',()=>{
+  const h=harness({linked:true,court:true}),court=h.c.window.SengokuPublicCourt;
+  const first={id:'u_first',name:'先の領主',clan:'織田家',courtOffice:null,courtLineage:null};
+  h.setUser(first);court.update({user:first});h.c.setSyncAccess({ready:true,writable:false,rolePending:false});h.draw();h.c.showEvaluation();
+  const next={id:'u_next',name:'次の上皇',clan:'織田家',courtOffice:{title:'上皇',kind:'retired-emperor'},courtLineage:{class:'kuge',houseId:'kujo',houseName:'九条家',imperialHouseName:null,originalClan:'天皇家'}};
+  h.setUser(next);court.update({user:next});h.c.renderHeader();
+  assert.equal(h.c.currentAffiliationPlayer(),null);assert.doesNotMatch(h.nodes['clan-panel'].innerHTML,/天皇家|九条家|次の上皇/);assert.doesNotMatch(h.html(),/天皇家|九条家|次の上皇/);
+  h.c.setSyncAccess({ready:false,writable:false,rolePending:true});h.c.renderHeader();
+  assert.equal(h.c.currentAffiliationPlayer(),null);assert.doesNotMatch(h.nodes['clan-panel'].innerHTML,/天皇家|九条家/);assert.doesNotMatch(h.html(),/天皇家|九条家/);
 });
 await test('verified followers and temporary offline sessions can read current scores while pending roles or missing identity cannot',()=>{
   const h=harness({linked:true});h.c.setSyncAccess({ready:true,writable:false,rolePending:false});assert(h.c.getEvaluation());
