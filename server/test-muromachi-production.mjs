@@ -115,12 +115,18 @@ try{
   await advanceSource(h,lord,60000);await receive(h,a);const delta=gained(before,assets(h,a));assert(delta.magatama>0);for(const key of ['gold','rice','wood','stone'])assert.equal(delta[key],0,key+' not capped');
   const view=await sharing(h,lord);assert(view.activeResources.includes('magatama'));assert.equal(delta.magatama,view.monthlyProduction.magatama);
  });
- await scope('server-side ninja catch-up shares capped production without a preceding client save and its retry remains single',async h=>{
-  const {lord,a,b}=await setup(h),initial=(await h.api('/muromachi',{token:lord.token})).data.muromachi,snap=await snapshot(h,lord),monthly=engine(snap).income().operatingNet.gold,before=assets(h,a);
-  h.now+=10000;
-  const command={action:'ninja',termId:initial.termId,requestId:crypto.randomUUID(),confirmed:true,targetPlayerId:b.user.id,amounts:{gold:0,rice:1,wood:0,stone:0},deviceId:lord.deviceId};
-  await h.api('/muromachi/action',post(lord,command));await receive(h,a);assert.deepEqual(gained(before,assets(h,a)),expectedGold(Math.floor(monthly/6)));
-  await h.api('/muromachi/action',post(lord,command));await receive(h,a);assert.deepEqual(gained(before,assets(h,a)),expectedGold(Math.floor(monthly/6)));
+ await scope('ordinary save settles capped production before ninja transfer and receipt retry cannot share or seize twice',async h=>{
+  const {lord,a,b}=await setup(h),initial=(await h.api('/muromachi',{token:lord.token})).data.muromachi,before=assets(h,a);
+  const produced=await advanceSource(h,lord,10000),expected=expectedGold(Math.floor(produced.income.operatingNet.gold/6));
+  await receive(h,a);assert.deepEqual(gained(before,assets(h,a)),expected,'The normal pre-command save establishes the production grant');
+  const beforeTransfer=[assets(h,lord),assets(h,b)],targetClock=save(h,b).state.worldClock;
+  const command={action:'ninja',termId:initial.termId,requestId:crypto.randomUUID(),confirmed:true,targetPlayerId:b.user.id,amounts:{gold:0,rice:1,wood:0,stone:0},deviceId:lord.deviceId,expectedRevision:row(h,lord).revision};
+  const accepted=(await h.api('/muromachi/action',post(lord,command))).data;assert.equal(accepted.idempotent,false);
+  assert.deepEqual(gained(beforeTransfer[0],assets(h,lord)),{...zero(),rice:1});assert.deepEqual(gained(beforeTransfer[1],assets(h,b)),{...zero(),rice:-1});assert.deepEqual(save(h,b).state.worldClock,targetClock);
+  await receive(h,a);assert.deepEqual(gained(before,assets(h,a)),expected,'The ninja transfer does not produce another grant');
+  const savedAfter=[readRow(h,lord),readRow(h,b)],replay=(await h.api('/muromachi/action',post(lord,command))).data;
+  assert.equal(replay.idempotent,true);assert.deepEqual(replay.receipt,accepted.receipt);assert.deepEqual([readRow(h,lord),readRow(h,b)],savedAfter);
+  await receive(h,a);assert.deepEqual(gained(before,assets(h,a)),expected,'The same receipt never repeats the production credit');
  });
  await scope('all four produced resources are identical per recipient and banned, expelled and unstarted accounts are excluded',async h=>{
   const {admin,lord,a,b}=await setup(h),c=await fixture(h,'第三の受取領主'),d=await fixture(h,'第四の受取領主'),unstarted=await h.session('未開始の領主');
@@ -222,3 +228,4 @@ try{
  });
  console.log(JSON.stringify({ok:true,checks,calls,maxBindings,productionRequests:0}));
 }finally{globalThis.fetch=originalFetch;}
+

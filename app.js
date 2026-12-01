@@ -525,7 +525,7 @@
     return Boolean(!startPending&&syncAccess.linked&&syncAccess.ready&&!syncAccess.rolePending&&!syncAccess.banned&&user?.courtMember===true);
   }
   function townCourtShortcut(){
-    const recovery=!game.isSecondaryOperator&&window.SengokuMuromachi?.hasPendingNinja?.()?'<section class="town-court-entry" data-stable-key="muromachi-ninja-recovery" aria-label="忍者の未確認結果"><div><strong>忍者の未確認結果</strong><p>以前の命令の受付結果を、同じ操作番号で確認できます。</p></div><button type="button" class="button" data-action="muromachi">忍者の結果を確認</button></section>':'';
+    const recovery=!game.isSecondaryOperator&&window.SengokuMuromachi?.hasPendingNinja?.()?'<section class="town-court-entry" data-stable-key="muromachi-ninja-recovery" aria-label="忍者の未確認結果"><div><strong>忍者の未確認結果</strong><p>未確認の命令結果を確認します。</p></div><button type="button" class="button" data-action="muromachi">忍者の結果を確認</button></section>':'';
     if(game.isSecondaryOperator)return '<section class="town-court-entry muromachi-town-entry" aria-label="室町殿の院政への案内"><span class="town-court-seal" aria-hidden="true">'+icon('crown')+'</span><div><small>九条家 · 正一位 · 上皇</small><strong>室町殿</strong><p>院政・10分間の儀式・武士への院令・忍者による資源奪取</p></div><button type="button" class="button gold" data-action="muromachi">室町殿の院政を開く</button></section>';
 
     if(game.isSento&&(game.domesticBaseId?.()||state().home)==='kagoshima')return recovery+retainedResidenceMarkup('kagoshima');
