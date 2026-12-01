@@ -1,0 +1,154 @@
+/* 戦国VS / NETWORK EDITION. Shared, static surfaces with no font download. */
+:root {
+  --network-bg:#080f18;--network-panel:#101e2b;--network-raised:#152635;
+  --network-line:#2b404b;--network-text:#eaf0ee;--network-muted:#a7bac3;
+  --network-gold:#cbb17a;--network-teal:#69ddcc;
+  --sans:"Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic",Meiryo,system-ui,sans-serif;
+  --serif:"Yu Mincho","Hiragino Mincho ProN","Noto Serif CJK JP",serif;
+  --bg:var(--network-bg);--panel:var(--network-panel);--panel-2:var(--network-raised);
+  --text:var(--network-text);--muted:var(--network-muted);--gold:var(--network-gold);
+  --line:var(--network-line);--green:#79cdb0;--red:#c96b6b;
+  color-scheme:dark;
+}
+html body { font-family:var(--sans);-webkit-font-smoothing:antialiased; }
+html body :is(button,input,textarea,select) { font-family:var(--sans); }
+html body :is(h1,h2,h3) { text-wrap:balance; }
+html body :is(button,a,input,select,textarea):focus-visible { outline:2px solid var(--network-teal);outline-offset:3px; }
+html #app.chronicle-shell { --bg:#080f18;--panel:#101e2b;--panel-2:#152635;--text:#eaf0ee;--muted:#a7bac3;--gold:#cbb17a;--line:#2b404b;background:#080f18;color:#eaf0ee;font-family:var(--sans); }
+html #app.chronicle-shell #main { background:#0b1520;scrollbar-color:#496570 #0b1520; }
+html #app.chronicle-shell .sidebar.chronicle-rail { background:#0c1723;border-color:#263c47;box-shadow:none; }
+html #app.chronicle-shell .sidebar.chronicle-rail .brand { padding-block:14px 18px;background:none;border:0;border-bottom:1px solid #30424b;border-radius:0;box-shadow:none; }
+html #app.chronicle-shell .brand b { color:#ebe9de;font-family:var(--serif);font-size:1.45rem;letter-spacing:.08em; }
+html #app.chronicle-shell .brand small { color:#9bb1bb;font:500 .65rem/1.5 var(--sans);letter-spacing:.16em; }
+html #app.chronicle-shell .brand-crest { background:none;border:0;border-radius:0;box-shadow:none; }
+html #app.chronicle-shell .clan-panel { background:#112331;border:1px solid #314852;border-radius:4px;box-shadow:none; }
+html #app.chronicle-shell .clan-line b { color:#e9ece4;font-family:var(--sans); }
+html #app.chronicle-shell .clan-line small { color:#a3b6bd; }
+html #app.chronicle-shell .sidebar .sidebar-bottom { background:none;border-color:#2b414c;box-shadow:none; }
+html #app.chronicle-shell .sidebar #navigation .nav-item,
+html.sengoku-desktop-fit #app.chronicle-shell #navigation .nav-item { background:transparent !important;border:1px solid transparent;border-radius:4px;box-shadow:none;color:#a5bac5;font-family:var(--sans); }
+html #app.chronicle-shell .sidebar #navigation .nav-item.active,
+html.sengoku-desktop-fit #app.chronicle-shell #navigation .nav-item.active { background:#17333d !important;border-color:#315b62;color:#93e6d7;box-shadow:inset 3px 0 #70daca; }
+html #app.chronicle-shell #navigation .nav-item.active::before { display:none; }
+html #app.chronicle-shell #navigation .nav-item:hover { color:#eef7f1;border-color:#3c5360; }
+html #app.chronicle-shell .sidebar .nav-item .icon { color:inherit; }
+html #app.chronicle-shell .navigation-group-label { color:#7c98a8;letter-spacing:.1em; }
+html #app.chronicle-shell .topbar.chronicle-ledger { background:#0e1b28;border-color:#314752;box-shadow:none; }
+html #app.chronicle-shell .topbar .calendar b { color:#e6e9de; }
+html #app.chronicle-shell .topbar .calendar span { color:#9eb3bc; }
+html #app.chronicle-shell .header-balances #resources>button,
+html #app.chronicle-shell .header-balances #touch-header-status>button { background:#142736 !important;border:1px solid #304956;border-radius:4px;box-shadow:none; }
+html #app.chronicle-shell .resource-label { color:#b2c4cb;font-family:var(--sans); }
+html #app.chronicle-shell .resource-amount,
+html #app.chronicle-shell .touch-header-stat-value { color:#f0efe4;font-family:var(--sans);font-variant-numeric:tabular-nums;letter-spacing:0; }
+html #app.chronicle-shell #main .page-heading,
+html #app.chronicle-shell #main .town-scene-heading,
+html #app.chronicle-shell #main .town-castle-heading,
+html #app.chronicle-shell #main .domain-briefing>header { background:#112231;border:1px solid #314956;border-left:3px solid #bba370;border-radius:3px;box-shadow:none; }
+html #app.chronicle-shell #main .page-heading h1 { color:#f0ede1;letter-spacing:.08em;font-family:var(--serif); }
+html #app.chronicle-shell #main .page-heading p { color:#a9bdc7;font-size:.875rem;line-height:1.7; }
+html #app.chronicle-shell #main .eyebrow { color:#7dcbbe;letter-spacing:.15em; }
+html #app.chronicle-shell #main :is(.panel,.town-panel,.town-overview,.castle-detail,.research-card,.building-card,.facility-entry,.quest-row,.tactic-card,.roaming-panel,.field-card,.covert-panel,.court-panel,.army-muster-overview,.facility-planner-overview,.research-overview,.domain-briefing) { background:#111f2d;border-color:#314651;border-radius:5px;box-shadow:none; }
+html #app.chronicle-shell #main :is(.officer-card,.army-slot) { background:#12222f;border-color:#36505b;border-radius:5px;box-shadow:none; }
+html #app.chronicle-shell #main .officer-card.selected { border-color:#75cebe;box-shadow:inset 0 0 0 1px #75cebe; }
+html #app.chronicle-shell #main :is(.panel-heading,.section-heading,.facility-entry-heading) { background:none;border-color:#304651;box-shadow:none; }
+html #app.chronicle-shell #main :is(.town-console-nav,.town-style-strip,.catalog-filter-toolbar,.officer-filter-bar,.toolbar) { background:#101f2c;border-color:#304752;box-shadow:none; }
+html #app.chronicle-shell #main :is(.tabs,.town-console-nav,.facility-layout-switch,.catalog-filter-chips) button { color:#afc1c9;font-family:var(--sans); }
+html #app.chronicle-shell #main :is(.tabs,.town-console-nav,.facility-layout-switch,.catalog-filter-chips) button:is(.active,[aria-selected=true],[aria-pressed=true]) { color:#99e8d9;background:#1b3a43 !important;border-color:#47757a;box-shadow:inset 0 -2px #7bd9c7; }
+html #app.chronicle-shell .button,
+html #app.chronicle-shell .icon-button,
+html #app.chronicle-shell .ledger-disclosure { color:#d7e4e7;background:#1a3040 !important;border:1px solid #425a68;border-radius:4px;box-shadow:none;font-family:var(--sans); }
+html #app.chronicle-shell .button:not(:disabled):hover { color:#f4fcfa;border-color:#74bcb6;background:#213e4d !important; }
+html #app.chronicle-shell .button.primary:not(:disabled),
+html #app.chronicle-shell .button.gold:not(:disabled) { background:#cbb17a !important;border-color:#e3c994;color:#12232b;box-shadow:none; }
+html #app.chronicle-shell .button.danger:not(:disabled) { color:#ffd3d0;background:#4a2832 !important;border-color:#a9696d; }
+html #app.chronicle-shell #main .notice { background:#152b37;border:1px solid #375664;border-radius:4px;color:#bdcfd6; }
+html #app.chronicle-shell .progress>i,
+html #app.chronicle-shell .clan-progress>i { background:#6bc8b7;box-shadow:none; }
+html #app.chronicle-shell #main .town-scene-board { border-color:#497079;border-radius:4px; }
+html #app.chronicle-shell #main .town-scene-backdrop { opacity:.38; }
+html #app.chronicle-shell #main .town-scene-board .hotspot .pin { color:#c5f1e6;background:#122d39;border-color:#77c8b9;box-shadow:0 2px 4px #0006; }
+html #app.chronicle-shell #main .town-scene-board .hotspot .label { color:#e3eeea;background:#0f2332ed;border-color:#46737b;box-shadow:none;font-family:var(--sans); }
+html #app.chronicle-shell #main .town-scene-board .hotspot.has-job .pin { color:#f8dea1;border-color:#d7bc75;background:#3b3330; }
+html #app.chronicle-shell .game-footer { background:#0c1722;border-color:#2b414b;color:#95aab5; }
+html body #modal.modal { color:#e9efeb;background:#0e1d2a;border:1px solid #47616c;border-radius:6px;box-shadow:0 20px 70px #0008; }
+html body #modal .modal-header { background:#122735;border-color:#38515e; }
+html body #modal .modal-header h2 { color:#e8e9dc;font-family:var(--serif); }
+html body #modal .modal-body { background:#101f2c;color:#dce6e5; }
+html body #modal :is(.button,input,select,textarea) { border-color:#49616d;border-radius:4px;font-family:var(--sans); }
+html body #modal .button { background:#1b3546;color:#dbe8ea;box-shadow:none; }
+html body #modal .button.primary { color:#11212b;background:#cbb17a;border-color:#dfc798; }
+html body #modal input,html body #modal select,html body #modal textarea { color:#e6efec;background:#0b1a27; }
+html body #toast { background:#173440;border-color:#4c8d8d;color:#eff8f0;box-shadow:0 8px 24px #0004; }
+
+/* Public information uses the same quiet reading surfaces and type hierarchy. */
+html body.public-luxury { --paper:#0c1723;--paper-soft:#112333;--paper-ink:#dde8e7;--paper-muted:#a6bdc7;--paper-accent:#83d9c7;--paper-line:#344f5c;--page-bg:#0c1723;--page-ink:#dde8e7;--page-muted:#a6bdc7;--page-accent:#83d9c7;--page-panel:#112333;--page-line:#344f5c;--navy:#101e2b;--gold:#cbb17a;color-scheme:dark;background:#080f18;color:#dde8e7;font-family:var(--sans); }
+html body.public-luxury .site-header { background:#0b1723;border:0;border-bottom:1px solid #2d424d;box-shadow:none; }
+html body.public-luxury { --ink:#e3ece7; }
+html body.public-luxury .folio-hero .hero-lead { color:#b2c8cf; }
+html body.public-luxury .folio-hero .text-link { color:#99d8cd; }
+html body.public-luxury .folio-hero .action-link { color:#11232b; }
+html body.public-luxury .guide-quick { padding:20px 24px; }
+html body.public-luxury .guide-quick h2 { font:600 1.2rem/1.6 var(--sans);color:#dce8e5; }
+html body.public-luxury .guide-quick li strong { color:#e2ece9;font-family:var(--sans); }
+html body.public-luxury .guide-quick li a { padding-inline:1.3rem .5rem; }
+html body.public-luxury .article strong { color:#e2eade; }
+html body.public-luxury .article p { color:#b9ced5; }
+html body.public-luxury .article .quote-line { color:#cbb17a !important; }
+html body.public-luxury .article .data-table-wrap { background:#102432; }
+html body.public-luxury .data-table-wrap tbody th { background:#142936;color:#d5e4e4; }
+html body.public-luxury .data-table-wrap tr:nth-child(even)>th,
+html body.public-luxury .article tr:nth-child(even) { background:#172d3a; }
+html body.public-luxury .share-feature-list>li { background:#102431; }
+html body.public-luxury .public-search-field>div { background:#0b1b27; }
+html body.public-luxury .public-search-field input { color:#dcebea; }
+html body.public-luxury .section-next { background:#16303d; }
+html body.public-luxury .section-next>strong { color:#dce7e5; }
+html body.public-luxury .site-brand img { border:0;border-radius:0;box-shadow:none; }
+html body.public-luxury .site-brand b { color:#eae9dc; }
+html body.public-luxury .site-brand small { color:#98b1bb;font-family:var(--sans); }
+html body.public-luxury .header-navigation a { color:#b2c6cd;font-family:var(--sans); }
+html body.public-luxury .header-navigation a[aria-current=page] { color:#8bdfcd;border-bottom-color:#71c6b9; }
+html body.public-luxury .breadcrumbs { color:#92aab7; }
+html body.public-luxury .breadcrumbs [aria-current] { color:#cbb17a; }
+html body.public-luxury .folio-hero,
+html body.public-luxury .english-hero,
+html body.public-luxury .lost-layout { background:#112533;border:1px solid #36505a;border-radius:4px;box-shadow:none; }
+html body.public-luxury .hero-copy { background:#112533;color:#e6eee9; }
+html body.public-luxury .hero-copy h1 { color:#efede0;font-family:var(--serif); }
+html body.public-luxury .hero-lead { color:#b2c8cf;font:400 1rem/1.9 var(--sans); }
+html body.public-luxury .eyebrow,
+html body.public-luxury .section-kicker { color:#7bd6c5; }
+html body.public-luxury .guide-quick { background:#112431;border-color:#385361;border-radius:4px;box-shadow:none; }
+html body.public-luxury .guide-quick a { color:#dce7e6;background:#142b39;border-color:#354f5c;box-shadow:none; }
+html body.public-luxury .guide-quick a span { color:#aac1ca; }
+html body.public-luxury .article,
+html body.public-luxury .article-section,
+html body.public-luxury .toc,
+html body.public-luxury .article-edition { background:#0d1c29;border-color:#344b57;box-shadow:none;color:#d5e3e5; }
+html body.public-luxury .article-section { scroll-margin-top:24px; }
+html body.public-luxury .article-section h2 { color:#ece9d9;font-family:var(--serif); }
+html body.public-luxury .article-section h3 { color:#d7dfd9; }
+html body.public-luxury .article-section p { font-size:1rem;line-height:1.95; }
+html body.public-luxury .article-section a { color:#8adacb; }
+html body.public-luxury .toc a { color:#aac2ca; }
+html body.public-luxury .toc a[aria-current] { color:#91e2d1;background:#193642;border-color:#4b7b80; }
+html body.public-luxury .article-updated { color:#92adb9; }
+html body.public-luxury :is(.note,.notice,.callout,.data-table,.feature-card,.step-card,.fact-card,.collection-card,.share-panel,.press-card,.premium-card) { background:#142936;border-color:#3a5360;color:#c3d6db;box-shadow:none; }
+html body.public-luxury th { color:#e8e7d7;background:#172f3f;border-color:#3a5360; }
+html body.public-luxury td { color:#c6d8de;border-color:#304b59; }
+html body.public-luxury .header-navigation .nav-play,
+html body.public-luxury .action-link,
+html body.public-luxury .reading-actions a:last-child { color:#11232b;background:#cbb17a !important;border:1px solid #dec792;border-radius:3px;box-shadow:none;font:600 .94rem/1.5 var(--sans); }
+html body.public-luxury .action-link:hover { background:#e2cb9e !important; }
+html body.public-luxury .text-link { color:#a5dbcf;border-color:#4b787b; }
+html body.public-luxury .site-footer { color:#a5bcc5;background:#0b1723;border-color:#2d434e;box-shadow:none; }
+html body.public-luxury .public-nav-toggle { color:#d8e7e8;background:#172d3b;border-color:#4a6570;border-radius:4px; }
+html body.public-luxury :is(.public-search-dialog,.public-search-results,.public-search-form) { background:#102431;color:#dce8e7;border-color:#3c5b68; }
+html body.public-luxury input { background:#0c1c29;color:#e5eeeb;border-color:#486776; }
+@media (max-width:900px) { html body.public-luxury .header-navigation { background:#101f2c;border-color:#38515e; } }
+@media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
+@media (forced-colors:active) {
+  html #app.chronicle-shell #main,html body.public-luxury .article { background:Canvas;color:CanvasText; }
+  html #app.chronicle-shell .button,html body.public-luxury .action-link { background:ButtonFace !important;color:ButtonText;border-color:ButtonText; }
+}

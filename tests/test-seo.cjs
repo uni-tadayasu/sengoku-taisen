@@ -49,11 +49,13 @@ function assertOpaquePng(image){
     previous=row;
   }
 }
-function assertSelfContainedSvg(file){
+function assertSelfContainedSvg(file,expectedSize){
   const svg=read(file),rootTag=svg.match(/<svg\b[^>]*>/i)?.[0];assert(rootTag,'An SVG root is required');
   const rootAttrs=attrs(rootTag);assert.equal(rootAttrs.xmlns,'http://www.w3.org/2000/svg');
   const box=(rootAttrs.viewbox||'').trim().split(/[\s,]+/).map(Number);
-  assert.equal(box.length,4);assert(box.every(Number.isFinite)&&box[2]>0&&box[2]===box[3],'Brand SVGs must have a square viewBox');
+  assert.equal(box.length,4);assert(box.every(Number.isFinite)&&box[2]>0&&box[3]>0,'Brand SVGs must have a finite positive viewBox');
+  if(expectedSize)assert.deepEqual(box,[0,0,...expectedSize],'The wordmark dimensions must match the published layout');
+  else assert.equal(box[2],box[3],'Brand icons must have a square viewBox');
   assert(!/<(?:script|foreignObject|iframe|image|text)\b/i.test(svg),'Brand SVGs must use self-contained vector geometry');
   assert(!/\bon[a-z]+\s*=|<!DOCTYPE|<!ENTITY|<\?xml-stylesheet|@import/i.test(svg),'Brand SVGs must not execute or import content');
   for(const tag of svg.matchAll(/<[^!?/][^>]*>/g))for(const [name,value] of Object.entries(attrs(tag[0])))if(name==='href'||name==='xlink:href')assert(value.startsWith('#'),'SVG references must remain inside the same file');
@@ -228,6 +230,10 @@ test('public pages and nested 404 use the current favicon family, Apple icon and
     if(icon.purpose==='maskable')assertOpaquePng(bytes(icon.src));
   }
   assert.deepEqual(pngSize(bytes(site.logo.path)),{width:site.logo.width,height:site.logo.height});
+  assertSelfContainedSvg(site.logo.wordmarkPath,[site.logo.wordmarkWidth,site.logo.wordmarkHeight]);
+  const wordmark=read(site.logo.wordmarkPath);
+  assert.match(wordmark,new RegExp('viewBox="0 0 '+site.logo.wordmarkWidth+' '+site.logo.wordmarkHeight+'"'));
+  assert(!/<text\b|@font-face|font-family/i.test(wordmark),'The published wordmark must remain readable without loading a font');
   assert.equal(site.faviconSvg.type,'image/svg+xml');assert.equal(site.faviconSvg.sizes,'any');
   assertSelfContainedSvg(site.faviconSvg.path);assertSelfContainedSvg(site.maskIcon.path);
   assert(/^#[0-9a-f]{6}$/i.test(site.maskIcon.color),'Pinned-tab tint must be an explicit color');

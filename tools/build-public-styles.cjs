@@ -8,8 +8,8 @@ const {compactCss} = require('./compact-css.cjs');
 
 function buildPublicStyles(root, outputs) {
   const groups = {
-    'public-theme.bundle.css': ['typography-gyosho.css', 'public-citadel.css'],
-    'public-reading.bundle.css': ['image-protect.css', 'button-artwork.css', 'public-luxury.css']
+    'public-theme.bundle.css': ['network-theme.css'],
+    'public-reading.bundle.css': ['image-protect.css', 'public-luxury.css', 'network-theme.css']
   };
   const urls = {};
   for (const [filename, sources] of Object.entries(groups)) {
