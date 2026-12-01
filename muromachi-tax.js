@@ -53,7 +53,7 @@
     const sync = () => options.cloudSync || global.SengokuCloudSync;
     const uuid = options.uuid || (() => global.crypto.randomUUID());
     let storage = options.storage; try { storage ||= global.localStorage; } catch (_) {}
-    let stamp = '', generation = 0, readSequence = 0, disposed = false;
+    let stamp = '', generation = 0, readSequence = 0, disposed = false, emittedAccess = null;
     const empty = () => ({open:false, ownerId:'', authorized:false, writable:false, loading:false, sending:false, rate:'10', resource:'all', quote:null, confirmation:null, pending:null, receipt:null, error:'', message:''});
     let state = empty();
     const storageKey = owner => STORE + encodeURIComponent(owner);
@@ -76,7 +76,12 @@
     }
     const current = (g, key) => !disposed && generation === g && stamp === key && auth().stamp === key;
     const snapshot = () => { identity(); return copy(state); };
-    const emit = () => { if (!disposed) options.onChange?.(snapshot()); };
+    const emit = () => {
+      if (disposed) return;
+      const view = snapshot();
+      emittedAccess = {stamp, open:view.open, writable:view.writable};
+      options.onChange?.(view);
+    };
     const rate = () => /^\d{1,3}$/.test(state.rate) && integer(Number(state.rate), 1, 100) ? Number(state.rate) : null;
     const busy = () => state.loading || state.sending || !!state.pending;
     const ready = () => state.authorized && state.writable && state.quote?.available && state.quote.canCollect && state.quote.holder.id === state.ownerId && state.quote.ratePercent === rate() && state.quote.resource === state.resource && !busy();
@@ -176,7 +181,13 @@
     return {snapshot, refresh, update, prepare, cancel, confirm, retry,
       async open() { const who = identity(); if (disposed || !who.authorized) return false; state.open = true; emit(); return state.pending ? true : refresh(); },
       close() { identity(); state.open = false; if (!state.sending) state.confirmation = null; readSequence++; state.loading = false; emit(); },
-      refreshAccess() { identity(); emit(); },
+      refreshAccess() {
+        identity();
+        // Sync, clock catch-up and other game commands can change writability
+        // without changing the emperor. Compare with the last rendered access,
+        // not a snapshot read, and leave closed or unchanged rooms alone.
+        if ((state.open || emittedAccess?.open) && (stamp !== emittedAccess?.stamp || state.open !== emittedAccess.open || state.writable !== emittedAccess.writable)) emit();
+      },
       dispose() { disposed = true; generation++; readSequence++; state = empty(); }};
   }
 
@@ -194,7 +205,7 @@
     if (state.pending) html += '<section class="muromachi-tax-pending"><h3>前の徴税結果を確認</h3><p>結果が未確認の間は、新しい徴税を実行できません。同じ受付番号で再確認するため、二重には徴収しません。</p><p>受付番号 <code>' + esc(state.pending.body.requestId) + '</code></p><button type="button" class="button gold" data-muromachi-tax="retry"' + (state.sending ? ' disabled' : '') + '>' + (state.sending ? '結果を確認中…' : '同じ操作の結果を確認') + '</button></section>';
     if (state.receipt) html += '<section class="muromachi-tax-result"><h3>今回の徴税結果</h3><p>' + number(state.receipt.ratePercent) + '% · 対象 ' + number(state.receipt.targetCount) + '人 · 徴収 ' + number(state.receipt.chargedCount) + '人</p>' + assetTable(state.receipt, true) + '</section>';
     html += '<form data-muromachi-tax-form><div class="muromachi-tax-fields"><label for="muromachi-tax-resource">徴収する資産<select id="muromachi-tax-resource"' + (locked ? ' disabled' : '') + '>' + RESOURCES.map(resource => '<option value="' + resource + '"' + (state.resource === resource ? ' selected' : '') + '>' + esc(assetLabel(resource)) + '</option>').join('') + '</select></label><label for="muromachi-tax-rate">税率（1〜100%）<input id="muromachi-tax-rate" type="number" min="1" max="100" step="1" inputmode="numeric" value="' + esc(state.rate) + '" aria-invalid="' + !validRate + '" aria-describedby="muromachi-tax-help' + (validRate ? '' : ' muromachi-tax-rate-error') + '"' + (locked ? ' disabled' : '') + '></label></div>' + (validRate ? '' : '<p id="muromachi-tax-rate-error" class="muromachi-tax-notice is-error">税率は1〜100の整数で入力してください。</p>') + '<p id="muromachi-tax-help" class="muromachi-tax-muted">各資産に税率を掛け、小数点以下を切り捨てます。資産は各1億まで。受取後に上限を超える場合は、全体を実行しません。</p><button type="submit" class="button"' + (locked || !validRate ? ' disabled' : '') + '>' + (state.loading ? '徴収額を確認中…' : '徴収見込みを更新') + '</button></form>';
-    if (!state.writable) html += '<p class="muromachi-tax-notice">徴税の実行には、この端末の操作権と保存の同期が必要です。</p>';
+    if (!state.writable) html += '<div class="muromachi-tax-notice"><p>徴税の実行には、この端末の操作権と保存の同期が必要です。同期が完了すると、この画面の操作状態も更新されます。</p>' + (!state.pending ? '<p>別の端末で進行中の場合は、端末同期で「この端末で続ける」を選んでください。</p><button type="button" class="button" data-muromachi-tax="sync"' + (state.sending ? ' disabled' : '') + '>端末同期を確認</button>' : '') + '</div>';
     if (quote && !state.confirmation) html += '<section class="muromachi-tax-quote"><h3>今回の徴収見込み</h3><p>対象 ' + number(quote.targetCount) + '人 · 徴収見込み ' + number(quote.chargedCount) + '人</p>' + assetTable(quote) + '<p class="muromachi-tax-muted">' + esc(date(quote.serverNow)) + '（日本時間）の保存済み資産による見込みです。</p>' + (quote.reason ? '<p class="muromachi-tax-notice">' + esc(quote.reason) + '</p>' : '') + '<button type="button" class="button gold" data-muromachi-tax="prepare"' + (locked || !state.writable || !quote.canCollect ? ' disabled' : '') + '>徴税内容を確認</button></section>';
     if (state.confirmation) {
       const reviewed = state.confirmation;
@@ -224,6 +235,7 @@
         const button = event.target?.closest?.('[data-muromachi-tax]'); if (!button || button.disabled || !dialog?.contains(button)) return;
         event.preventDefault(); event.stopPropagation(); const action = button.getAttribute('data-muromachi-tax');
         if (action === 'close') controller.close(); else if (action === 'cancel') controller.cancel(); else if (action === 'confirm') void controller.confirm(); else if (action === 'retry') void controller.retry();
+        else if (action === 'sync') { const state = controller.snapshot(); if (!state.authorized || state.sending || state.pending) return; controller.close(); global.SengokuSocial?.open?.('sync'); }
         else if (action === 'prepare' && controller.prepare()) { dialog?.querySelector('#muromachi-tax-confirm-title')?.focus?.({preventScroll:true}); dialog?.querySelector('.muromachi-tax-confirm')?.scrollIntoView?.({block:'nearest'}); }
       });
       dialog.addEventListener('input', event => {if (event.target?.id === 'muromachi-tax-rate') controller.update('rate', event.target.value);});

@@ -384,8 +384,9 @@ async function loadAchievements({more=false}={}){
  finally{if(generation===achievementGeneration&&!disposed){achievementBusy=false;refreshAchievementView();if(!document.hidden)achievementTimer=setTimeout(loadAchievements,30000);}}
 }
 function renderTabs(){const nav=$('#social-tabs');if(nav)patchSocial(nav,tabs().map(t=>`<button type="button" role="tab" aria-selected="${s.tab===t.id}" data-social-tab="${t.id}" data-stable-key="${t.id}" class="${s.tab===t.id?'active':''}">${icon(t.icon)}${t.label}${['world','guild','friends','admin','mail','letters','trade','notifications'].includes(t.id)?`<span class="social-tab-count">${unreadLabel(tabUnread(t.id))}</span>`:''}</button>`).join(''));}
+function registrationClan(){return global.SengokuBridge?.hasStarted?.()===false?'浪人':String(global.SengokuBridge?.getState?.()?.clan||'浪人');}
 function registerView(){
- const clan=String(global.SengokuBridge?.getState?.()?.clan||'浪人');
+ const clan=registrationClan();
  const recoveryIntro=`<section class="domain-recovery-card"><h3>以前の領主で続ける</h3><p>接続コード、領主データ、または統合バックアップを使って進行を引き継げます。</p><button class="social-button primary" data-social="recovery-open">引き継ぎ・データ復元を開く</button></section>`;
  const registration=s.meLoading?'<div class="social-notice">領主情報を確認しています…</div>':s.identity?'<div class="social-notice">保存されている領主との接続を確認してください。新しい領主で始める場合は、この端末の接続を解除してください。</div>':`<details class="domain-recovery-new"${s.tab==='profile'?' open':''}><summary>初めての方：新しく領主を登録する</summary><form id="social-register-form" class="social-register-form"><label for="social-register-name">交流で表示する名前</label><input id="social-register-name" name="name" minlength="1" autocomplete="nickname" placeholder="領主名（1〜24文字）" required><input name="clan" type="hidden" value="${esc(clan)}"><button class="social-button primary" type="submit" ${!base()?'disabled':''}>${icon('chat')}新しい領主で接続</button></form></details>`;
  return `<div class="social-welcome"><div class="social-welcome-seal" aria-hidden="true">交</div><h2>領主の登録・引き継ぎ</h2></div>${ownCommanderSection()}${s.tab==='profile'?registration+recoveryIntro:recoveryIntro+registration}<div class="social-notice">登録は任意です。交流にはインターネット接続が必要です。領主の認証情報はこのブラウザに保存され、同じ領主の端末で進行を自動同期します。</div>${s.error?`<div class="social-feedback is-error">${esc(s.error)}</div>`:''}${!base()?'<div class="social-feedback is-error">通信機能は現在準備中です。城下町はそのままお楽しみいただけます。</div>':''}${s.identity?'<div class="social-center"><button class="social-text-button" data-social="reconnect">接続を確認する</button><button class="social-text-button danger" data-social="logout">この端末の接続を解除</button></div>':''}`;
@@ -1013,7 +1014,7 @@ async function submit(event){
   if(form.id==='social-guild-transfer-form'){confirmUI(guildTransferConfirmation({direction:String(data.get('direction')||''),resource:String(data.get('resource')||''),amount:String(data.get('amount')||'')}));return;}
   if(form.id==='social-register-form'){
    const name=normalizedPlayerName(data.get('name'));
-   const r=await api('/session',{auth:false,method:'POST',data:{name,clan:String(data.get('clan')||'浪人'),newcomerProtection:true}}),identity={id:r.user?.id,token:r.token};if(!validIdentity(identity))throw Error('領主情報を保存できませんでした。');
+   const r=await api('/session',{auth:false,method:'POST',data:{name,clan:registrationClan(),newcomerProtection:true}}),identity={id:r.user?.id,token:r.token};if(!validIdentity(identity))throw Error('領主情報を保存できませんでした。');
    const saved=saveJSON(IDKEY,identity);installIdentity(identity,r.user);await loadMe();render();schedulePoll();await loadChat();toast(saved?'交流の間へようこそ。':'このブラウザに領主情報を保存できません。領主タブからデータを書き出してください。',!saved);
   }
   if(form.id==='social-profile-name-form'){await changeProfileName(form,data.get('name'));return;}
