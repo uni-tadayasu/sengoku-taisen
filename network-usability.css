@@ -25,7 +25,7 @@ html.sengoku-network #app.chronicle-shell .network-search {
 .network-search kbd { margin-left: auto; flex: none; color: var(--network-muted,#b3c5d6); font: inherit; font-size: .75rem; white-space: nowrap; }
 html.sengoku-network #app.chronicle-shell .network-search:hover:not(:disabled) { border-color: #b5f4d4; }
 .network-search:disabled { cursor: default; opacity: .5; }
-html.sengoku-network #app.chronicle-shell .network-routes { display: grid; min-width: 0; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
+html.sengoku-network #app.chronicle-shell .network-routes { display: grid; min-width: 0; grid-template-columns: minmax(0,1fr) minmax(10rem,1.7fr) minmax(0,1fr); gap: 6px; }
 html.sengoku-network #app.chronicle-shell .network-route {
   display: flex; align-items: center; justify-content: center; gap: 7px;
   min-width: 0; min-height: 48px; padding: 7px; border: 1px solid #3d5e72; border-radius: 4px 10px 4px 4px;
@@ -46,7 +46,12 @@ html.sengoku-network:not(.sengoku-desktop-fit) #app.chronicle-shell .network-way
   grid-template-columns: minmax(0,1fr) minmax(10rem,1fr);
   gap: 12px; padding: 8px var(--compact-gutter-right,12px) 8px var(--compact-gutter-left,12px);
 }
-html.sengoku-network:not(.sengoku-desktop-fit) #app.chronicle-shell .network-routes { display: none; }
+/* Town and the personal character have a dedicated, always-visible top row
+   on touch layouts. The remaining shortcuts stay in the existing full menu. */
+html.sengoku-network:not(.sengoku-desktop-fit) #app.chronicle-shell .network-routes {
+  display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0,1fr) minmax(0,1.7fr);
+}
+html.sengoku-network:not(.sengoku-desktop-fit) #app.chronicle-shell .network-route:not([data-view="town"]):not([data-view="hero"]) { display: none; }
 html.sengoku-network:not(.sengoku-desktop-fit) #app.chronicle-shell .network-search { min-height: 48px; }
 html.sengoku-network:not(.sengoku-desktop-fit) #app.chronicle-shell .network-search kbd { display: none; }
 /* The full menu is now prominent beside the current location on touch screens.
