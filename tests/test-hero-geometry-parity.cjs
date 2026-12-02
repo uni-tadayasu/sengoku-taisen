@@ -1,14 +1,15 @@
 'use strict';
-// v5.65.1 intentionally replaces the old doll-like geometry with anatomical
-// faces, adult proportions and articulated hands. Freeze positions, materials
-// and triangle indices exactly, and lighting normals at 1e-7 resolution.
-// Node 22/24 produce a few one-ULP normal differences after central differences
-// and normalization (largest observed: 3.7252903e-9). No position, material or
-// index bytes differ. Keep v5.64.1 fixtures intact for the historical benchmark.
+// v5.67.0 refines draped robes, face relief, blade edges and authored material
+// regions. Keep historical v5.65.1 fixtures, and freeze the new positions,
+// materials and topology with lighting normals at 1e-7 resolution.
+// Earlier v5.65.1 cross-runtime checks found one-ULP normal differences between
+// Node 22/24 after central differences and normalization (up to 3.7252903e-9).
+// Retain that tolerance for lighting normals only; position, material and index
+// bytes stay exact. Keep v5.64.1 fixtures for the historical benchmark.
 const assert=require('node:assert/strict');
 const {createHash}=require('node:crypto');
 const {buildGeometry}=require('../hero-renderer.js');
-const fixtures=require('./fixtures/hero-geometry-v5651.json');
+const fixtures=require('./fixtures/hero-geometry-v5670.json');
 const NORMAL_PRECISION=1e-7;
 function geometryFingerprint(geometry){
   const hash=createHash('sha256');
