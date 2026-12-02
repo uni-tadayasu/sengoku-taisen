@@ -9,15 +9,19 @@ const body=(h,p,extra={})=>({requestId:crypto.randomUUID(),deviceId:p.deviceId,e
 const stable=(h,p)=>structuredClone({save:row(h,p),ledger:ledger(h,p),receipts:receipts(h,p)});
 async function seeded(h,name,{admin=false}={}){
  const p=await fixture(h,name,{admin,holdings:['nijo']}),branches=['nijo',...(admin?['edo']:[])].map(parent=>({id:parent+'_north',parentCastleId:parent,direction:'north',level:1,fallen:false}));
- updateSave(h,p,s=>{s.branches=structuredClone(branches);s.governors={farm:s.officers[1],keep:s.officers[2],...(admin?{market:s.officers[3]}:{})};s.army=s.officers.filter(id=>!Object.values(s.governors).includes(id));s.command=0;});
+ // Edo owns the full regular collection; only three officers may enter the main army.
+ updateSave(h,p,s=>{s.branches=structuredClone(branches);s.governors={farm:s.officers[1],keep:s.officers[2],...(admin?{market:s.officers[3]}:{})};s.army=s.officers.filter(id=>!Object.values(s.governors).includes(id)).slice(0,3);s.command=0;});
  h.sql.prepare('INSERT INTO branch_states(actor_id,campaign_id,sequence,state_json,resolved_elapsed_ms,updated_at) VALUES(?,?,1,?,?,?)').run(p.user.id,save(h,p).state.walking.campaignId,JSON.stringify({branches,jobs:[]}),save(h,p).state.worldClock.elapsedMs,h.now);
  return p;
 }
 async function seededFull(h,name,{admin=false}={}){
  const p=await fixture(h,name,{admin,holdings:['nijo','osaka']}),game=GameEngine.fromSave(save(h,p),GAME_OFFICERS,{isAdmin:admin}),parents=['nijo','osaka',...(admin?['edo']:[])],capacity=admin?5:4;
- const ids=game.roster.filter(officer=>game.canOwnOfficerVariant(officer.id,'A')).slice(0,capacity+3).map(officer=>officer.id);
- game.state.officers=[];game.state.officerVariants=[];delete game.state.officerHealth;
- for(const id of ids)game._grantOfficerVariant(id,'A');
+ // Preserve Edo's full collection instead of a partial roster that role restoration replaces.
+ const ids=admin?[...game.state.officers]:game.roster.filter(officer=>game.canOwnOfficerVariant(officer.id,'A')).slice(0,capacity+3).map(officer=>officer.id);
+ if(!admin){
+  game.state.officers=[];game.state.officerVariants=[];delete game.state.officerHealth;
+  for(const id of ids)game._grantOfficerVariant(id,'A');
+ }
  const main=ids.at(-1),ranked=game.officerViews(ids.filter(id=>id!==main)).sort((a,b)=>b.lead-a.lead||b.intellect-a.intellect||b.valor-a.valor||(a.id<b.id?-1:1)),strong=ranked.slice(0,2).map(officer=>officer.id),posted=ranked.slice(2).reverse().map(officer=>officer.id);
  const branches=parents.map(parent=>({id:parent+'_north',parentCastleId:parent,direction:'north',level:2,fallen:false,commanders:posted.splice(0,parent==='edo'?1:2)}));
  updateSave(h,p,s=>{s.officers=structuredClone(game.state.officers);s.officerVariants=structuredClone(game.state.officerVariants);s.officerHealth=structuredClone(game.state.officerHealth);s.stats.recruited=game.state.stats.recruited;s.branches=structuredClone(branches);s.jobs=[];s.army=[main];s.governors={farm:strong[0],keep:strong[1]};s.command=0;});
@@ -48,8 +52,10 @@ try{
   }
  });
  await scope('the compound command fills exactly one Edo commander and two commanders for another major city',async h=>{
-  const p=await seeded(h,'江戸と大都市の定員',{admin:true}),before=save(h,p),r=(await h.api('/branches/auto-assign-officers',post(p,body(h,p)))).data;
-  assert.equal(r.result.branchAssignedCount,3);assert.equal(r.save.state.branches.find(branch=>branch.parentCastleId==='edo').commanders.length,1);assert.equal(r.save.state.branches.find(branch=>branch.parentCastleId==='nijo').commanders.length,2);assert.deepEqual(r.save.state.army,before.state.army);assert.deepEqual(r.save.state.governors,{});
+  const p=await seeded(h,'江戸と大都市の定員',{admin:true}),before=save(h,p),r=(await h.api('/branches/auto-assign-officers',post(p,body(h,p)))).data,s=r.save.state;
+  assert.equal(before.state.officers.length,256);assert.equal(before.state.army.length,3);
+  assert.equal(r.result.branchAssignedCount,3);assert.equal(s.branches.find(branch=>branch.parentCastleId==='edo').commanders.length,1);assert.equal(s.branches.find(branch=>branch.parentCastleId==='nijo').commanders.length,2);assert.deepEqual(s.army,before.state.army);
+  assert.equal(r.result.assignedCount,64);assert.equal(Object.keys(s.governors).length,64);assert.equal(new Set(roles(s)).size,roles(s).length);assert(roles(s).every(id=>before.state.officers.includes(id)));assert.deepEqual(s.officers,before.state.officers);assert.deepEqual(s.officerVariants,before.state.officerVariants);
  });
  await scope('a full selected branch replaces weaker commanders with governors while preserving other branch posts',async h=>{
   const {p,strong}=await seededFull(h,'満員支拠点の入替'),before=save(h,p),request=body(h,p,{branchId:'nijo_north'}),r=(await h.api('/branches/auto-assign-commanders',post(p,request))).data,s=r.save.state;
@@ -60,9 +66,10 @@ try{
   const old=(await h.api('/sync',{method:'PUT',token:p.token,body:{deviceId:p.deviceId,revision:row(h,p).revision,save:before}})).data.save.state;
   assert.deepEqual(new Set(old.branches.find(branch=>branch.id==='nijo_north').commanders),new Set(strong));assert.deepEqual(old.governors,{});
  });
- await scope('full global replacement respects Edo one and other cities two, then assigns displaced officers as governors',async h=>{
+ await scope('full global replacement respects Edo one and other cities two, then fills facilities from the remaining full collection',async h=>{
   const {p,ranked,capacity}=await seededFull(h,'全支拠点の満員入替',{admin:true}),before=save(h,p),r=(await h.api('/branches/auto-assign-officers',post(p,body(h,p)))).data,s=r.save.state;
-  assert(r.result.branchAssignedCount>0);assert(r.result.branchReplacedCount>0);assert.deepEqual(new Set(s.branches.flatMap(branch=>branch.commanders)),new Set(ranked.slice(0,capacity)));assert.deepEqual(new Set(Object.values(s.governors)),new Set(ranked.slice(capacity)));assert.deepEqual(s.army,before.state.army);
+  assert.equal(r.result.branchAssignedCount,capacity);assert.equal(r.result.branchReplacedCount,capacity);assert.deepEqual(new Set(s.branches.flatMap(branch=>branch.commanders)),new Set(ranked.slice(0,capacity)));assert.deepEqual(s.army,before.state.army);
+  assert.equal(r.result.assignedCount,64);assert.equal(Object.keys(s.governors).length,64);assert(Object.values(s.governors).every(id=>ranked.slice(capacity).includes(id)));assert.deepEqual(s.officers,before.state.officers);assert.deepEqual(s.officerVariants,before.state.officerVariants);
   for(const branch of s.branches)assert.equal(branch.commanders.length,branch.parentCastleId==='edo'?1:2);
   assert.equal(new Set(roles(s)).size,roles(s).length);assert.deepEqual(s.resources,before.state.resources);assert.equal(s.command,0);assert.doesNotThrow(()=>GameEngine.fromSave(r.save,GAME_OFFICERS,{isAdmin:true}));
   const sequence=ledger(h,p).sequence,again=(await h.api('/branches/auto-assign-officers',post(p,body(h,p)))).data;

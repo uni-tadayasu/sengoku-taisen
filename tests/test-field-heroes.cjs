@@ -91,6 +91,16 @@ test('character selection callbacks and markers stay live through list-only earl
   const received=[];f.update({onHeroSelect:hero=>received.push(hero.playerId)});f.selectHero('other');assert.deepEqual(received,['other']);assert.equal(f.selectedHeroes.length,0);assert.deepEqual(f.terrain(),before);
  }finally{f.destroy();}
 });
+test('formation troop counts remain visible in public details and track the current local deployment',async()=>{
+ const other=summary('供連れの旅人','odawara',{troops:1250}),f=fixture({targets:[{...home('other','odawara'),hero:other}],heroes:[row('other',other)],localHero:true});
+ try{
+  f.local.hero.troops=600;f.local.hero.revision++;await f.controller.refresh();await f.click('select-player',{targetId:'other:odawara'});
+  assert.equal(f.heroes().find(h=>h.playerId==='me').troops,600);assert.equal(f.heroes().find(h=>h.playerId==='other').troops,1250);
+  assert.match(f.host.querySelector('.field-hero-label').textContent,/供連れの旅人.*兵士 1,250人/);
+  assert.match(f.host.querySelector('.field-hero-actions').textContent,/編成兵士 600人/);
+  const before=f.terrain(),revision=f.local.hero.revision;f.local.hero.troops=300;f.update();assert.equal(f.heroes().find(h=>h.playerId==='me').troops,300);assert.match(f.host.querySelector('.field-hero-actions').textContent,/編成兵士 300人/);assert.equal(f.local.hero.revision,revision,'Monthly troop losses do not count as character progression actions');assert.deepEqual(f.terrain(),before);
+ }finally{f.destroy();}
+});
 test('a later-page refresh failure retains all prior heroes atomically until the entire loaded range succeeds',async()=>{
  const initial=pagedHeroes(),targets=[home('p001'),home('p029','odawara')],f=fixture({heroes:initial,targets});
  try{

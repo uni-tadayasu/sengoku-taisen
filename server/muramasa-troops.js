@@ -37,6 +37,10 @@ export async function prepareMuramasaTroopLoss({db,user,save,clock,now,helpers})
  }
  let branchesChanged=false,covertChanged=false,staffHomeChanged=false;
  stock(state,'troops');
+ // Assigned soldiers remain their owner's inventory, including during patrol.
+ // Record losses in the existing troop transaction so old saves cannot restore them.
+ const heroStock=()=>{if(state.hero)stock(state.hero,'troops',()=>{state.hero.revision=Math.min(1000000000,state.hero.revision+1);});};
+ if(!state.hero?.deployment)heroStock();
  for(const castleId of game.ownedCastleIds()){
   if(castleId==='kyoto_gosho')continue;
   stock(state.castles[castleId],'troops',remaining=>{
@@ -57,6 +61,7 @@ export async function prepareMuramasaTroopLoss({db,user,save,clock,now,helpers})
   const assets=JSON.parse(row.assets_json);
   stock(assets,'troops',troops=>{claimed.push({id:row.trade_id,troops,empty:!Object.values(assets).some(Boolean)});});
  }
+ if(state.hero?.deployment)heroStock();
  for(const row of covert.dispatches){
   stock(row,'count',troops=>{
    row.troops=troops;covertChanged=true;

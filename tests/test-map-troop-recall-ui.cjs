@@ -50,6 +50,16 @@ test('the review accounts for every source category and displays actual special 
  assert(dom.host.textContent.includes(q.totalReturnedTroops.toLocaleString('ja-JP')));assert(dom.host.textContent.includes(q.destinationAfter.toLocaleString('ja-JP')));
  assert.equal(JSON.stringify(game.state),before);
 });
+test('map recall groups character troops and explains return even when the deployed character has no soldiers',()=>{
+ for(const troops of [0,600]){
+  const game=fixture();assert(game.createHero({name:'巡察隊長'}).ok);assert(game.setHeroTroops(troops).ok);game.state.command=3;assert(game.deployHero('field','nijo').ok);game.state.command=3;
+  const q=quote(game),before=JSON.stringify(game.state),dom=setup(),source=q.sources.find(row=>row.kind==='hero');assert(q.ok,q.reason);assert.equal(source.troops,troops);assert.equal(source.canSource,false);
+  stable.patch(dom.host,B.renderMapTroopRecallReview(q),{key:'hero-map-recall'});
+  const group=dom.host.querySelectorAll('.map-troop-recall-groups > div').find(node=>node.textContent.includes('育成キャラクターの部隊'));
+  assert(group);assert.match(group.textContent,new RegExp(troops+'人.*1件'));assert.match(dom.host.textContent,/巡察隊長の部隊/);assert.match(dom.host.textContent,/出陣中でも帰還.*編成を解除/);
+  assert.equal(dom.host.querySelectorAll('.map-troop-recall-sources li').length,q.sources.length);assert.equal(JSON.stringify(game.state),before);
+ }
+});
 test('review text is escaped and repaint preserves the reader disclosure, focus and scroll',()=>{
  const q=quote(fixture()),dom=setup();q.homeName='<img src=x onerror=run()>城';q.sources[0].name='<script>run()</script>';q.sources[0].returnName='<svg onload=run()>行先';
  stable.patch(dom.host,B.renderMapTroopRecallReview(q),{key:'review'});const details=dom.$('.map-troop-recall-sources'),summary=dom.$('summary');details.open=true;summary.focus();dom.host.scrollTop=170;

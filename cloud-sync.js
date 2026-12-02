@@ -203,11 +203,11 @@ function mergeRepairCorrection(sent,snapshot,current){
  }catch{return conflict;}
 }
 function upkeepStocks(state,user){
- return{army:state.troops,castles:Object.fromEntries(Object.entries(state.castles||{}).filter(([id,castle])=>castle.owner===state.clan&&(id!=='edo'||user?.isAdmin===true)&&(id!=='kyoto_gosho'||user?.isStaff===true&&user?.isAdmin!==true)&&(id!=='kagoshima'||user?.isDeputy===true&&user?.isAdmin!==true&&user?.isStaff!==true)&&(id!=='muromachi_dono'||user?.isSecondaryOperator===true)).map(([id,castle])=>[id,castle.troops])),branches:Object.fromEntries((state.branches||[]).map(branch=>[branch.id,branch.stationedTroops||0]))};
+ return{army:state.troops,...(state.hero?{hero:state.hero.troops||0}:{}),castles:Object.fromEntries(Object.entries(state.castles||{}).filter(([id,castle])=>castle.owner===state.clan&&(id!=='edo'||user?.isAdmin===true)&&(id!=='kyoto_gosho'||user?.isStaff===true&&user?.isAdmin!==true)&&(id!=='kagoshima'||user?.isDeputy===true&&user?.isAdmin!==true&&user?.isStaff!==true)&&(id!=='muromachi_dono'||user?.isSecondaryOperator===true)).map(([id,castle])=>[id,castle.troops])),branches:Object.fromEntries((state.branches||[]).map(branch=>[branch.id,branch.stationedTroops||0]))};
 }
 function upkeepMap(stocks){
  if(!stocks||!stocks.castles||!stocks.branches||Array.isArray(stocks.castles)||Array.isArray(stocks.branches))return null;
- const map=new Map([['army:army',stocks.army],...Object.entries(stocks.castles).map(([id,count])=>['castle:'+id,count]),...Object.entries(stocks.branches).map(([id,count])=>['branch:'+id,count])]);
+ const map=new Map([['army:army',stocks.army],...(stocks.hero===undefined?[]:[['hero:hero',stocks.hero]]),...Object.entries(stocks.castles).map(([id,count])=>['castle:'+id,count]),...Object.entries(stocks.branches).map(([id,count])=>['branch:'+id,count])]);
  return[...map.values()].every(value=>Number.isSafeInteger(value)&&value>=0)?map:null;
 }
 function staffSnapshotWithTroops(snapshot,state){
@@ -217,7 +217,7 @@ function staffSnapshotWithTroops(snapshot,state){
 }
 function monthlyUpkeepState(state){
  const value=state?.upkeep;
- if(!value||value.version!==1||!Number.isSafeInteger(value.settledTurn)||value.settledTurn<0||value.settledTurn>state.turn||!value.branchReductions||Array.isArray(value.branchReductions)||typeof value.branchReductions!=='object'||Object.values(value.branchReductions).some(count=>!Number.isSafeInteger(count)||count<0))return null;
+ if(!value||value.version!==1||value.heroReductions!==undefined&&(!Number.isSafeInteger(value.heroReductions)||value.heroReductions<0)||!Number.isSafeInteger(value.settledTurn)||value.settledTurn<0||value.settledTurn>state.turn||!value.branchReductions||Array.isArray(value.branchReductions)||typeof value.branchReductions!=='object'||Object.values(value.branchReductions).some(count=>!Number.isSafeInteger(count)||count<0))return null;
  return value;
 }
 function mergeMonthlyUpkeep(sent,canonical,current){
@@ -231,7 +231,10 @@ function mergeMonthlyUpkeep(sent,canonical,current){
   const count=committed<before?committed+Math.max(0,current-before):Math.max(current,committed);
   if(count)branchReductions[id]=count;
  }
- const upkeep={version:1,settledTurn:Math.max(source.settledTurn,live.settledTurn),branchReductions};
+ const committedHero=source.heroReductions||0,priorHero=prior?.heroReductions||0,liveHero=live.heroReductions||0;
+ const heroReductions=committedHero<priorHero?committedHero+Math.max(0,liveHero-priorHero):Math.max(liveHero,committedHero);
+ if(!Number.isSafeInteger(heroReductions))return{changed:false,save:current};
+ const upkeep={version:1,settledTurn:Math.max(source.settledTurn,live.settledTurn),branchReductions,...(heroReductions?{heroReductions}:{})};
  if(fingerprint({state:upkeep})===fingerprint({state:live}))return{changed:false,save:current};
  const save=JSON.parse(JSON.stringify(current));save.state.upkeep=upkeep;return{changed:true,save};
 }
@@ -247,12 +250,13 @@ function mergeUpkeepCorrection(sent,snapshot,current,journal){
  const stocks=state=>upkeepStocks(state,snapshot.user),before=upkeepMap(dto.before),after=upkeepMap(dto.after),canonical=upkeepMap(stocks(b));
  if(!before||!after||!canonical||after.size!==canonical.size||[...after].some(([key,value])=>canonical.get(key)!==value))return conflict;
  const allocations=new Map();let removed=0;
- for(const row of dto.allocations){const key=row.kind+':'+row.id;if(!['army','castle','branch'].includes(row.kind)||row.kind==='army'&&row.id!=='army'||key==='castle:kyoto_gosho'||allocations.has(key)||!Number.isSafeInteger(row.removed)||row.removed<=0)return conflict;allocations.set(key,row.removed);}
+ for(const row of dto.allocations){const key=row.kind+':'+row.id;if(!['army','castle','branch','hero'].includes(row.kind)||row.kind==='army'&&row.id!=='army'||row.kind==='hero'&&row.id!=='hero'||key==='castle:kyoto_gosho'||allocations.has(key)||!Number.isSafeInteger(row.removed)||row.removed<=0)return conflict;allocations.set(key,row.removed);}
  for(const key of new Set([...before.keys(),...after.keys()])){const delta=(before.get(key)||0)-(after.get(key)||0);if(delta<0||delta!==(allocations.get(key)||0))return conflict;removed+=delta;allocations.delete(key);}
  if(allocations.size||removed!==dto.removed)return conflict;
  const branches=mergeBranchCorrection(sent,snapshot.save,current,{troopsSeparate:true});if(branches.pending)return conflict;
  const monthly=mergeMonthlyUpkeep(sent,snapshot.save,branches.changed?branches.save:current),merged=monthly.changed?monthly.save:branches.changed?branches.save:JSON.parse(JSON.stringify(current)),target=new Map(after);
  const canonicalMonthly=monthlyUpkeepState(b),currentMonthly=monthlyUpkeepState(c),branchReductions=canonicalMonthly&&currentMonthly?{...canonicalMonthly.branchReductions}:null;
+ let heroReductions=canonicalMonthly?.heroReductions||0;
  if(canonicalMonthly&&canonicalMonthly.settledTurn>c.turn)return conflict;
  let source=upkeepMap(stocks(a));if(!source)return conflict;
  function replay(next){
@@ -278,15 +282,17 @@ function mergeUpkeepCorrection(sent,snapshot,current,journal){
     // Count the loss actually replayed over the canonical stocks. The same
     // month settled on both sides must not create a second branch receipt.
     if(branchReductions&&record.monthlyTurn!==undefined&&key.startsWith('branch:')){const id=key.slice(7),count=(branchReductions[id]||0)+reduction;if(!Number.isSafeInteger(count))return conflict;branchReductions[id]=count;}
+    if(branchReductions&&record.monthlyTurn!==undefined&&key==='hero:hero'){heroReductions+=reduction;if(!Number.isSafeInteger(heroReductions))return conflict;}
   }}
   source=next;
  }
  if(!replay(upkeepMap(stocks(c))))return conflict;
  const state=merged.state,actual=upkeepMap(stocks(state));if(!actual)return conflict;
- if(branchReductions)state.upkeep={version:1,settledTurn:Math.max(canonicalMonthly.settledTurn,currentMonthly.settledTurn),branchReductions};
+ if(branchReductions)state.upkeep={version:1,settledTurn:Math.max(canonicalMonthly.settledTurn,currentMonthly.settledTurn),branchReductions,...(heroReductions?{heroReductions}:{})};
  for(const [key,value]of target)if(!actual.has(key)&&value!==0)return conflict;
  for(const [key,value]of actual)if(!target.has(key)&&value!==0)return conflict;
  state.troops=target.get('army:army');
+ if(state.hero&&target.has('hero:hero')){state.hero.troops=target.get('hero:hero');state.hero.revision=Math.max(state.hero.revision,b.hero?.revision||0);}
  for(const [id,castle]of Object.entries(state.castles))if(target.has('castle:'+id))castle.troops=target.get('castle:'+id);
  for(const branch of state.branches||[])branch.stationedTroops=target.get('branch:'+branch.id)||0;
  const home=state.staffService?.personalHome;
@@ -681,7 +687,7 @@ function create(options={}){
  function setDeviceName(value){const name=Array.from(String(value||'').trim()).slice(0,40).join('');if(!name)throw Error('端末名を入力してください。');try{localStorage.setItem(NAME_KEY,name);}catch(_){throw Error('端末名を保存できませんでした。');}device.name=name;emit();if(session&&!hidden())presence(true);return name;}
  function acceptSnapshot(result,{reason='residency-admission'}={}){return enqueue(async g=>{if(!valid(g)||banned||!result?.user||String(result.user.id)!==String(session.id))return{ok:false};
   const edoCommand=reason==='edo-contribution'||reason==='edo-muramasa';
-  const commandSnapshot=edoCommand||reason==='map-troop-recall'||reason==='muromachi-ninja'||reason==='muromachi-tax';
+  const commandSnapshot=edoCommand||reason==='map-troop-recall'||reason==='hero-formation'||reason==='muromachi-ninja'||reason==='muromachi-tax';
   if(commandSnapshot){
    // The confirmed command already contains the complete canonical save. It
    // can replace only this live campaign after its account has initialized;

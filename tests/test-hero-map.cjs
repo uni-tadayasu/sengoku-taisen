@@ -50,6 +50,16 @@ test('public normalization bounds values, drops private fields, and rejects inva
   assert(api.badge(tokugawa).includes('/tokugawa-sortie.webp'));
   assert.equal(tokugawa.equipment.weapon,'muramasa');
 });
+test('formation troop counts are bounded public data and update a marker without recreating it',()=>{
+  const f=fixture();
+  assert.equal(f.api.normalize(makeHero()).troops,0);
+  for(const value of [-1,1.5,Infinity,'5000'])assert.equal(f.api.normalize(makeHero({troops:value})).troops,0);
+  assert.equal(f.api.normalize(makeHero({troops:100000001})).troops,100000000);
+  f.map.update({heroes:[row('own',{troops:1200})],coordinates:{edo:[10,20]}});f.render();
+  const marker=f.buttons()[0];assert(marker.htmlSource.includes('兵士 1,200人'));assert.match(marker.getAttribute('aria-label'),/兵士1,200人/);assert.match(marker.title,/兵士1,200人/);
+  f.map.update({heroes:[row('own',{troops:700})]});f.render();assert.equal(f.buttons()[0],marker);assert(marker.htmlSource.includes('兵士 700人'));marker.fire('click');assert.equal(f.selection.at(-1).troops,700);
+  const before={...f.metrics};f.map.update({heroes:[row('own',{troops:700})]});f.render();assert.deepEqual(f.metrics,before);f.map.destroy();
+});
 test('local map summaries derive the imperial role from authenticated runtime and keep private save data intact',()=>{
   const api=load(),state={hero:Hero.create({name:'後鳥羽院'},'joko').hero,castles:{edo:{}},turn:0,realtime:{elapsed:0}};
   state.hero.deployment={surface:'field',castleId:'edo',startedElapsedMs:0};state.hero.role='hoo';
@@ -124,7 +134,7 @@ test('duplicate players and page caps retain the owner, update click delivery, a
 });
 test('a missing coordinate, unsafe label or failed projection cannot create an invalid DOM position',()=>{
   const f=fixture(),unsafe=row('safe',{name:'<img src=x onerror=alert(1)>',playerName:'<script>領主</script>'});
-  f.map.update({heroes:[unsafe],coordinates:{edo:[Infinity,20]}});f.render();const node=f.buttons()[0];assert(node.hidden);assert.equal(node.lastTransform,undefined);assert(node.htmlSource.includes('&lt;img'));assert(!node.htmlSource.includes('<img src=x'));assert.equal(node.getAttribute('aria-label'),'<script>領主</script>の<img src=x onerror=alert(1)> レベル3');
+  f.map.update({heroes:[unsafe],coordinates:{edo:[Infinity,20]}});f.render();const node=f.buttons()[0];assert(node.hidden);assert.equal(node.lastTransform,undefined);assert(node.htmlSource.includes('&lt;img'));assert(!node.htmlSource.includes('<img src=x'));assert.equal(node.getAttribute('aria-label'),'<script>領主</script>の<img src=x onerror=alert(1)> レベル3 兵士0人');
   f.map.destroy();
   const other=fixture(),failed=other.api.mount(other.host,{project(){throw Error('No geographic projection');}});assert.doesNotThrow(()=>{failed.update({heroes:[row('a')],coordinates:{edo:[10,20]}});failed.render(other.view,1000,1000);});failed.destroy();other.map.destroy();
 });

@@ -109,13 +109,17 @@ async function response(ctx,record,deviceId,idempotent){
  return{...await status(ctx,snapshot),result:JSON.parse(record.result_json),idempotent};
 }
 function input(raw,action,h){
- const common=['requestId','deviceId','expectedRevision','campaignId','sequence'],facility=action==='build-facility'||action==='upgrade-facility',commander=action==='assign-commander'||action==='remove-commander',extra=action==='transfer-troops'?['from','to','troops']:['recall-all-troops','recall-all-map-troops'].includes(action)?['homeCastleId','confirmationKey']:commander?['branchId','officerId']:action==='build'?['parentCastleId','direction']:facility?['branchId','facilityId']:action==='auto-assign-officers'?['branchId','domesticBaseId']:['branchId'];
+ const common=['requestId','deviceId','expectedRevision','campaignId','sequence'],facility=action==='build-facility'||action==='upgrade-facility',commander=action==='assign-commander'||action==='remove-commander',extra=action==='transfer-troops'?['from','to','troops','expectedHeroTroops']:['recall-all-troops','recall-all-map-troops'].includes(action)?['homeCastleId','confirmationKey']:commander?['branchId','officerId']:action==='build'?['parentCastleId','direction']:facility?['branchId','facilityId']:action==='auto-assign-officers'?['branchId','domesticBaseId']:['branchId'];
  if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(key=>!common.includes(key)&&!extra.includes(key)))h.fail(400,'INVALID_INPUT','支拠点操作の送信項目を確認してください。');
  const body={};for(const key of ['requestId','deviceId','campaignId']){body[key]=h.idField(raw[key],key);if(body[key].length>90)h.fail(400,'INVALID_INPUT','操作番号が長すぎます。');}
  for(const key of ['sequence','expectedRevision']){if(!Number.isSafeInteger(raw[key])||raw[key]<0||raw[key]>1000000000)h.fail(400,'INVALID_INPUT','更新番号が正しくありません。');body[key]=raw[key];}
  if(action==='transfer-troops'){
-  for(const key of ['from','to']){if(typeof raw[key]!=='string'||!/^(army|(?:castle|branch):[a-z][a-z0-9_]{0,80})$/.test(raw[key]))h.fail(400,'INVALID_TROOP_ENDPOINT','兵を移動する拠点を選んでください。');body[key]=raw[key];}
+  for(const key of ['from','to']){if(typeof raw[key]!=='string'||!/^(army|hero|(?:castle|branch):[a-z][a-z0-9_]{0,80})$/.test(raw[key]))h.fail(400,'INVALID_TROOP_ENDPOINT','兵を移動する拠点を選んでください。');body[key]=raw[key];}
   if(!Number.isSafeInteger(raw.troops)||raw.troops<1||raw.troops>GameEngine.ASSET_CAP)h.fail(400,'INVALID_TROOP_AMOUNT','移動する兵数を1人以上の整数で指定してください。');body.troops=raw.troops;
+  if(Object.hasOwn(raw,'expectedHeroTroops')){
+   if(![body.from,body.to].includes('hero')||!Number.isSafeInteger(raw.expectedHeroTroops)||raw.expectedHeroTroops<0||raw.expectedHeroTroops>GameEngine.ASSET_CAP)h.fail(400,'INVALID_HERO_FORMATION','確認した育成キャラクターの編成兵数を指定してください。');
+   body.expectedHeroTroops=raw.expectedHeroTroops;
+  }
  }else if(['recall-all-troops','recall-all-map-troops'].includes(action)){
   if(typeof raw.homeCastleId!=='string'||!/^[a-z][a-z0-9_]{0,80}$/.test(raw.homeCastleId))h.fail(400,'INVALID_TROOP_HOME','兵を撤収する本拠を確認してください。');
   if(typeof raw.confirmationKey!=='string'||!raw.confirmationKey.length||raw.confirmationKey.length>16000)h.fail(400,'INVALID_TROOP_RECALL_CONFIRMATION','確認した兵の配置を送信してください。');
@@ -149,6 +153,7 @@ async function mutation(ctx,action){
  if(body.domesticBaseId!==undefined){const selected=game.setDomesticBase(body.domesticBaseId);if(!selected.ok)h.fail(403,'DOMESTIC_BASE_UNAVAILABLE',selected.message);}
  const advanced=game.applyWorldClock(clock,{maxSeconds:60,...(mapContext?{deferCycleSettlement:true}:{})});
  if(!advanced.ok||advanced.pending||advanced.courtEstatePending||advanced.settlementRequired)h.fail(409,'CLOCK_STALE','京都御所の領有期間と共通時刻を同期してから操作してください。');
+ if(body.expectedHeroTroops!==undefined&&(game.state.hero?.troops||0)!==body.expectedHeroTroops)h.fail(409,'HERO_FORMATION_CHANGED','育成キャラクターの兵数が変わりました。最新の編成を確認してから、もう一度操作してください。');
  const result=action==='recall-all-map-troops'?await recallAllMapTroops(ctx,game,mapContext,body):action==='transfer-troops'?game.transferTroops(body.from,body.to,body.troops):action==='recall-all-troops'?game.recallAllTroops({homeCastleId:body.homeCastleId,confirmationKey:body.confirmationKey}):action==='auto-assign-officers'?game.autoAssignGovernors():action==='auto-assign-commanders'?game.autoAssignBranchCommanders(body.branchId):action==='assign-commander'?game.assignBranchCommander(body.branchId,body.officerId):action==='remove-commander'?game.removeBranchCommander(body.branchId,body.officerId):action==='build'?game.buildBranch(body.parentCastleId,body.direction):action==='upgrade'?game.upgradeBranch(body.branchId):action==='repair'?game.repairBranch(body.branchId):action==='build-facility'?game.buildBranchFacility(body.branchId,body.facilityId):game.upgradeBranchFacility(body.branchId,body.facilityId);
  if(!result.ok)h.fail(409,result.code||'BRANCH_UNAVAILABLE',result.message);
  // Only the new tail may acquire a deadline. Earlier reservations remain

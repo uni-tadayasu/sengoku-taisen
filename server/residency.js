@@ -189,7 +189,7 @@ export async function residencyStart(ctx,body){
  // restarted. Only carry the committed hero and reconcile its exclusive gear
  // with the current authenticated role; admission fields never supply a hero.
  if(!expelled&&row.save_json){const previous=JSON.parse(row.save_json).state;if(previous?.hero!==undefined)game.state.hero=GameEngine.normalizeHero(previous.hero,previous,{isAdmin:!!user.is_admin,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento});}
- if(game.state.hero)game.state.hero.deployment=null;
+ if(game.state.hero){game.state.hero.deployment=null;game.state.hero.troops=0;}
  const courtEstate=await h.courtEstateContext(db,user,JSON.parse(game.exportSave()),clock,now);
  const estateApplied=game.setCourtEstateProjection(courtEstate.projection);if(!estateApplied.ok)h.fail(409,'COURT_ESTATE_REFRESH_REQUIRED',estateApplied.message);
  if(expelled){const moved=game.relocateResidence(body.castleId,{role:body.mode,worldClock:clock,residencyCastleId:''});if(!moved.ok)h.fail(409,moved.code,moved.message);}
