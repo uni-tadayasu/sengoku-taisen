@@ -2370,7 +2370,8 @@ function fieldHeroSummary(row,clock){
     const raw=JSON.parse(row.hero_json),hero=globalThis.SengokuHero.publicSummary(raw,{isAdmin:!!row.is_admin,isSecondaryOperator:!!row.is_secondary_operator,isSento:!!row.is_sento,isStaff:!!row.is_staff,isCourtNoble:!!row.is_hero_noble});
     if(!hero||hero.deployment&&!CASTLE_BY_ID[hero.deployment.castleId])return null;
     if(hero.deployment&&Number(row.cycle_index)<Math.floor(clock.elapsedMs/WORLD_CYCLE_MS))hero.deployment=null;
-    return hero;
+    // Older field clients accept only the three original role values.
+    return hero.role==='court'?{...hero,role:'samurai',modelKind:'court'}:hero;
   }catch{return null;}
 }
 function fieldHeroRows(found,clock){return found.flatMap(row=>{const hero=fieldHeroSummary(row,clock);return hero?.deployment?[{playerId:row.id,name:row.name,hero}]:[];});}

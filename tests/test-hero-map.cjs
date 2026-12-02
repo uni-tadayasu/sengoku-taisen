@@ -36,7 +36,14 @@ test('public normalization bounds values, drops private fields, and rejects inva
   const raw=makeHero({name:'a'.repeat(100),palette:'__proto__',face:999,equipment:{weapon:'bad" onclick="alert(1)',head:'head_01'},upgrades:{head:999,feet:NaN},inventory:{secret:10},resources:{gold:999999}}),normalized=api.normalize(raw);
   assert.equal(normalized.name.length,48);assert.equal(normalized.palette,'indigo');assert.equal(normalized.face,3);assert.equal(normalized.equipment.weapon,undefined);assert.equal(normalized.equipment.head,'head_01');assert.equal(normalized.upgrades.head,30);assert.equal(normalized.upgrades.feet,0);
   assert.equal(normalized.inventory,undefined);assert.equal(normalized.resources,undefined);assert.notEqual(normalized.equipment,raw.equipment);
-  assert.equal(api.normalize(makeHero({role:'court'})).role,'court');
+  const legacy=api.normalize(makeHero({role:'samurai'}));
+  assert.equal(legacy.role,'samurai');
+  const compatible=api.normalize(makeHero({role:'samurai',modelKind:'court'}));
+  assert.equal(compatible.role,'court');
+  assert(api.badge(compatible).includes('/court-thumb.webp'));
+  assert.deepEqual(compatible,api.normalize(makeHero({role:'court'})));
+  for(const role of ['joko','hoo'])assert.equal(api.normalize(makeHero({role,modelKind:'court'})).role,role);
+  assert.equal(api.normalize(makeHero({role:'samurai',modelKind:'unknown'})).role,'samurai');
 });
 test('local map summaries derive the imperial role from authenticated runtime and keep private save data intact',()=>{
   const api=load(),state={hero:Hero.create({name:'後鳥羽院'},'joko').hero,castles:{edo:{}},turn:0,realtime:{elapsed:0}};

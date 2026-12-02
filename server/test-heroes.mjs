@@ -63,14 +63,14 @@ try{
    const response=(await h.api('/field?view=owners&limit=100',{token:admin.token})).data;
    return response.heroes.find(hero=>hero.playerId===p.user.id)?.hero;
   }
-  assert.equal((await visible()).role,'samurai');
+  const ordinary=await visible();assert.equal(ordinary.role,'samurai');assert.equal(ordinary.modelKind,undefined);
   makeImperial(h,p);const royal=await visible();
-  assert.equal(royal.role,'court');assert.equal(royal.equipment.weapon,previous.equipment.weapon);assert.deepEqual(royal.deployment,{surface:'field',castleId:'edo'});
+  assert.equal(royal.role,'samurai');assert.equal(royal.modelKind,'court');assert.equal(royal.equipment.weapon,previous.equipment.weapon);assert.deepEqual(royal.deployment,{surface:'field',castleId:'edo'});
   assert.deepEqual(save(h,p).state.hero,previous);
   h.sql.prepare('DELETE FROM court_lineages WHERE user_id=?').run(p.user.id);
-  assert.equal((await visible()).role,'samurai');
+  const returned=await visible();assert.equal(returned.role,'samurai');assert.equal(returned.modelKind,undefined);
   await h.api('/admin/staff',post(admin,{targetPlayerId:p.user.id,action:'appoint',requestId:crypto.randomUUID()}));
-  const appointed=await visible();assert.equal(appointed.role,'court');
+  const appointed=await visible();assert.equal(appointed.role,'samurai');assert.equal(appointed.modelKind,'court');
   assert.deepEqual(save(h,p).state.hero,previous);
  });
  await scope('public summaries use verified imperial role and end obsolete patrols without rewriting another save',async h=>{

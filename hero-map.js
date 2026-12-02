@@ -9,7 +9,8 @@ function normalize(raw){
   const d=raw.deployment;if(d!=null&&(!d||typeof d!=='object'||Array.isArray(d)||!['map','field'].includes(d.surface)||typeof d.castleId!=='string'||!/^[a-z][a-z0-9_]{0,63}$/.test(d.castleId)))return null;
   const equipment={},upgrades={};
   for(const slot of slots){const id=raw.equipment?.[slot];if(typeof id==='string'&&/^[a-z0-9_-]{1,64}$/.test(id))equipment[slot]=id;upgrades[slot]=clamp(Number.isSafeInteger(raw.upgrades?.[slot])?raw.upgrades[slot]:0,0,30);}
-  return{name:raw.name.slice(0,48),role:raw.role,level:raw.level,palette:global.SengokuHero.palettes.includes(raw.palette)?raw.palette:'indigo',face:clamp(Number.isSafeInteger(raw.face)?raw.face:0,0,3),equipment,upgrades,deployment:d?{surface:d.surface,castleId:d.castleId}:null};
+  const role=raw.role==='samurai'&&raw.modelKind==='court'?'court':raw.role;
+  return{name:raw.name.slice(0,48),role,level:raw.level,palette:global.SengokuHero.palettes.includes(raw.palette)?raw.palette:'indigo',face:clamp(Number.isSafeInteger(raw.face)?raw.face:0,0,3),equipment,upgrades,deployment:d?{surface:d.surface,castleId:d.castleId}:null};
 }
 function badge(hero,{className=''}={}){
   const kind=global.SengokuHero.modelKind(hero?.role);
