@@ -309,6 +309,8 @@ function mount(container,options={}){
   // terrain, castle markers, focus or the player's current camera.
   const marchLayer=opts.showMarches===true?global.SengokuMarchMap?.mount?.(surface,{project}):null;
   marchLayer?.update({marches:opts.marches||[],clock:opts.marchClock||{}});
+  const heroLayer=global.SengokuHeroMap?.mount?.(surface,{project,onSelect:opts.onHeroSelect});
+  heroLayer?.update({heroes:opts.heroes||[],coordinates:coordinates(),onSelect:opts.onHeroSelect});
   const listeners=[];
   function listen(node,type,handler,settings){node.addEventListener(type,handler,settings);listeners.push(()=>node.removeEventListener(type,handler,settings));}
   const refreshWatch=enableWatch?mountWatchlist(container,listen,()=>points,()=>opts.selectedId,point=>{
@@ -489,7 +491,7 @@ function mount(container,options={}){
       const control=controls[action];
       if(control[property]!==active)control[property]=active;
     }
-    appendMarchChromeObstacles();marchLayer?.setView({view,width,height,obstacles:marchObstacles});
+    appendMarchChromeObstacles();marchLayer?.setView({view,width,height,obstacles:marchObstacles});heroLayer?.render(view,width,height);
   }
   function schedule(){if(!frame&&!destroyed)frame=raf(render);}
   function resize(){
@@ -558,11 +560,12 @@ function mount(container,options={}){
   listen(global.document,'visibilitychange',invalidateChrome);listen(global,'pageshow',invalidateChrome);
   if(global.document.fonts?.addEventListener)listen(global.document.fonts,'loadingdone',()=>{chromeDirty=true;schedule();});
   const controller={
-    update(next={}){if(destroyed)return;const priorRegion=opts.region,priorMarches=opts.marches,priorClock=opts.marchClock;opts={...opts,...next};if(opts.marches!==priorMarches||opts.marchClock!==priorClock)marchLayer?.update({marches:opts.marches||[],clock:opts.marchClock||{}});refreshPoints();if(opts.region!==priorRegion){region=opts.region;fit(opts.region==='all'?'castles':'region',false);}else schedule();},
+    update(next={}){if(destroyed)return;const priorRegion=opts.region,priorMarches=opts.marches,priorClock=opts.marchClock;opts={...opts,...next};heroLayer?.update({heroes:opts.heroes||[],coordinates:coordinates(),onSelect:opts.onHeroSelect});if(opts.marches!==priorMarches||opts.marchClock!==priorClock)marchLayer?.update({marches:opts.marches||[],clock:opts.marchClock||{}});refreshPoints();if(opts.region!==priorRegion){region=opts.region;fit(opts.region==='all'?'castles':'region',false);}else schedule();},
+    updateHeroes(heroes=[],onSelect=opts.onHeroSelect){if(destroyed)return;opts.heroes=heroes;opts.onHeroSelect=onSelect;heroLayer?.update({heroes,coordinates:coordinates(),onSelect});heroLayer?.render(view,width,height);},
     updateMarches(marches=[],clock={}){if(destroyed)return;opts.marches=marches;opts.marchClock=clock;marchLayer?.update({marches,clock});},
     fit,zoomIn:()=>zoom(1/1.55,[width/2,height/2],true),zoomOut:()=>zoom(1.55,[width/2,height/2],true),
     getView:()=>({...view,zoom:baseView.width/view.width}),
-    destroy(){if(destroyed)return;remember();destroyed=true;marchLayer?.destroy();for(const remove of listeners)remove();resizeObserver?.disconnect();chromeResizeObserver?.disconnect();if(frame)caf(frame);if(animation)caf(animation);pointers.clear();mounted.delete(container);if(activeKeys.get(key)===controller)activeKeys.delete(key);}
+    destroy(){if(destroyed)return;remember();destroyed=true;marchLayer?.destroy();heroLayer?.destroy();for(const remove of listeners)remove();resizeObserver?.disconnect();chromeResizeObserver?.disconnect();if(frame)caf(frame);if(animation)caf(animation);pointers.clear();mounted.delete(container);if(activeKeys.get(key)===controller)activeKeys.delete(key);}
   };
   refreshPoints();mounted.set(container,controller);activeKeys.set(key,controller);
   if(stored&&stored.region!==opts.region)lastView=null;

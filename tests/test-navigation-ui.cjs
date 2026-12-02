@@ -2,6 +2,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const vm = require('node:vm');
 const { createNavigationUI, normalizeQuery, filterEntries, highlightMatch } = require('../navigation-ui.js');
 const { createNetworkUI } = require('../network-ui.js');
 const { documentFixture } = require('./test-events-ui.cjs');
@@ -9,7 +10,7 @@ const tests = [], test = (name, run) => tests.push([name, run]);
 const views = [['town', '城下町'], ['facilities', '城下普請帳'], ['map', '天下地図'], ['field', '共通フィールド'], ['roaming', '野良兵戦'], ['covert', '派遣部隊'], ['court', '京都御所'], ['officers', '武将名鑑'], ['crests', '家紋帳'], ['army', '軍団編成'], ['research', '技術研究'], ['council', '軍議']];
 const actions = [['command-activity', '行動予定表'], ['events', '期間限定合戦'], ['progress', '成長手帳'], ['alliance-strategy', '同盟作戦'], ['conquest', '共有天下統一'], ['shogunate', '幕府の記録']];
 const preferenceKey = 'sengoku-navigation-preferences-v1';
-function fixture({ touch = false, unsupported = false, storage = new Map(), storageDenied = false } = {}) {
+function fixture({ touch = false, unsupported = false, storage = new Map(), storageDenied = false, navigationFactory = createNavigationUI, observed = false, appNavigation = false, gameOver = false } = {}) {
   const { doc } = documentFixture(), originalCreate = doc.createElement, calls = [], scrolls = [], frames = new Map(); let sequence = 0;
   function augment(node) {
     if (node._navigationFixtureReady) return node; node._navigationFixtureReady = true;
@@ -37,8 +38,21 @@ function fixture({ touch = false, unsupported = false, storage = new Map(), stor
   const main = doc.createElement('main'); main.id = 'main'; main.setAttribute('data-view', 'town'); app.append(main);
   main.scrollIntoView = options => scrolls.push(options);
   const source = (parent, kind, id, label) => { const node = doc.createElement('button'); node.className = 'nav-item'; node.setAttribute('data-' + kind, id); node.innerHTML = '<span>' + label + '</span>'; parent.append(node); return node; };
-  for (const [id, label] of views) source(nav, 'view', id, label);
-  for (const [id, label] of actions) source(nav, 'action', id, label);
+  if (appNavigation) {
+    // Render the actual application catalog; a parallel fixture list cannot
+    // catch a new route missing from the canonical controls used by shortcuts.
+    const appSource = fs.readFileSync(require.resolve('../app.js'), 'utf8');
+    const start = appSource.indexOf('  const navSections = ['), end = appSource.indexOf('  function clanCrest(', start);
+    assert(start >= 0 && end > start, 'The canonical app navigation is available');
+    vm.runInNewContext(appSource.slice(start, end) + '\nnav();', {
+      currentView:'town', startPending:false, renderedNavigation:'', window:{},
+      state:() => ({officers:[], gameOver}), icon:() => '',
+      $:selector => doc.querySelector(selector), patchHTML:(host, html) => { host.innerHTML = html; }
+    });
+  } else {
+    for (const [id, label] of views) source(nav, 'view', id, label);
+    for (const [id, label] of actions) source(nav, 'action', id, label);
+  }
   nav.querySelector('[data-view="town"]').classList.add('active');
   for (const [id, label] of [['title-screen', 'タイトルへ'], ['hints', 'ヒント'], ['premium', '有料版・支援'], ['settings', '保存・設定']]) source(bottom, 'action', id, label);
   const social = doc.createElement('button'); social.className = 'social-launcher'; social.innerHTML = '<span>交流</span>'; social.addEventListener('click', () => calls.push('social')); doc.body.append(social);
@@ -49,10 +63,17 @@ function fixture({ touch = false, unsupported = false, storage = new Map(), stor
   });
   const storageWrites = [];
   const win = { document: doc, localStorage: { getItem(key) { assert.equal(key, preferenceKey, 'Navigation must not read account or game storage'); if (storageDenied) throw Error('Storage denied'); return storage.get(key) ?? null; }, setItem(key, value) { assert.equal(key, preferenceKey, 'Navigation must not change account or game storage'); if (storageDenied) throw Error('Storage denied'); storage.set(key, value); storageWrites.push(value); } }, navigator: { maxTouchPoints: touch ? 1 : 0 }, matchMedia: () => ({ matches: touch }), requestAnimationFrame: fn => { frames.set(++sequence, fn); return sequence; }, cancelAnimationFrame: id => frames.delete(id), events: {}, addEventListener: doc.addEventListener, removeEventListener: doc.removeEventListener };
+  const mutationObservers = [];
+  if (observed) win.MutationObserver = class {
+    constructor(callback) { this.callback = callback; this.targets = []; mutationObservers.push(this); }
+    observe(target, options) { this.targets.push({ target, options }); }
+    disconnect() { this.targets = []; }
+    deliver(records) { if (this.targets.length) this.callback(records); }
+  };
   const drain = () => { let steps = 0; while (frames.size && steps++ < 20) { const [id, fn] = frames.entries().next().value; frames.delete(id); fn(); } assert(steps < 20, 'Animation loop did not settle'); };
-  const api = createNavigationUI(win), get = selector => doc.querySelector(selector);
+  const api = navigationFactory(win), get = selector => doc.querySelector(selector);
   const key = (extra = {}) => doc.dispatch('keydown', doc.activeElement, { key: 'k', ctrlKey: true, ...extra });
-  return { api, doc, win, app, nav, bottom, main, social, calls, scrolls, get, key, drain, source, frames, storage, storageWrites };
+  return { api, doc, win, app, nav, bottom, main, social, calls, scrolls, get, key, drain, source, frames, storage, storageWrites, mutationObservers };
 }
 function delayedNavigation(s) {
   const loading = s.doc.createElement('dialog'); loading.id = 'game-loading'; s.doc.body.append(loading);
@@ -89,6 +110,85 @@ test('command strip reuses search, restores its launcher, records routes once an
   s.doc.body.classList.add('is-loading'); root.dispatch('click', route); assert.deepEqual(s.calls, ['view:army']);
   s.doc.body.setAttribute('data-main-view', 'start'); bar.refresh(); assert(root.hidden);
   bar.destroy(); root.dispatch('click', search); assert.equal(s.api.isOpen(), false);
+});
+
+test('the real app sidebar and top shortcut keep the character room accessible after defeat', () => {
+  for (const gameOver of [false, true]) {
+    const s = fixture({appNavigation:true, gameOver}), source = s.nav.querySelector('[data-view="hero"]');
+    assert(source, 'The real app navigation renders the character route');
+    assert.equal(source.disabled, false); assert.equal(source.querySelector('span').textContent, '育成キャラクター');
+    assert.match(source.parentElement.textContent, /武将と軍団/);
+    const entry = s.api.getEntries().find(row => row.key === 'view:hero');
+    assert(entry); assert.equal(entry.group, '武将と軍団'); assert.equal(entry.disabled, false);
+    const root = s.doc.createElement('nav'); root.className = 'network-wayfinder';
+    root.innerHTML = '<strong data-network-location></strong><button class="network-route" data-view="hero" aria-label="育成キャラクター">分身</button>';
+    s.app.append(root); s.doc.body.setAttribute('data-main-view', 'town'); s.win.SengokuNavigation = s.api;
+    const bar = createNetworkUI(s.win), shortcut = root.querySelector('[data-view="hero"]');
+    assert.equal(shortcut.disabled, false, 'Canonical availability enables the top character shortcut');
+    const event = root.dispatch('click', shortcut); s.drain();
+    assert(event.stopped); assert.deepEqual(s.calls, ['view:hero']);
+    assert.equal(s.main.getAttribute('data-view'), 'hero'); assert.deepEqual(s.api.getPreferences().recent, ['view:hero']);
+    bar.destroy(); s.api.destroy();
+  }
+});
+
+test('gameplay buttons do not scan the menu catalog or pollute recent navigation', () => {
+  const s = fixture(), button = s.doc.createElement('button');
+  button.setAttribute('data-action', 'train-character'); s.main.append(button);
+  let scans = 0; const query = s.nav.querySelectorAll.bind(s.nav);
+  s.nav.querySelectorAll = selector => { if (selector === 'button') scans++; return query(selector); };
+  for (let i = 0; i < 200; i++) button.click();
+  s.drain(); assert.equal(scans, 0, 'A character/gameplay action must not enumerate every menu item');
+  assert.equal(s.calls.length, 200, 'Game actions still reach their original handler');
+  assert.deepEqual(s.api.getPreferences().recent, []);
+  s.nav.querySelector('[data-view="army"]').click(); s.drain();
+  assert.deepEqual(s.api.getPreferences().recent, ['view:army']);
+  s.api.destroy();
+});
+
+test('unchanged route attributes and live badges do no menu work while real availability changes refresh', () => {
+  const s = fixture({ observed: true }), source = s.nav.querySelector('[data-view="army"]');
+  const navObserver = s.mutationObservers.find(observer => observer.targets.some(row => row.target === s.nav));
+  assert(navObserver.targets[0].options.attributeOldValue);
+  const badge = s.doc.createElement('span'); badge.className = 'nav-count'; source.append(badge);
+  for (let i = 0; i < 200; i++) {
+    navObserver.deliver([{ type: 'attributes', target: source, attributeName: 'class', oldValue: source.getAttribute('class') }]);
+    navObserver.deliver([{ type: 'childList', target: badge, addedNodes: [], removedNodes: [] }]);
+  }
+  assert.equal(s.frames.size, 0, 'Counts and unchanged attributes must not schedule a catalog rebuild');
+  source.disabled = true;
+  navObserver.deliver([{ type: 'attributes', target: source, attributeName: 'disabled', oldValue: 'previous-value' }]);
+  assert.equal(s.frames.size, 1); s.drain();
+  assert(s.get('[data-navigation-quick="view:army"]').disabled);
+  assert.equal(s.api.activate('view:army'), false);
+  const added = s.source(s.nav, 'view', 'future-character', '新しい育成画面');
+  navObserver.deliver([{ type: 'childList', target: s.nav, addedNodes: [added], removedNodes: [] }]); s.drain();
+  assert(s.api.getEntries().some(row => row.key === 'view:future-character'));
+  s.api.destroy();
+});
+
+test('unrelated body decoration does not rebuild navigation but loading transitions still finish focus', () => {
+  const s = fixture({ observed: true });
+  const bodyObserver = s.mutationObservers.find(observer => observer.targets.some(row => row.target === s.doc.body));
+  s.doc.body.setAttribute('class', 'art-ready');
+  bodyObserver.deliver([{ type: 'attributes', target: s.doc.body, attributeName: 'class', oldValue: '' }]);
+  assert.equal(s.frames.size, 0);
+  s.doc.body.setAttribute('class', 'art-ready is-loading');
+  bodyObserver.deliver([{ type: 'attributes', target: s.doc.body, attributeName: 'class', oldValue: 'art-ready' }]);
+  assert.equal(s.frames.size, 1); s.drain();
+  assert.equal(s.api.open(), false);
+  s.doc.body.setAttribute('class', 'art-ready');
+  bodyObserver.deliver([{ type: 'attributes', target: s.doc.body, attributeName: 'class', oldValue: 'is-loading art-ready' }]);
+  s.drain(); assert(s.api.open()); s.api.destroy();
+});
+
+test('cached Unicode matching follows changed text and remains correct after cache eviction', () => {
+  const entries = [{ key: 'view:hero', label: '武将の育成', description: '武器と防具', keywords: 'キャラクター ＣＧ', group: '軍団' }];
+  assert.equal(filterEntries(entries, 'きゃらくたー').length, 1);
+  entries[0].label = '法皇の装束'; entries[0].keywords = '公家 ＨＯＯ';
+  assert.equal(filterEntries(entries, '武将').length, 0); assert.equal(filterEntries(entries, 'hoo').length, 1);
+  for (let i = 0; i < 600; i++) assert.equal(normalizeQuery(' Ａ' + i + ' カタカナ '), 'a' + i + ' かたかな');
+  assert.equal(filterEntries(entries, '法皇').length, 1);
 });
 
 test('enhancement preserves all original destinations and never executes a game command while opening', () => {
@@ -642,7 +742,11 @@ test('the fixed flow dock stays above main when ambient decoration isolates its 
   assert(Number(rail['z-index']) > Number(main['z-index'] || 0), 'The rail must carry its dock above main');
   assert(Number(rail['z-index']) < Number(header['z-index']), 'The rail must not cover the sticky header');
 });
-let failed = 0;
-for (const [name, run] of tests) { try { run(); console.log('PASS', name); } catch (error) { failed++; console.error('FAIL', name, error.stack); } }
-console.log(`${tests.length - failed}/${tests.length} navigation usability checks passed`);
-if (failed) process.exitCode = 1;
+function run() {
+  let failed = 0;
+  for (const [name, body] of tests) { try { body(); console.log('PASS', name); } catch (error) { failed++; console.error('FAIL', name, error.stack); } }
+  console.log(`${tests.length - failed}/${tests.length} navigation usability checks passed`);
+  if (failed) process.exitCode = 1;
+}
+if (require.main === module) run();
+module.exports = { fixture };

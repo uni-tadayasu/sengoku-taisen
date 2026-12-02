@@ -54,6 +54,22 @@ assert.equal(new Set(constants.actual).size,20);
 assert(constants.packed.length < constants.source.length);
 compare([{id:'one'}, {id:'two',optional:null}, {id:'three'}]);
 compare([]);
+const escaped = ['', 'plain', 'with|delimiter', 'quote"backslash\\', '\n\r\t', '𠮷野🌸', '\ud800', 'end'];
+const stringColumns = compare(Array.from({length:80}, (_, i) => ({
+  id:'common-officer-prefix-' + i,
+  url:'assets/kamon/unchanged-source-' + i + '.svg',
+  leadingEmpty:i === 0 ? '' : '城' + i,
+  trailingEmpty:i === 79 ? '' : '領主' + i,
+  text:escaped[i % escaped.length],
+  nested:[escaped[i % escaped.length]],
+  count:i,
+  active:i % 2 === 0,
+  optional:null
+})));
+assert.match(stringColumns.packed, /\.split\("\|"\)\.map\(value=>/, 'Long shared prefixes are stored once.');
+assert.equal(new Set(stringColumns.actual.map(row => row.nested)).size,80);
+const short = compare([{id:'a'}, {id:'b'}, {id:'c'}]);
+assert(!short.packed.includes('.split('), 'Small columns keep the cheaper literal representation.');
 const untouched = "window.SENGOKU_OFFICERS=[{id:'not-json',get live(){return 1}}];";
 assert.equal(packGameCatalog('officers-data.js', untouched), untouched);
 assert.equal(packGameCatalog('unrelated.js', mixed.source), mixed.source);
@@ -71,4 +87,12 @@ rows.forEach((row,i)=>assert.deepEqual(Object.keys(row),Object.keys(before.SENGO
 assert(Buffer.byteLength(packed) < Buffer.byteLength(source) / 2);
 assert(gzipSync(packed).length < gzipSync(source).length);
 console.log(JSON.stringify({sourceBytes:Buffer.byteLength(source),packedBytes:Buffer.byteLength(packed),gzipSource:gzipSync(source).length,gzipPacked:gzipSync(packed).length}));
-console.log('PASS mixed roster packing, exact optional fields, original order, constant columns, independent nested data and all 282 production records.');
+for (const file of ['kamon.js','engine.js']) {
+  const source = fs.readFileSync(path.join(root,file),'utf8');
+  const before = evaluate(source), after = evaluate(packGameCatalog(file,source));
+  if (file === 'kamon.js') {
+    assert.deepEqual(plain(after.SengokuKamon.entries()),plain(before.SengokuKamon.entries()));
+    assert.deepEqual(plain(after.SengokuKamon.getSources()),plain(before.SengokuKamon.getSources()));
+  } else assert.deepEqual(plain(after.SENGOKU_DATA),plain(before.SENGOKU_DATA));
+}
+console.log('PASS mixed roster packing, exact optional fields, original order, constant columns, Unicode/delimiter-safe strings, independent nested data and all production officer/crest/facility catalogs.');

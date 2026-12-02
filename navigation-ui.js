@@ -10,7 +10,7 @@
   const DOCK_LABELS = {
     'view:town': '城下', 'view:facilities': '施設', 'view:map': '地図', 'view:field': '共通',
     'view:roaming': '野戦', 'view:covert': '派遣', 'view:court': '御所', 'view:officers': '武将',
-    'view:crests': '家紋', 'view:army': '軍団', 'view:research': '研究', 'view:council': '軍議',
+    'view:crests': '家紋', 'view:army': '軍団', 'view:hero': '育成', 'view:research': '研究', 'view:council': '軍議',
     'action:resource-planner': '資源', 'action:defense-ledger': '防衛', 'action:events': '合戦',
     'action:alliance-strategy': '同盟', 'action:conquest': '統一', 'action:command-activity': '予定',
     'action:campaign-records': '戦記', 'action:progress': '成長', 'action:shogunate': '幕府',
@@ -40,6 +40,7 @@
     'action:conquest': ['合戦と天下', '同盟で挑む共有の天下統一', 'きょうゆう 天下 統一 大会 シーズン ギルド'],
     'view:officers': ['武将と軍団', '武将の能力・比較・絞り込み・招集', 'ぶしょう 武将 育成 レベル上げ 一覧 名鑑 ソート フィルター ガチャ 招集 治療 負傷 回復 体力 比較 見比べ'],
     'view:army': ['武将と軍団', '出陣する武将と兵力を整える', 'ぐんだん 編成 軍団 兵士 募兵 訓練 パーティー'],
+    'view:hero': ['武将と軍団', '自分だけのキャラクターを育て、装備を整えて出陣', '育成 いくせい キャラクター 分身 武将 公家 上皇 法皇 草薙の剣 鍛錬 手入れ 武器 防具 頭 上半身 下半身 足 装備 ショップ 商店 出陣 巡察 3D CG'],
     'view:crests': ['武将と軍団', '各勢力の家紋を確認', 'かもん 家紋 勢力'],
     'view:council': ['交流・記録', '軍師AI・任務・領国の戦記', 'ぐんぎ 作戦 軍師 ぐんし AI 任務 戦記 履歴 ログ'],
     'action:command-activity': ['交流・記録', '普請・研究・進軍・帰還の予定をまとめて確認', '行動 予定表 予定 時間 残り 完成 着工 待ち 予約 建設 研究 到着 帰還 援軍 集結'],
@@ -66,8 +67,21 @@
   };
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const svg = name => '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + (ICONS[name] || ICONS.menu) + '"/></svg>';
+  // The same labels and keyword descriptions are searched on every keystroke.
+  // Cache by their actual text, rather than mutable route/role state, so renamed
+  // or newly available controls are still searchable on the very next read.
+  const normalizedText = new Map(), NORMALIZED_TEXT_LIMIT = 256;
   function normalizeQuery(value) {
-    return String(value ?? '').normalize('NFKC').toLocaleLowerCase('ja').replace(/[\u30a1-\u30f6]/g, char => String.fromCharCode(char.charCodeAt(0) - 0x60)).trim();
+    const text = String(value ?? '');
+    if (normalizedText.has(text)) return normalizedText.get(text);
+    const normalized = text.normalize('NFKC').toLocaleLowerCase('ja').replace(/[\u30a1-\u30f6]/g, char => String.fromCharCode(char.charCodeAt(0) - 0x60)).trim();
+    // Bound both entry count and individual strings; no lifetime history of
+    // player-entered searches or large external labels is retained.
+    if (text.length <= 1024) {
+      if (normalizedText.size >= NORMALIZED_TEXT_LIMIT) normalizedText.delete(normalizedText.keys().next().value);
+      normalizedText.set(text, normalized);
+    }
+    return normalized;
   }
   function filterEntries(entries, query) {
     const normalized = normalizeQuery(query), terms = normalized.split(/\s+/).filter(Boolean);
@@ -639,6 +653,11 @@
     listen(doc, 'click', event => {
       const source = event.target.closest?.('button');
       if (!source || source.disabled) return;
+      // Training, shopping, map controls and the rest of the game are not menu
+      // destinations. A document-wide handler must not scan every route for
+      // each of those clicks. Duplicated shortcuts already delegate to their
+      // canonical source through activate(), which records the accepted route.
+      if (!nav.contains(source) && !(source.parentElement === bottom && hasClass(source, 'nav-item')) && !hasClass(source, 'social-launcher')) return;
       const entry = collect().find(row => row.source === source);
       if (entry && (!entry.key.startsWith('view:') || doc.getElementById('main')?.getAttribute('data-view') === entry.key.slice(5))) remember(entry.key);
     });
@@ -647,10 +666,18 @@
     nav.parentElement.insertBefore(trigger, nav); nav.parentElement.insertBefore(favoritesRail, nav); bottom.appendChild(dock); doc.body.appendChild(dialog);
     initialized = true; refresh(); root.classList.add('sengoku-navigation-ready');
     if (win.MutationObserver) {
-      const navigationObserver = new win.MutationObserver(schedule);
-      navigationObserver.observe(nav, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-current', 'disabled', 'hidden'] }); observers.push(navigationObserver);
-      const bodyObserver = new win.MutationObserver(schedule);
-      bodyObserver.observe(doc.body, { attributes: true, attributeFilter: ['class'] }); observers.push(bodyObserver);
+      const changedSource = records => records.some(record => {
+        // Counts and event status badges are not part of the route label.
+        // Their live text/hidden updates cannot change search or quick actions.
+        if (record.target.closest?.('.nav-count')) return false;
+        if (record.type === 'attributes' && record.oldValue !== undefined && record.oldValue === record.target.getAttribute(record.attributeName)) return false;
+        return true;
+      });
+      const navigationObserver = new win.MutationObserver(records => { if (changedSource(records)) schedule(); });
+      navigationObserver.observe(nav, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'aria-current', 'disabled', 'hidden'] }); observers.push(navigationObserver);
+      const bodyState = value => String(value || '').split(/\s+/).filter(name => name === 'at-title' || name === 'is-loading').sort().join(' ');
+      const bodyObserver = new win.MutationObserver(records => { if (records.some(record => record.oldValue === undefined || bodyState(record.oldValue) !== bodyState(doc.body.getAttribute('class')))) schedule(); });
+      bodyObserver.observe(doc.body, { attributes: true, attributeOldValue: true, attributeFilter: ['class'] }); observers.push(bodyObserver);
       const utilityObserver = new win.MutationObserver(schedule);
       utilityObserver.observe(bottom, { childList: true }); observers.push(utilityObserver);
     }

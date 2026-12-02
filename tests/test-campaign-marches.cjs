@@ -45,7 +45,7 @@ function fixture({rows = [march()], identity = {id:'me'}, clock = {elapsedMs:100
     document:doc, console, Promise, currentView:'map', startPending:false,
     worldMapController:null, worldMapElement:null, worldMapMarchUnsubscribe:null, worldMapMarchGeneration:0,
     selectedCastle:'kiyosu', mapRegion:'all', staffBaseId:'kyoto_gosho',
-    courtController:null, fieldController:null, roamingController:null, covertController:null,
+    courtController:null, fieldController:null, heroController:null, roamingController:null, covertController:null,
     data:{castles:Object.keys(state.castles).map(id => ({id, name:Travel.coordinates[id].name}))},
     state:() => state, $:selector => doc.querySelector(selector),
     game:{attackTargets:() => [{id:'odawara'}]},
@@ -86,7 +86,7 @@ function fixture({rows = [march()], identity = {id:'me'}, clock = {elapsedMs:100
     }
   };
   vm.createContext(scope);
-  vm.runInContext(['destroyWorldMap', 'subscribeWorldMapMarches', 'syncWorldMap', 'render'].map(sourceFunction).join('\n'), scope);
+  vm.runInContext(['destroyHeroRoom', 'destroyWorldMap', 'subscribeWorldMapMarches', 'syncWorldMap', 'render'].map(sourceFunction).join('\n'), scope);
   return {
     scope, host, state, calls, maps, subscriptions, toasts,
     map:() => maps.at(-1), frame:() => maps.at(-1)?.frame,

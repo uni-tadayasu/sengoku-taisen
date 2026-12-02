@@ -1,0 +1,91 @@
+'use strict';
+const assert=require('node:assert/strict');
+const renderer=require('../hero-renderer.js');
+
+const model={hero:{name:'育成武将',palette:'crimson',face:2,equipment:{weapon:'kusanagi'}},role:'samurai'};
+const low=renderer.buildGeometry(model,'low'),ultra=renderer.buildGeometry(model,'ultra');
+assert(ultra.triangles>600000,'Maximum quality builds a real high subdivision character mesh.');
+assert(low.triangles/ultra.triangles<.1,'Phone detail uses less than a tenth of maximum triangle work.');
+assert(ultra.bytes<28*1024*1024,'The high detail mesh remains within its GPU allocation budget.');
+for(const geometry of [low,ultra])for(const chunk of geometry.chunks){
+  const vertexCount=chunk.vertices.length/12;
+  assert(vertexCount<=60000,'Every draw batch fits portable 16-bit indices.');
+  assert.equal(chunk.indices.length%3,0);
+  for(const value of chunk.indices)assert(value<vertexCount,'Every triangle references an existing vertex.');
+  for(let i=0;i<chunk.vertices.length;i+=12){
+    for(let j=0;j<12;j++)assert(Number.isFinite(chunk.vertices[i+j]),'GPU attributes must be finite.');
+    assert(Math.abs(Math.hypot(...chunk.vertices.slice(i+3,i+6))-1)<.00001,'Lighting normals are unit length.');
+  }
+}
+const noble=renderer.buildGeometry({role:'joko',hero:{palette:'ivory'}},'low'),priest=renderer.buildGeometry({role:'hoo'},'low');
+assert.notEqual(noble.triangles,low.triangles,'Noble clothes are a distinct real mesh.');
+assert.notEqual(noble.triangles,priest.triangles,'The retired emperor and cloistered emperor have distinct ceremonial features.');
+assert.equal(renderer.buildGeometry({hero:{role:'joko'}},'low').role,'samurai','Appearance role comes from the authenticated caller, not save data.');
+assert.equal(renderer.resolveQuality('auto',{width:390,navigator:{hardwareConcurrency:8}}),'low');
+assert.equal(renderer.resolveQuality('auto',{width:1440,navigator:{hardwareConcurrency:8,deviceMemory:8}}),'high');
+assert.equal(renderer.resolveQuality('auto',{width:1440,navigator:{connection:{saveData:true}}}),'low');
+assert.equal(renderer.resolveQuality('ultra',{width:390}),'ultra','An explicit maximum selection remains available.');
+
+const a=renderer.illustration({role:'joko',hero:{name:'<img onerror=alert(1)>'}}),b=renderer.illustration({role:'hoo'});
+assert(a.startsWith('<svg'));assert(a.endsWith('</svg>'));assert(!a.includes('onerror'));
+assert.notEqual(a.match(/id="([^"]+)"/)[1],b.match(/id="([^"]+)"/)[1],'Multiple field miniatures cannot alias each other’s gradients.');
+assert(renderer.fallbackMarkup({hero:{name:'<script>'}}).includes('&lt;script&gt;'));
+
+// Verify GPU ownership and scheduling with a browser contract stub. These are
+// the failure modes that otherwise leak work across modal opens and tab hides.
+const original={};for(const key of ['document','requestAnimationFrame','cancelAnimationFrame','CustomEvent','ResizeObserver','IntersectionObserver','matchMedia'])original[key]=global[key];
+let pending=new Map(),nextFrame=0,deletedBuffers=0,createdBuffers=0,draws=0,intersection;
+class Node {
+  constructor(){this.listeners={};this.style={};this.children=[];this.attributes={};this.width=0;this.height=0;}
+  addEventListener(name,fn){(this.listeners[name]||=[]).push(fn);}
+  removeEventListener(name,fn){this.listeners[name]=(this.listeners[name]||[]).filter(f=>f!==fn);}
+  dispatchEvent(event){for(const fn of this.listeners[event.type]||[])fn(event);}
+  setAttribute(name,value){this.attributes[name]=String(value);}
+  getAttribute(name){return this.attributes[name]??null;}
+  removeAttribute(name){delete this.attributes[name];}
+  appendChild(node){this.children.push(node);node.parent=this;}
+  querySelector(){return null;}
+  remove(){if(this.parent)this.parent.children=this.parent.children.filter(child=>child!==this);}
+  getBoundingClientRect(){return{width:360,height:460};}
+  getContext(){return gl;}
+}
+const gl=new Proxy({
+  createShader:()=>({}),createProgram:()=>({}),getShaderParameter:()=>true,getProgramParameter:()=>true,
+  getAttribLocation:(_program,name)=>['aPosition','aNormal','aColor','aMaterial'].indexOf(name),getUniformLocation:()=>({}),
+  createBuffer:()=>{createdBuffers++;return{};},deleteBuffer:()=>{deletedBuffers++;},drawElements:()=>{draws++;},getExtension:()=>null
+},{get:(object,key)=>key in object?object[key]:/^[A-Z_]+$/.test(String(key))?1:()=>{}});
+try{
+  const doc=new Node();doc.hidden=false;doc.createElement=()=>new Node();global.document=doc;
+  global.requestAnimationFrame=fn=>{const id=++nextFrame;pending.set(id,fn);return id;};global.cancelAnimationFrame=id=>pending.delete(id);
+  global.CustomEvent=class{constructor(type,options){this.type=type;this.detail=options?.detail;}};
+  global.ResizeObserver=class{observe(){}disconnect(){this.disconnected=true;}};
+  global.IntersectionObserver=class{constructor(cb){intersection=cb;}observe(){}disconnect(){}};
+  global.matchMedia=()=>Object.assign(new Node(),{matches:false});
+  const host=new Node(),view=renderer.mount(host,{...model,quality:'low',motion:false});
+  assert.equal(view.stats().mode,'webgl');assert.equal(pending.size,1);
+  const flush=()=>{const list=[...pending.values()];pending.clear();for(const fn of list)fn(100);};flush();
+  assert(draws>0);assert.equal(pending.size,0,'A resting character has no continuous render loop.');
+  const before=createdBuffers;view.update({hero:{...model.hero,name:'新しい名'}});assert.equal(createdBuffers,before,'Renaming does not rebuild mesh buffers.');
+  view.update({hero:{...model.hero,palette:'jade'}});assert(createdBuffers>before,'An updated hero palette rebuilds the visible materials.');
+  doc.hidden=true;doc.dispatchEvent({type:'visibilitychange'});assert.equal(pending.size,0,'Hidden tabs cancel queued frames.');
+  doc.hidden=false;doc.dispatchEvent({type:'visibilitychange'});assert.equal(pending.size,1);
+  intersection([{isIntersecting:false}]);assert.equal(pending.size,0,'Offscreen stages cancel queued frames.');
+  intersection([{isIntersecting:true}]);assert.equal(pending.size,1);
+  view.dispose();assert.equal(pending.size,0);assert.equal(deletedBuffers,createdBuffers);assert.equal(host.children.length,0);
+  view.dispose();assert.equal(deletedBuffers,createdBuffers,'Repeated disposal is safe.');
+  class FallbackNode extends Node{
+    constructor(tag){super();this.tag=tag;this.context=null;}
+    getContext(){return this.context;}
+    set innerHTML(value){if(value.includes('hero-renderer-fallback')){const wrapper=new FallbackNode('div');wrapper.className='hero-renderer-fallback';wrapper.appendChild(new FallbackNode('svg'));wrapper.appendChild(new FallbackNode('p'));this.appendChild(wrapper);}}
+    get firstElementChild(){return this.children[0]||null;}
+    querySelector(selector){for(const child of this.children){if(selector==='.'+child.className||selector===child.tag)return child;const nested=child.querySelector?.(selector);if(nested)return nested;}return null;}
+  }
+  doc.createElement=tag=>new FallbackNode(tag);const fallbackHost=new FallbackNode('div'),fallback=renderer.mount(fallbackHost,{hero:model.hero,role:'hoo',quality:'low'}),canvas=fallbackHost.children[0];
+  assert.equal(fallback.stats().mode,'illustration');assert.equal(fallback.stats().error,'webgl-unavailable');assert.equal(fallbackHost.getAttribute('data-hero-renderer-fallback'),'webgl-unavailable');
+  assert.equal(canvas.hidden,true);assert.equal(canvas.style.display,'none','The inline display style must not leave a hidden WebGL canvas above the fallback.');assert(fallbackHost.querySelector('.hero-renderer-fallback'));
+  fallback.update({hero:{...model.hero,palette:'ivory'}});assert.equal(fallbackHost.children.length,2,'Only one visible fallback is retained across appearance updates.');
+  canvas.context=gl;canvas.dispatchEvent({type:'webglcontextrestored'});assert.equal(fallback.stats().mode,'webgl');assert.equal(fallback.stats().error,null);assert.equal(fallbackHost.getAttribute('data-hero-renderer-fallback'),null);assert.equal(canvas.hidden,false);assert.equal(canvas.style.display,'block');assert.equal(fallbackHost.querySelector('.hero-renderer-fallback'),null);
+  canvas.dispatchEvent({type:'webglcontextlost',preventDefault(){}});assert.equal(fallback.stats().mode,'illustration');assert.equal(fallback.stats().error,'webgl-context-lost');assert.equal(canvas.style.display,'none');assert(fallbackHost.querySelector('.hero-renderer-fallback'));
+  fallback.dispose();assert.equal(fallbackHost.children.length,0);assert.equal(pending.size,0);
+}finally{for(const [key,value]of Object.entries(original))if(value===undefined)delete global[key];else global[key]=value;}
+console.log('hero-renderer: high detail meshes, mobile budget, safe illustrations and GPU lifecycle passed');

@@ -1,0 +1,111 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const {setup}=require('./helpers/dom-model.cjs');
+const stable=require('../stable-dom.js'),Hero=require('../hero-model.js'),HeroMap=require('../hero-map.js');
+const source=fs.readFileSync(require.resolve('../hero-ui.js'),'utf8'),tests=[];
+const test=(name,run)=>tests.push([name,run]);
+async function settle(){for(let i=0;i<8;i++)await Promise.resolve();}
+function fixture({created=true,role='samurai',mutate,mode='webgl'}={}){
+  const {doc,host}=setup(),events=new Map(),timers=new Map(),frames=new Map();let seq=0,writable=true;
+  doc.hidden=false;doc.addEventListener=(type,fn)=>{if(!events.has(type))events.set(type,new Set());events.get(type).add(fn);};doc.removeEventListener=(type,fn)=>events.get(type)?.delete(fn);
+  const hero=created?Hero.create({name:'天翔',palette:role==='joko'?'ivory':'crimson',face:2},role).hero:null;
+  const state={turn:0,realtime:{elapsed:0},resources:{gold:1000000,rice:1000000,wood:1000000,stone:1000000},castles:{edo:{},kiyosu:{}},hero};
+  const castles=[{id:'edo',name:'江戸城',province:'武蔵'},{id:'kiyosu',name:'清洲城',province:'尾張'}];
+  const calls={status:0,patrol:0,mount:0,update:0,dispose:0,thumbnail:0,mutations:[],models:[],qualities:[],navigation:[],remembered:[]};
+  let quality='high';
+  const renderInfo=()=>({mode,quality,triangles:mode==='webgl'?43210:43210});
+  const options={
+    getStatus(){calls.status++;return Hero.status(state.hero,state,role,castles);},
+    getDeployment(){calls.patrol++;return Hero.deploymentView(state.hero,state,castles,role);},
+    getCastles:()=>castles,getSelectedCastle:surface=>surface==='field'?'kiyosu':'edo',canMutate:()=>writable,
+    mutate(action,payload){calls.mutations.push({action,payload});return mutate?mutate(action,payload,state):Promise.resolve({ok:true,message:'反映しました。'});},
+    navigate:(surface,id)=>calls.navigation.push({surface,id})
+  };
+  class FormDataFixture{
+    constructor(form){this.values=new Map();for(const node of form.querySelectorAll('input,select,textarea')){const name=node.getAttribute('name');if(!name||node.disabled||node.getAttribute('type')==='radio'&&!node.checked||node.getAttribute('type')==='checkbox'&&!node.checked)continue;this.values.set(name,node.value);}}
+    get(name){return this.values.get(name)??null;}
+  }
+  const win={document:doc,SengokuStableDOM:stable,SengokuHero:Hero,SengokuHeroMap:{...HeroMap,rememberThumbnail(summary,url){calls.remembered.push({summary,url});HeroMap.rememberThumbnail(summary,url);}},localStorage:{getItem:()=>null,setItem(){}},
+    requestAnimationFrame(fn){frames.set(++seq,fn);return seq;},cancelAnimationFrame:id=>frames.delete(id),setTimeout(fn,ms){timers.set(++seq,{fn,ms});return seq;},clearTimeout:id=>timers.delete(id),
+    SengokuHeroRenderer:{mount(container,model){calls.mount++;calls.models.push(model);model.onStats?.(renderInfo());return{update(next){calls.update++;calls.models.push(next);},setQuality(value){quality=value==='auto'?'high':value;calls.qualities.push(value);model.onStats?.(renderInfo());},resetView(){},stats:renderInfo,thumbnail(){calls.thumbnail++;return 'data:image/webp;base64,dGVzdA==';},dispose(){calls.dispose++;}};}}
+  };
+  vm.runInNewContext(source,{window:win,FormData:FormDataFixture,console});
+  const ui=win.SengokuHeroUI.mount(host,options);
+  function event(node,type,extra={}){return node.dispatchEvent({type,target:node,...extra});}
+  function click(selector){const node=host.querySelector(selector);assert(node,selector);event(node,'click');return node;}
+  function frame(){const pending=[...frames.values()];frames.clear();for(const fn of pending)fn();}
+  function timer(){const [id,row]=timers.entries().next().value||[];if(row){timers.delete(id);row.fn();}}
+  function visibility(hidden){doc.hidden=hidden;for(const fn of events.get('visibilitychange')||[])fn();}
+  return{ui,doc,host,state,calls,options,win,click,event,frame,timer,timers,frames,visibility,setWritable(value){writable=value;ui.update({});},get:selector=>host.querySelector(selector)};
+}
+
+test('an authenticated emperor preview receives Kusanagi and records a WebP miniature once',()=>{
+  const f=fixture({role:'joko'});assert.equal(f.calls.mount,1);
+  const preview=f.calls.models[0];assert.equal(preview.role,'joko');assert.equal(preview.equipment.weapon.id,'kusanagi');assert.equal(Object.keys(preview.equipment).length,5);
+  assert.match(f.get('[data-hero-render-info]').textContent,/43,210ポリゴン.*自動（高精細）.*WebGL/);
+  f.frame();assert.equal(f.calls.thumbnail,1);assert.equal(f.calls.remembered[0].summary.equipment.weapon,'kusanagi');assert.equal(f.calls.remembered[0].summary.upgrades.weapon,0);
+  f.ui.update({});f.frame();assert.equal(f.calls.thumbnail,1);assert.equal(f.calls.update,0);
+  f.ui.dispose();f.ui.dispose();assert.equal(f.calls.dispose,1);assert.equal(f.frames.size,0);assert.equal(f.timers.size,0);
+});
+
+test('context-loss illustrations are labeled accurately even if old triangle metadata remains',()=>{
+  const f=fixture({mode:'illustration'});assert.match(f.get('[data-hero-render-info]').textContent,/軽量イラスト/);assert.doesNotMatch(f.get('[data-hero-render-info]').textContent,/WebGL/);
+  const quality=f.get('[data-hero-quality]');quality.value='ultra';f.event(quality,'change');assert.deepEqual(f.calls.qualities,['ultra']);f.ui.dispose();
+});
+
+test('pending actions run once, keep save state visible, and unlock after completion',async()=>{
+  let complete;const f=fixture({mutate:()=>new Promise(resolve=>{complete=resolve;})});
+  const train=f.click('[data-hero-action="train"]');f.event(train,'click');
+  assert.equal(f.calls.mutations.length,1);assert.equal(f.host.getAttribute('aria-busy'),'true');assert(f.get('[data-hero-action="train"]').disabled);
+  f.state.hero.training++;f.state.hero.revision++;complete({ok:true,message:'鍛錬しました。'});await settle();
+  assert.equal(f.host.hasAttribute('aria-busy'),false);assert.equal(f.get('[data-hero-action="train"]').disabled,false);assert.match(f.get('[data-hero-feedback]').textContent,/鍛錬しました/);
+  f.setWritable(false);f.event(train,'click');assert.equal(f.calls.mutations.length,1);f.ui.dispose();
+});
+
+test('leaving during a pending mutation does not redraw or recreate a renderer',async()=>{
+  let complete;const f=fixture({mutate:()=>new Promise(resolve=>{complete=resolve;})});f.click('[data-hero-action="train"]');
+  f.ui.dispose();const models=f.calls.models.length;complete({ok:true});await settle();
+  assert.equal(f.calls.dispose,1);assert.equal(f.calls.models.length,models);assert.equal(f.frames.size,0);assert.equal(f.timers.size,0);
+});
+
+test('a rename draft and caret survive background affordability changes and a failed request',async()=>{
+  const f=fixture({mutate:async()=>({ok:false,message:'保存を確認してください。'})});
+  const input=f.get('#hero-rename');input.value='新しい分身';input.focus();input.setSelectionRange(2,4);f.event(input,'input');
+  f.state.resources.gold=0;f.ui.update({});assert.equal(f.get('#hero-rename'),input);assert.equal(input.value,'新しい分身');assert.equal(f.doc.activeElement,input);assert.equal(input.selectionStart,2);assert.equal(input.selectionEnd,4);
+  f.event(f.get('[data-hero-rename]'),'submit');await settle();assert.equal(f.calls.mutations[0].payload.name,'新しい分身');assert.equal(f.get('#hero-rename').value,'新しい分身');assert.match(f.get('[data-hero-feedback]').textContent,/保存を確認/);f.ui.dispose();
+});
+
+test('Japanese search composition keeps its native input and then filters all 48 items',()=>{
+  const f=fixture();f.click('[data-hero-action="tab"][data-tab="shop"]');
+  assert.equal(f.host.querySelectorAll('.hero-shop-item').length,48);
+  const input=f.get('[data-hero-search]');input.focus();f.event(input,'compositionstart');input.value='武';f.event(input,'input',{isComposing:true});
+  f.state.resources.gold=0;f.ui.update({});assert.equal(f.get('[data-hero-search]'),input);assert.equal(f.doc.activeElement,input);assert.equal(f.host.querySelectorAll('.hero-shop-item').length,48);
+  input.value='武器';f.event(input,'compositionend');assert.equal(f.get('[data-hero-search]'),input);assert.equal(input.value,'武器');assert.equal(f.doc.activeElement,input);assert.equal(f.host.querySelectorAll('.hero-shop-item').length,16);f.ui.dispose();
+});
+
+test('idle characters schedule no polling and patrol ticks avoid rebuilding shop quotes and cards',()=>{
+  const f=fixture();f.frame();assert.equal(f.timers.size,0);
+  f.click('[data-hero-action="tab"][data-tab="shop"]');
+  f.state.hero.deployment={surface:'field',castleId:'edo',startedElapsedMs:0};f.state.hero.revision++;f.ui.update({});
+  const cards=f.host.querySelectorAll('.hero-shop-item'),first=cards[0];f.calls.status=0;f.calls.patrol=0;
+  for(let i=0;i<20;i++){f.state.realtime.elapsed+=2;f.timer();}
+  assert.equal(f.calls.status,0,'Patrol updates use their small projection, not the 48-item shop model');assert.equal(f.calls.patrol,20);assert.equal(f.host.querySelectorAll('.hero-shop-item')[0],first);assert.equal(f.calls.update,0);
+  f.visibility(true);assert.equal(f.timers.size,0);f.visibility(false);assert.equal(f.timers.size,1);
+  f.state.realtime.elapsed=600;f.timer();assert.equal(f.timers.size,0,'Capped patrol rewards do not require further polling');f.ui.dispose();
+});
+
+test('the selected sortie destination survives background updates and is submitted once',async()=>{
+  const f=fixture();f.click('[data-hero-action="tab"][data-tab="sortie"]');
+  const target=f.get('#hero-destination');target.value='kiyosu';f.event(target,'change');
+  const surface=f.get('input[name="surface"][value="field"]');for(const input of f.host.querySelectorAll('input[name="surface"]'))input.checked=input===surface;f.event(surface,'change');
+  f.state.resources.gold=0;f.ui.update({});assert.equal(f.get('#hero-destination'),target);assert.equal(target.value,'kiyosu');
+  f.event(f.get('[data-hero-sortie]'),'submit');await settle();assert.equal(f.calls.mutations.length,1);assert.equal(f.calls.mutations[0].action,'deploy');assert.deepEqual({...f.calls.mutations[0].payload},{surface:'field',castleId:'kiyosu'});f.ui.dispose();
+});
+
+test('creation uses native form values, escapes display names and never submits during IME input',async()=>{
+  const f=fixture({created:false});const name=f.get('#hero-name');name.value='天翔 <朱雀>';f.event(name,'input');assert.equal(f.get('[data-hero-stage-name]').querySelector('script'),null);
+  f.event(name,'compositionstart');f.event(f.get('[data-hero-create]'),'submit');assert.equal(f.calls.mutations.length,0);
+  f.event(name,'compositionend');f.event(f.get('[data-hero-create]'),'submit');await settle();assert.equal(f.calls.mutations.length,1);assert.equal(f.calls.mutations[0].action,'create');assert.equal(f.calls.mutations[0].payload.name,'天翔 <朱雀>');f.ui.dispose();
+});
+
+(async()=>{let failed=0;for(const[name,run]of tests){try{await run();console.log('PASS '+name);}catch(error){failed++;console.error('FAIL '+name+'\n'+error.stack);}}console.log(`${tests.length-failed}/${tests.length} hero UI groups passed`);if(failed)process.exitCode=1;})().catch(error=>{console.error(error);process.exitCode=1;});
