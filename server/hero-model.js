@@ -4,7 +4,7 @@
   const slots=Object.freeze(['weapon','head','upper','lower','feet']);
   const slotLabels=Object.freeze({weapon:'武器',head:'頭',upper:'上半身',lower:'下半身',feet:'足'});
   const palettes=Object.freeze(['crimson','indigo','jade','ivory']);
-  const roleLabels=Object.freeze({samurai:'武将',joko:'上皇',hoo:'法皇'});
+  const roleLabels=Object.freeze({samurai:'武士',court:'公家',joko:'上皇',hoo:'法皇'});
   const MAX_LEVEL=100,MAX_UPGRADE=30,MAX_XP=60*MAX_LEVEL*(MAX_LEVEL-1),MAX_PATROL_SECONDS=600;
   const rarityNames=['初陣','良品','名品','業物','逸品','国宝','神宝','天極'];
   const catalog=[],byId=Object.create(null);
@@ -40,7 +40,14 @@
   const isObject=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
   const number=(value,max=1000000000)=>Number.isSafeInteger(value)&&value>=0&&value<=max;
   const clone=value=>JSON.parse(JSON.stringify(value));
-  function roleFor(role){return role?.isSecondaryOperator===true&&!role?.isAdmin?'joko':role?.isSento===true&&!role?.isAdmin?'hoo':'samurai';}
+  function roleFor(roles,identity=roles){
+    if(roles?.isSecondaryOperator===true&&!roles.isAdmin)return 'joko';
+    if(roles?.isSento===true&&!roles.isAdmin)return 'hoo';
+    const lineage=identity?.courtLineage?.class;
+    if(roles?.isStaff===true&&!roles.isAdmin||identity?.isCourtNoble===true||identity?.courtMember===true||lineage==='kuge'||lineage==='imperial')return 'court';
+    return 'samurai';
+  }
+  function modelKind(role){return ['court','joko','hoo'].includes(role)?'court':'samurai';}
   function cleanName(value){if(typeof value!=='string')return null;const name=value.trim().normalize('NFC');return name&&Array.from(name).length<=24&&!/[\u0000-\u001f\u007f<>]/u.test(name)?name:null;}
   function elapsed(state){return Math.max(0,Math.round((state?.turn||0)*60000+(state?.realtime?.elapsed||0)*1000));}
   function getItem(id){return typeof id==='string'?byId[id]||null:null;}
@@ -69,8 +76,8 @@
   }
   function create(options={},role='samurai'){
     const name=cleanName(options.name),palette=options.palette??(role==='joko'?'ivory':role==='hoo'?'indigo':'crimson'),face=options.face??0;
-    if(!name||!palettes.includes(palette)||!number(face,3))return{ok:false,message:'名前は1〜24文字、装束の色と容貌を選んでください。'};
-    const equipment={weapon:role==='samurai'?'weapon_01':'weapon_02',head:'head_01',upper:'upper_01',lower:'lower_01',feet:'feet_01'},inventory=Object.fromEntries(Object.values(equipment).map(id=>[id,0]));
+    if(!name||!palettes.includes(palette)||!number(face,3))return{ok:false,message:'名前は1〜24文字で入力し、テーマカラーを選んでください。'};
+    const equipment={weapon:role==='joko'||role==='hoo'?'weapon_02':'weapon_01',head:'head_01',upper:'upper_01',lower:'lower_01',feet:'feet_01'},inventory=Object.fromEntries(Object.values(equipment).map(id=>[id,0]));
     // The ordinary practice blade remains available when an imperial title ends.
     inventory.weapon_01=0;
     const hero=applyRole({version:1,name,palette,face,xp:0,bond:0,stamina:100,revision:0,sorties:0,training:0,cared:0,patrolSeconds:0,inventory,equipment,deployment:null},role);
@@ -118,6 +125,6 @@
     if(!hero)return null;const role=typeof roles==='string'?roles:roleFor(roles);let h;try{h=normalize(hero,{state,role});}catch{return null;}
     return{name:h.name,role,palette:h.palette,face:h.face,level:levelInfo(h).level,equipment:{...h.equipment},upgrades:Object.fromEntries(slots.map(slot=>[slot,h.inventory[h.equipment[slot]]])),deployment:h.deployment?{surface:h.deployment.surface,castleId:h.deployment.castleId}:null};
   }
-  const api={catalog,items:catalog,slots,slotLabels,palettes,roleLabels,MAX_LEVEL,MAX_UPGRADE,MAX_XP,MAX_PATROL_SECONDS,getItem,roleFor,cleanName,elapsed,levelInfo,applyRole,normalize,create,stats,trainingQuote,careQuote,buyQuote,upgradeQuote,patrolRate,deploymentView,status,publicSummary};
+  const api={catalog,items:catalog,slots,slotLabels,palettes,roleLabels,MAX_LEVEL,MAX_UPGRADE,MAX_XP,MAX_PATROL_SECONDS,getItem,roleFor,modelKind,cleanName,elapsed,levelInfo,applyRole,normalize,create,stats,trainingQuote,careQuote,buyQuote,upgradeQuote,patrolRate,deploymentView,status,publicSummary};
   root.SengokuHero=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

@@ -27,7 +27,7 @@ function mount(host,options){
     if(!alive||loading)return;loading=true;
     host.setAttribute('aria-busy','true');
     host.innerHTML='<div class="notice" role="status">キャラクター工房を開いています…</div>';
-    Promise.all([asset('hero-css','hero.css'),asset('hero-ui-js','hero-ui.js'),asset('hero-renderer-js','hero-renderer.js')]).then(()=>{
+    Promise.all([asset('hero-css','hero.css'),asset('hero-ui-js','hero-ui.js')]).then(()=>{
       if(alive&&host.isConnected!==false)controller=global.SengokuHeroUI.mount(host,current);
     }).catch(error=>{
       if(!alive||host.isConnected===false)return;host.textContent='';const note=host.ownerDocument.createElement('p');note.className='notice';note.setAttribute('role','alert');note.textContent=error.message;host.appendChild(note);
@@ -37,6 +37,9 @@ function mount(host,options){
   const room={update(next){if(!alive)return;current={...current,...next};controller?.update(current);},dispose(){if(!alive)return;alive=false;controller?.dispose();controller=null;host.removeAttribute('aria-busy');if(mounted.get(host)===room)mounted.delete(host);}};
   mounted.set(host,room);load();return room;
 }
-global.SengokuHeroRoom={mount};
-if(typeof module!=='undefined'&&module.exports)module.exports={mount};
+function loadRenderer(){
+  return asset('hero-renderer-js','hero-renderer.js').then(()=>global.SengokuHeroRenderer);
+}
+global.SengokuHeroRoom={mount,loadRenderer};
+if(typeof module!=='undefined'&&module.exports)module.exports=global.SengokuHeroRoom;
 })(typeof window!=='undefined'?window:globalThis);

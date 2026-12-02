@@ -59,7 +59,7 @@ import {handleShogunate,campaignShogunateStatements,settleShogunateApprovals,rea
 import {applyPalaceControl} from './shogunate-independence.js';
 import {resolvePublicCourtOffices} from './public-court.js';
 import {courtProtectionSql,retainCourtHoldings} from './court-protection.js';
-import {nobleTerritoryCaptureEligible,nobleTerritoryCaptureAuthority} from './field-capture-authority.js';
+import {nobleTerritoryCaptureEligible,nobleTerritoryCaptureAuthority,nobleTerritoryCaptureSql} from './field-capture-authority.js';
 import {resolvePublicCityHonors} from './city-honors.js';
 import {messageRegister} from './message-addressing.js';
 import {handleAlliance,assertGuildJoinAllowed,treasuryGuard,treasuryContributionStatements,prepareRallyAttack,getAllianceDefense,rallyMarchStatements,rallyMarchCancellation,settleAllianceUnits} from './alliance.js';
@@ -72,7 +72,7 @@ import {readMusicBroadcast,handleAdminMusic} from './admin-music.js';
 import {readCloisteredMusic} from './cloistered-music.js';
 import {lordSupportSql,guardLordSupport,ensureResidency,residencySnapshot,residencyDirectory,residencyStart,initialResidencyStatements,residencyTargetGuard,prepareResidencySuccession,prepareResidencyCpuLosses} from './residency.js';
 const API = '/api/v1';
-const API_VERSION = '5.65.0';
+const API_VERSION = '5.70.0';
 const API_FEATURES = Object.freeze({playerCharacters:true,characterEquipment:true,characterSorties:true,secondaryOperator:true,secondaryReward:true,muromachiDono:true,muromachiProductionSharing:true,muromachiRituals:true,muromachiMilitary:true,muromachiMilitaryRanks:true,retiredEmperorCrest:true,independentRetirementSeats:true,trades:true,moderation:true,playerExpulsion:true,permanentPlayerDeletion:true,playerDeletion:true,moderatedNameReuse:true,deputyOperator:true,deputyOperations:true,privateOperationsLabels:true,deputyOfficer:true,kagoshimaProtected:true,premium:true,timedEvents:true,troopTrades:true,roamingBattles:true,roamingDeployment:true,covertDispatch:true,privatePlayerRoles:true,guildIcons:true,court:true,kyotoGosho:true,branches:true,bulkTroopRecall:true,bulkMapTroopRecall:true,branchBattles:true,branchFacilities:true,audioCalls:true,progression:true,armyPresets:true,allianceStrategy:true,sharedConquest:true,newcomerProtection:true,recoveryProtectionRemoved:true,postBattleProtectionRemoved:true,webPush:true,messagePush:true,pushDeviceTest:true,battleAdviser:true,battleCatalog:true,eventBattleRewards:true,shogunate:true,shogunateGovernance:true,attackTravel:true,distanceIndependentAttacks:true,ownedTerritoryMarchOrigins:true,duplicateTargetMarchGuard:true,concurrentMarches:true,maxConcurrentMarches:3,castleResidency:true,retainerCastleStats:true,residencyRelocation:true,maintenanceUpkeep:true,strongholdDurability:true,chatReplies:true,chatMentions:true,covertReturnTravel:true,allianceUnitTravel:true,legacySaveRecovery:true,displayNameVariants:true,courtOffices:true,serverSummons:true,loginRewards:true,paidRerolls:true,supporterChoices:true,premiumGrowthMetrics:true,adminMusicBroadcast:true,rankRiceProduction:true,shogunateApproval:true,imperialSuccession:true,retiredEmperor:true,regency:true,courtEventRoom:true,imperialSuccessionApproval:true,courtEstate:true,fieldTerritories:true,fieldOwnerProjection:true,courtEstateField:true,courtMembership:true,fieldTerritoryAttacks:true,unifiedTerritoryOwners:true,regionalInheritance:true,regionalProtection:true,communityNotifications:true,manualChatRead:true,courtLineage:true,imperialHouse:true,fieldRelease:true,courtNegotiations:true,inseiNegotiations:true,courtNobles:true,imperialSuccessionEligibility:true,cloisteredEmperor:true,imperialRetirementSlots:true,retiredShogunateIndependence:true,sentoGosho:true,sentoFacilityUpgrades:true,sentoUnlimitedFacilities:true,imperialPalaceEnhancements:true,cloisteredReward:true,imperialSelfAccession:true,cloisteredEmperorCrest:true,insei:true,inseiTax:true,inseiOnmyoji:true,courtInterimAbdication:true,provisionalEmperorAI:true,regentMembershipRetention:true,cloisteredEmperorMusic:false,inseiDevelopment:true,inseiWorldRules:true,inseiFreeTextRules:true,inseiPlayerRules:true,sentoKugeDispatch:true,retainedKagoshimaDomestic:true,cloisteredEmperorAppointments:true,riceStockUpkeep:true,retiredReaccessionConsent:true,independentSentoBase:true,nobleTerritoryCapture:true,nobleUnifiedRegionCapture:true,fullArmyFieldAttacks:true});
 const MAX_BODY = 16 * 1024;
 const MAX_SAVE_BODY = 2 * 1024 * 1024;
@@ -2233,7 +2233,8 @@ const FIELD_RULES=Object.freeze({minTroops:300,maxTroops:GameEngine.ASSET_CAP,fu
   tactics:[{id:'balanced',name:'正攻法',food:1,modifier:1,loss:1},{id:'assault',name:'総攻撃',food:1.25,modifier:1.18,loss:1.35},{id:'siege',name:'包囲戦',food:1.65,modifier:.97,loss:.8},{id:'ambush',name:'伏兵',food:1.1,modifier:1.06,loss:.95}]});
 // A new fixed home takes effect when the role changes, even while the stored save retains its former castle.
 const FIELD_FIXED_HOME_SQL="(EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=u.id) OR u.id=(SELECT value FROM settings WHERE key='adminUserId') OR EXISTS(SELECT 1 FROM staff_members sm WHERE sm.user_id=u.id) OR EXISTS(SELECT 1 FROM deputy_operator_state ds WHERE ds.user_id=u.id))";
-const FIELD_SELECT=`SELECT u.id,u.name,u.clan,u.last_seen,json_extract(s.save_json,'$.state.hero') AS hero_json,${courtProtectionSql('u.id')} AS is_court_protected,s.revision,s.lease_expires_at,s.cycle_home,
+const FIELD_SELECT=`SELECT u.id,u.name,u.clan,u.last_seen,json_extract(s.save_json,'$.state.hero') AS hero_json,
+  CASE WHEN json_type(s.save_json,'$.state.hero')='object' THEN ${nobleTerritoryCaptureSql('u.id')} ELSE 0 END AS is_hero_noble,${courtProtectionSql('u.id')} AS is_court_protected,s.revision,s.lease_expires_at,s.cycle_home,
   (SELECT castle_id FROM castle_residents WHERE user_id=u.id) AS household_id,
   (SELECT cs.lord_user_id FROM castle_seats cs JOIN castle_residents m ON m.castle_id=cs.castle_id WHERE m.user_id=u.id) AS household_lord,
   (SELECT cs.lord_epoch FROM castle_seats cs JOIN castle_residents m ON m.castle_id=cs.castle_id WHERE m.user_id=u.id) AS household_epoch,
@@ -2366,10 +2367,11 @@ function fieldPlayerProjection(row,clock){
 function fieldHeroSummary(row,clock){
   if(!row.hero_json)return null;
   try{
-    const raw=JSON.parse(row.hero_json),hero=globalThis.SengokuHero.publicSummary(raw,{isAdmin:!!row.is_admin,isSecondaryOperator:!!row.is_secondary_operator,isSento:!!row.is_sento});
+    const raw=JSON.parse(row.hero_json),hero=globalThis.SengokuHero.publicSummary(raw,{isAdmin:!!row.is_admin,isSecondaryOperator:!!row.is_secondary_operator,isSento:!!row.is_sento,isStaff:!!row.is_staff,isCourtNoble:!!row.is_hero_noble});
     if(!hero||hero.deployment&&!CASTLE_BY_ID[hero.deployment.castleId])return null;
     if(hero.deployment&&Number(row.cycle_index)<Math.floor(clock.elapsedMs/WORLD_CYCLE_MS))hero.deployment=null;
-    return hero;
+    // Older field clients accept only the three original role values.
+    return hero.role==='court'?{...hero,role:'samurai',modelKind:'court'}:hero;
   }catch{return null;}
 }
 function fieldHeroRows(found,clock){return found.flatMap(row=>{const hero=fieldHeroSummary(row,clock);return hero?.deployment?[{playerId:row.id,name:row.name,hero}]:[];});}
@@ -2448,6 +2450,7 @@ const FIELD_DISPLAY_TARGET_SQL=`(${FIELD_PUBLIC_HOME_SQL} OR ${anyInheritedRegio
   AND own.key NOT IN ('edo','kyoto_gosho','kagoshima','sento_gosho','muromachi_dono') AND json_extract(own.value,'$.owner')=json_extract(s.save_json,'$.state.clan'))))`;
 const FIELD_OWNER_SELECT=`/* compact-field-owners */ SELECT u.id,u.name,
   json_extract(s.save_json,'$.state.hero') AS hero_json,
+  CASE WHEN json_type(s.save_json,'$.state.hero')='object' THEN ${nobleTerritoryCaptureSql('u.id')} ELSE 0 END AS is_hero_noble,
   (SELECT version FROM user_avatars WHERE user_id=u.id) AS avatar_version,
   CASE WHEN u.id=(SELECT value FROM settings WHERE key='adminUserId') THEN 1 ELSE 0 END AS is_admin,
   EXISTS(SELECT 1 FROM court_retirement_holders r WHERE r.user_id=u.id AND r.source<>'secondary') AS is_sento,

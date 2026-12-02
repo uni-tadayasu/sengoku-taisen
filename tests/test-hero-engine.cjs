@@ -45,6 +45,26 @@ test('authenticated imperial roles choose nobles and grant Kusanagi once without
  assert(g.setRoleAccess({isSento:true}).ok);assert.equal(g.getHeroStatus().role,'hoo');assert(!Object.hasOwn(g.state.hero.inventory,'kusanagi'));
  const hoo=game({isSento:true});hoo.createHero({name:'雅仁'});assert.equal(hoo.state.hero.equipment.weapon,'weapon_02');assert.equal(hoo.getHeroStatus().role,'hoo');
 });
+test('old characters choose a model from verified court status without rewriting growth or equipment',()=>{
+ const g=game();g.createHero({name:'雪丸',palette:'jade',face:3});g.trainHero();g.upgradeHeroEquipment('head');
+ assert(g.deployHero('field','edo').ok);
+ const old=copy(g.state.hero),ordinarySave=g.exportSave();
+ for(const [role,identity,expected] of [
+   [{},{},'samurai'],[{isStaff:true},{},'court'],[{},{courtMember:true},'court'],
+   [{},{courtLineage:{class:'kuge'}},'court'],[{},{courtLineage:{class:'imperial'}},'court'],
+   [{isSecondaryOperator:true},{courtMember:true},'joko'],[{isSento:true},{courtMember:true},'hoo']
+ ]){
+   assert.equal(H.roleFor(role,identity),expected);
+   assert.equal(H.modelKind(expected),expected==='samurai'?'samurai':'court');
+ }
+ const staff=E.fromSave(ordinarySave,[],{isStaff:true});
+ assert.equal(staff.getHeroStatus().role,'court');
+ assert.equal(H.modelKind(staff.getHeroStatus().role),'court');
+ assert.deepEqual(staff.state.hero,old,'Loading the historical save retains inventory, patrol, XP, face and palette');
+ assert(!Object.hasOwn(staff.state.hero.inventory,'kusanagi'));
+ const returned=E.fromSave(staff.exportSave(),[]);assert.equal(returned.getHeroStatus().role,'samurai');
+ assert.deepEqual(returned.state.hero,old);
+});
 test('status and public summaries are pure and never expose inventory, progression or private role fields',()=>{
  const g=game({isSecondaryOperator:true});g.createHero({name:'後鳥羽院'});const before=copy(g.state);for(let i=0;i<3;i++)g.getHeroStatus();assert.deepEqual(g.state,before);
  const summary=H.publicSummary(g.state.hero,g,g.state);assert.equal(summary.role,'joko');assert.equal(summary.equipment.weapon,'kusanagi');assert.equal(summary.name,'後鳥羽院');

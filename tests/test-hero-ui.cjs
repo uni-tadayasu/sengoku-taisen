@@ -11,9 +11,9 @@ function fixture({created=true,role='samurai',mutate,mode='webgl',lightingPrefer
   const hero=created?Hero.create({name:'天翔',palette:role==='joko'?'ivory':'crimson',face:2},role).hero:null;
   const state={turn:0,realtime:{elapsed:0},resources:{gold:1000000,rice:1000000,wood:1000000,stone:1000000},castles:{edo:{},kiyosu:{}},hero};
   const castles=[{id:'edo',name:'江戸城',province:'武蔵'},{id:'kiyosu',name:'清洲城',province:'尾張'}];
-  const calls={status:0,patrol:0,mount:0,update:0,dispose:0,thumbnail:0,resets:0,mutations:[],models:[],qualities:[],views:[],lights:[],preferences:[],navigation:[],remembered:[]};
+  const calls={status:0,patrol:0,mount:0,update:0,dispose:0,thumbnail:0,resets:0,mutations:[],models:[],qualities:[],views:[],lights:[],preferences:[],navigation:[]};
   let quality='high',view='full',lighting='studio';
-  const renderInfo=()=>({mode,quality,view,lighting,triangles:mode==='webgl'?43210:43210});
+  const renderInfo=()=>({mode,quality,view,lighting,triangles:43210});
   const options={
     getStatus(){calls.status++;return Hero.status(state.hero,state,role,castles);},
     getDeployment(){calls.patrol++;return Hero.deploymentView(state.hero,state,castles,role);},
@@ -25,7 +25,7 @@ function fixture({created=true,role='samurai',mutate,mode='webgl',lightingPrefer
     constructor(form){this.values=new Map();for(const node of form.querySelectorAll('input,select,textarea')){const name=node.getAttribute('name');if(!name||node.disabled||node.getAttribute('type')==='radio'&&!node.checked||node.getAttribute('type')==='checkbox'&&!node.checked)continue;this.values.set(name,node.value);}}
     get(name){return this.values.get(name)??null;}
   }
-  const win={document:doc,SengokuStableDOM:stable,SengokuHero:Hero,SengokuHeroMap:{...HeroMap,rememberThumbnail(summary,url){calls.remembered.push({summary,url});HeroMap.rememberThumbnail(summary,url);}},localStorage:{getItem:key=>key==='sengoku-hero-lighting'?lightingPreference:key==='sengoku-hero-view-mode'?viewPreference:null,setItem(key,value){calls.preferences.push({key,value});}},
+  const win={document:doc,SengokuStableDOM:stable,SengokuHero:Hero,SengokuHeroMap:HeroMap,localStorage:{getItem:key=>key==='sengoku-hero-lighting'?lightingPreference:key==='sengoku-hero-view-mode'?viewPreference:null,setItem(key,value){calls.preferences.push({key,value});}},
     requestAnimationFrame(fn){frames.set(++seq,fn);return seq;},cancelAnimationFrame:id=>frames.delete(id),setTimeout(fn,ms){timers.set(++seq,{fn,ms});return seq;},clearTimeout:id=>timers.delete(id),
     SengokuHeroRenderer:{mount(container,model){calls.mount++;calls.models.push(model);lighting=model.lighting;model.onStats?.(renderInfo());return{update(next){calls.update++;calls.models.push(next);},setQuality(value){quality=value==='auto'?'high':value;calls.qualities.push(value);model.onStats?.(renderInfo());},setView(value){view=value;calls.views.push(value);model.onStats?.(renderInfo());},resetView(){view='full';calls.resets++;model.onStats?.(renderInfo());},setLighting(value){lighting=value;calls.lights.push(value);model.onStats?.(renderInfo());return true;},stats:renderInfo,thumbnail(){calls.thumbnail++;return 'data:image/webp;base64,dGVzdA==';},dispose(){calls.dispose++;}};}}
   };
@@ -36,125 +36,79 @@ function fixture({created=true,role='samurai',mutate,mode='webgl',lightingPrefer
   function frame(){const pending=[...frames.values()];frames.clear();for(const fn of pending)fn();}
   function timer(){const [id,row]=timers.entries().next().value||[];if(row){timers.delete(id);row.fn();}}
   function visibility(hidden){doc.hidden=hidden;for(const fn of events.get('visibilitychange')||[])fn();}
-  return{ui,doc,host,state,calls,options,win,click,event,frame,timer,timers,frames,visibility,setWritable(value){writable=value;ui.update({});},setMode(next){mode=next;calls.models.at(-1).onStats(renderInfo());},get:selector=>host.querySelector(selector)};
+  return{ui,doc,host,state,calls,options,win,click,event,frame,timer,timers,frames,visibility,setWritable(value){writable=value;ui.update({});},setMode(next){mode=next;calls.models.at(-1).onStats(renderInfo());},setRole(value){role=value;ui.update({});},get:selector=>host.querySelector(selector)};
 }
 
-test('an authenticated emperor preview receives Kusanagi and records a WebP miniature once',()=>{
-  const f=fixture({role:'joko'});assert.equal(f.calls.mount,1);
-  const preview=f.calls.models[0];assert.equal(preview.role,'joko');assert.equal(preview.equipment.weapon.id,'kusanagi');assert.equal(Object.keys(preview.equipment).length,5);
-  assert.equal(f.get('[data-hero-role-plate]').getAttribute('src'),'assets/hero-portraits/joko-2.webp');
-  f.event(f.get('[data-hero-role-plate]'),'load');
-  f.frame();assert.equal(f.calls.thumbnail,1,'The canonical equipment thumbnail is captured while viewing artwork');
-  f.click('[data-hero-view="full"]');
-  assert.match(f.get('[data-hero-render-info]').textContent,/43,210ポリゴン.*自動（高精細）.*WebGL/);
-  f.frame();assert.equal(f.calls.thumbnail,1);assert.equal(f.calls.remembered[0].summary.equipment.weapon,'kusanagi');assert.equal(f.calls.remembered[0].summary.upgrades.weapon,0);
-  f.ui.update({});f.frame();assert.equal(f.calls.thumbnail,1);assert.equal(f.calls.update,0);
-  f.ui.dispose();f.ui.dispose();assert.equal(f.calls.dispose,1);assert.equal(f.frames.size,0);assert.equal(f.timers.size,0);
-});
-
-test('context-loss illustrations are labeled accurately even if old triangle metadata remains',()=>{
-  const f=fixture({mode:'illustration'});f.click('[data-hero-view="full"]');assert.match(f.get('[data-hero-render-info]').textContent,/軽量イラスト/);assert.doesNotMatch(f.get('[data-hero-render-info]').textContent,/WebGL/);
-  assert.equal(f.get('[data-hero-view="portrait"]').disabled,true);assert.equal(f.get('[data-hero-view="armor"]').disabled,true);assert.equal(f.get('[data-hero-view="full"]').getAttribute('aria-pressed'),'true');
-  f.click('[data-hero-view="portrait"]');assert.equal(f.calls.views.length,0,'Unavailable close-ups cannot pretend to inspect a flat fallback');
-  const quality=f.get('[data-hero-quality]');assert.equal(quality.disabled,true);quality.value='ultra';f.event(quality,'change');assert.deepEqual(f.calls.qualities,[]);
-  for(const selector of ['[data-hero-action="rotate"]','[data-hero-action="reset-view"]','[data-hero-lighting="warm"]']){assert.equal(f.get(selector).disabled,true);f.click(selector);}
-  assert.equal(f.calls.resets,0);assert.equal(f.calls.lights.length,0);assert.equal(f.calls.update,0);f.ui.dispose();
-});
-
-test('new characters show one selected portrait first and use four small role-specific choice thumbnails',()=>{
-  for(const role of ['samurai','joko','hoo']){
-    const f=fixture({created:false,role});
-    assert.equal(f.get('[data-hero-view]').getAttribute('data-hero-view'),'art');
+test('new and saved characters initially show only their role model poster, including after previous 3D use',()=>{
+  for(const created of [false,true])for(const role of ['samurai','court','joko','hoo']){
+    const f=fixture({created,role,viewPreference:'model'}),kind=role==='samurai'?'samurai':'court';
+    assert.equal(f.calls.mount,0);assert.equal(f.calls.thumbnail,0);assert.equal(f.get('input[name="face"]'),null);
     assert.equal(f.get('[data-hero-view="art"]').getAttribute('aria-pressed'),'true');
-    const thumbs=f.host.querySelectorAll('.hero-face-thumbnail');
-    assert.equal(thumbs.length,4);
-    thumbs.forEach((thumb,index)=>assert.equal(thumb.getAttribute('src'),'assets/hero-portraits/'+role+'-'+index+'-thumb.webp'));
-    f.event(thumbs[3],'error');
-    assert(f.get('.hero-face-sample .hero-miniature'),'A failed thumbnail restores a local appearance sample');
-    let plate=f.get('[data-hero-role-plate]');
-    assert.equal(plate.getAttribute('src'),'assets/hero-portraits/'+role+'-0.webp');
-    assert.equal(plate.hidden,true,'Keep the model visible until the painting loads');
-    const old=plate;
-    f.event(f.get('input[name="face"][value="3"]'),'change');
-    plate=f.get('[data-hero-role-plate]');
-    assert.equal(plate.getAttribute('src'),'assets/hero-portraits/'+role+'-3.webp');
-    f.event(old,'load');f.event(old,'error');
-    assert.equal(plate.hidden,true,'Detached artwork never wins against the current request');
-    f.event(plate,'load');
-    assert.equal(plate.hidden,false);
-    assert.equal(f.get('[data-hero-model]').getAttribute('aria-hidden'),'true');
-    assert.match(plate.getAttribute('alt'),/静謐/);
-    assert.match(f.get('[data-hero-stage-name]').textContent,/静謐の人物画/);
-    f.event(f.get('input[name="palette"][value="jade"]'),'change');
-    assert.equal(plate.hidden,true);
-    assert.equal(f.calls.models.at(-1).palette,'jade');
-    assert.equal(f.calls.models.at(-1).hero.face,3);
-    assert.match(f.get('[data-hero-stage-name]').textContent,/翡翠の装束/);
-    assert.equal(f.calls.mutations.length,0);
-    f.ui.dispose();
+    const plate=f.get('[data-hero-role-plate]');assert.equal(plate.getAttribute('src'),'assets/heroes/models/'+kind+'.webp');
+    f.event(plate,'load');assert.equal(plate.hidden,false);
+    f.click('[data-hero-view="full"]');assert.equal(f.calls.mount,1);assert.equal(f.calls.models[0].role,role);
+    assert.equal(f.calls.models[0].modelKind,kind);assert.match(f.get('[data-hero-render-info]').textContent,/43,210ポリゴン/);
+    f.ui.update({});f.frame();assert.equal(f.calls.mount,1);assert.equal(f.calls.thumbnail,0);
+    f.click('[data-hero-view="art"]');assert.equal(f.calls.dispose,1);assert.equal(plate.hidden,false);
+    f.ui.dispose();assert.equal(f.calls.dispose,1);assert.equal(f.frames.size,0);
   }
 });
 
-test('paintings survive context changes, retry failed downloads, and stop automatic rotation',()=>{
-  const f=fixture({role:'joko',viewPreference:'model'}),state=JSON.stringify(f.state.hero);
-  assert.equal(f.get('[data-hero-role-plate]').hasAttribute('src'),false);
-  f.click('[data-hero-action="rotate"]');
-  assert.equal(f.calls.models.at(-1).motion,true);
-  f.click('[data-hero-view="art"]');
-  assert.equal(f.calls.models.at(-1).motion,false);
-  let plate=f.get('[data-hero-role-plate]');
-  assert.equal(plate.getAttribute('src'),'assets/hero-portraits/joko-2.webp');
-  f.event(plate,'load');f.setMode('illustration');f.setMode('webgl');
-  assert.equal(plate.hidden,false);
-  assert.equal(f.get('[data-hero-view="art"]').getAttribute('aria-pressed'),'true');
-  assert.equal(f.get('[data-hero-lighting="warm"]').disabled,true);
-  f.click('[data-hero-view="armor"]');
-  assert.equal(plate.hidden,true);assert.equal(f.get('[data-hero-action="rotate"]').disabled,false);
-  assert.deepEqual(f.calls.views,['armor']);
-  assert.equal(f.calls.models.at(-1).equipment.weapon.id,'kusanagi');
-  assert.equal(JSON.stringify(f.state.hero),state);assert.equal(f.calls.mutations.length,0);f.ui.dispose();
-
-  const g=fixture({mode:'illustration'});
-  plate=g.get('[data-hero-role-plate]');g.event(plate,'error');
-  assert.equal(plate.hidden,true);
-  assert.equal(g.get('[data-hero-view="full"]').getAttribute('aria-pressed'),'true');
-  assert.match(g.get('[data-hero-render-info]').textContent,/再試行/);
-  g.frame();g.ui.update({});g.frame();
-  assert.equal(g.get('[data-hero-role-plate]'),plate,'A failed image is retried only by request');
-  g.click('[data-hero-view="art"]');
-  const retry=g.get('[data-hero-role-plate]');assert.notEqual(plate,retry);
-  g.event(retry,'load');assert.equal(retry.hidden,false);assert.equal(g.calls.thumbnail,0);g.ui.dispose();
+test('changing a verified role updates a mounted model and poster with no change to the character save',()=>{
+  const f=fixture(),old=f.get('[data-hero-role-plate]'),save=JSON.stringify(f.state.hero);
+  f.click('[data-hero-view="full"]');f.setRole('court');
+  const current=f.get('[data-hero-role-plate]');assert.notEqual(old,current);
+  assert.equal(current.getAttribute('src'),'assets/heroes/models/court.webp');
+  assert.equal(f.calls.mount,1);assert.equal(f.calls.models.at(-1).modelKind,'court');
+  f.click('[data-hero-view="art"]');f.event(old,'load');f.event(old,'error');assert.equal(current.hidden,true);
+  f.event(current,'load');assert.equal(current.hidden,false);
+  assert.equal(JSON.stringify(f.state.hero),save);assert.equal(f.calls.mutations.length,0);f.ui.dispose();
 });
 
-test('only explicit inspection choices persist locally and remain selected through context recovery',()=>{
-  const f=fixture();f.setMode('illustration');
-  const plate=f.get('[data-hero-role-plate]');f.event(plate,'load');f.setMode('webgl');
-  assert.equal(plate.hidden,false);assert.equal(f.calls.preferences.length,0);
-  f.click('[data-hero-view="full"]');
-  assert.equal(plate.hidden,true);
-  assert.equal(f.get('[data-hero-quality]').disabled,false);
-  assert.deepEqual(f.calls.preferences.at(-1),{key:'sengoku-hero-view-mode',value:'model'});
-  f.click('[data-hero-view="art"]');
-  assert.deepEqual(f.calls.preferences.at(-1),{key:'sengoku-hero-view-mode',value:'art'});f.ui.dispose();
+test('model failure shows the poster and disables 3D-only controls until an explicit retry',()=>{
+  const f=fixture({mode:'illustration'}),plate=f.get('[data-hero-role-plate]');
+  f.event(plate,'load');f.click('[data-hero-view="full"]');assert.equal(plate.hidden,false);
+  assert.match(f.get('[data-hero-render-info]').textContent,/再試行/);
+  for(const selector of ['[data-hero-view="portrait"]','[data-hero-view="armor"]','[data-hero-action="rotate"]','[data-hero-action="reset-view"]','[data-hero-lighting="warm"]']){
+    assert.equal(f.get(selector).disabled,true);f.click(selector);
+  }
+  const quality=f.get('[data-hero-quality]');assert.equal(quality.disabled,true);quality.value='ultra';f.event(quality,'change');assert.deepEqual(f.calls.qualities,[]);
+  f.ui.update({});assert.equal(f.calls.mount,1);f.click('[data-hero-view="full"]');assert.equal(f.calls.mount,2);
+  f.setMode('webgl');assert.equal(plate.hidden,true);assert.equal(quality.disabled,false);f.ui.dispose();
+});
+
+test('failed poster downloads retry on demand and never start a 3D download',()=>{
+  const f=fixture(),old=f.get('[data-hero-role-plate]');f.event(old,'error');f.ui.update({});f.frame();
+  assert.match(f.get('[data-hero-render-info]').textContent,/再試行/);assert.equal(f.calls.mount,0);
+  f.click('[data-hero-view="art"]');const retry=f.get('[data-hero-role-plate]');assert.notEqual(old,retry);
+  f.event(retry,'load');assert.equal(retry.hidden,false);assert.equal(f.calls.mount,0);f.ui.dispose();
+});
+
+test('a renderer script completing after leaving 3D never creates a WebGL context',async()=>{
+  const f=fixture(),api=f.win.SengokuHeroRenderer;delete f.win.SengokuHeroRenderer;
+  let resolve,loads=0;f.win.SengokuHeroRoom={loadRenderer(){loads++;return new Promise(ok=>{resolve=ok;});}};
+  f.click('[data-hero-view="full"]');f.click('[data-hero-view="full"]');assert.equal(loads,1);
+  f.click('[data-hero-view="art"]');resolve(api);await settle();assert.equal(f.calls.mount,0);
+  f.click('[data-hero-view="full"]');f.ui.dispose();resolve(api);await settle();assert.equal(f.calls.mount,0);
 });
 
 test('detail cameras preserve workshop inputs and remain read-only through background updates',()=>{
-  const f=fixture();f.frame();f.click('[data-hero-action="tab"][data-tab="shop"]');
+  const f=fixture();f.click('[data-hero-view="full"]');f.frame();f.click('[data-hero-action="tab"][data-tab="shop"]');
   const input=f.get('[data-hero-search]');input.value='太刀';input.focus();input.setSelectionRange(1,2);f.event(input,'input');
   const updates=f.calls.update;f.setWritable(false);
-  f.click('[data-hero-view="portrait"]');assert.deepEqual(f.calls.views,['portrait']);
+  f.click('[data-hero-view="portrait"]');assert.deepEqual(f.calls.views,['full','portrait']);
   assert.equal(f.get('[data-hero-view="portrait"]').getAttribute('aria-pressed'),'true');assert.equal(f.get('[data-hero-view="full"]').getAttribute('aria-pressed'),'false');
   assert.equal(f.get('[data-hero-stage]').getAttribute('data-hero-inspection'),'portrait');
   f.state.resources.gold=0;f.ui.update({});
   assert.equal(f.get('[data-hero-search]'),input);assert.equal(input.value,'太刀');assert.equal(input.selectionStart,1);assert.equal(input.selectionEnd,2);
   assert.equal(f.get('[data-hero-view="portrait"]').getAttribute('aria-pressed'),'true');
-  f.click('[data-hero-view="armor"]');assert.deepEqual(f.calls.views,['portrait','armor']);
+  f.click('[data-hero-view="armor"]');assert.deepEqual(f.calls.views,['full','portrait','armor']);
   f.click('[data-hero-action="reset-view"]');assert.equal(f.calls.resets,1);assert.equal(f.get('[data-hero-view="full"]').getAttribute('aria-pressed'),'true');
   assert.equal(f.calls.update,updates,'Camera selection never rebuilds the character model');assert.equal(f.calls.mutations.length,0,'Camera inspection cannot spend, save or change appearance');assert.equal(f.timers.size,0);f.ui.dispose();
 });
 
 test('studio lighting is a local viewing preference and does not change or rebuild the character',()=>{
-  const f=fixture({lightingPreference:'warm',viewPreference:'model'});f.frame();
+  const f=fixture({lightingPreference:'warm',viewPreference:'model'});f.click('[data-hero-view="full"]');f.frame();
   assert.equal(f.calls.models[0].lighting,'warm');assert.equal(f.get('[data-hero-stage]').getAttribute('data-hero-lighting'),'warm');
   f.click('[data-hero-action="tab"][data-tab="shop"]');const search=f.get('[data-hero-search]');
   search.value='太刀';search.focus();search.setSelectionRange(1,2);f.event(search,'input');f.setWritable(false);
@@ -163,12 +117,12 @@ test('studio lighting is a local viewing preference and does not change or rebui
   assert.deepEqual(f.calls.lights,['moon']);assert.equal(f.get('[data-hero-stage]').getAttribute('data-hero-lighting'),'moon');
   assert.equal(f.get('[data-hero-action="lighting"][data-hero-lighting="moon"]').getAttribute('aria-pressed'),'true');
   assert.equal(f.get('[data-hero-action="lighting"][data-hero-lighting="warm"]').getAttribute('aria-pressed'),'false');
-  assert.equal(f.calls.update,updates);assert.equal(f.calls.thumbnail,1,'Lighting never replaces the canonical map miniature');
+  assert.equal(f.calls.update,updates);assert.equal(f.calls.thumbnail,0,'Lighting never generates a field miniature');
   assert.equal(JSON.stringify(f.state.hero),before);assert.equal(f.calls.mutations.length,0);
   assert.equal(f.get('[data-hero-search]'),search);assert.equal(search.value,'太刀');assert.equal(search.selectionStart,1);assert.equal(search.selectionEnd,2);
   assert.deepEqual(f.calls.preferences,[{key:'sengoku-hero-lighting',value:'moon'}]);
   f.state.resources.gold=0;f.ui.update({});assert.equal(f.get('[data-hero-stage]').getAttribute('data-hero-lighting'),'moon');f.ui.dispose();
-  const invalid=fixture({lightingPreference:'unrecognized'});assert.equal(invalid.calls.models[0].lighting,'studio');invalid.ui.dispose();
+  const invalid=fixture({lightingPreference:'unrecognized'});invalid.click('[data-hero-view="full"]');assert.equal(invalid.calls.models[0].lighting,'studio');invalid.ui.dispose();
 });
 
 test('catalog specimens distinguish ceremonial and martial weapons while preserving all item actions',()=>{
@@ -193,7 +147,7 @@ test('pending actions run once, keep save state visible, and unlock after comple
 test('leaving during a pending mutation does not redraw or recreate a renderer',async()=>{
   let complete;const f=fixture({mutate:()=>new Promise(resolve=>{complete=resolve;})});f.click('[data-hero-action="train"]');
   f.ui.dispose();const models=f.calls.models.length;complete({ok:true});await settle();
-  assert.equal(f.calls.dispose,1);assert.equal(f.calls.models.length,models);assert.equal(f.frames.size,0);assert.equal(f.timers.size,0);
+  assert.equal(f.calls.dispose,0);assert.equal(f.calls.models.length,models);assert.equal(f.frames.size,0);assert.equal(f.timers.size,0);
 });
 
 test('a rename draft and caret survive background affordability changes and a failed request',async()=>{

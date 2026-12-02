@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 'use strict';
-// Usage: git show 8c4b015:hero-renderer.js > /tmp/hero-before.cjs
-//        node tools/benchmark-hero-geometry.cjs /tmp/hero-before.cjs
+// Historical v5.65 benchmark. Export both procedural renderers before running.
+// git show 8c4b015:hero-renderer.js > /tmp/hero-before.cjs
+// git show <v5.65-commit>:hero-renderer.js > /tmp/hero-after.cjs
+//        node tools/benchmark-hero-geometry.cjs /tmp/hero-before.cjs /tmp/hero-after.cjs
 const assert=require('node:assert/strict'),path=require('node:path');
 const {createHash}=require('node:crypto'),{performance}=require('node:perf_hooks');
-if(!process.argv[2])throw Error('Pass the absolute path to the baseline hero-renderer.js (CommonJS).');
-const previous=require(path.resolve(process.argv[2])),current=require('../hero-renderer.js');
+if(!process.argv[2]||!process.argv[3])throw Error('Pass the two historical CommonJS renderer paths (v5.64.1 and v5.65.0).');
+const previous=require(path.resolve(process.argv[2])),current=require(path.resolve(process.argv[3]));
 const fixtures=require('../tests/fixtures/hero-geometry-v5641.json');
 const hash=geometry=>{const result=createHash('sha256');for(const chunk of geometry.chunks){result.update(new Uint8Array(chunk.vertices.buffer,chunk.vertices.byteOffset,chunk.vertices.byteLength));result.update(new Uint8Array(chunk.indices.buffer,chunk.indices.byteOffset,chunk.indices.byteLength));}return result.digest('hex');};
 const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)];
