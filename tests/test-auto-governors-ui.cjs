@@ -35,12 +35,13 @@ function branchFixture(){
   return{game,leader};
 }
 function fullBranchFixture(){
-  const game=new E({officers:plain(roster),seed:17,isAdmin:true}),army=game.state.army.slice();
+  const game=create(),army=game.state.army.slice();
   for(const officer of roster.slice(0,24))game._grantOfficerVariant(officer.id,'S');
   const candidates=game.officerViews(game.state.officers.filter(id=>!army.includes(id))).sort((a,b)=>b.lead-a.lead||b.intellect-a.intellect||b.valor-a.valor),strong=candidates.slice(0,2).map(o=>o.id),released=candidates.slice(-2).map(o=>o.id),owned=[...army,...strong,...released];
   game.state.officers=owned;game.state.officerVariants=game.state.officerVariants.filter(key=>owned.includes(key.split(':')[0]));game.state.officerHealth.values=Object.fromEntries(Object.entries(game.state.officerHealth.values).filter(([id])=>owned.includes(id)));
   game.state.command=0;game.state.governors={farm:strong[0],market:strong[1]};
-  game.state.branches=['north','east'].map((direction,i)=>({id:'edo_'+direction,parentCastleId:'edo',direction,level:2,fallen:false,commanders:[released[i]]}));
+  game.state.castles.nijo.owner=game.state.clan;
+  game.state.branches=[{id:'nijo_north',parentCastleId:'nijo',direction:'north',level:2,fallen:false,commanders:[...released]}];
   return{game,strong,released};
 }
 function harness(game=create()){
@@ -143,10 +144,10 @@ await test('one real click replaces full branches from governors and assigns the
   const {game,strong,released}=fullBranchFixture(),h=harness(game),before=plain(game.state),plan=game.planGovernorAssignments();
   assert.equal(plan.branchAssignedCount,2);assert.equal(plan.branchReplacedCount,2);h.c.refreshLiveControls();assert(h.controls.every(node=>!node.disabled));
   await h.click();assert.equal(h.toasts.filter(row=>row.error).length,0,JSON.stringify(h.toasts));assert.notEqual(h.game,game);assert.deepEqual(game.state,before);assert.deepEqual(h.game.state.army,before.army);assert.deepEqual(h.game.state.resources,before.resources);assert.equal(h.game.state.command,0);
-  const posted=h.game.state.branches.flatMap(branch=>branch.commanders||[]);assert.deepEqual([...posted].sort(),[...strong].sort());assert(h.game.state.branches.every(branch=>branch.commanders.length===1));
+  const posted=h.game.branch('nijo_north').commanders;assert.deepEqual([...posted].sort(),[...strong].sort());
   const governors=Object.values(h.game.state.governors);for(const id of released)assert(governors.includes(id),'An officer displaced from a full branch can serve as governor');
   const roles=[...h.game.state.army,...posted,...governors];assert.equal(new Set(roles).size,roles.length);assert.equal(h.writes.length,1);assert.deepEqual(h.events,['sengoku:game-saved']);
-  const loaded=E.fromSave(h.stored.get('save'),roster,{isAdmin:true});assert.deepEqual(loaded.state.branches,h.game.state.branches);assert.deepEqual(loaded.state.governors,h.game.state.governors);assert.match(h.modals.at(-1).body,/入れ替え/);
+  const loaded=E.fromSave(h.stored.get('save'),roster);assert.deepEqual(loaded.state.branches,h.game.state.branches);assert.deepEqual(loaded.state.governors,h.game.state.governors);assert.match(h.modals.at(-1).body,/入れ替え/);
   const stable=plain(h.game.state);await h.click();assert.deepEqual(h.game.state,stable);assert.equal(h.modals.at(-1).title,'現在の配置を維持しました');
 });
 
@@ -220,11 +221,13 @@ await test('no non-army candidates disables the entry and a normal click cannot 
 });
 
 await test('already posted eligible branch commanders keep global optimization available without spare officers',async()=>{
-  const {game,leader}=branchFixture();assert(game.assignBranchCommander('edo_north',leader).ok);
-  const owned=[...game.state.army,leader];game.state.officers=owned;game.state.officerVariants=game.state.officerVariants.filter(key=>owned.includes(key.split(':')[0]));game.state.officerHealth.values=Object.fromEntries(Object.entries(game.state.officerHealth.values).filter(([id])=>owned.includes(id)));
+  const game=create(),leader=game.state.officers.find(id=>!game.state.army.includes(id));
+  game.state.castles.nijo.owner=game.state.clan;
+  game.state.branches=[{id:'nijo_north',parentCastleId:'nijo',direction:'north',level:2,fallen:false}];
+  assert(game.assignBranchCommander('nijo_north',leader).ok);
   const h=harness(game),before=plain(game.state);assert.equal(h.c.governorAssignmentStatus().candidateCount,1);
   h.c.refreshLiveControls();assert(h.controls.every(node=>!node.disabled));await h.click();
-  assert.deepEqual(game.state,before);assert.deepEqual(h.game.branch('edo_north').commanders,[leader]);assert.equal(h.modals.at(-1).title,'現在の配置を維持しました');
+  assert.deepEqual(game.state,before);assert.deepEqual(h.game.branch('nijo_north').commanders,[leader]);assert.equal(h.modals.at(-1).title,'現在の配置を維持しました');
   const positions=[...h.game.state.army,...h.game.state.branches.flatMap(branch=>branch.commanders||[]),...Object.values(h.game.state.governors)];assert.equal(new Set(positions).size,positions.length);
 });
 

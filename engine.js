@@ -1578,8 +1578,22 @@
     }
     restoreAdminAssets(){
       if(!this.isAdmin)return fail('運営として認証された領主だけが専用資産を復元できます。');
-      const homeChanged=this._enforceAdminHome(),acquired=this._grantOfficerVariant(ADMIN_ASSETS.officerId,ADMIN_ASSETS.rank),changed=homeChanged||Boolean(acquired?.isNew);
-      if(changed)this.log('德川家康Uの絵巻と江戸城の本拠を反映しました。','system');
+      const homeChanged=this._enforceAdminHome(),acquired=this._grantOfficerVariant(ADMIN_ASSETS.officerId,ADMIN_ASSETS.rank);
+      const s=this.state,owned=new Set(s.officers),variants=new Set(s.officerVariants);
+      // Every regular officer is in the D pool. Court exchanges and appointment
+      // rewards keep their own acquisition rules. This grant records no draws.
+      for(const {id} of this.gachaPool('D')){
+        if(!owned.has(id)){
+          owned.add(id);
+          s.officerHealth.values[id]=OFFICER_HEALTH_RULES.max;
+        }
+        for(const rank of RANKS)variants.add(id+':'+rank);
+      }
+      const officersAdded=owned.size!==s.officers.length,ranksAdded=variants.size!==s.officerVariants.length;
+      if(officersAdded)s.officers=[...owned];
+      if(ranksAdded)s.officerVariants=[...variants];
+      const changed=homeChanged||Boolean(acquired?.isNew)||officersAdded||ranksAdded;
+      if(changed)this.log('江戸城の本拠と、德川家康を含む通常武将の全ランクの絵巻を反映しました。','system');
       this._updateCampaignOutcome();return{ok:true,changed,officerId:ADMIN_ASSETS.officerId,rank:ADMIN_ASSETS.rank,castleGranted:true,message:changed?'武将と本拠を復元しました。':'武将と本拠はすでに反映されています。'};
     }
     restoreDeputyAssets({assignCommander=false}={}){
@@ -3230,7 +3244,12 @@
       const homeBefore={...s.castles[home]},scale={easy:.8,normal:1,hard:1.2}[s.difficulty];
       s.castles=Object.fromEntries(CASTLES.map(c=>[c.id,c.id===home&&!released.has(home)?{...homeBefore,owner:s.clan,troops:Math.max(INITIAL_CASTLE.garrison,homeBefore.troops),wall:Math.max(homeBefore.wall,this.isSento?this._ensureSentoDevelopment().buildings.wall:this.buildingLevel('wall'))}:retained.has(c.id)?copy(s.castles[c.id]):{owner:c.clan===s.clan?'在地衆':c.clan,troops:Math.round(c.initialTroops*scale),wall:c.wall,level:1}]));
       s.home=home;s.cycle={index,home,latestReward:reward,retainedRegions,protectedRegions,releasedCastles};s.jobs=s.jobs.filter(job=>job.kind!=='castle'||retained.has(job.id));
-      if(s.hero?.deployment){const patrol=heroModel().deploymentView(s.hero,s,CASTLES,heroModel().roleFor(this));s.hero.xp=Math.min(heroModel().MAX_XP,s.hero.xp+patrol.xpReady);s.hero.patrolSeconds=Math.min(1000000000,s.hero.patrolSeconds+Math.min(patrol.maxPatrolSeconds,patrol.elapsedSeconds));s.hero.deployment=null;s.hero.revision=Math.min(1000000000,s.hero.revision+1);}
+      if(s.hero?.deployment){
+        const model=heroModel(),role=model.roleFor(this),patrol=model.deploymentView(s.hero,s,CASTLES,role);
+        model.gainExperience(s.hero,patrol.xpReady,role);
+        s.hero.patrolSeconds=Math.min(1000000000,s.hero.patrolSeconds+Math.min(patrol.maxPatrolSeconds,patrol.elapsedSeconds));
+        s.hero.deployment=null;s.hero.revision=Math.min(1000000000,s.hero.revision+1);
+      }
       s.treaties={};s.scouted={};s.captureRewards=[...new Set([...retained,...s.captureRewards.filter(id=>released.has(id))])];s.lastBattle=null;this._updateCampaignOutcome();
       this._gain({gold:reward.gold,rice:reward.rice,magatama:reward.magatama});
       this.log(`領地を精算しました。占領${captured}城の報酬：勾玉${reward.magatama}・金銭${reward.gold}・兵糧${reward.rice}。${retainedRegions.length?`制覇した${retainedRegions.join('・')}の領土を引き継ぎ、`:''}${CASTLE_BY_ID[home].name}から再出発します。`,'cycle');
@@ -3425,7 +3444,9 @@
       if(!isObj(s.castles)||Object.keys(s.castles).length!==CASTLES.length||!CASTLES.every(c=>{const v=s.castles[c.id],limit=g.castleLevelLimit(c.id),legacyLimit=legacyCastleLevelLimit(c.id);if(isObj(v)&&v.level===undefined)v.level=1;const valid=isObj(v)&&validOwner.has(v.owner)&&num(v.troops,0,ASSET_CAP)&&num(v.wall,1,c.id===ADMIN_ASSETS.castleId?facilityLimit:[RETIRED_BASE_ID,MUROMACHI_BASE_ID].includes(c.id)?Number.MAX_SAFE_INTEGER:32)&&num(v.level,1,legacyLimit);if(valid&&v.level>limit){legacyCastleLevels.set(c.id,v.level);v.level=limit;}return valid;}))invalid();
       for(const id of [RETIRED_BASE_ID,MUROMACHI_BASE_ID])s.castles[id].wall=Math.min(s.castles[id].wall,IMPERIAL_BUILDING_LIMIT);
       try{for(const row of Object.values(s.castles))if(row.durability!==undefined)row.durability=normalizeDurability(row.durability);}catch{invalid();}
-      if(!Array.isArray(s.officers)||s.officers.length>g.roster.length||new Set(s.officers).size!==s.officers.length||s.officers.some(id=>typeof id!=='string'||!g.officer(id)))invalid();
+      if(!Array.isArray(s.officers)||s.officers.length>g.roster.length)invalid();
+      const ownedOfficers=new Set(s.officers);
+      if(ownedOfficers.size!==s.officers.length||s.officers.some(id=>typeof id!=='string'||!g.baseOfficer(id)))invalid();
       if(!Array.isArray(s.army)||s.army.length>3||new Set(s.army).size!==s.army.length||s.army.some(id=>!s.officers.includes(id)))invalid();
       if(!isObj(s.governors)||Object.keys(s.governors).some(id=>!BUILDINGS.some(b=>b.id===id)||!g.isStaff&&s.buildings[id]<1&&!(s.sentoDevelopment?.buildings[id]>0)&&!(s.muromachiDevelopment?.buildings[id]>0))||Object.values(s.governors).some(id=>!s.officers.includes(id)||s.army.includes(id))||new Set(Object.values(s.governors)).size!==Object.values(s.governors).length)invalid();
       const scalar=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
@@ -3498,7 +3519,9 @@
       if(s.gachaHistory.some(v=>typeof v.isNewOfficer!=='boolean'||typeof v.upgraded!=='boolean'||v.isNewOfficer&&!v.isNew||v.upgraded&&(!v.isNew||v.isNewOfficer)))invalid();
       if(s.officerVariants===undefined){const variants=new Set(s.officers.map(id=>`${id}:${g.baseOfficer(id).rank||g.baseOfficer(id).rarity}`));for(const v of s.gachaHistory)variants.add(`${v.officerId}:${v.rank}`);s.officerVariants=[...variants];}
       const validVariants=new Map(g.roster.flatMap(o=>(o.courtNoble||o.cloisteredReward||o.secondaryReward?[o.rank||o.rarity]:RANKS).map(rank=>[`${o.id}:${rank}`,o.id])));
-      if(!Array.isArray(s.officerVariants)||s.officerVariants.length>g.roster.length*RANKS.length||new Set(s.officerVariants).size!==s.officerVariants.length||s.officerVariants.some(key=>typeof key!=='string'||!validVariants.has(key)||!s.officers.includes(validVariants.get(key)))||s.officers.some(id=>!RANKS.some(rank=>s.officerVariants.includes(`${id}:${rank}`)))||s.gachaHistory.some(v=>!s.officerVariants.includes(`${v.officerId}:${v.rank}`)))invalid();
+      if(!Array.isArray(s.officerVariants)||s.officerVariants.length>g.roster.length*RANKS.length)invalid();
+      const ownedVariants=new Set(s.officerVariants);
+      if(ownedVariants.size!==s.officerVariants.length||s.officerVariants.some(key=>!ownedOfficers.has(validVariants.get(key)))||s.officers.some(id=>!RANKS.some(rank=>ownedVariants.has(`${id}:${rank}`)))||s.gachaHistory.some(v=>!ownedVariants.has(`${v.officerId}:${v.rank}`)))invalid();
       if(!num(s.stats.researches??0,0,10000000))invalid();s.stats.researches=s.stats.researches??Object.values(s.tech).reduce((a,b)=>a+b,0);
       if(!Array.isArray(s.log)||s.log.length>200||s.log.some(l=>!isObj(l)||!num(l.turn,0,MAX_TURN)||typeof l.text!=='string'||l.text.length>2000||typeof l.kind!=='string'||l.kind.length>30))invalid();
       // Only retain known, validated fields; do not merge arbitrary imported object keys.
@@ -3684,8 +3707,10 @@
     },
     trainHero(){
       const blocked=this._heroReady();if(blocked)return blocked;const model=heroModel(),hero=this.state.hero,quote=model.trainingQuote(hero,this.state);if(!quote.ok)return quote;
-      const before=model.levelInfo(hero).level;this._pay(quote.cost);hero.xp=Math.min(model.MAX_XP,hero.xp+quote.xp);hero.stamina-=quote.staminaCost;hero.training=Math.min(1000000000,hero.training+1);const level=model.levelInfo(hero).level;
-      return this._heroChanged(hero.name+'を鍛錬しました。経験値 +'+quote.xp+(level>before?' · Lv.'+level+'に成長しました。':''),{xp:quote.xp,level,levelUp:level>before});
+      this._pay(quote.cost);
+      const {level,levelUp}=model.gainExperience(hero,quote.xp,model.roleFor(this));
+      hero.stamina-=quote.staminaCost;hero.training=Math.min(1000000000,hero.training+1);
+      return this._heroChanged(hero.name+'を鍛錬しました。経験値 +'+quote.xp+(levelUp?' · Lv.'+level+'に成長しました。':''),{xp:quote.xp,level,levelUp});
     },
     careHero(){
       const blocked=this._heroReady();if(blocked)return blocked;const model=heroModel(),hero=this.state.hero,quote=model.careQuote(hero,this.state);if(!quote.ok)return quote;
@@ -3720,8 +3745,10 @@
     recallHero(){
       const model=heroModel(),hero=this.state.hero;if(!hero?.deployment)return fail('出陣中のキャラクターはいません。');
       // Returning remains available after a defeat, so a character is never trapped.
-      const patrol=model.deploymentView(hero,this.state,CASTLES,model.roleFor(this)),before=model.levelInfo(hero).level;hero.xp=Math.min(model.MAX_XP,hero.xp+patrol.xpReady);hero.patrolSeconds=Math.min(1000000000,hero.patrolSeconds+Math.min(patrol.maxPatrolSeconds,patrol.elapsedSeconds));hero.deployment=null;const level=model.levelInfo(hero).level;
-      return this._heroChanged(hero.name+'が帰還しました。巡察経験値 +'+patrol.xpReady+(level>before?' · Lv.'+level+'に成長しました。':''),{xp:patrol.xpReady,level,levelUp:level>before});
+      const role=model.roleFor(this),patrol=model.deploymentView(hero,this.state,CASTLES,role);
+      const {level,levelUp}=model.gainExperience(hero,patrol.xpReady,role);
+      hero.patrolSeconds=Math.min(1000000000,hero.patrolSeconds+Math.min(patrol.maxPatrolSeconds,patrol.elapsedSeconds));hero.deployment=null;
+      return this._heroChanged(hero.name+'が帰還しました。巡察経験値 +'+patrol.xpReady+(levelUp?' · Lv.'+level+'に成長しました。':''),{xp:patrol.xpReady,level,levelUp});
     }
   });
 

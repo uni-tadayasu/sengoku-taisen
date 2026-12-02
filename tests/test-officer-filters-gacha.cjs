@@ -14,6 +14,24 @@ function fixture({reduced=false}={}){
 test('ordinary portraits support eight preview ranks while nobles and the cloistered reward keep their fixed rank',()=>{
  const {c,game}=fixture(),before=JSON.stringify(game.state);for(const rank of SENGOKU_DATA.ranks){c.filter.rank=rank;const list=c.filteredOfficers(),nobles=roster.filter(o=>o.courtNoble&&o.rank===rank),rewards=roster.filter(o=>(o.cloisteredReward||o.secondaryReward)&&o.rank===rank);assert.equal(list.length,256+nobles.length+rewards.length);assert(list.every(o=>o.rank===rank));assert.equal(new Set(list.map(o=>o.id)).size,256+nobles.length+rewards.length);assert.deepEqual(Array.from(list.filter(o=>o.courtNoble),o=>o.id).sort(),Array.from(nobles,o=>o.id).sort());assert(game.gachaPool(rank).every(o=>!o.courtNoble&&!o.cloisteredReward&&!o.secondaryReward),'court and cloistered rewards do not enter ordinary summons');assert.deepEqual(Array.from(list.filter(o=>o.cloisteredReward||o.secondaryReward),o=>o.id).sort(),Array.from(rewards,o=>o.id).sort());}c.filter.rank='all';assert.equal(c.filteredOfficers().length,roster.length);assert.equal(JSON.stringify(game.state),before);
 });
+test('the Edo archive shows all eight owned ranks and formation lists each ordinary officer once at U',()=>{
+ const {c,game}=fixture();
+ assert(game.setRoleAccess({isAdmin:true}).ok);
+ c.game=SengokuEngine.fromSave(game.exportSave({compact:true}),roster,{isAdmin:true});
+ const ordinaryIds=Array.from(roster.filter(o=>!o.courtNoble&&!o.cloisteredReward&&!o.secondaryReward),o=>o.id).sort();
+ assert.equal(ordinaryIds.length,256);
+ c.filter.ownership='owned';
+ for(const rank of SENGOKU_DATA.ranks){
+   c.filter.rank=rank;
+   const rows=c.filteredOfficers();
+   assert.deepEqual(Array.from(rows,o=>o.id).sort(),ordinaryIds);
+   assert(rows.every(o=>o.variantOwned&&o.rank===rank));
+ }
+ const choices=c.officerChoiceRows(c.choiceFilters.army);
+ assert.deepEqual(Array.from(choices,o=>o.id).sort(),ordinaryIds);
+ assert(choices.every(o=>o.rank==='U'));
+ assert.equal((c.officerChoiceResults().match(/data-action="assign-army"/g)||[]).length,8);
+});
 test('cloistered reward details show the fixed U portrait and all four maximum stats without rank or recruit controls',()=>{
  const {c,game,modals}=fixture();c.skillIcons={};c.portrait=()=>'<span class="test-portrait"></span>';load(c,'cloisteredOfficerModal','officerModal');
  const reward=roster.find(o=>o.cloisteredReward);assert(reward);c.officerModal(reward.id,'U');const detail=modals.at(-1);

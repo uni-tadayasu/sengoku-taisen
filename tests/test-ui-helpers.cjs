@@ -205,7 +205,6 @@ test('both Tokugawa searches find the same variants and odds preserve the U-only
     for(const rank of ['U','SSS','D']){filter.rank=rank;for(const query of ['徳川','德川','徳川家康','德川家康']){filter.q=query;const found=c.filteredOfficers().find(o=>o.id===id);assert(found,query+' '+rank);assert.equal(found.name,rank==='U'?'德川家康':'徳川家康');assert.equal(found.clan,rank==='U'?'德川家':'徳川家');}}
     const ordinaryOdds=c.gachaOfficerOddsRows('SSS');assert(ordinaryOdds.includes('徳川家康'));assert(!ordinaryOdds.includes('德川家康'));const exclusiveOdds=c.gachaOfficerOddsRows('U');assert.equal(exclusiveOdds.includes('德川家康'),isAdmin);assert(!exclusiveOdds.includes('徳川家康'));
   }
-  assert(source.includes('徳川家康 U を復元'));assert(!source.includes('德川家康 U を復元'));
 });
 
 

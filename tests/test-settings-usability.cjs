@@ -104,6 +104,7 @@ async function test(name, run) { await run(); passed++; console.log('PASS ' + na
       f.c.settingsModal();
       const actual = f.doc.querySelectorAll('[data-action]').map(node => node.dataset.action).sort();
       assert.deepEqual(actual, [...actions, ...(role === 'admin' ? ['restore-admin-assets'] : [])].sort());
+      if(role==='admin')assert.match(f.doc.querySelector('[data-action="restore-admin-assets"]').textContent,/通常武将の全ランクを復元/);
       assert.equal(f.doc.querySelectorAll('.settings-group').length, 4);
       assert.deepEqual(f.doc.querySelectorAll('.settings-group').filter(node => node.open).map(node => node.id), ['settings-appearance']);
       assert(f.doc.querySelector('#presentation-detail')); assert.equal(f.doc.querySelector('#tips').value, 'on');

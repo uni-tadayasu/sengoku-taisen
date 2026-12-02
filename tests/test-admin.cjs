@@ -91,6 +91,10 @@ test('every authenticated operator starts at fixed Edo and receives Ieyasu U onc
   assert.equal(g.ownedCastles().length,1);
   assert(g.ownsVariant(IEYASU,'U'));
   assert.equal(g.gachaPool('U').length,256);
+  assert.equal(g.collection().officers,256);
+  assert.equal(g.collection().variants,2048);
+  for(const officer of g.gachaPool('D'))assert.deepEqual(g.ownedRanks(officer.id),D.ranks);
+  for(const officer of roster.filter(o=>o.courtNoble||o.cloisteredReward||o.secondaryReward))assert(!g.state.officers.includes(officer.id));
   assert.equal(g.collection().totalVariants,2074);
   assert.equal(g.unificationTarget(),127);
   const before=structuredClone(g.state);
@@ -144,6 +148,25 @@ test('operator authentication fixes Edo while retaining both castle progress and
   g.state.castles.edo.troops=37;
   assert.equal(g.setAdminAccess(true).changed,false);
   assert.equal(g.state.castles.edo.troops,37);
+});
+
+test('historical Edo collections gain missing regular ranks while retaining paid rewards, formation and wounds',()=>{
+  const g=create({clan:'徳川家'}),noble=roster.find(o=>o.courtNoble);
+  assert(g._grantOfficerVariant(noble.id,noble.rank).isNew);
+  g.state.officerHealth.values[IEYASU]=23;
+  assert(g.drawOfficers(1).ok);
+  assert(g.setAdminAccess(true,{restoreAssets:false}).ok);
+  assert(g._grantOfficerVariant(IEYASU,'U').isNew);
+  const legacy=JSON.parse(g.exportSave()),loaded=E.fromSave(legacy,roster,{isAdmin:true});
+  assert.equal(loaded.collection().variants,2049);
+  assert.equal(loaded.collection().officers,257);
+  assert.deepEqual(loaded.ownedRanks(noble.id),[noble.rank]);
+  for(const id of legacy.state.officers)assert.equal(loaded.state.officerHealth.values[id],legacy.state.officerHealth.values[id]);
+  for(const key of ['magatama','stats','gachaHistory','army','governors'])assert.deepEqual(loaded.state[key],legacy.state[key]);
+  const newOfficer=roster.find(o=>!legacy.state.officers.includes(o.id)&&loaded.state.officers.includes(o.id));
+  assert.equal(loaded.state.officerHealth.values[newOfficer.id],100);
+  assert.equal(loaded.restoreAdminAssets().changed,false);
+  assert.deepEqual(E.fromSave(loaded.exportSave({compact:true}),roster,{isAdmin:true}).state,loaded.state);
 });
 
 test('legacy operator loads complete Edo and clear its obsolete castle work',()=>{
@@ -232,7 +255,7 @@ test('role revocation safely moves Edo home, deduplicates SSS and is idempotent'
   assert(g.setAdminAccess(false).changed);
   assert.equal(g.state.home,'okazaki');
   assert.equal(g.state.castles.edo.owner===g.state.clan,false);
-  assert.deepEqual(g.ownedRanks(IEYASU),['SSS']);
+  assert.deepEqual(g.ownedRanks(IEYASU),D.ranks.filter(rank=>rank!=='U'));
   assert.deepEqual(g.state.officers,officers);
   assert.deepEqual(g.state.resources,resources);
   assert.equal(g.state.officerVariants.filter(v=>v===IEYASU+':SSS').length,1);

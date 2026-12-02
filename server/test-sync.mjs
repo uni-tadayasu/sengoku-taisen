@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import worker from './index.js';
+import {GAME_OFFICERS} from './game-runtime.js';
 
 // Exercise the real Worker with an SQLite-backed D1 adapter. Transactions are
 // synchronous here; Promise.all still interleaves authentication and validation,
@@ -45,6 +46,17 @@ const fresh=()=>structuredClone(base);
 const current=token=>{const snapshot=snapshots.get(token);assert(snapshot?.save,'Observe the accepted save before writing again');return structuredClone(snapshot.save);};
 const stored=user=>database.prepare('SELECT save_json,revision FROM player_saves WHERE user_id=?').get(user.id);
 const ieyasu='of_b0616adde162';
+const regularOfficers=GAME_OFFICERS.filter(officer=>!officer.courtNoble&&!officer.cloisteredReward&&!officer.secondaryReward);
+const regularIds=new Set(regularOfficers.map(officer=>officer.id));
+const edoVariants=new Set(regularOfficers.flatMap(officer=>['D','C','B','A','S','SS','SSS','U'].map(rank=>officer.id+':'+rank)));
+function assertEdoCollection(state){
+  assert.equal(regularIds.size,256);
+  assert.equal(state.officers.length,regularIds.size);
+  assert.deepEqual(new Set(state.officers),regularIds);
+  assert.equal(state.officerVariants.length,2048);
+  assert.deepEqual(new Set(state.officerVariants),edoVariants);
+  assert.deepEqual(new Set(Object.keys(state.officerHealth.values)),regularIds);
+}
 async function api(path,{method='GET',token,body,expected=200,ip='192.0.2.1',rawBody}={}) {
   const headers={Origin:'http://127.0.0.1:4173','CF-Connecting-IP':ip};
   if(token)headers.Authorization='Bearer '+token;
@@ -131,6 +143,7 @@ try {
   const ordinaryIeyasu=current(alice.token);ordinaryIeyasu.state.officers.push(ieyasu);ordinaryIeyasu.state.officerVariants.push(ieyasu+':SSS');
   await api('/sync',write(alice.token,'deviceB',3,ordinaryIeyasu));
   const beforeBad=(await api('/sync',{token:alice.token})).data;
+  assert(beforeBad.save.state.officers.length<regularIds.size);
   await api('/sync',{method:'PUT',token:alice.token,rawBody:' '.repeat(2*1024*1024+1),expected:413});
   assert.equal((await api('/sync',{token:alice.token})).data.revision,beforeBad.revision);
   await api('/admin/claim',post(operator.token,{key:env.SENGOKU_ADMIN_KEY}));
@@ -140,10 +153,12 @@ try {
   assert.equal(opSave.user.clan,'德川家');assert.equal(opSave.save.state.clan,'德川家');
   assert.equal(opSave.save.state.castles.edo.level,256);assert.equal(opSave.save.state.castles.edo.owner,'德川家');assert.equal(opSave.save.state.castles[base.state.home].owner,'德川家');
   assert.deepEqual(opSave.save.state.resources,base.state.resources);assert.equal(Object.keys(opSave.save.state.buildings).length,64);assert(Object.values(opSave.save.state.buildings).every(level=>level===256));
-  assert.equal(opSave.save.state.officers.filter(id=>id===ieyasu).length,1);
-  assert.equal(opSave.save.state.officerVariants.filter(id=>id===ieyasu+':U').length,1);
+  assertEdoCollection(opSave.save.state);
+  assert.deepEqual(opSave.save.state.army,base.state.army);
+  assert.deepEqual(opSave.save.state.gachaHistory,base.state.gachaHistory);
   const restored=(await api('/sync',write(operator.token,'operatorA',1,opSave.save))).data;
   assert.deepEqual(restored.save.state,opSave.save.state,'repeat restoration changes no resources or collection counts');
+  assertEdoCollection(JSON.parse(stored(operator.user).save_json).state);
   const opEdo=current(operator.token);opEdo.state.home='edo';opEdo.state.castles.edo.owner=opEdo.state.clan;
   opEdo.state.buildings.keep=40;opEdo.state.buildings.wall=39;opEdo.state.castles.edo.wall=39;
   opEdo.state.jobs.push({kind:'building',id:'wall',targetLevel:40,remaining:3,total:3,remainingSeconds:180,totalSeconds:180});
@@ -189,9 +204,15 @@ try {
   database.prepare("UPDATE settings SET value=? WHERE key='adminUserId'").run(operator.user.id);
   // A previously stored administrator save missing the grant is restored on read
   // without silently changing revision or lease ownership.
-  database.prepare('UPDATE player_saves SET save_json=? WHERE user_id=?').run(JSON.stringify(fresh()),operator.user.id);
+  const oldRoster=fresh();
+  const woundedOfficer=oldRoster.state.army[0];
+  oldRoster.state.officerHealth={version:1,asOfElapsedMs:0,values:{[woundedOfficer]:63}};
+  database.prepare('UPDATE player_saves SET save_json=? WHERE user_id=?').run(JSON.stringify(oldRoster),operator.user.id);
+  const beforeRestore=stored(operator.user);
   const normalized=(await api('/sync',{token:operator.token})).data;
-  assert.equal(normalized.revision,3);assert(normalized.save.state.officerVariants.includes(ieyasu+':U'));
+  assert.equal(normalized.revision,3);assertEdoCollection(normalized.save.state);
+  assert.equal(normalized.save.state.officerHealth.values[woundedOfficer],63);
+  assert.deepEqual(stored(operator.user),beforeRestore);
 
   const pairCode=(await api('/devices/pair-code',post(operator.token,{}))).data;
   assert.match(pairCode.code,/^[0-9A-HJKMNP-TV-Z]{12}$/);assert.equal(Date.parse(pairCode.expiresAt)-clock,600000);

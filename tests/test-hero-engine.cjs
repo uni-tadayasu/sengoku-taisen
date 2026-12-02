@@ -133,6 +133,34 @@ test('gear changes clamp an overfull health bar and never refill expended HP',()
  }
  assert.equal(E.fromSave(g.exportSave(),[],{isAdmin:true}).state.hero.hp,spent.hp);
 });
+test('patrol levels restore only their earned HP on both manual and end-of-cycle returns',()=>{
+ for(const returnAtBoundary of [false,true]){
+   const g=game({isAdmin:true});assert(g.createHero({name:'葵丸'}).ok);
+   const hero=g.state.hero,spent=H.spendMuramasaHealth(hero,'tokugawa');
+   assert(spent.ok);assert(g.deployHero('field','azuchi').ok);
+   g._advanceRealtime(600);
+   if(returnAtBoundary)g._settleCycle(1);
+   else assert(g.recallHero().ok);
+   const status=g.getHeroStatus();
+   assert(status.level>=3,'One patrol awards multiple levels');
+   assert.equal(status.health.current,spent.hp+35*(status.level-1));
+   assert.equal(status.health.max-status.health.current,spent.hpCost);
+   assert.equal(hero.deployment,null);
+   assert.deepEqual(E.fromSave(g.exportSave(),[],{isAdmin:true}).getHeroStatus().health,status.health);
+ }
+});
+test('only newly gained levels replenish an exhausted character, including the last level',()=>{
+ const g=game({isAdmin:true});g.createHero({name:'千秋'});
+ const hero=g.state.hero;
+ hero.xp=H.MAX_XP-1;hero.hp=0;
+ assert.equal(g.getHeroStatus().level,99);
+ assert(g.trainHero().levelUp);assert.equal(hero.hp,35);
+ const spent=H.spendMuramasaHealth(hero,'tokugawa');
+ assert.equal(spent.hp,17);assert.equal(spent.hpCost,18);
+ assert.equal(g.trainHero().ok,false);
+ assert(g.deployHero('map','edo').ok);g._advanceRealtime(60);
+ assert.equal(g.recallHero().levelUp,false);assert.equal(hero.hp,17);
+});
 test('authenticated imperial roles choose nobles and grant Kusanagi once without forged save privileges',()=>{
  const g=game();g.createHero({name:'尊氏'});const before=copy(g.state.resources);assert(g.setRoleAccess({isSecondaryOperator:true}).ok);
  assert.equal(g.getHeroStatus().role,'joko');assert.equal(g.state.hero.equipment.weapon,'kusanagi');assert.equal(g.state.hero.inventory.kusanagi,0);assert.deepEqual(g.state.resources,before);

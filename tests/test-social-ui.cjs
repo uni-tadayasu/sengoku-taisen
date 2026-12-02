@@ -96,7 +96,7 @@
  // retries, legacy zero amounts, boundaries and staff-only permission rejection.
  t.acceptUser({id:'staff-actor',name:'運営本人',clan:'徳川家',isAdmin:true,isStaff:false});t.s.tab='admin';t.s.adminSection='mail';
  const mailAdminView=t.adminView();assert(mailAdminView.includes('name="magatama" type="number" min="0" max="1000000" step="1"'));
- assert(mailAdminView.includes('資源・勾玉'));assert(t.profileView().includes('德川家康Uを復元'));assert(!t.profileView().includes('徳川家康U'));
+ assert(mailAdminView.includes('資源・勾玉'));assert(t.profileView().includes('通常武将の全ランクを復元'));
  const giftUiBody={innerHTML:'',inert:false},giftUiTabs={innerHTML:'',inert:false},giftUiHost={innerHTML:'',querySelector:()=>({focus(){}})};
  const giftUiDialog={querySelector:selector=>({'#social-tabs':giftUiTabs,'#social-confirm-host':giftUiHost}[selector]||null),querySelectorAll:()=>[]};
  t.setUI(giftUiDialog,giftUiBody);
