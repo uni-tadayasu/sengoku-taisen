@@ -5,45 +5,45 @@ html.sengoku-network #app.chronicle-shell .network-wayfinder {
   display: flex; flex-wrap: nowrap; align-items: stretch; gap: 10px;
   min-width: 0; max-width: 100%; padding: 8px 14px;
   overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin;
-  scrollbar-color: #527f8a var(--network-ink,#070e1b);
-  border-bottom: 1px solid #304b60; background: var(--network-ink,#070e1b);
+  scrollbar-color: #4a617c var(--network-ink,#0b0f14);
+  border-bottom: 1px solid #2d3f54; background: var(--network-ink,#0b0f14);
 }
 html.sengoku-desktop-fit #app.chronicle-shell .network-wayfinder { grid-column: 2; grid-row: 2; }
 html.sengoku-network #app.chronicle-shell .network-wayfinder[hidden] { display: none; }
 .network-location { display: grid; align-content: center; flex: 0 0 6rem; gap: 3px; min-width: 0; line-height: 1.4; }
-.network-location > span { color: var(--network-muted,#b3c5d6); font-size: .8125rem; }
+.network-location > span { color: var(--network-muted,#d9cdb8); font-size: .8125rem; }
 .network-location > strong { color: var(--network-gold,#e5be7e); font-size: .9375rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html.sengoku-network #app.chronicle-shell .network-search {
   display: flex; align-items: center; justify-content: flex-start; gap: 9px;
   flex: 0 0 auto; min-width: 0; min-height: 48px; width: auto; height: auto; padding: 8px 12px;
-  border: 1px solid #527f8a; border-radius: 4px 12px 4px 4px;
-  background: linear-gradient(110deg,#153c45,#15273a) !important; color: #e7f8f5;
-  font: inherit; text-align: left; cursor: pointer; box-shadow: inset 3px 0 #65eddb;
+  border: 1px solid #4a617c; border-radius: 5px;
+  background: linear-gradient(110deg,#1c2735,#19232e) !important; color: #f4efe6;
+  font: inherit; text-align: left; cursor: pointer; box-shadow: none;
 }
 .network-search::before,.network-search::after { content: none !important; }
-.network-search > .icon { flex: none; width: 20px; height: 20px; color: #65eddb; }
+.network-search > .icon { flex: none; width: 20px; height: 20px; color: #ccb58e; }
 .network-search > span { display: grid; gap: 2px; min-width: 0; line-height: 1.4; white-space: nowrap; }
 .network-search b { font-size: .9375rem; overflow-wrap: anywhere; }
-.network-search small { color: var(--network-muted,#b3c5d6); font-size: .8125rem; overflow-wrap: anywhere; }
-.network-search kbd { margin-left: auto; flex: none; color: var(--network-muted,#b3c5d6); font: inherit; font-size: .75rem; white-space: nowrap; }
-html.sengoku-network #app.chronicle-shell .network-search:hover:not(:disabled) { border-color: #b5f4d4; }
+.network-search small { color: var(--network-muted,#d9cdb8); font-size: .8125rem; overflow-wrap: anywhere; }
+.network-search kbd { margin-left: auto; flex: none; color: var(--network-muted,#d9cdb8); font: inherit; font-size: .75rem; white-space: nowrap; }
+html.sengoku-network #app.chronicle-shell .network-search:hover:not(:disabled) { border-color: #e7dcca; }
 .network-search:disabled { cursor: default; opacity: .5; }
 html.sengoku-network #app.chronicle-shell .network-routes {
   display: flex; flex-wrap: nowrap; align-items: stretch; flex: 1 0 auto; min-width: max-content; gap: 6px;
 }
 html.sengoku-network #app.chronicle-shell .network-route {
   display: flex; align-items: center; justify-content: center; gap: 7px;
-  flex: 1 0 auto; min-width: 0; min-height: 48px; padding: 7px 10px; border: 1px solid #3d5e72; border-radius: 4px 10px 4px 4px;
-  background: var(--network-surface,#101d2e) !important; color: #c9dbe9;
+  flex: 1 0 auto; min-width: 0; min-height: 48px; padding: 7px 10px; border: 1px solid #374d66; border-radius: 5px;
+  background: var(--network-surface,#141b24) !important; color: #eae0d0;
   font: inherit; font-size: .875rem; line-height: 1.4; cursor: pointer;
 }
 .network-route::before,.network-route::after { content: none !important; }
-.network-route > .icon { flex: none; width: 20px; height: 20px; color: #8edacf; }
+.network-route > .icon { flex: none; width: 20px; height: 20px; color: #d3bf9d; }
 .network-route > span:last-child { min-width: 0; white-space: nowrap; }
-html.sengoku-network #app.chronicle-shell .network-route:hover:not(:disabled) { border-color: #74c8c6; background: #183d49 !important; }
-html.sengoku-network #app.chronicle-shell .network-route[aria-current="page"] { background: #17444d !important; color: #f0fff7; border-color: #7fcebd; box-shadow: inset 0 -2px #65eddb; }
+html.sengoku-network #app.chronicle-shell .network-route:hover:not(:disabled) { border-color: #c5ab7e; background: #1f2a39 !important; }
+html.sengoku-network #app.chronicle-shell .network-route[aria-current="page"] { background: #202c3b !important; color: #f4efe6; border-color: #cbb38a; box-shadow: inset 0 -2px #ccb58e; }
 html.sengoku-network #app.chronicle-shell .network-route:disabled { opacity: .5; cursor: default; }
-.network-search:focus-visible,.network-route:focus-visible { outline: 2px solid #65eddb; outline-offset: 3px; }
+.network-search:focus-visible,.network-route:focus-visible { outline: 2px solid #ccb58e; outline-offset: 3px; }
 html.sengoku-network:not(.sengoku-desktop-fit) #app.chronicle-shell .network-wayfinder {
   /* The flow shell flattens .workspace and orders header/rail/main 1/2/3.
      Keep this new surface after the rail and before the main content. */

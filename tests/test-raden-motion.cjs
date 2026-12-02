@@ -9,7 +9,9 @@ const {transformSync} = require('esbuild');
 // MutationObserver delivery. The DOM fixture has no layout/animation engine.
 const {doc, host: main} = setup();
 const timers = new Map(), frames = new Map(), animations = [];
-let handle = 0, mutation;
+const geometryReads = new Map(), originalRect = Node.prototype.getBoundingClientRect;
+Node.prototype.getBoundingClientRect = function () { geometryReads.set(this, (geometryReads.get(this) || 0) + 1); return originalRect.call(this); };
+let handle = 0, mutation, styleReads = 0;
 Object.defineProperties(Node.prototype, {
   className: {get() { return this.getAttribute('class') || ''; }, set(value) { this.setAttribute('class', value); }},
   children: {get() { return this.childNodes.filter(node => node.nodeType === 1); }},
@@ -28,8 +30,9 @@ const style = {display:'block', visibility:'visible', position:'static', transfo
 let mediaQuery;
 const system = new EventTarget();
 system.matches = false;
+const connection = new EventTarget(); connection.saveData = false;
 const win = Object.assign(new EventTarget(), {
-  document:doc, innerWidth:1024, innerHeight:768, getComputedStyle:() => style, matchMedia(query) { mediaQuery = query; return system; },
+  document:doc, navigator:{connection}, innerWidth:1024, innerHeight:768, getComputedStyle:() => { styleReads++; return style; }, matchMedia(query) { mediaQuery = query; return system; },
   requestAnimationFrame(fn) { frames.set(++handle, fn); return handle; }, cancelAnimationFrame:id => frames.delete(id),
   setTimeout(fn) { timers.set(++handle, fn); return handle; }, clearTimeout:id => timers.delete(id),
   MutationObserver:class { constructor(fn) { mutation = fn; } observe() {} disconnect() {} }
@@ -44,9 +47,13 @@ const click = () => button.dispatchEvent({type:'click', detail:0});
 button.focus();
 mutation(); flush(frames);
 assert.equal(heading.hasAttribute('data-chronicle-entry'), false);
+geometryReads.clear(); styleReads = 0;
 main.dataset.view = 'map'; mutation(); flush(frames);
 assert(heading.hasAttribute('data-chronicle-entry'));
+assert.equal(geometryReads.get(main), 1, 'The view container is measured once.');
+assert.equal(styleReads, 4, 'The container and its 3 visible children share one style read each.');
 for (const node of [heading, main.querySelector('.toolbar')]) {
+  assert.equal(geometryReads.get(node), 1, 'An entry fade reuses its visibility measurement.');
   const entry = animations.find(item => item.node === node);
   assert(entry, 'Visible headings and toolbars retain their entry fade');
   assert(entry.keyframes[0].opacity < entry.keyframes[1].opacity);
@@ -81,9 +88,32 @@ doc.documentElement.setAttribute('data-presentation-motion', 'standard');
 click(); assert.equal(waveCount(), 1);
 win.dispatchEvent(new Event('sengoku-presentation-change'));
 assert.equal(waveCount(), 0);
+for (const setting of ['low', 'save-data', 'hidden']) {
+  if (setting === 'low') doc.documentElement.setAttribute('data-cyber-fx', 'low');
+  if (setting === 'save-data') connection.saveData = true;
+  if (setting === 'hidden') doc.hidden = true;
+  main.dataset.view = setting; mutation();
+  assert.equal(frames.size, 0, setting + ': no background entry frame is queued');
+  click(); assert.equal(waveCount(), 0, setting + ': no decorative wave is allocated');
+  doc.documentElement.setAttribute('data-cyber-fx', 'full'); connection.saveData = false; doc.hidden = false;
+}
+click(); assert.equal(waveCount(), 1);
+connection.saveData = true; connection.dispatchEvent(new Event('change'));
+assert.equal(waveCount(), 0, 'Enabling Data Saver releases an existing decorative wave.');
+connection.saveData = false;
+const pointer = (type, x = 10) => button.dispatchEvent({type, button:0, pointerId:1, isPrimary:true, clientX:x, clientY:10});
+geometryReads.clear();
+pointer('pointerdown'); pointer('pointermove', 50); pointer('pointerup', 50);
+assert.equal(geometryReads.get(button) || 0, 0, 'A cancelled scroll/drag gesture performs no release geometry read.');
+assert.equal(waveCount(), 0);
+pointer('pointerdown'); pointer('pointerup');
+assert.equal(geometryReads.get(button), 1, 'A completed gesture shares its bounds with the ripple.');
+assert.equal(waveCount(), 1);
+button.dispatchEvent({type:'click', detail:1, clientX:10, clientY:10});
+assert.equal(waveCount(), 1, 'The following click does not allocate a duplicate wave.');
 win.SengokuMotion.destroy();
 click(); assert.equal(waveCount(), 0);
-console.log('PASS view entry and cleanup, 10 rapid activations bounded to 6 clips, preserved focus, system/quiet suppression and preference change cleanup.');
+console.log('PASS view entry and cleanup, one geometry/style read per visible entry, 10 rapid activations bounded to 6 clips, preserved focus, system/quiet/low/Data Saver suppression, cancelled gestures and duplicate click cleanup.');
 
 const sheet = fs.readFileSync(require.resolve('../raden-motion.css'), 'utf8');
 const {code, warnings} = transformSync(sheet, {loader:'css', minifyWhitespace:true});

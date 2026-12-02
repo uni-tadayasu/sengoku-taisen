@@ -1,5 +1,5 @@
 /* 結びの回路 — the full-screen circuit tile stays still. A bounded aurora,
-   three small packets and up to 8 visible inlays (4 on touch devices) animate.
+   three fine gold packets and up to 8 visible inlays (4 on touch devices) animate.
    Each moving surface is bounded; no frame loop, animated blur or moving
    page-sized layer. The inlaid gradients belong behind the reading surfaces. */
 .ambient-atmosphere { display: none; }
@@ -16,16 +16,16 @@
   100% { transform: translate3d(148px, 0, 0); opacity: 0; }
 }
 @keyframes ambient-inlay-breathe {
-  from { transform: translate3d(-3px, -1px, 0); opacity: .28; }
-  to { transform: translate3d(3px, 2px, 0); opacity: .62; }
+  from { transform: translate3d(-3px, -1px, 0); opacity: .12; }
+  to { transform: translate3d(3px, 2px, 0); opacity: .28; }
 }
 @keyframes ambient-aurora-drift {
-  from { transform: translate3d(-12px, -14px, 0) rotate(-7deg); opacity: .45; }
-  to { transform: translate3d(10px, 18px, 0) rotate(8deg); opacity: .8; }
+  from { transform: translate3d(-12px, -14px, 0) rotate(-7deg); opacity: .2; }
+  to { transform: translate3d(10px, 18px, 0) rotate(8deg); opacity: .4; }
 }
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) and (prefers-contrast: no-preference) {
   html[data-presentation-motion="standard"][data-cyber-fx="full"][data-ambient-running="true"] {
-    --ambient-network: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='384' height='224' viewBox='0 0 384 224'%3E%3Cg fill='none' stroke='%236ee7dd' stroke-width='.8'%3E%3Cpath d='M0 48h64l32 32h80l48-48h96l64 64M0 176h48l48-48h96l48 48h96l48-48M64 0v48m32 32v48m80-48v-48m16 96v96m48-48v48m80-192v64h64'/%3E%3C/g%3E%3Cg fill='%236ee7dd'%3E%3Ccircle cx='64' cy='48' r='2'/%3E%3Ccircle cx='96' cy='128' r='2'/%3E%3Ccircle cx='240' cy='176' r='2'/%3E%3Ccircle cx='320' cy='96' r='2'/%3E%3C/g%3E%3Cg fill='none' stroke='%23d7b678' stroke-width='.8'%3E%3Cpath d='m176 68 10 6v12l-10 6-10-6V74zm0 0v24m-10-18 20 12m0-12-20 12M176 80h28m-40 0h-28'/%3E%3C/g%3E%3Cg fill='%23d7b678'%3E%3Ccircle cx='48' cy='176' r='2'/%3E%3Ccircle cx='320' cy='32' r='2'/%3E%3C/g%3E%3C/svg%3E");
+    --ambient-network: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='384' height='224' viewBox='0 0 384 224'%3E%3Cg fill='none' stroke='%23c8af7a' stroke-width='.8'%3E%3Cpath d='M0 48h64l32 32h80l48-48h96l64 64M0 176h48l48-48h96l48 48h96l48-48M64 0v48m32 32v48m80-48v-48m16 96v96m48-48v48m80-192v64h64'/%3E%3C/g%3E%3Cg fill='%23c8af7a'%3E%3Ccircle cx='64' cy='48' r='2'/%3E%3Ccircle cx='96' cy='128' r='2'/%3E%3Ccircle cx='240' cy='176' r='2'/%3E%3Ccircle cx='320' cy='96' r='2'/%3E%3C/g%3E%3Cg fill='none' stroke='%23d7b678' stroke-width='.8'%3E%3Cpath d='m176 68 10 6v12l-10 6-10-6V74zm0 0v24m-10-18 20 12m0-12-20 12M176 80h28m-40 0h-28'/%3E%3C/g%3E%3Cg fill='%23d7b678'%3E%3Ccircle cx='48' cy='176' r='2'/%3E%3Ccircle cx='320' cy='32' r='2'/%3E%3C/g%3E%3C/svg%3E");
   }
   html[data-presentation-motion="standard"][data-cyber-fx="full"][data-ambient-running="true"] .ambient-atmosphere {
     display: block;
@@ -44,7 +44,7 @@
     inset: -14px;
     pointer-events: none;
     background: var(--ambient-network) center / 384px 224px repeat;
-    opacity: .22;
+    opacity: .09;
   }
   /* A single small CG light field, independent of the fixed circuit tile.
      The stage's edge mask keeps this glow out of the central reading area.
@@ -58,11 +58,9 @@
     contain: strict;
     pointer-events: none;
     background:
-      radial-gradient(ellipse at 44% 34%, #32ffe77a, transparent 57%),
-      radial-gradient(ellipse at 66% 61%, #8763ff8c, transparent 58%),
-      radial-gradient(ellipse at 76% 23%, #ffd48773, transparent 43%),
-      radial-gradient(ellipse at 29% 71%, #267eff66, transparent 52%);
-    animation: ambient-aurora-drift 12s ease-in-out infinite alternate both;
+      radial-gradient(ellipse at 44% 34%, #8aa6a44d, transparent 57%),
+      radial-gradient(ellipse at 76% 23%, #cfb17b40, transparent 55%);
+    animation: ambient-aurora-drift 18s ease-in-out infinite alternate both;
     will-change: transform, opacity;
   }
   html[data-ambient-running="true"] .ambient-packet {
@@ -71,7 +69,7 @@
     height: 72px;
     contain: strict;
     pointer-events: none;
-    background: linear-gradient(180deg, transparent, #6ee7dd 64%, #e3d1a0 82%, transparent);
+    background: linear-gradient(180deg, transparent, #b7a375 64%, #e3d1a0 82%, transparent);
     animation: ambient-packet-vertical 9s linear infinite both;
     will-change: transform, opacity;
   }
@@ -82,7 +80,7 @@
     top: 12px;
     width: 84px;
     height: 2px;
-    background: linear-gradient(90deg, transparent, #6ee7dd 64%, #e3d1a0 82%, transparent);
+    background: linear-gradient(90deg, transparent, #b7a375 64%, #e3d1a0 82%, transparent);
     animation-name: ambient-packet-horizontal;
     animation-duration: 13s;
     animation-delay: -5s;
@@ -103,11 +101,9 @@
     pointer-events: none;
     background:
       var(--ambient-network) right top / 192px 112px repeat,
-      radial-gradient(ellipse at 86% 9%, #ffe0a178, transparent 48%),
-      radial-gradient(ellipse at 62% 22%, #65ffe266, transparent 66%),
-      radial-gradient(ellipse at 98% 78%, #9475ff80, transparent 64%);
+      radial-gradient(ellipse at 86% 9%, #dec18a45, transparent 60%);
     mask-image: radial-gradient(ellipse, #000 18%, #000b 45%, transparent 72%);
-    animation: ambient-inlay-breathe 6s ease-in-out infinite alternate both;
+    animation: ambient-inlay-breathe 9s ease-in-out infinite alternate both;
     will-change: transform, opacity;
   }
   html[data-ambient-running="true"] [data-ambient-visible="true"]:not(.facility-radar):nth-child(2n)::after { animation-delay: -3s; }

@@ -16,7 +16,11 @@ function listen(target, type, fn, options) {
   target?.addEventListener?.(type, fn, options);
   removers.push(() => target?.removeEventListener?.(type, fn, options));
 }
-function reduced() { return Boolean(media?.matches) || doc.documentElement?.getAttribute('data-presentation-motion') === 'quiet'; }
+function reduced() {
+  return Boolean(media?.matches || global.navigator?.connection?.saveData) ||
+    doc.documentElement?.getAttribute('data-presentation-motion') === 'quiet' ||
+    doc.documentElement?.getAttribute('data-cyber-fx') === 'low';
+}
 function eligible(el) {
   return Boolean(el?.isConnected && !el.closest(excluded) && !el.matches(':disabled,.is-disabled'));
 }
@@ -38,9 +42,9 @@ function removeWave(record) {
   global.clearTimeout(record.timer); record.animation?.cancel(); record.clip.remove();
   if (!record.layer.childElementCount) { record.layer.remove(); layers.delete(record.host); }
 }
-function wave(el, point) {
+function wave(el, point, measuredRect) {
   if (destroyed || reduced() || doc.hidden || !eligible(el) || !pressable(el) || !el.animate) return;
-  const rect = el.getBoundingClientRect();
+  const rect = measuredRect || el.getBoundingClientRect();
   if (rect.width < 2 || rect.height < 2) return;
   while (waves.size >= 6) removeWave(waves.values().next().value);
   const host = el.closest('dialog[open]') || doc.body;
@@ -82,10 +86,12 @@ function pointerUp(event) {
   if (!gesture || gesture.id !== event.pointerId) return;
   pointerMove(event);
   const g = gesture; gesture = null; press(g.el, false);
+  lastPointer = { el: g.el, at: now(), cancelled: true };
+  if (g.cancelled || reduced() || doc.hidden || !eligible(g.el)) return;
   const rect = g.el.getBoundingClientRect();
   const inside = event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom;
-  lastPointer = { el: g.el, at: now(), cancelled: g.cancelled || !inside };
-  if (!lastPointer.cancelled) wave(g.el, { x: event.clientX, y: event.clientY });
+  lastPointer.cancelled = !inside;
+  if (inside) wave(g.el, { x: event.clientX, y: event.clientY }, rect);
 }
 function pointerCancel(event) {
   if (gesture?.id !== event.pointerId) return;
@@ -105,21 +111,23 @@ function keyUp(event) {
   lastKey = { el: key.el, at: now() };
 }
 function schedule() { if (!frame && !destroyed) frame = raf(flush); }
-function queue(target, mode = 'children') { if (!destroyed && !reduced()) { pending.set(target, mode); schedule(); } }
-function visible(el) {
-  if (!eligible(el) || el.closest('dialog:not([open])')) return false;
-  const r = el.getBoundingClientRect(), s = global.getComputedStyle(el);
-  return r.width > 1 && r.height > 1 && r.bottom > 0 && r.right > 0 && r.top < global.innerHeight && r.left < global.innerWidth && s.visibility !== 'hidden' && s.display !== 'none';
+function queue(target, mode = 'children') { if (!destroyed && !reduced() && !doc.hidden) { pending.set(target, mode); schedule(); } }
+function visibleStyle(el) {
+  if (!eligible(el) || el.closest('dialog:not([open])')) return null;
+  const r = el.getBoundingClientRect();
+  if (!(r.width > 1 && r.height > 1 && r.bottom > 0 && r.right > 0 && r.top < global.innerHeight && r.left < global.innerWidth)) return null;
+  const style = global.getComputedStyle(el);
+  return style.visibility !== 'hidden' && style.display !== 'none' ? style : null;
 }
 function removeEntry(el, record) {
   if (entries.get(el) !== record) return;
   entries.delete(el); global.clearTimeout(record.timer); record.animation?.cancel();
   record.chapter?.removeAttribute('data-chronicle-entry');
 }
-function enter(el, index) {
-  if (!el.animate || !visible(el)) return;
+function enter(el, index, style) {
+  if (!el.animate || !style) return;
   if (entries.has(el)) removeEntry(el, entries.get(el));
-  const style = global.getComputedStyle(el), opacity = Number(style.opacity) || 1;
+  const opacity = Number(style.opacity) || 1;
   const from = { opacity: opacity * .38 }, to = { opacity };
   // Keep section geometry fixed during entry: a sync can capture a visible
   // heading halfway through its animation. Translating that anchor used to
@@ -139,16 +147,24 @@ function flush() {
   frame = 0;
   if (destroyed || reduced() || doc.hidden) { pending.clear(); return; }
   if (doc.body.classList.contains('is-loading') || loader?.open) return;
-  const nodes = new Set();
+  const nodes = new Map();
   for (const [target, mode] of pending) {
     const root = typeof target === 'string' ? doc.querySelector(target) : target;
-    if (!root || !visible(root)) continue;
+    const rootStyle = root && visibleStyle(root);
+    if (!rootStyle) continue;
     const candidates = mode === 'single' ? [root] : mode === 'dialog' ? root.querySelectorAll('#modal-content > *,:scope > .social-header,:scope > .social-tabs,:scope > .social-body,:scope > .social-footer') : root.children;
-    for (const el of candidates) if (!el.matches('summary,.ui-motion-layer,script,style') && visible(el)) { nodes.add(el); if (nodes.size >= 8) break; }
+    for (const el of candidates) {
+      if (nodes.has(el) || el.matches('summary,.ui-motion-layer,script,style')) continue;
+      const style = el === root ? rootStyle : visibleStyle(el);
+      if (style) { nodes.set(el, style); if (nodes.size >= 8) break; }
+    }
     if (nodes.size >= 8) break;
   }
   pending.clear(); let index = 0;
-  for (const el of nodes) if (![...nodes].some(parent => parent !== el && parent.contains(el))) enter(el, index++);
+  // Measure each candidate once, then reuse its style during the same flush.
+  // Starting an entry fade must not force a second geometry/style pass.
+  const elements = [...nodes.keys()];
+  for (const [el, style] of nodes) if (!elements.some(parent => parent !== el && parent.contains(el))) enter(el, index++, style);
 }
 function queueAction(el) {
   const action = el.dataset.action, field = el.dataset.fieldAction, social = el.dataset.social;
@@ -205,6 +221,7 @@ function init() {
   listen(doc, 'toggle', event => { if (event.target.tagName === 'DETAILS' && event.target.open) queue(event.target); }, true);
   listen(global, 'blur', clear); listen(global, 'pagehide', clear);
   listen(global, 'sengoku-presentation-change', clear);
+  listen(global.navigator?.connection, 'change', clear);
   listen(doc, 'visibilitychange', () => { if (doc.hidden) clear(); });
   if (media?.addEventListener) listen(media, 'change', clear);
   else if (media?.addListener) { media.addListener(clear); removers.push(() => media.removeListener(clear)); }
