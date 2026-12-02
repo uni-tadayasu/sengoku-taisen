@@ -126,8 +126,21 @@
  const militaryOffice=player=>{const value=militaryProfile(player);return value.isMilitaryOfficer?{...MILITARY_OFFICE,militaryRank:value.militaryRank}:null;};
  const militaryText=player=>{const value=militaryProfile(player);return value.isMilitaryOfficer?'武官・'+value.militaryRankName:'';};
  const officeMilitaryRank=value=>value?.kind==='military'?militaryRank(value.militaryRank)||DEFAULT_MILITARY_RANK:'';
+ let lastSpeechHint='';
+ function selfSpeechHint(){
+  const id=global.SengokuSocial?.getPublicCourtIdentity?.();
+  if(!id||!versions.has(id))return '上皇・法皇の言葉は送信時に古語に変換します。';
+  const kind=cache.get(id)?.kind;
+  return kind==='retired-emperor'||kind==='cloistered-emperor'?'送信時に、入力した言葉を古語に変換します。':'上位の領主へは敬語で送信します。';
+ }
+ function speechHint(id){return `<small id="${escape(id)}" data-self-speech-hint>${selfSpeechHint()}</small>`;}
  function refresh(){
   const nodes=selector=>global.SengokuLiveDOM?.nodes?.(selector)||global.document?.querySelectorAll?.(selector)||[];
+  const hint=selfSpeechHint();
+  if(hint!==lastSpeechHint){
+   lastSpeechHint=hint;
+   for(const node of nodes('[data-self-speech-hint]'))node.textContent=hint;
+  }
   for(const node of nodes('[data-affiliation-player]')){
    const text=affiliationText({id:node.dataset.affiliationPlayer,clan:node.dataset.affiliationClan});
    if(node.textContent!==text)node.textContent=text;
@@ -208,7 +221,7 @@
  function selfBadge(player){const id=playerId(player);return badgeMarkup(selfOffice(player),id===global.SengokuSocial?.getPublicCourtIdentity?.()?militaryOffice(id):null);}
  function selfSlot(player){const id=playerId(player);return validId(id)?`<span class="public-court-slot public-court-self" data-court-player="${escape(id)}" data-court-self="true">${selfBadge(id)}</span>`:'';}
  function forget(player){const id=playerId(player);if(!validId(id))return;const revision=++sequence;for(const revisions of [versions,lineageVersions,clanVersions,militaryIdentityFloors])revisions.set(id,revision);for(const values of [cache,lineages,clans,militaryRoles])values.delete(id);refresh();}
- const api={militaryProfile,hasMilitary,lineage,lineageText,lineageMarkup,currentLineage,clanName,affiliationText,affiliationMarkup,relations,relationsMarkup,update,office,badge,badgeTitle,slot,selfOffice,selfBadge,selfSlot,selfText:player=>[officeText(selfOffice(player)),playerId(player)===global.SengokuSocial?.getPublicCourtIdentity?.()?militaryText(playerId(player)):''].filter(Boolean).join(' · '),forget,refresh,normalize,beginRequest:()=>++sequence,text:player=>[officeText(office(player)),militaryText(player)].filter(Boolean).join(' · '),clear(){for(const values of [cache,versions,lineages,lineageVersions,clans,clanVersions,militaryRoles,militaryIdentityFloors])values.clear();floor=++sequence;refresh();}};global.SengokuPublicCourt=api;
+ const api={militaryProfile,hasMilitary,lineage,lineageText,lineageMarkup,currentLineage,clanName,affiliationText,affiliationMarkup,relations,relationsMarkup,speechHint,update,office,badge,badgeTitle,slot,selfOffice,selfBadge,selfSlot,selfText:player=>[officeText(selfOffice(player)),playerId(player)===global.SengokuSocial?.getPublicCourtIdentity?.()?militaryText(playerId(player)):''].filter(Boolean).join(' · '),forget,refresh,normalize,beginRequest:()=>++sequence,text:player=>[officeText(office(player)),militaryText(player)].filter(Boolean).join(' · '),clear(){for(const values of [cache,versions,lineages,lineageVersions,clans,clanVersions,militaryRoles,militaryIdentityFloors])values.clear();floor=++sequence;refresh();}};global.SengokuPublicCourt=api;
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
 

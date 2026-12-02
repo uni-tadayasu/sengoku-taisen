@@ -105,7 +105,7 @@ async function letterSend(ctx,replyId=null){
   const letterKind=thread?.kind||kind;
   const audience=letterKind==='guild'?{kind:'guild',id:thread?.guild_id||guildId,sender:thread?.sender_id||sender}
     :{kind:'person',id:thread?(thread.user_a===user.id?thread.user_b:thread.user_a):target};
-  const register=await h.resolveMessageRegister(db,user,audience,now),spoken=await register.write(text,'body',1000);
+  const register=await h.resolveMessageRegister(db,user,audience,now),spoken=await register.write(text,{max:1000});
   guard+=' AND '+register.guard.sql;guardParams.push(...register.guard.args);
   const token=crypto.randomUUID(),messageId=h.uid('lm_'),gate='EXISTS(SELECT 1 FROM base_letter_requests WHERE actor_id=? AND request_id=? AND commit_token=?)',args=[user.id,requestId,token],access=h.accountCommitGuard(user);
   const statements=[letterStmt(db,`INSERT INTO base_letter_requests(actor_id,request_id,request_hash,thread_id,message_id,commit_token,created_at)

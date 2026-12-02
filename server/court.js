@@ -88,7 +88,7 @@ async function chatWrite(ctx,access){
  const {db,user,now,helpers:h}=ctx,body=await h.readBody(ctx.request);keys(body,['requestId','text'],h);
  const requestId=h.idField(body.requestId,'操作番号'),text=h.textField(body.text,'会話',300),digest=await h.hash(JSON.stringify(['chat',text])),existing=await prior(ctx,requestId,digest);
  let saved=existing,committed=false;if(!saved){await h.budget(db,'court-chat:'+user.id,20,60000,now);const id=h.uid('cc_'),nonce=crypto.randomUUID(),args=[user.id,requestId,nonce];
- const register=await h.resolveMessageRegister(db,user,{kind:'public'},now),spoken=await register.write(text);
+ const register=await h.resolveMessageRegister(db,user,{kind:'public'},now),spoken=await register.write(text,{classicalMax:300});
  const result=await db.batch([
   stmt(db,`INSERT INTO court_requests(actor_id,request_id,kind,request_hash,commit_token,message_id,created_at) SELECT ?,?,'chat',?,?,?,? WHERE ${access.guard.sql} AND ${register.guard.sql} ON CONFLICT(actor_id,request_id) DO NOTHING RETURNING *`,user.id,requestId,digest,nonce,id,now,...access.guard.args,...register.guard.args),
   stmt(db,`INSERT INTO court_chat(id,author_id,author_kind,body,created_at) SELECT ?,?,?,?,? WHERE ${GATE}`,id,user.id,access.privileged?'court':'visitor',spoken,now,...args),
@@ -116,7 +116,7 @@ async function audienceWrite(ctx,access,id=null){
  const threadRow=id?await getThread(ctx,access,id):null;
  let saved=existing,committed=false;if(!saved){await h.budget(db,'court-audience:'+user.id,20,60000,now);const entity=id||h.uid('ca_'),mid=h.uid('cm_'),nonce=crypto.randomUUID(),args=[user.id,requestId,nonce],scope=threadScope(ctx,access),extra=id?` AND EXISTS(SELECT 1 FROM court_audience_threads t WHERE t.id=? AND ${scope.sql} AND ${activeAuthor('t.requester_id')})`:'';
  const audience=threadRow&&threadRow.requester_id!==user.id?{kind:'person',id:threadRow.requester_id}:{kind:'officials'};
- const register=await h.resolveMessageRegister(db,user,audience,now),spoken=await register.write(text),subject=title&&await register.write(title,'title');
+ const register=await h.resolveMessageRegister(db,user,audience,now),spoken=await register.write(text,{classicalMax:1000}),subject=title&&await register.write(title,{field:'title',classicalMax:80});
  const statements=[stmt(db,`INSERT INTO court_requests(actor_id,request_id,kind,request_hash,commit_token,entity_id,message_id,created_at) SELECT ?,?,?,?,?,?,?,? WHERE ${access.guard.sql}${extra} AND ${register.guard.sql} ON CONFLICT(actor_id,request_id) DO NOTHING RETURNING *`,user.id,requestId,kind,digest,nonce,entity,mid,now,...access.guard.args,...(id?[id,...scope.args]:[]),...register.guard.args)];
  if(!id)statements.push(stmt(db,`INSERT INTO court_audience_threads(id,requester_id,title,status,created_at,updated_at) SELECT ?,?,?,'open',?,? WHERE ${GATE}`,entity,user.id,subject,now,now,...args));
  statements.push(stmt(db,`INSERT INTO court_audience_messages(id,thread_id,author_id,author_kind,body,created_at) SELECT ?,?,?,?,?,? WHERE ${GATE}`,mid,entity,user.id,access.privileged?'court':'visitor',spoken,now,...args));

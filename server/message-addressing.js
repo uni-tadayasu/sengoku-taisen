@@ -2,6 +2,7 @@
 // data stay inside the Worker; callers receive only the final text and a write guard.
 import {PUBLIC_COURT_TITLES,resolvePublicCourtOffices} from './public-court.js';
 import {honorificText} from './honorific-text.js';
+import {convertCourtChatText} from './classical-text.js';
 
 const offices=['',...PUBLIC_COURT_TITLES.map(row=>row.title),'太政大臣','摂政','天皇'];
 // Both imperial titles receive the same courtesy. This ordering never grants
@@ -69,6 +70,20 @@ export async function messageRegister(db,sender,audience,now,rankPlayers,fail){
  await resolvePublicCourtOffices(db,people,now);
  const author=people.find(p=>p.playerId===sender.id);
  if(!author)fail(409,'MESSAGE_AUDIENCE_CHANGED','宛先の状況が変わりました。もう一度送信してください。');
+ const guard={sql:`(${versionQuery.sql})=?`,args:[...versionQuery.args,version]};
+ if(['retired-emperor','cloistered-emperor'].includes(author.courtOffice?.kind)){
+  return {guard,async write(text,{max=Infinity,classicalMax=max,mentionIds=[]}={}){
+   if(!text)return text;
+   let mentions=[];
+   if(mentionIds.length){
+    const result=await db.prepare('SELECT name FROM users WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(mentionIds)).all();
+    mentions=result.results.map(row=>'@'+row.name.normalize('NFC'));
+   }
+   const converted=convertCourtChatText(text,mentions);
+   if(Array.from(converted).length>classicalMax)fail(400,'COURT_TEXT_TOO_LONG',`古語に変換すると${classicalMax}文字を超えます。文章を短くして再送してください。`);
+   return converted;
+  }};
+ }
  const authorTier=tier(author),others=people.filter(p=>p!==author);
  let polite=others.some(p=>tier(p)>authorTier);
  if(!polite){
@@ -83,8 +98,7 @@ export async function messageRegister(db,sender,audience,now,rankPlayers,fail){
    polite=peers.some(p=>ranks.get(p.playerId)>own);
   }
  }
- const guard={sql:`(${versionQuery.sql})=?`,args:[...versionQuery.args,version]};
- return {guard,async write(text,field='body',max=Infinity){
+ return {guard,async write(text,{field='body',max=Infinity}={}){
   if(!polite||!text)return text;
   const converted=await honorificText(text,{field});
   if(Array.from(converted).length>max)fail(400,'POLITE_TEXT_TOO_LONG',`敬語に整えた後の文章が${max}文字を超えます。本文を短くして再送してください。`);

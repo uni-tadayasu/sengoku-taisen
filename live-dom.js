@@ -8,7 +8,7 @@
   '[data-army-health-stat]','[data-army-health-stat-bar]','[data-job-clock]','[data-job-progress]',
   '[data-officer-health]','[data-durability-live]',
   '[data-rank-rice-bonus]','[data-economy-panel]',
-  '[data-player-avatar]','[data-city-honors-player]','[data-affiliation-player]','[data-court-player]'
+  '[data-player-avatar]','[data-city-honors-player]','[data-affiliation-player]','[data-court-player]','[data-self-speech-hint]'
  ];
  const dependencies=selector=>new Set([
   ...Array.from(selector.matchAll(/\[([\w-]+)/g),match=>match[1]),

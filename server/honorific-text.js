@@ -55,10 +55,17 @@ const wh=/(?:いつ(?!も|か|でも)|どこ(?!も|か|にも|でも)|誰(?!も|
 const clauseQuestion=/(?:[?？]|かな[。！!、]?|だろうか)$/u;
 const nominalQuestion=/(?:必要|大丈夫|可能|予定|本当|どっち|いくら|何時|何人|どこ|誰|どなた|いつ)$/u;
 const administrative=/(?:確認|連絡|報告|相談|説明|案内|返答|返信|提出|手配|用意|準備|調整|失礼|参加|対応|お願い)\s*$/u;
-function protect(text){
+// Court styles share the same quotation, code fence and reported-speech boundaries.
+export function protectMessageLiterals(text,protectedMentions=null){
   let marker='\uE000';while(text.includes(marker))marker+=marker;
   const spans=[],pairs={'「':'」','『':'』','“':'”','‘':'’','【':'】','〈':'〉','《':'》'};
-  const pattern=/```|`|https?:\/\/|www\.|@[A-Za-z0-9_-]+|[＃#][\p{L}\p{N}＿_ー-]+|[「『“‘【〈《"']/giu;
+  let pattern=/```|`|https?:\/\/|www\.|@[A-Za-z0-9_-]+|[＃#][\p{L}\p{N}＿_ー-]+|[「『“‘【〈《"']/giu;
+  if(protectedMentions){
+    const exact=[...new Set(protectedMentions)].filter(name=>typeof name==='string'&&/^[@＠]./u.test(name))
+      .sort((a,b)=>b.length-a.length).map(name=>name.replace(/[.*+?^${}()|[\]\\]/gu,'\\$&'));
+    const other=/[\w.+-]+@[\w.-]+\.[\w-]+|[@＠#＃][A-Za-z0-9_][A-Za-z0-9_-]*|[@＠#＃][\p{L}\p{M}\p{N}＿_ー-]+/u;
+    pattern=new RegExp([...exact,other.source,pattern.source].join('|'),'giu');
+  }
   let cursor=0,masked='',match;
   while((match=pattern.exec(text))){
     const start=match.index,token=match[0];let end=pattern.lastIndex;
@@ -69,7 +76,7 @@ function protect(text){
     }else if(pairs[token]){
       const stack=[pairs[token]];
       while(end<text.length&&stack.length){const ch=text[end++];if(pairs[ch])stack.push(pairs[ch]);else if(ch===stack[stack.length-1])stack.pop();}
-    }else if(!/^[@＃#]/u.test(token)){
+    }else if(/^(?:https?:\/\/|www\.)/iu.test(token)){
       while(end<text.length&&!/[\s<>"「」『』、。！？【】（）、]/u.test(text[end]))end++;
       // A final full stop is prose punctuation, not part of the destination.
       if(text[end-1]==='.')end--;
@@ -193,7 +200,7 @@ function rewriteClause(raw,punctuation,field,depth=0){
 export function honorificText(value,{field='body'}={}){
   const source=String(value??'');if(!source.trim())return source;
   if(/^(?:「[\s\S]*」|『[\s\S]*』)とお伝えいたします。$/u.test(source))return source;
-  const literal=protect(source);
+  const literal=protectMessageLiterals(source);
   const quoted=value=>{
     const text=value.trim();
     if(/^(?:「[\s\S]*」|『[\s\S]*』|“[\s\S]*”|"[\s\S]*"|`[\s\S]*`)$/u.test(text))return text+'とお伝えいたします。';

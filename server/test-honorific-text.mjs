@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {convertCourtChatText} from './classical-text.js';
 import {honorificText} from './honorific-text.js';
 import {japaneseIntent} from './honorific-intent.js';
 
@@ -81,6 +82,34 @@ assert.equal(honorificText('出発した',{field:'title'}),'出発しました')
 for(const blank of ['',' ','\n'])assert.equal(honorificText(blank),blank);
 const literalLong='https://example.jp/?q='+('あ'.repeat(980));assert(honorificText(literalLong).includes(literalLong));
 const repeated='待て。'.repeat(200);assert.equal(honorificText(repeated),'「'+repeated+'」とお伝えいたします。');
+
+const courtSpeech=[
+  ['ここで待って。','ここで待ち給へ。'],
+  ['東門で待ってくれ！','東門で待ち給へ！'],
+  ['東門で待て。','東門で待ち給へ。'],
+  ['援軍を送ってください。','援軍を送り給へ。'],
+  ['明日は出陣しません。','明日は出陣せず。'],
+  ['負けそうです。','負けそうです。'],
+  ['そうです。援軍が来るそうです。','さなり。援軍が来るそうです。'],
+  ['城ではありませんか？','城にあらぬか？'],
+  ['今日は出陣しませんよ。','今日は出陣せぬぞ。'],
+  ['明日は出陣しませんでした。','明日は出陣せざりき。'],
+  ['援軍を送らないで。','援軍を送ることなかれ。'],
+  ['20時に合流しましょう。','20時に合流せむ。'],
+  ['兵を送って、城へ戻ります。','兵を送って、城へ戻り候ふ。'],
+  ['手入れ','手入れ'],
+  ['兵の取り立て','兵の取り立て'],
+  ['我らは城を守らむ。','我らは城を守らむ。'],
+  ['「戻って！『ありがとう』」を読んでください。','「戻って！『ありがとう』」を読み給へ。'],
+  ['@城主🏯 ありがとう、ありがとう。','@城主🏯 ありがとう、かたじけなし。',['@城主🏯 ありがとう']],
+  ['https://example.jp/ありがとう #よろしく\nありがとう！','https://example.jp/ありがとう #よろしく\nかたじけなし！'],
+  ['`援軍を送ってください` ありがとう。','`援軍を送ってください` かたじけなし。']
+];
+for(const [source,expected,mentions] of courtSpeech){
+  assert.equal(convertCourtChatText(source,mentions),expected,source);
+  assert.equal(convertCourtChatText(expected,mentions),expected,'court speech should be stable: '+source);
+}
+console.log('Classical court speech passed '+courtSpeech.length+' conversion and repeat-conversion cases.');
 
 // These 20 examples are held out of the training inventory. Abstention is
 // allowed for ambiguous prose; it must never relabel a report as an order.
