@@ -21,6 +21,7 @@ async function run(){
   assert(game.createHero({name:'葵'}).ok);
   const initialHp=game.getHeroStatus().health.current;
   let currentUser={id:'actor',isAdmin:true},revision=7,committed=null,lost=true,generation=0;
+  const committedRequests=new Map();
   const sync={
     getStatus:()=>({linked:true,writable:true,revision}),getDevice:()=>({id:'device'}),
     flushConfirmed:async()=>{calls.push('flush');return{ok:true};},
@@ -29,10 +30,12 @@ async function run(){
   const social={getUser:()=>currentUser,expansionRequest:async(route,options)=>{
     if(options.method==='GET')return{targets:route.includes('q=')?[targets[1]]:targets,nextCursor:null};
     calls.push({...options.data});
+    committed=committedRequests.get(options.data.requestId);
     if(!committed){
       const hero=structuredClone(state.hero),cost=Hero.spendMuramasaHealth(hero,'tokugawa');
       assert(cost.ok);
-      committed={ok:true,user:currentUser,revision:8,save:{state:{walking:state.walking,hero}},muramasa:{requestId:options.data.requestId,targetPlayerId:'target',hpBefore:cost.previousHp,hpAfter:cost.hp,troopsBefore:43,troopsAfter:33,removedTroops:10}};
+      committed={ok:true,user:currentUser,revision:revision+1,save:{state:{walking:state.walking,hero}},muramasa:{requestId:options.data.requestId,targetPlayerId:'target',hpBefore:cost.previousHp,hpAfter:cost.hp,troopsBefore:43,troopsAfter:33,removedTroops:10}};
+      committedRequests.set(options.data.requestId,committed);
     }
     assert.equal(options.data.requestId,committed.muramasa.requestId);assert.equal(options.data.targetPlayerId,'target');
     if(lost){lost=false;throw Error('通信が切れました');}return committed;
@@ -69,10 +72,24 @@ async function run(){
   assert($('#muramasa-target').disabled);await c.submitEdoMuramasa();
   assert.deepEqual(calls[2],first,'Original receipt and reviewed revision survive a lost reply and reopening');
   assert.equal(calls[3],'adopt');assert.equal(storage.size,0);assert.equal(state.hero.hp,remaining);
-  assert.match($('#muramasa-health').textContent,new RegExp(remaining+' / '+maxHp+'　発動時に'));
+  assert.match($('#muramasa-health').textContent,new RegExp(remaining+' / '+maxHp+'　次の発動：'+remaining+' → '+Math.floor(remaining/2)));
   assert.match($('#muramasa-status').textContent,new RegExp('近衛.*43.*33.*10人減少.*'+maxHp+' → '+remaining));
+  // A fresh cast must use a fresh receipt and the reduced current HP from the prior result.
+  dialog.target=targets[0];c.refreshEdoMuramasa();c.reviewEdoMuramasa();
+  assert.match($('#muramasa-summary').textContent,new RegExp(remaining+' から '+Math.floor(remaining/2)));
+  await c.submitEdoMuramasa();
+  const second=calls.filter(call=>call&&typeof call==='object').at(-1);
+  assert.notEqual(second.requestId,first.requestId);
+  assert.equal(second.expectedRevision,8);
+  assert.equal(committedRequests.size,2);
+  const twiceRemaining=Math.floor(remaining/2);
+  assert.equal(state.hero.hp,twiceRemaining);
+  assert.match($('#muramasa-health').textContent,new RegExp(twiceRemaining+' / '+maxHp+'　次の発動：'+twiceRemaining+' → '+Math.floor(twiceRemaining/2)));
+  assert.match($('#muramasa-status').textContent,new RegExp(remaining+' → '+twiceRemaining));
+  c.closeModal();c.openEdoMuramasa();await new Promise(resolve=>setImmediate(resolve));
+  assert.match($('#muramasa-health').textContent,new RegExp(twiceRemaining+' / '+maxHp+'　次の発動：'));
   currentUser={id:'other-user',isAdmin:true};c.refreshEdoMuramasa();assert.equal(c.activeModal,'');
-  console.log('PASS Edo-only access, selected player stability, confirmation, HP/revision checks, one charge after an uncertain retry and receipt reconciliation');
+  console.log('PASS Edo-only access, selected player stability, confirmation, HP/revision checks, one charge after an uncertain retry, repeated current-HP halving and receipt reconciliation');
 
   const api=load(fs.readFileSync(require.resolve('../cloud-sync.js'),'utf8')),device=await client(api);
   try{
@@ -82,7 +99,7 @@ async function run(){
       writerDeviceId:device.sync.getDevice().id,writable:true,
       serverTime:new Date(2000000000000).toISOString(),leaseExpiresAt:new Date(2000000030000).toISOString()};
     assert((await device.sync.acceptSnapshot(response,{reason:'edo-muramasa'})).ok);
-    assert.equal(device.current().state.hero.hp,remaining);
+    assert.equal(device.current().state.hero.hp,twiceRemaining);
     assert((await device.sync.flushConfirmed()).ok);
     const level=game.getHeroStatus().level;
     while(game.getHeroStatus().level===level)assert(game.trainHero().ok);

@@ -46,6 +46,18 @@ process.on('beforeExit',()=>{if(!finished&&!process.exitCode){console.error('Rec
   for(const revision of [response.revision,response.revision-1]){const result=await f.adopt({...response,revision,idempotent:true});assert.equal(result.ok,true);assert.equal(result.superseded,true);assert.deepEqual(f.control.current,later);}
   assert.equal(f.applied.length,1);assert.equal(f.calls.length,0);f.sync.stop();
  });
+ await test('a delayed same-revision hero formation receipt preserves later character and resource progress',async()=>{
+  const f=await fixture();
+  f.control.remote.state.troops=700;f.control.remote.state.hero={troops:300,hp:1052,xp:0,revision:1};f.control.revision++;
+  const response={...f.snapshot(),result:{ok:true,from:'army',to:'hero',troops:300},idempotent:false};
+  assert.equal((await f.sync.acceptSnapshot(response,{reason:'hero-formation'})).ok,true);
+  assert.equal(f.control.current.state.troops+f.control.current.state.hero.troops,1000);assert.equal(f.applied.length,1);
+  f.control.current.state.resources.gold-=100;
+  Object.assign(f.control.current.state.hero,{hp:1087,xp:35,revision:2});f.sync.notifySave();const later=copy(f.control.current);
+  const result=await f.sync.acceptSnapshot({...response,idempotent:true},{reason:'hero-formation'});
+  assert.equal(result.ok,true);assert.equal(result.superseded,true);assert.deepEqual(f.control.current,later);
+  assert.equal(f.applied.length,1);assert.equal(f.calls.length,0);f.sync.stop();
+ });
  await test('a newer synchronized revision supersedes a delayed recall receipt',async()=>{
   const f=await fixture(),response=f.command();f.control.remote.state.resources.gold=1777;f.control.revision++;
   await f.sync.refresh();const later=copy(f.control.current),calls=f.calls.length,applied=f.applied.length;

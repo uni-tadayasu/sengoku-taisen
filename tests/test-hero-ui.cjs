@@ -9,7 +9,7 @@ function fixture({created=true,role='samurai',mutate,mode='webgl',lightingPrefer
   const {doc,host}=setup(),events=new Map(),timers=new Map(),frames=new Map();let seq=0,writable=true;
   doc.hidden=false;doc.addEventListener=(type,fn)=>{if(!events.has(type))events.set(type,new Set());events.get(type).add(fn);};doc.removeEventListener=(type,fn)=>events.get(type)?.delete(fn);
   const hero=created?Hero.create({name:'天翔',palette:role==='joko'?'ivory':'crimson',face:2},role).hero:null;
-  const state={turn:0,realtime:{elapsed:0},resources:{gold:1000000,rice:1000000,wood:1000000,stone:1000000},castles:{edo:{},kiyosu:{}},hero};
+  const state={turn:0,realtime:{elapsed:0},troops:2400,command:3,resources:{gold:1000000,rice:1000000,wood:1000000,stone:1000000},castles:{edo:{},kiyosu:{}},hero};
   const castles=[{id:'edo',name:'江戸城',province:'武蔵'},{id:'kiyosu',name:'清洲城',province:'尾張'}];
   const calls={status:0,patrol:0,mount:0,update:0,dispose:0,thumbnail:0,resets:0,mutations:[],models:[],qualities:[],views:[],lights:[],preferences:[],navigation:[]};
   let quality='high',view='full',lighting='studio';
@@ -227,6 +227,52 @@ test('the selected sortie destination survives background updates and is submitt
   const surface=f.get('input[name="surface"][value="field"]');for(const input of f.host.querySelectorAll('input[name="surface"]'))input.checked=input===surface;f.event(surface,'change');
   f.state.resources.gold=0;f.ui.update({});assert.equal(f.get('#hero-destination'),target);assert.equal(target.value,'kiyosu');
   f.event(f.get('[data-hero-sortie]'),'submit');await settle();assert.equal(f.calls.mutations.length,1);assert.equal(f.calls.mutations[0].action,'deploy');assert.deepEqual({...f.calls.mutations[0].payload},{surface:'field',castleId:'kiyosu'});f.ui.dispose();
+});
+
+test('troop formation preserves drafts, fills all troops without sending, and applies each change once',async()=>{
+  let complete,delay=true;
+  const f=fixture({mutate(action,payload,state){
+    assert.equal(action,'formation');
+    const apply=()=>{state.troops+=state.hero.troops-payload.troops;state.hero.troops=payload.troops;state.hero.revision++;state.command--;return{ok:true,message:'兵士を編成しました。'};};
+    if(delay){delay=false;return new Promise(resolve=>{complete=()=>resolve(apply());});}
+    return Promise.resolve(apply());
+  }});
+  f.state.hero.troops=600;f.ui.update({});f.click('[data-hero-action="tab"][data-tab="sortie"]');
+  assert.match(f.get('[data-hero-action="tab"][data-tab="sortie"]').textContent,/編成・出陣/);
+  const input=f.get('#hero-formation-troops');assert.equal(input.value,'600');assert.equal(input.getAttribute('max'),'3000');
+  assert.match(f.get('.hero-formation-counts').textContent,/配属中600 人本隊待機2,400 人/);
+  input.value='1200';input.focus();f.event(input,'input');
+  f.state.troops=2000;f.ui.update({});assert.equal(f.get('#hero-formation-troops'),input);assert.equal(input.value,'1200');assert.equal(f.doc.activeElement,input);
+  assert.equal(input.getAttribute('max'),'2600');assert.match(f.get('[data-hero-formation-preview]').textContent,/編成 1,200人・本隊待機 1,400人/);
+  f.click('[data-hero-action="formation-all"]');assert.equal(input.value,'2600');assert.equal(f.calls.mutations.length,0);
+  const form=f.get('[data-hero-formation]');f.event(form,'submit');f.event(form,'submit');assert.equal(f.calls.mutations.length,1);assert.deepEqual({...f.calls.mutations[0].payload},{troops:2600});
+  assert(input.disabled);assert(f.get('[data-hero-action="formation-all"]').disabled);assert(f.get('[data-hero-action="formation-clear"]').disabled);
+  complete();await settle();assert.equal(input.value,'2600');assert.equal(f.state.troops,0);assert.equal(f.state.hero.troops,2600);assert.equal(input.disabled,false);
+  f.click('[data-hero-action="formation-clear"]');await settle();assert.equal(f.calls.mutations.length,2);assert.deepEqual({...f.calls.mutations[1].payload},{troops:0});
+  assert.equal(f.state.hero.troops,0);assert.equal(f.state.troops,2600);assert.equal(input.value,'0');assert(f.get('[data-hero-action="formation-clear"]').disabled);f.ui.dispose();
+});
+
+test('formation rejects invalid amounts and stale availability, and respects write access, command and deployment locks',async()=>{
+  const f=fixture();f.click('[data-hero-action="tab"][data-tab="sortie"]');
+  let input=f.get('#hero-formation-troops'),form=f.get('[data-hero-formation]');
+  for(const value of ['', '-1', '1.5', '1e3', 'NaN', '9007199254740992', '2401']){
+    input.value=value;f.event(input,'input');f.event(form,'submit');await settle();assert.equal(f.calls.mutations.length,0,value);assert.match(f.get('[data-hero-feedback]').textContent,/整数/);
+  }
+  input.value='2000';f.event(input,'input');f.state.troops=1500;f.event(form,'submit');assert.equal(f.calls.mutations.length,0,'The submit validates the latest available troops');
+  f.setWritable(false);assert(input.disabled);input.value='100';f.event(form,'submit');assert.equal(f.calls.mutations.length,0);
+  f.setWritable(true);f.state.command=0;f.ui.update({});assert(input.disabled);f.event(form,'submit');assert.equal(f.calls.mutations.length,0);assert.match(f.get('[data-hero-panel]').textContent,/指令/);
+  f.state.command=3;f.state.hero.troops=600;f.state.hero.deployment={surface:'field',castleId:'edo',startedElapsedMs:0};f.state.hero.revision++;f.ui.update({});
+  input=f.get('#hero-formation-troops');form=f.get('[data-hero-formation]');assert(input.disabled);assert(f.get('[data-hero-action="formation-clear"]').disabled);f.event(form,'submit');assert.equal(f.calls.mutations.length,0);
+  assert.match(f.get('.hero-deployment-banner').textContent,/兵士 600人/);assert.match(f.get('#hero-formation-help').textContent,/帰還後も編成は維持/);
+  f.state.hero.deployment=null;f.state.hero.revision++;f.ui.update({});assert.equal(f.get('#hero-formation-troops').disabled,false);assert.match(f.get('.hero-formation-counts').textContent,/配属中600 人/);f.ui.dispose();
+});
+
+test('a failed formation keeps the entered amount while an untouched input follows current troop changes',async()=>{
+  const f=fixture({mutate:async()=>({ok:false,message:'最新の兵数を確認してください。'})});f.click('[data-hero-action="tab"][data-tab="sortie"]');
+  const input=f.get('#hero-formation-troops');f.state.hero.troops=200;f.state.hero.revision++;f.ui.update({});assert.equal(input.value,'200');
+  input.value='500';f.event(input,'input');f.event(f.get('[data-hero-formation]'),'submit');await settle();
+  assert.equal(input.value,'500');assert.match(f.get('[data-hero-feedback]').textContent,/最新の兵数/);
+  f.state.troops=100000000;f.ui.update({});assert.equal(input.getAttribute('max'),'100000000');f.click('[data-hero-action="formation-all"]');assert.equal(input.value,'100000000');f.ui.dispose();
 });
 
 test('creation uses native form values, escapes display names and never submits during IME input',async()=>{

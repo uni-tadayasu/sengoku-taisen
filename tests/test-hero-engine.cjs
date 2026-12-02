@@ -119,6 +119,24 @@ test('Muramasa spends half the current Edo hero HP with integer rounding and rej
    const before=copy(hero);assert.equal(H.spendMuramasaHealth(hero,role).ok,false);assert.deepEqual(hero,before);
  }
 });
+test('Muramasa repeatedly halves 1052 of 6697 HP and preserves each result across reloads',()=>{
+ let g=game({isAdmin:true});assert(g.createHero({name:'葵'}).ok);
+ const hero=g.state.hero;
+ hero.xp=H.MAX_XP;hero.bond=100;hero.inventory.muramasa=H.MAX_UPGRADE;
+ for(const slot of H.slots.slice(1)){
+   hero.equipment[slot]=slot+'_08';hero.inventory[hero.equipment[slot]]=H.MAX_UPGRADE;
+ }
+ hero.hp=1052;
+ assert.deepEqual(g.getHeroStatus().health,{current:1052,max:6697});
+ let before=1052;
+ for(const after of [526,263,131]){
+   const result=H.spendMuramasaHealth(g.state.hero,'tokugawa');
+   assert.deepEqual(result,{ok:true,previousHp:before,hp:after,maxHp:6697,hpCost:before-after});
+   g=E.fromSave(g.exportSave(),[],{isAdmin:true});
+   assert.deepEqual(g.getHeroStatus().health,{current:after,max:6697});
+   before=after;
+ }
+});
 test('gear changes clamp an overfull health bar and never refill expended HP',()=>{
  const g=game({isAdmin:true});g.createHero({name:'葵'});
  const greatMax=g.getHeroStatus().health.max;

@@ -43,6 +43,14 @@ test('the entry and review show the exact destination and all finite territorial
  assert.match(dom.host.textContent,/進軍中の部隊、空城への配置兵、足軽・公家の派遣は対象外/);
  assert.equal(JSON.stringify(game.state),before,'Opening the quote and review must not spend or move anything');
 });
+test('territorial recall previews deployed character troops and explains their return and formation release',()=>{
+ const game=fixture();assert(game.createHero({name:'供連れ'}).ok);assert(game.setHeroTroops(600).ok);assert(game.deployHero('field','nijo').ok);game.state.command=3;
+ const quote=game.troopRecallQuote(),before=JSON.stringify(game.state),dom=mount(game),hero=quote.sources.find(row=>row.kind==='hero');
+ assert(quote.ok,quote.reason);assert.equal(hero.troops,600);assert.equal(hero.canSource,false);assert.match(dom.host.textContent,/育成キャラクターの編成兵/);
+ stable.patch(dom.host,B.renderTroopRecallReview(quote),{key:'hero-review'});
+ assert.match(dom.host.textContent,/供連れの部隊/);assert.match(dom.host.textContent,/出陣中でも帰還.*編成を解除/);
+ assert.equal(dom.host.querySelectorAll('.troop-recall-sources li').length,quote.sourceCount);assert.equal(JSON.stringify(game.state),before);
+});
 test('empty territory, insufficient command and overflow keep visible reasons and disable the entry',()=>{
  for(const kind of ['empty','command','capacity']){
   const game=fixture();

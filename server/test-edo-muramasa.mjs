@@ -115,6 +115,41 @@ await scenario('Edo lord spends current hero HP and removes exactly one quarter 
   assert.deepEqual(JSON.parse(branchLedger(h,target).state_json).branches,save(h,target).state.branches);
 });
 
+await scenario('each new cast halves 1052 of 6697 HP and an older receipt preserves the latest health',async h=>{
+  const {owner,target}=await actors(h),model=globalThis.SengokuHero;
+  await train(h,owner);
+  updateSave(h,owner,s=>{
+    const hero=s.hero;
+    hero.xp=model.MAX_XP;hero.bond=100;hero.equipment.weapon='muramasa';hero.inventory.muramasa=model.MAX_UPGRADE;
+    for(const slot of model.slots.slice(1)){
+      hero.equipment[slot]=slot+'_08';hero.inventory[hero.equipment[slot]]=model.MAX_UPGRADE;
+    }
+    hero.hp=1052;
+  });
+  assert.deepEqual(model.health(save(h,owner).state.hero,'tokugawa'),{current:1052,max:6697});
+  const requests=[];
+  let before=1052;
+  for(const after of [526,263,131]){
+    const request=body(h,owner,target),result=await success(h,owner,request);
+    requests.push(request);
+    assert.equal(result.muramasa.idempotent,false);
+    assert.equal(result.muramasa.hpBefore,before);
+    assert.equal(result.muramasa.hpAfter,after);
+    assert.deepEqual(model.health(result.save.state.hero,'tokugawa'),{current:after,max:6697});
+    const loaded=await read(h,owner);
+    assert.equal(loaded.response.status,200);
+    assert.deepEqual(model.health(loaded.data.save.state.hero,'tokugawa'),{current:after,max:6697});
+    before=after;
+  }
+  assert.equal(new Set(requests.map(request=>request.requestId)).size,3);
+  assert.equal(receipts(h,owner),3);
+  const committed=unchanged(h,owner,target),replayed=await success(h,owner,requests[0]);
+  assert.equal(replayed.muramasa.idempotent,true);
+  assert.equal(replayed.muramasa.hpAfter,526);
+  assert.equal(replayed.save.state.hero.hp,131,'An old receipt returns the latest saved HP without another charge');
+  assert.deepEqual(unchanged(h,owner,target),committed);
+});
+
 await scenario('denied and impossible curses have no effect on either save',async h=>{
   const {owner,target}=await actors(h);
   await rejection(h,owner,target,owner,body(h,owner,target));

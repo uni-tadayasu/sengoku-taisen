@@ -312,16 +312,16 @@ function mount(container,options={}){
   const pendingTarget=player=>targetMarchStatus({player,state:state(),marches,identity:opts.identity,clock:{...clockSnapshot().clock,...marchClock}});
   function fieldHeroes(){
     const game=opts.getGame?.(),hero=game?.state?.hero,roles=game?global.SengokuHeroMap?.localRole(game):'',identity=opts.identity?.id||'';
-    if(heroReads?.source===cache.heroes&&heroReads.local===hero&&heroReads.revision===hero?.revision&&heroReads.role===roles&&heroReads.identity===identity)return heroReads.rows;
+    if(heroReads?.source===cache.heroes&&heroReads.local===hero&&heroReads.revision===hero?.revision&&heroReads.troops===hero?.troops&&heroReads.role===roles&&heroReads.identity===identity)return heroReads.rows;
     const local=global.SengokuHeroMap?.fromGame(game,'field'),remote=(cache.heroes||[]).filter(row=>row.playerId!==identity&&row.deployment?.surface==='field'),rows=local?[{...local,playerId:identity||'self'},...remote]:remote;
-    heroReads={source:cache.heroes,local:hero,revision:hero?.revision,role:roles,identity,rows};return rows;
+    heroReads={source:cache.heroes,local:hero,revision:hero?.revision,troops:hero?.troops,role:roles,identity,rows};return rows;
   }
   function heroDetail(player){
     const local=state().hero,hero=player.hero,castleId=targetCastleId(player),deployed=local?.deployment,portrait=hero?global.SengokuHeroMap?.badge(hero)||'':'';
-    const publicCharacter=hero?`<div class="field-hero-label">${portrait}<span>${esc(hero.name)} · Lv.${hero.level}<small>${hero.deployment?'キャラクター出陣中':'育成キャラクター'}</small></span></div>`:'';
+    const publicCharacter=hero?`<div class="field-hero-label">${portrait}<span>${esc(hero.name)} · Lv.${hero.level}<small>${hero.deployment?'キャラクター出陣中':'育成キャラクター'} · 兵士 ${num(hero.troops)}人</small></span></div>`:'';
     if(player.targetBranchId)return publicCharacter;
     const action=local?(deployed?`<button type="button" class="field-button is-full" data-action="hero-recall">育成キャラクターを帰還</button>`:`<button type="button" class="field-button is-full" data-action="hero-deploy" data-surface="field" data-castle="${esc(castleId)}">${esc(local.name)}をこの城へ出陣</button>`):'<button type="button" class="field-button is-full" data-view="hero">育成キャラクターを作成</button>';
-    return publicCharacter+`<section class="field-hero-actions" aria-label="育成キャラクター">${action}${local&&!deployed?'<small>出陣費用：兵糧 '+num(80+(global.SengokuHero?.levelInfo(local)?.level||1)*20)+'・気力 10</small>':''}</section>`;
+    return publicCharacter+`<section class="field-hero-actions" aria-label="育成キャラクター">${action}${local?'<small>編成兵士 '+num(local.troops)+'人</small>':''}${local&&!deployed?'<small>出陣費用：兵糧 '+num(80+(global.SengokuHero?.levelInfo(local)?.level||1)*20)+'・気力 10</small>':''}</section>`;
   }
   function sourceOptions(){
     const choices=sourceCastles(),home=cache.me?.self?.homeCastleId||homeId(),current=sourceId(),name=id=>global.SENGOKU_DATA?.castles?.find(c=>c.id===id)?.name||id||'確認中';

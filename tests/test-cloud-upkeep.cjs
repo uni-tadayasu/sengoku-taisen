@@ -175,5 +175,20 @@ let checks=0;async function test(name,run){await run();checks++;console.log('PAS
   c.mutate(g=>g._advanceRealtime(.25));const troops=c.game.state.branches[0].stationedTroops,newLoss=20000-troops;assert(newLoss>0);assert.equal(c.game.state.upkeep.branchReductions.nijo_north,900+newLoss);gate.release();assert((await flight).ok);
   assert.equal(c.game.state.branches[0].stationedTroops,troops);assert.equal(c.game.state.upkeep.branchReductions.nijo_north,newLoss);assert.equal(c.game.state.upkeep.settledTurn,1);assert((await c.sync.flush()).ok);assert.equal(c.state.save.state.upkeep.branchReductions.nijo_north,newLoss);c.stop();
  });
+ await test('the same hero monthly loss on client and server is applied once and survives the next save',async()=>{
+  const f=fixture();assert(f.g.createHero({name:'兵の守り'}).ok);f.g.state.troops=0;f.g.state.castles[f.g.state.home].troops=0;f.g.state.hero.troops=20000;f.g._advanceRealtime(60,{rebalanceTroops:false});
+  const c=await setup(f.g,{normalizeUpkeep:g=>g.settleMonthlyUpkeep()});c.mutate(g=>{g.state.resources.gold++;});const gate=c.hold(),flight=c.sync.flush();await settle();assert(gate.balance.reductions.hero>0);
+  assert(gate.result.upkeepAdjustment.allocations.some(row=>row.kind==='hero'&&row.id==='hero'));
+  c.mutate(g=>g.settleMonthlyUpkeep());c.mutate(g=>g.assignGovernor('farm',f.farmer));const troops=c.game.state.hero.troops,lost=c.game.state.upkeep.heroReductions;
+  gate.release();assert((await flight).ok);assert.equal(c.game.state.hero.troops,troops);assert.equal(c.game.state.upkeep.heroReductions,lost);assert.equal(c.game.state.upkeep.settledTurn,1);assert(!c.applied.some(row=>row.meta.reason==='upkeep-conflict'));
+  assert((await c.sync.flush()).ok);assert.equal(c.state.save.state.hero.troops,troops);assert.equal(c.state.save.state.upkeep.heroReductions,lost);c.stop();
+ });
+ await test('a server hero loss and a later local monthly loss preserve their actual cumulative reductions',async()=>{
+  const f=fixture();assert(f.g.createHero({name:'守兵'}).ok);f.g.state.troops=0;f.g.state.castles[f.g.state.home].troops=0;f.g.state.hero.troops=20000;f.g._advanceRealtime(60,{rebalanceTroops:false});let adjusted=false;
+  const c=await setup(f.g,{prepare:g=>{if(!adjusted){g.state.hero.troops+=300;adjusted=true;}},normalizeUpkeep:g=>g.settleMonthlyUpkeep()});c.mutate(g=>{g.state.resources.gold++;});const gate=c.hold(),flight=c.sync.flush();await settle();
+  c.mutate(g=>g.settleMonthlyUpkeep());c.mutate(g=>{g.state.hero.troops+=1000;});c.mutate(g=>g._advanceRealtime(60));const troops=c.game.state.hero.troops;
+  gate.release();assert((await flight).ok);assert.equal(c.game.state.hero.troops,troops);assert.equal(c.game.state.upkeep.heroReductions,21300-troops);assert.equal(c.game.state.upkeep.settledTurn,2);assert(!c.applied.some(row=>row.meta.reason==='upkeep-conflict'));
+  assert((await c.sync.flush()).ok);assert.equal(c.state.save.state.hero.troops,troops);assert.equal(c.state.save.state.upkeep.heroReductions,21300-troops);c.stop();
+ });
  console.log(checks+' real-engine cloud upkeep checks passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -75,8 +75,8 @@ import {readMusicBroadcast,handleAdminMusic} from './admin-music.js';
 import {readCloisteredMusic} from './cloistered-music.js';
 import {lordSupportSql,guardLordSupport,ensureResidency,residencySnapshot,residencyDirectory,residencyStart,initialResidencyStatements,residencyTargetGuard,prepareResidencySuccession,prepareResidencyCpuLosses} from './residency.js';
 const API = '/api/v1';
-const API_VERSION = '5.76.2';
-const API_FEATURES = Object.freeze({edoShitenno:true,edoMuramasaCurse:true,totsukaEvent:true,playerCharacters:true,characterEquipment:true,characterSorties:true,secondaryOperator:true,secondaryReward:true,muromachiDono:true,muromachiProductionSharing:true,muromachiRituals:true,muromachiMilitary:true,muromachiMilitaryRanks:true,retiredEmperorCrest:true,independentRetirementSeats:true,trades:true,moderation:true,playerExpulsion:true,permanentPlayerDeletion:true,playerDeletion:true,moderatedNameReuse:true,deputyOperator:true,deputyOperations:true,privateOperationsLabels:true,deputyOfficer:true,kagoshimaProtected:true,premium:true,timedEvents:true,troopTrades:true,roamingBattles:true,roamingDeployment:true,covertDispatch:true,privatePlayerRoles:true,guildIcons:true,court:true,kyotoGosho:true,branches:true,bulkTroopRecall:true,bulkMapTroopRecall:true,branchBattles:true,branchFacilities:true,audioCalls:true,progression:true,armyPresets:true,allianceStrategy:true,sharedConquest:true,newcomerProtection:true,recoveryProtectionRemoved:true,postBattleProtectionRemoved:true,webPush:true,messagePush:true,pushDeviceTest:true,battleAdviser:true,battleCatalog:true,eventBattleRewards:true,shogunate:true,shogunateGovernance:true,attackTravel:true,distanceIndependentAttacks:true,ownedTerritoryMarchOrigins:true,duplicateTargetMarchGuard:true,concurrentMarches:true,maxConcurrentMarches:3,castleResidency:true,retainerCastleStats:true,residencyRelocation:true,maintenanceUpkeep:true,strongholdDurability:true,chatReplies:true,chatMentions:true,covertReturnTravel:true,allianceUnitTravel:true,legacySaveRecovery:true,displayNameVariants:true,courtOffices:true,serverSummons:true,loginRewards:true,paidRerolls:true,supporterChoices:true,premiumGrowthMetrics:true,adminMusicBroadcast:true,rankRiceProduction:true,shogunateApproval:true,imperialSuccession:true,retiredEmperor:true,regency:true,courtEventRoom:true,imperialSuccessionApproval:true,courtEstate:true,fieldTerritories:true,fieldOwnerProjection:true,courtEstateField:true,courtMembership:true,fieldTerritoryAttacks:true,unifiedTerritoryOwners:true,regionalInheritance:true,regionalProtection:true,communityNotifications:true,manualChatRead:true,courtLineage:true,imperialHouse:true,fieldRelease:true,courtNegotiations:true,inseiNegotiations:true,courtNobles:true,imperialSuccessionEligibility:true,cloisteredEmperor:true,imperialRetirementSlots:true,retiredShogunateIndependence:true,sentoGosho:true,sentoFacilityUpgrades:true,sentoUnlimitedFacilities:true,imperialPalaceEnhancements:true,cloisteredReward:true,imperialSelfAccession:true,cloisteredEmperorCrest:true,insei:true,inseiTax:true,inseiOnmyoji:true,courtInterimAbdication:true,provisionalEmperorAI:true,regentMembershipRetention:true,cloisteredEmperorMusic:false,inseiDevelopment:true,inseiWorldRules:true,inseiFreeTextRules:true,inseiPlayerRules:true,sentoKugeDispatch:true,retainedKagoshimaDomestic:true,cloisteredEmperorAppointments:true,riceStockUpkeep:true,retiredReaccessionConsent:true,independentSentoBase:true,nobleTerritoryCapture:true,nobleUnifiedRegionCapture:true,fullArmyFieldAttacks:true});
+const API_VERSION = '5.77.0';
+const API_FEATURES = Object.freeze({edoShitenno:true,edoMuramasaCurse:true,totsukaEvent:true,playerCharacters:true,characterTroopFormations:true,characterEquipment:true,characterSorties:true,secondaryOperator:true,secondaryReward:true,muromachiDono:true,muromachiProductionSharing:true,muromachiRituals:true,muromachiMilitary:true,muromachiMilitaryRanks:true,retiredEmperorCrest:true,independentRetirementSeats:true,trades:true,moderation:true,playerExpulsion:true,permanentPlayerDeletion:true,playerDeletion:true,moderatedNameReuse:true,deputyOperator:true,deputyOperations:true,privateOperationsLabels:true,deputyOfficer:true,kagoshimaProtected:true,premium:true,timedEvents:true,troopTrades:true,roamingBattles:true,roamingDeployment:true,covertDispatch:true,privatePlayerRoles:true,guildIcons:true,court:true,kyotoGosho:true,branches:true,bulkTroopRecall:true,bulkMapTroopRecall:true,branchBattles:true,branchFacilities:true,audioCalls:true,progression:true,armyPresets:true,allianceStrategy:true,sharedConquest:true,newcomerProtection:true,recoveryProtectionRemoved:true,postBattleProtectionRemoved:true,webPush:true,messagePush:true,pushDeviceTest:true,battleAdviser:true,battleCatalog:true,eventBattleRewards:true,shogunate:true,shogunateGovernance:true,attackTravel:true,distanceIndependentAttacks:true,ownedTerritoryMarchOrigins:true,duplicateTargetMarchGuard:true,concurrentMarches:true,maxConcurrentMarches:3,castleResidency:true,retainerCastleStats:true,residencyRelocation:true,maintenanceUpkeep:true,strongholdDurability:true,chatReplies:true,chatMentions:true,covertReturnTravel:true,allianceUnitTravel:true,legacySaveRecovery:true,displayNameVariants:true,courtOffices:true,serverSummons:true,loginRewards:true,paidRerolls:true,supporterChoices:true,premiumGrowthMetrics:true,adminMusicBroadcast:true,rankRiceProduction:true,shogunateApproval:true,imperialSuccession:true,retiredEmperor:true,regency:true,courtEventRoom:true,imperialSuccessionApproval:true,courtEstate:true,fieldTerritories:true,fieldOwnerProjection:true,courtEstateField:true,courtMembership:true,fieldTerritoryAttacks:true,unifiedTerritoryOwners:true,regionalInheritance:true,regionalProtection:true,communityNotifications:true,manualChatRead:true,courtLineage:true,imperialHouse:true,fieldRelease:true,courtNegotiations:true,inseiNegotiations:true,courtNobles:true,imperialSuccessionEligibility:true,cloisteredEmperor:true,imperialRetirementSlots:true,retiredShogunateIndependence:true,sentoGosho:true,sentoFacilityUpgrades:true,sentoUnlimitedFacilities:true,imperialPalaceEnhancements:true,cloisteredReward:true,imperialSelfAccession:true,cloisteredEmperorCrest:true,insei:true,inseiTax:true,inseiOnmyoji:true,courtInterimAbdication:true,provisionalEmperorAI:true,regentMembershipRetention:true,cloisteredEmperorMusic:false,inseiDevelopment:true,inseiWorldRules:true,inseiFreeTextRules:true,inseiPlayerRules:true,sentoKugeDispatch:true,retainedKagoshimaDomestic:true,cloisteredEmperorAppointments:true,riceStockUpkeep:true,retiredReaccessionConsent:true,independentSentoBase:true,nobleTerritoryCapture:true,nobleUnifiedRegionCapture:true,fullArmyFieldAttacks:true});
 const MAX_BODY = 16 * 1024;
 const MAX_SAVE_BODY = 2 * 1024 * 1024;
 const MAX_AVATAR_BYTES = 48 * 1024;
@@ -1323,10 +1323,10 @@ const pick = (object, keys) => Object.fromEntries(keys.map(key => [key,object[ke
 const jobDto=job=>({...pick(job,['kind','id','remaining','total','remainingSeconds','totalSeconds','targetLevel']),...(job.kind==='branch'&&job.repair===true?{repair:true}:{}),...(job.kind==='branch'&&job.facilityId!==undefined?{facilityId:job.facilityId}:{}),...(job.kind==='branch'&&job.completesElapsedMs!==undefined?{completesElapsedMs:job.completesElapsedMs}:{})});
 function branchSite(id){for(const parent of globalThis.SENGOKU_DATA.branchRules.parents)for(const direction of globalThis.SENGOKU_DATA.branchRules.directions)if(id===parent.id+'_'+direction.id)return{id,parentCastleId:parent.id,direction:direction.id,name:CASTLE_BY_ID[parent.id].name+'・'+direction.name+'支拠点',maxLevel:parent.maxLevel};return null;}
 function initialCastle(id){const castle=globalThis.SENGOKU_DATA.castles.find(item=>item.id===id);return{owner:castle.clan,troops:castle.initialTroops,wall:castle.wall,level:1};}
-function upkeepTroopSnapshot(game){return{army:game.state.troops,castles:Object.fromEntries(game.ownedCastles().map(castle=>[castle.id,castle.troops])),branches:Object.fromEntries(game.state.branches.map(branch=>[branch.id,branch.stationedTroops||0]))};}
+function upkeepTroopSnapshot(game){return{army:game.state.troops,...(game.state.hero?{hero:game.state.hero.troops||0}:{}),castles:Object.fromEntries(game.ownedCastles().map(castle=>[castle.id,castle.troops])),branches:Object.fromEntries(game.state.branches.map(branch=>[branch.id,branch.stationedTroops||0]))};}
 function upkeepAdjustmentDto(before,after,result){
   if(!result.changed||!Number.isSafeInteger(result.removed)||result.removed<=0)return null;
-  const stocks=value=>new Map([['army:army',value.army],...Object.entries(value.castles).map(([id,count])=>['castle:'+id,count]),...Object.entries(value.branches).map(([id,count])=>['branch:'+id,count])]);
+  const stocks=value=>new Map([['army:army',value.army],...(value.hero!==undefined?[['hero:hero',value.hero]]:[]),...Object.entries(value.castles).map(([id,count])=>['castle:'+id,count]),...Object.entries(value.branches).map(([id,count])=>['branch:'+id,count])]);
   const prior=stocks(before),next=stocks(after),debits=new Map();let removed=0;
   for(const key of new Set([...prior.keys(),...next.keys()])){const difference=(prior.get(key)||0)-(next.get(key)||0);if(difference<0)return null;if(difference){debits.set(key,difference);removed+=difference;}}
   if(removed!==result.removed||debits.size!==result.allocations.length)return null;
@@ -1338,7 +1338,7 @@ function reconcileMonthlyUpkeep(game,before,{hasMonthlyReceipt=false}={}){
   const state=game.state,sameCampaign=before?.state.walking.campaignId===state.walking.campaignId;
   if(!sameCampaign){state.upkeep=GameEngine.normalizeUpkeepState(undefined,state.turn);return null;}
   const previous=GameEngine.normalizeUpkeepState(before.state.upkeep,before.state.turn),incoming=state.upkeep,allocations=[];
-  const counters={...previous.branchReductions};
+  const counters={...previous.branchReductions};let heroReductions=previous.heroReductions||0;
   if(hasMonthlyReceipt){
     for(const [id,total] of Object.entries(incoming.branchReductions)){
       const removed=Math.max(0,total-(counters[id]||0));if(!removed)continue;
@@ -1348,8 +1348,13 @@ function reconcileMonthlyUpkeep(game,before,{hasMonthlyReceipt=false}={}){
       if(incoming.settledTurn<=previous.settledTurn||!branch||removed>(branch.stationedTroops||0))fail(409,'BRANCH_STATE_CHANGED','月ごとの減兵と支拠点の兵を最新の保存へ同期してください。');
       branch.stationedTroops-=removed;counters[id]=total;allocations.push({kind:'branch',id,removed});
     }
+    const total=incoming.heroReductions??heroReductions,removed=Math.max(0,total-heroReductions);
+    if(removed){
+      if(incoming.settledTurn<=previous.settledTurn||!state.hero||removed>(state.hero.troops||0))fail(409,'HERO_TROOPS_CHANGED','月ごとの減兵と育成キャラクターの兵数を最新の保存へ同期してください。');
+      state.hero.troops-=removed;heroReductions=total;allocations.push({kind:'hero',id:'hero',removed});
+    }
   }
-  state.upkeep={version:1,settledTurn:Math.max(previous.settledTurn,hasMonthlyReceipt?incoming.settledTurn:before.state.turn),branchReductions:counters};
+  state.upkeep={version:1,settledTurn:Math.max(previous.settledTurn,hasMonthlyReceipt?incoming.settledTurn:before.state.turn),branchReductions:counters,...(previous.heroReductions!==undefined||incoming.heroReductions!==undefined?{heroReductions}:{})};
   if(allocations.length)game._pruneBranches();
   // A modern client already settled the month before any later recruitment or
   // income change. Only legacy/deferred months need a complete calculation.
@@ -1357,6 +1362,23 @@ function reconcileMonthlyUpkeep(game,before,{hasMonthlyReceipt=false}={}){
   for(const item of pending.allocations){const prior=allocations.find(value=>value.kind===item.kind&&value.id===item.id);if(prior)prior.removed+=item.removed;else allocations.push({...item});}
   const removed=allocations.reduce((sum,item)=>sum+item.removed,0);
   return{changed:removed>0,removed,allocations};
+}
+
+function reconcileHeroTroopUpload(save,before,hasHeroTroops){
+  const sameCampaign=before?.state.walking.campaignId===save.state.walking.campaignId,hero=save.state.hero;
+  if(!sameCampaign){
+    if(hero?.troops)fail(409,'HERO_TROOP_IMPORT_RECALL_REQUIRED','初回の同期や新しい物語への引継ぎ前に、育成キャラクターの兵士を本隊へ戻してください。');
+    return;
+  }
+  const canonical=before.state.hero?.troops||0,previousReductions=before.state.upkeep?.heroReductions||0;
+  if(canonical&&!hasHeroTroops&&(save.state.worldClock?.elapsedMs||0)>(before.state.worldClock?.elapsedMs||0))fail(409,'HERO_TROOPS_REFRESH_REQUIRED','編成兵の維持費を正しく反映するため、最新版を開いて最新の保存へ同期してください。');
+  const reductions=Math.max(0,(save.state.upkeep?.heroReductions??previousReductions)-previousReductions);
+  // Only the receipt-gated transfer endpoint changes the formation. A modern
+  // upload may report this month's casualties; the upkeep reconciliation below
+  // applies that receipt exactly once to the canonical stock. Legacy clients
+  // omit the field and must not delete soldiers held by the character.
+  if(hasHeroTroops&&(hero?.troops||0)!==canonical-reductions)fail(409,'HERO_TROOPS_CHANGED','育成キャラクターの兵数が更新されています。最新の編成を読み込んでから保存してください。');
+  if(hero)hero.troops=canonical;
 }
 
 function normalizeGameSave(raw, user, now, {reading=false,clock=null}={}) {
@@ -1485,6 +1507,7 @@ function normalizeGameSave(raw, user, now, {reading=false,clock=null}={}) {
   // Only retain known, validated fields; do not merge arbitrary imported object keys.
   const n=g.state;for(const k of ['clan','home','turn','difficulty','resources','troops','troopTransferSequence','morale','prestige','command','buildings','jobs','branches','officers','officerVariants','army','governors','tech','castles','treaties','scouted','log','claimedQuests','giftReceipts','walking','roaming','covert','magatama','captureRewards','gachaHistory','seed','stats','realtime','march','marchQueue','marchHistory'])n[k]=copy(s[k]);
   if(s.hero!==undefined){try{n.hero=GameEngine.normalizeHero(s.hero,s,{isAdmin:!!user.is_admin,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,strictRole:!reading});}catch{invalid();}}
+  if(!reading&&n.troops+(n.hero?.troops||0)>GameEngine.ASSET_CAP)fail(409,'HERO_TROOP_CAPACITY','育成キャラクターの帰還枠を含めた兵数が上限を超えています。最新版で最新の編成へ同期してください。');
   if(s.sentoDevelopment!==undefined)n.sentoDevelopment=copy(s.sentoDevelopment);
   if(s.muromachiDevelopment!==undefined)n.muromachiDevelopment=copy(s.muromachiDevelopment);
   if(s.muromachiResidence!==undefined){if(!isObj(s.muromachiResidence)||Object.keys(s.muromachiResidence).some(key=>key!=='returnHome')||!CASTLE_BY_ID[s.muromachiResidence.returnHome]||['edo','kyoto_gosho','kagoshima','sento_gosho','muromachi_dono'].includes(s.muromachiResidence.returnHome))invalid();n.muromachiResidence={returnHome:s.muromachiResidence.returnHome};}
@@ -3559,7 +3582,7 @@ async function route(request, env, now) {
     if(!body.save||typeof body.save!=='object'||Array.isArray(body.save))fail(400,'INVALID_SAVE','セーブデータを送信してください。');
     // Covert units, reports and response opportunities belong to the server ledger.
     // Ignore that entire client section, including malformed or forged imports.
-    const imported=copy(body.save),importedState=imported.state||imported,hasMonthlyReceipt=importedState.upkeep!==undefined,hasRepairReceipt=importedState.repair!==undefined;
+    const imported=copy(body.save),importedState=imported.state||imported,hasMonthlyReceipt=importedState.upkeep!==undefined,hasRepairReceipt=importedState.repair!==undefined,hasHeroTroops=!!importedState.hero&&Object.hasOwn(importedState.hero,'troops');
     // Cached clients predating dual residence reset Kagoshima to its NPC state.
     // Inspect the raw save before role normalization can restore only its owner
     // and accidentally accept those reset fortifications and garrison values.
@@ -3577,7 +3600,7 @@ async function route(request, env, now) {
     const before=previous?.save_json?normalizeGameSave(JSON.parse(previous.save_json),user,now,{reading:true,clock}):null;
     // A character belongs to the account across campaigns. A cached client that
     // predates this section must never delete the one existing companion.
-    if(before?.state.hero&&save.state.hero===undefined){save.state.hero=copy(before.state.hero);if(before.state.walking.campaignId!==save.state.walking.campaignId)save.state.hero.deployment=null;}
+    if(before?.state.hero&&save.state.hero===undefined){save.state.hero=copy(before.state.hero);if(before.state.walking.campaignId!==save.state.walking.campaignId){save.state.hero.deployment=null;save.state.hero.troops=0;}}
     if(before?.state.hero&&save.state.hero){
       const priorHero=before.state.hero,nextHero=save.state.hero,model=globalThis.SengokuHero;
       if(nextHero.xp<priorHero.xp||nextHero.bond<priorHero.bond||Object.entries(priorHero.inventory).some(([id,level])=>id!=='kusanagi'&&(!Object.hasOwn(nextHero.inventory,id)||nextHero.inventory[id]<level)))fail(409,'HERO_PROGRESS_REWIND','育成キャラクターの最新の進行を読み込んでから保存してください。');
@@ -3657,6 +3680,7 @@ async function route(request, env, now) {
       // An explicit fresh campaign may choose a new ordinary starting home.
       if(!user.is_admin&&!user.is_staff&&save.state.home!==before?.state.home&&Object.values(save.state.stats).every(v=>v===0)&&Object.values(save.state.castles).filter(c=>c.owner===save.state.clan).length===1&&!MAJOR_CITIES.includes(save.state.home))cycleHome=save.state.home;
     }
+    reconcileHeroTroopUpload(save,before,hasHeroTroops);
     const retainedRegions=reconcileRegionInheritance(save,before,fail),protectedRegions=reconcileRegionProtection(save,before,fail),releasedCastles=reconcileReleasedCastles(save,before,fail);
     save.state.cycle={index:Number(cycleIndex),home:cycleHome,latestReward:before?.state.cycle?.latestReward||null,retainedRegions,protectedRegions,releasedCastles};
     // The receipt ledger is outside imported game saves. Restoring an older save

@@ -37,6 +37,18 @@ test('army, castle and branch routes display the engine maximum, count changes a
   assert.equal(dom.$('[data-branch-stationed="nijo_north"]').textContent,'320人');assert.match(dom.host.textContent,/本城からの守備支援は、この人数には含みません/);assert.equal(JSON.stringify(g.state),before);
  }
 });
+test('character troops appear in both selectors and restrict formation to the home army while idle',()=>{
+ const g=game();assert(g.createHero({name:'近習'}).ok);assert(g.setHeroTroops(500).ok);g.state.command=g.commandMax();
+ for(const [from,to]of [['army','hero'],['hero','army']]){
+  const q=select(g,{from,to,troops:'100'}),dom=mount(g);assert(q.ok,q.reason);
+  for(const side of ['from','to']){const option=dom.$('[data-branch-troop-field="'+side+'"]').querySelector('option[value="hero"]');assert(option);assert.equal(option.disabled,false);assert.match(option.textContent,/近習の部隊 · 500人/);}
+  assert.match(dom.$('.branch-troop-hero-note').textContent,/本隊との間で編成・解除/);assert.equal(dom.$('[data-branch-troop-submit]').disabled,false);
+ }
+ select(g,{from:'castle:nijo',to:'hero',troops:'100'});let dom=mount(g);assert(dom.$('[data-branch-troop-submit]').disabled);assert.match(dom.$('[data-branch-troop-reason]').textContent,/本隊との間/);
+ assert(g.deployHero('field','nijo').ok);select(g,{from:'hero',to:'army',troops:'100'});dom=mount(g);assert(dom.$('[data-branch-troop-submit]').disabled);
+ for(const side of ['from','to'])assert(dom.$('[data-branch-troop-field="'+side+'"]').querySelector('option[value="hero"]').disabled);
+ assert.match(dom.$('.branch-troop-location-reason').textContent,/帰還してから/);
+});
 test('a fallen branch remains a withdrawal source and cannot receive another troop order',()=>{
  const g=game();g.state.branches[0].fallen=true;
  const endpoint=g.troopTransferStatus().endpoints.find(row=>row.id==='branch:nijo_north');assert(endpoint.canSource);assert.equal(endpoint.canDestination,false);

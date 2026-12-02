@@ -3,6 +3,7 @@
 'use strict';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+const num=value=>Math.max(0,Math.floor(Number(value)||0)).toLocaleString('ja-JP');
 const slots=['weapon','head','upper','lower','feet'],MAX_HEROES=64;
 function normalize(raw){
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||typeof raw.name!=='string'||!raw.name.trim()||!Object.hasOwn(global.SengokuHero.roleLabels,raw.role)||!Number.isSafeInteger(raw.level)||raw.level<1||raw.level>100)return null;
@@ -10,7 +11,7 @@ function normalize(raw){
   const equipment={},upgrades={};
   for(const slot of slots){const id=raw.equipment?.[slot];if(typeof id==='string'&&/^[a-z0-9_-]{1,64}$/.test(id))equipment[slot]=id;upgrades[slot]=clamp(Number.isSafeInteger(raw.upgrades?.[slot])?raw.upgrades[slot]:0,0,30);}
   const role=raw.role==='samurai'&&raw.modelKind==='court'?'court':raw.role;
-  return{name:raw.name.slice(0,48),role,...(role==='samurai'&&raw.modelKind==='tokugawa'?{modelKind:'tokugawa'}:{}),level:raw.level,palette:global.SengokuHero.palettes.includes(raw.palette)?raw.palette:'indigo',face:clamp(Number.isSafeInteger(raw.face)?raw.face:0,0,3),equipment,upgrades,deployment:d?{surface:d.surface,castleId:d.castleId}:null};
+  return{name:raw.name.slice(0,48),role,...(role==='samurai'&&raw.modelKind==='tokugawa'?{modelKind:'tokugawa'}:{}),level:raw.level,troops:clamp(Number.isSafeInteger(raw.troops)?raw.troops:0,0,100000000),palette:global.SengokuHero.palettes.includes(raw.palette)?raw.palette:'indigo',face:clamp(Number.isSafeInteger(raw.face)?raw.face:0,0,3),equipment,upgrades,deployment:d?{surface:d.surface,castleId:d.castleId}:null};
 }
 function badge(hero,{className=''}={}){
   const kind=hero?.role==='samurai'&&hero.modelKind==='tokugawa'?'tokugawa':global.SengokuHero.modelKind(hero?.role);
@@ -28,10 +29,10 @@ function mount(surface,{project,onSelect}={}){
   let rows=[],coordinateSource={},coordinates=new Map(),disposed=false,lastKey='',lastGeometry='',geometryVersion=0;
   const nodes=new Map(),rowByKey=new Map();
   function paint(hero){
-    const entry=nodes.get(hero.key);if(!entry)return;const node=entry.node,label=hero.playerName+'の'+hero.name+' レベル'+hero.level,title=hero.playerName+' · '+hero.name+' Lv.'+hero.level;
+    const entry=nodes.get(hero.key);if(!entry)return;const node=entry.node,label=hero.playerName+'の'+hero.name+' レベル'+hero.level+' 兵士'+num(hero.troops)+'人',title=hero.playerName+' · '+hero.name+' Lv.'+hero.level+' · 兵士'+num(hero.troops)+'人';
     if(entry.self!==hero.isSelf){entry.self=hero.isSelf;node.classList.toggle('is-self',hero.isSelf);}
     if(entry.label!==label){entry.label=label;node.setAttribute('aria-label',label);}if(entry.title!==title){entry.title=title;node.title=title;}
-    const html=badge(hero)+'<span class="sg-hero-label">'+esc(hero.name)+'<b>Lv.'+hero.level+'</b></span>';
+    const html=badge(hero)+'<span class="sg-hero-label">'+esc(hero.name)+'<b>Lv.'+hero.level+'</b></span><span class="sg-hero-troops">兵士 '+num(hero.troops)+'人</span>';
     // HTML and CSSOM are normalized by browsers. Compare our last source,
     // never a serialized DOM string, so unrelated updates preserve nodes.
     if(entry.html!==html){entry.html=html;node.innerHTML=html;}

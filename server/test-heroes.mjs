@@ -71,7 +71,7 @@ try{
   const lord=await fixture(h,'城を守る領主',{startCastle:'kiyosu'}),retainer=await fixture(h,'巡察する家臣',{startCastle:'kiyosu'});
   await mutate(h,retainer,g=>{g.createHero({name:'若鷹'});g.deployHero('field','azuchi');});
   for(const query of ['/field?limit=100','/field?view=owners&limit=100']){
-   const result=(await h.api(query,{token:lord.token})).data,visible=result.heroes.find(r=>r.playerId===retainer.user.id);assert(visible);assert.equal(visible.hero.name,'若鷹');assert.deepEqual(visible.hero.deployment,{surface:'field',castleId:'azuchi'});
+   const result=(await h.api(query,{token:lord.token})).data,visible=result.heroes.find(r=>r.playerId===retainer.user.id);assert(visible);assert.equal(visible.hero.name,'若鷹');assert.deepEqual(visible.hero.deployment,{surface:'field',castleId:'azuchi',troops:0});
    assert.equal(result.targets.some(r=>r.playerId===retainer.user.id),false,'A character must not invent an attackable castle seat');
    assert.doesNotMatch(JSON.stringify(visible),/"(?:inventory|xp|bond|stamina|resources|isAdmin|isStaff|isDeputy|isSecondaryOperator|training|cared)":/);
   }
@@ -90,7 +90,7 @@ try{
   }
   const ordinary=await visible();assert.equal(ordinary.role,'samurai');assert.equal(ordinary.modelKind,undefined);
   makeImperial(h,p);const royal=await visible();
-  assert.equal(royal.role,'samurai');assert.equal(royal.modelKind,'court');assert.equal(royal.equipment.weapon,previous.equipment.weapon);assert.deepEqual(royal.deployment,{surface:'field',castleId:'edo'});
+  assert.equal(royal.role,'samurai');assert.equal(royal.modelKind,'court');assert.equal(royal.equipment.weapon,previous.equipment.weapon);assert.deepEqual(royal.deployment,{surface:'field',castleId:'edo',troops:0});
   assert.deepEqual(save(h,p).state.hero,previous);
   h.sql.prepare('DELETE FROM court_lineages WHERE user_id=?').run(p.user.id);
   const returned=await visible();assert.equal(returned.role,'samurai');assert.equal(returned.modelKind,undefined);
