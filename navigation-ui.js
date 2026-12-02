@@ -5,6 +5,18 @@
   const FAVORITE_LIMIT = 6, RECENT_LIMIT = 5;
   const DEFAULT_DOCK = ['view:town', 'view:map', 'view:army'];
   const FIELD_DOCK_KEY = 'view:field';
+  // Short, readable dock names; the accessible name keeps the full destination.
+  // Custom slots use the same canonical controls and preferences as the menu.
+  const DOCK_LABELS = {
+    'view:town': '城下', 'view:facilities': '施設', 'view:map': '地図', 'view:field': '共通',
+    'view:roaming': '野戦', 'view:covert': '派遣', 'view:court': '御所', 'view:officers': '武将',
+    'view:crests': '家紋', 'view:army': '軍団', 'view:research': '研究', 'view:council': '軍議',
+    'action:resource-planner': '資源', 'action:defense-ledger': '防衛', 'action:events': '合戦',
+    'action:alliance-strategy': '同盟', 'action:conquest': '統一', 'action:command-activity': '予定',
+    'action:campaign-records': '戦記', 'action:progress': '成長', 'action:shogunate': '幕府',
+    'action:hints': 'ヒント', 'action:premium': '特典', 'action:settings': '設定',
+    'action:check-update': '更新', 'action:title-screen': 'タイトル', 'utility:layout': '配置', 'utility:social': '交流'
+  };
   const PURPOSES = [
     ['develop', '城を育てる', '城と内政', ''],
     ['battle', '合戦へ出る', '合戦と天下', '戦い'],
@@ -186,7 +198,8 @@
     for (const [slot, key, label] of [[0, 'view:town', '城下町'], [1, 'view:map', '天下地図'], ['field', FIELD_DOCK_KEY, '共通フィールド'], [2, 'view:army', '軍団編成'], ['menu', 'menu', 'メニュー']]) {
       const button = doc.createElement('button'); button.type = 'button'; button.className = 'nav-item navigation-quick';
       button.setAttribute('data-navigation-quick', key);
-      button.innerHTML = svg('menu') + '<span>' + label + '</span>';
+      button.setAttribute('aria-label', label);
+      button.innerHTML = svg('menu') + '<span>' + (DOCK_LABELS[key] || label) + '</span>';
       if (key === 'menu') { button.setAttribute('aria-haspopup', 'dialog'); button.setAttribute('aria-controls', 'navigation-dialog'); button.setAttribute('aria-expanded', 'false'); }
       quickButtons.set(slot, button); dock.appendChild(button);
     }
@@ -470,7 +483,9 @@
         button.disabled = !entry || entry.disabled;
         button.classList.toggle('active', entry?.current === true);
         setAttr(button, 'aria-current', entry?.current ? 'page' : null);
-        const markup = (entry?.icon || svg('menu')) + '<span>' + esc(entry?.label || '未使用') + '</span>';
+        setAttr(button, 'aria-label', entry?.label || '未使用');
+        setAttr(button, 'title', entry?.label || '未使用');
+        const markup = (entry?.icon || svg('menu')) + '<span>' + esc(entry ? DOCK_LABELS[entry.key] || entry.label : '未使用') + '</span>';
         if (button.innerHTML !== markup) button.innerHTML = markup;
       }
       if (dialog.open) { if (unavailable()) close(false); else { renderCategories(); renderResults(); renderDockEditor(); } }

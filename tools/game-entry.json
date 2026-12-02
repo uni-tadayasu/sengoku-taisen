@@ -103,11 +103,18 @@
     "tablet-landscape.css",
     "territory-owners.css",
     "network-shell.css",
-    "facility-radar.css"
+    "network-usability.css",
+    "facility-radar.css",
+    "entry-loader.css"
   ],
   "game-preferences.bundle.js": [
     "viewport-lock.js",
     "presentation.js"
+  ],
+  "game-entry.bundle.js": [
+    "music.js",
+    "ambient-motion.js",
+    "entry-loader.js"
   ],
   "game-core.bundle.js": [
     "variant-text.js",
@@ -127,7 +134,6 @@
     "durability.js",
     "hints.js",
     "player-evaluation.js",
-    "music.js",
     "artwork.js",
     "kamon.js",
     "field-marches.js",
@@ -197,7 +203,6 @@
     "boot.js",
     "layout-controls.js",
     "interaction-motion.js",
-    "ambient-motion.js",
     "image-protect.js",
     "navigation-ui.js",
     "ui-sounds.js",

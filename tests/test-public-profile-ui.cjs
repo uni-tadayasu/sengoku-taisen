@@ -33,7 +33,49 @@ const commander=(record,rank)=>({officerId:record.id,name:'サーバー名の代
 const player=(id,name,selected)=>({id,name,clan:'上杉家',commander:selected,isAdmin:true,isStaff:true,token:'secret-token',accountAccess:'private-field'});
 let request,search,queries=[];
 context.SengokuSocial={getPublicProfile:id=>request(id),searchPublicPlayers:q=>{queries.push(q);return search(q);}};
+async function sharedEntryTiming(){
+ for(const phase of ['loading','interactive','complete']){
+  const {doc:entryDoc,host:entryHost}=setup(),events=new Map(),reads=[];
+  let opens=0;
+  entryDoc.readyState=phase;
+  entryDoc.getElementById=id=>entryDoc.querySelector('#'+id);
+  entryDoc.addEventListener=(type,handler,options)=>{if(!events.has(type))events.set(type,new Map());events.get(type).set(handler,options);};
+  entryDoc.removeEventListener=(type,handler)=>events.get(type)?.delete(handler);
+  const fire=type=>{for(const [handler,options]of [...events.get(type)||[]]){if(options?.once)events.get(type).delete(handler);handler({type});}};
+  const createEntry=entryDoc.createElement.bind(entryDoc);
+  entryDoc.createElement=tag=>{
+   const node=createEntry(tag);
+   if(tag==='dialog'){
+    node.showModal=()=>{node.open=true;opens++;};
+    node.close=()=>{node.open=false;node.dispatchEvent({type:'close'});};
+   }
+   return node;
+  };
+  entryHost.innerHTML='<button id="launch-enter">城を選んで始める</button><main id="main"></main>';
+  const entry={document:entryDoc,URL,URLSearchParams,queueMicrotask,location:{origin:'https://game.example',pathname:'/',search:'?lord=u_shared_timing'},SENGOKU_AT_TITLE:true,
+   SengokuSocial:{getPublicProfile:async id=>{reads.push(id);return{player:{id,name:'共有リンクの領主',clan:'上杉家',commander:null}};}},
+   SengokuBridge:{renderGameplay:()=>assert.fail('shared entry must remain at the title')},setTimeout:()=>1,clearTimeout(){}};
+  entry.window=entry;
+  vm.runInNewContext(read('public-profile.js'),entry);
+  assert.equal(reads.length,0,phase+' waits for DOM readiness or the current bundle to finish');
+  await settle();
+  if(phase==='loading'){
+   assert.equal(opens,0,'a parser-time script waits for DOMContentLoaded');
+   entryDoc.readyState='interactive';fire('DOMContentLoaded');await settle();
+  }
+  assert.equal(opens,1,phase+' opens its shared profile once');
+  assert.deepEqual(reads,['u_shared_timing'],phase+' requests the intended profile once');
+  assert.equal(entryDoc.getElementById('public-lord-profile').open,true);
+  assert.equal(entryDoc.getElementById('main').innerHTML,'');assert.equal(entry.SENGOKU_AT_TITLE,true);
+  // Later lifecycle notifications must not replay the initial destination.
+  entryDoc.readyState='complete';fire('DOMContentLoaded');fire('load');await settle();
+  assert.equal(opens,1);assert.deepEqual(reads,['u_shared_timing']);
+  entry.SengokuLordProfile.dispose();
+ }
+ console.log('PASS shared profile entry opens once at loading, interactive and complete document states without entering gameplay');
+}
 async function main(){
+ await sharedEntryTiming();
  for(const [id,asset]of [['of_45e0f4cb36ad','deputy-shimazu-yoshihisa-u-relief'],['of_b0616adde162','operator-ieyasu-u']]){
   const specialOfficer=context.SENGOKU_OFFICERS.find(person=>person.id===id);assert(specialOfficer);
   const specialCommander={...commander(specialOfficer,'U'),deputyExclusive:true,isAdmin:true,isDeputy:true,canOperate:true};

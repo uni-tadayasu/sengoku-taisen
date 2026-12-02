@@ -11,6 +11,9 @@ async function testEntry() {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   host.innerHTML = html.slice(html.indexOf('<a href="#launch-enter"'), html.indexOf('<noscript>'));
   doc.getElementById = id => doc.querySelector('#' + id);
+  const app = doc.getElementById('app');
+  Object.defineProperty(app, 'hidden', {get:() => app.hasAttribute('hidden'), set:value => value ? app.setAttribute('hidden', '') : app.removeAttribute('hidden')});
+  assert.equal(app.hidden, true, 'the uninitialized gameplay shell starts hidden');
   doc.readyState = 'complete';
   doc.body.classList.add('at-title');
   doc.body.classList.toggle = (name, enabled) => enabled ? doc.body.classList.add(name) : doc.body.classList.remove(name);
@@ -53,6 +56,8 @@ async function testEntry() {
   assert.equal(doc.getElementById('title-resume').hidden, true, 'new players do not see a continuation claim');
   win.SengokuTitle.enter();
   win.SengokuTitle.enter();
+  assert.equal(app.hidden, false, 'entering the game releases the declarative hidden state');
+  assert.equal(doc.body.classList.contains('at-title'), false, 'entry also releases the title-only CSS hiding guard');
   assert.deepEqual(steps, ['draw', 'select'], 'paint once, then open the start selection');
   assert.deepEqual(music,[['start',true],['sync',false]],'entry reports the changed title flag once');
   assert.equal(doc.activeElement.id, 'main');

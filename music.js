@@ -408,6 +408,12 @@
       global.addEventListener?.('pagehide',this._pageHideHandler);
       global.addEventListener?.('pageshow',this._pageShowHandler);
     }
+    // Transfer the existing title player to gameplay without a second audio
+    // context, overlapping recordings or a playback-position reset.
+    setCallbacks({onTrackChange=null,onPlaybackError=null,onPlaybackBlocked=null,onStateChange=null}={}){
+      this._onTrackChange=onTrackChange;this._onPlaybackError=onPlaybackError;
+      this._onPlaybackBlocked=onPlaybackBlocked;this._onStateChange=onStateChange;
+    }
     get currentId(){return this._currentId;}
     get currentTrack(){return trackById.get(this._currentId)||null;}
     get broadcast(){return this._broadcast?{...this._broadcast}:null;}
