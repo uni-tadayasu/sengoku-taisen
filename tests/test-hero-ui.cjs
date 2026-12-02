@@ -40,6 +40,37 @@ function fixture({created=true,role='samurai',mutate,mode='webgl',lightingPrefer
   return{ui,doc,host,state,calls,options,win,click,event,frame,timer,timers,frames,visibility,setWritable(value){writable=value;ui.update({});},setMode(next){mode=next;calls.models.at(-1).onStats(renderInfo());},setRole(value){role=value;ui.update({});},get:selector=>host.querySelector(selector)};
 }
 
+test('full health recovery shows the rice-only quote and submits once until the result arrives',async()=>{
+  let complete;
+  const f=fixture({mutate(action,payload,state){
+    assert.equal(action,'heal');assert.deepEqual({...payload},{});
+    return new Promise(resolve=>{complete=()=>{const q=Hero.healingQuote(state.hero,state,'samurai');state.resources.rice-=q.cost.rice;state.hero.hp=q.max;state.hero.revision++;resolve({ok:true,message:'体力を全回復しました。'});};});
+  }});
+  f.state.hero.hp=0;f.state.hero.xp=Hero.MAX_XP;f.state.resources.gold=0;f.state.resources.wood=0;f.state.resources.stone=0;f.state.command=0;f.ui.update({});
+  const q=Hero.healingQuote(f.state.hero,f.state,'samurai'),card=f.get('.hero-healing-card'),button=f.get('[data-hero-action="heal"]'),rice=f.state.resources.rice;
+  assert.equal(button.disabled,false);assert.match(card.textContent,/体力回復/);assert.match(card.textContent,/現在 0 \/ 最大/);assert(card.textContent.includes(q.max.toLocaleString('ja-JP')));assert.match(card.textContent,/兵糧/);assert.doesNotMatch(card.textContent,/金銭|指令|気力/);
+  assert.match(f.get('.hero-stats').textContent,/体力（現在 \/ 最大）/);
+  button.focus();f.click('[data-hero-action="heal"]');f.click('[data-hero-action="heal"]');assert.equal(f.calls.mutations.length,1);assert.equal(button.disabled,true);assert.equal(f.state.hero.hp,0);assert.equal(f.state.resources.rice,rice);assert.equal(f.get('[data-hero-action="heal"]'),button);
+  complete();await settle();assert.equal(f.state.hero.hp,q.max);assert.equal(f.state.resources.rice,rice-q.cost.rice);assert.equal(button.disabled,true);assert.match(card.textContent,/満タン/);assert.match(f.get('[data-hero-feedback]').textContent,/全回復/);f.ui.dispose();
+});
+
+test('healing quote updates for rice shortage and deployment without replacing focus, and failures remain retryable',async()=>{
+  const f=fixture({mutate:async()=>({ok:false,message:'兵糧の同期を確認してください。'})});
+  f.state.hero.hp=10;const q=Hero.healingQuote(f.state.hero,f.state,'samurai');f.state.resources.rice=q.cost.rice-1;f.ui.update({});
+  const button=f.get('[data-hero-action="heal"]');assert(button.disabled);assert.match(f.get('.hero-healing-card').textContent,/兵糧/);f.click('[data-hero-action="heal"]');assert.equal(f.calls.mutations.length,0);
+  f.state.resources.rice=q.cost.rice;f.ui.update({});assert.equal(button.disabled,false);button.focus();f.ui.update({});assert.equal(f.get('[data-hero-action="heal"]'),button);assert.equal(f.doc.activeElement,button);
+  f.click('[data-hero-action="heal"]');await settle();assert.equal(f.state.hero.hp,10);assert.equal(button.disabled,false);assert.match(f.get('[data-hero-feedback]').textContent,/兵糧の同期/);
+  f.state.hero.deployment={surface:'field',castleId:'edo',startedElapsedMs:0};f.ui.update({});assert(button.disabled);assert.match(f.get('.hero-healing-card').textContent,/帰還/);
+  f.state.hero.deployment=null;f.setWritable(false);assert(button.disabled);f.click('[data-hero-action="heal"]');assert.equal(f.calls.mutations.length,1);f.ui.dispose();
+});
+
+test('a pending healing receipt remains available to confirm even when current health is full',async()=>{
+  const f=fixture(),normal=f.options.getStatus;
+  f.options.getStatus=()=>{const s=normal();return{...s,healing:{...s.healing,ok:true,pending:true,message:'前回の回復の受付を確認してください。'}};};f.ui.update({canRecoverHealing:()=>true});f.setWritable(false);
+  const card=f.get('.hero-healing-card'),button=f.get('[data-hero-action="heal"]');assert.equal(button.disabled,false);assert.equal(button.textContent,'前回の回復結果を確認');assert.match(card.textContent,/二重には消費しません/);assert(f.get('[data-hero-action="train"]').disabled);
+  f.click('[data-hero-action="heal"]');await settle();assert.equal(f.calls.mutations[0].action,'heal');f.ui.dispose();
+});
+
 test('new and saved characters initially show only their role model poster, including after previous 3D use',()=>{
   for(const created of [false,true])for(const [role,kind] of Object.entries({samurai:'samurai',court:'court',joko:'retired-emperor',hoo:'court',tokugawa:'tokugawa'})){
     const f=fixture({created,role,viewPreference:'model'});

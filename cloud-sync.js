@@ -687,7 +687,7 @@ function create(options={}){
  function setDeviceName(value){const name=Array.from(String(value||'').trim()).slice(0,40).join('');if(!name)throw Error('端末名を入力してください。');try{localStorage.setItem(NAME_KEY,name);}catch(_){throw Error('端末名を保存できませんでした。');}device.name=name;emit();if(session&&!hidden())presence(true);return name;}
  function acceptSnapshot(result,{reason='residency-admission'}={}){return enqueue(async g=>{if(!valid(g)||banned||!result?.user||String(result.user.id)!==String(session.id))return{ok:false};
   const edoCommand=reason==='edo-contribution'||reason==='edo-muramasa';
-  const commandSnapshot=edoCommand||reason==='map-troop-recall'||reason==='hero-formation'||reason==='muromachi-ninja'||reason==='muromachi-tax';
+  const commandSnapshot=edoCommand||reason==='map-troop-recall'||reason==='hero-formation'||reason==='hero-heal'||reason==='muromachi-ninja'||reason==='muromachi-tax';
   if(commandSnapshot){
    // The confirmed command already contains the complete canonical save. It
    // can replace only this live campaign after its account has initialized;

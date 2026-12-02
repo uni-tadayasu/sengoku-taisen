@@ -101,6 +101,7 @@
     }
     if(raw.troops!==undefined&&!number(raw.troops,MAX_TROOPS))invalid();
     hero.troops=raw.troops??0;
+    if(raw.healingSequence!==undefined){if(!number(raw.healingSequence))invalid();hero.healingSequence=raw.healingSequence;}
     return applyRole(hero,role);
   }
   function create(options={},role='samurai'){
@@ -154,6 +155,17 @@
     const blocked=atHome(hero),level=levelInfo(hero).level,cost={gold:30+level*5,rice:100+level*10},staminaGain=Math.min(40,100-(hero?.stamina||0)),bondGain=Math.min(3,100-(hero?.bond||0));
     let reason=blocked?.message||'';if(!reason&&!staminaGain&&!bondGain)reason='気力と絆は十分です。鍛錬や出陣に進めます。';if(!reason&&!canPay(state,cost))reason='世話に必要な金銭・兵糧が足りません。';return{ok:!reason,message:reason,cost,staminaGain,bondGain};
   }
+  function healingQuote(hero,state,role='samurai'){
+    const {current,max}=health(hero,role),hpGain=max-current,cost={rice:hpGain};
+    let code='',message='';
+    if(!hero){code='HERO_REQUIRED';message='まず専用キャラクターを作成してください。';}
+    else if(state?.gameOver){code='HERO_HOME_REQUIRED';message='本拠を整えてから体力を回復できます。';}
+    else if(hero.deployment){code='HERO_DEPLOYED';message='出陣中です。帰還してから体力を回復してください。';}
+    else if(!hpGain){code='HERO_HP_FULL';message='体力は満タンです。';}
+    else if((hero.healingSequence||0)>=1000000000){code='HERO_HEAL_LIMIT';message='回復の記録が上限に達しています。';}
+    else if(!canPay(state,cost)){code='HERO_HEAL_RICE_REQUIRED';message='全回復に必要な兵糧が足りません。';}
+    return{ok:!code,code,message,cost,current,max,hpGain};
+  }
   function buyQuote(hero,id,state,role='samurai'){
     const blocked=atHome(hero),item=getItem(id),cost={gold:item?.gold||0};let reason=blocked?.message||'';
     if(!reason&&!item)reason='装備が見つかりません。';if(!reason&&item.id==='muramasa')reason='この装備は販売していません。';if(!reason&&item.exclusiveRole&&item.exclusiveRole!==role)reason='上皇専用の装備です。';if(!reason&&Object.hasOwn(hero.inventory,id))reason='この装備は所持しています。';if(!reason&&item.exclusiveRole)reason='草薙の剣は上皇への就任時に自動授与されます。';if(!reason&&levelInfo(hero).level<item.unlockLevel)reason='キャラクターLv.'+item.unlockLevel+'で購入できます。';if(!reason&&!canPay(state,cost))reason='購入に必要な金銭が足りません。';return{ok:!reason,message:reason,cost,item};
@@ -178,12 +190,12 @@
     const shownItems=role==='tokugawa'&&hero&&Object.hasOwn(hero.inventory,'muramasa')?[...catalog,byId.muramasa]:catalog;
     return{created:!!hero,hero:hero?clone(hero):null,role,roleLabel:roleLabels[role],...info,stats:stats(hero,role),health:health(hero,role),formation:formationStatus(hero,state),maxUpgrade:MAX_UPGRADE,
       equipment:slots.map(slot=>({slot,label:slotLabels[slot],item:getItem(hero?.equipment?.[slot]),upgrade:hero?hero.inventory[hero.equipment[slot]]:0,upgradeQuote:upgradeQuote(hero,slot,state,role)})),
-      shop:shownItems.map(item=>{const quote=buyQuote(hero,item.id,state,role);return{...item,owned:!!hero&&Object.hasOwn(hero.inventory,item.id),equipped:hero?.equipment[item.slot]===item.id,upgrade:hero?.inventory[item.id]??0,canBuy:quote.ok,reason:quote.message};}),training:trainingQuote(hero,state),care:careQuote(hero,state),patrol:patrolRate(hero,role),deployment:deploymentView(hero,state,castles,role)};
+      shop:shownItems.map(item=>{const quote=buyQuote(hero,item.id,state,role);return{...item,owned:!!hero&&Object.hasOwn(hero.inventory,item.id),equipped:hero?.equipment[item.slot]===item.id,upgrade:hero?.inventory[item.id]??0,canBuy:quote.ok,reason:quote.message};}),training:trainingQuote(hero,state),care:careQuote(hero,state),healing:healingQuote(hero,state,role),patrol:patrolRate(hero,role),deployment:deploymentView(hero,state,castles,role)};
   }
   function publicSummary(hero,roles={},state){
     if(!hero)return null;const role=typeof roles==='string'?roles:roleFor(roles);let h;try{h=normalize(hero,{state,role});}catch{return null;}
     return{name:h.name,role:role==='tokugawa'?'samurai':role,...(role==='tokugawa'?{modelKind:'tokugawa'}:{}),palette:h.palette,face:h.face,level:levelInfo(h).level,equipment:{...h.equipment},upgrades:Object.fromEntries(slots.map(slot=>[slot,h.inventory[h.equipment[slot]]])),troops:h.troops,deployment:h.deployment?{surface:h.deployment.surface,castleId:h.deployment.castleId,troops:h.troops}:null};
   }
-  const api={catalog,items:catalog,slots,slotLabels,palettes,roleLabels,MAX_LEVEL,MAX_UPGRADE,MAX_XP,MAX_PATROL_SECONDS,MAX_TROOPS,getItem,roleFor,modelKind,cleanName,elapsed,levelInfo,levelHealthGain,gainExperience,applyRole,normalize,create,stats,health,spendMuramasaHealth,trainingQuote,careQuote,buyQuote,upgradeQuote,patrolRate,formationStatus,deploymentView,status,publicSummary};
+  const api={catalog,items:catalog,slots,slotLabels,palettes,roleLabels,MAX_LEVEL,MAX_UPGRADE,MAX_XP,MAX_PATROL_SECONDS,MAX_TROOPS,getItem,roleFor,modelKind,cleanName,elapsed,levelInfo,levelHealthGain,gainExperience,applyRole,normalize,create,stats,health,spendMuramasaHealth,trainingQuote,careQuote,healingQuote,buyQuote,upgradeQuote,patrolRate,formationStatus,deploymentView,status,publicSummary};
   root.SengokuHero=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

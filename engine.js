@@ -3738,6 +3738,11 @@
       this._pay(quote.cost);hero.stamina+=quote.staminaGain;hero.bond+=quote.bondGain;hero.cared=Math.min(1000000000,hero.cared+1);
       return this._heroChanged(hero.name+'を世話しました。気力 +'+quote.staminaGain+' · 絆 +'+quote.bondGain);
     },
+    healHero(){
+      const model=heroModel(),hero=this.state.hero,quote=model.healingQuote(hero,this.state,model.roleFor(this));if(!quote.ok)return quote;
+      this._pay(quote.cost);hero.hp=quote.max;hero.healingSequence=(hero.healingSequence||0)+1;
+      return this._heroChanged(hero.name+'の体力を全回復しました。体力 '+quote.current+' → '+quote.max+' · 兵糧 −'+quote.cost.rice,{previousHp:quote.current,hp:quote.max,maxHp:quote.max,hpGain:quote.hpGain,cost:quote.cost});
+    },
     buyHeroEquipment(id){
       const blocked=this._heroReady();if(blocked)return blocked;const model=heroModel(),hero=this.state.hero,quote=model.buyQuote(hero,id,this.state,model.roleFor(this));if(!quote.ok)return quote;
       this._pay(quote.cost);hero.inventory[id]=0;return this._heroChanged('「'+quote.item.name+'」を購入しました。装備一覧から装着できます。',{itemId:id});
