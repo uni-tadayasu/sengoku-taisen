@@ -15,7 +15,7 @@ const previewDir='assets/art-previews/', previewRevision='atlas-20261123';
 const previewUrl=name=>previewDir+name+'.webp?v='+previewRevision;
 const numberTag=value=>String(value).padStart(2,'0');
 const frames=Object.fromEntries(ranks.map(r=>[r,`assets/frames/rank-${r}.svg?v=4.9.10-20261123`]));
-const ieyasuPortrait={id:'of_b0616adde162',rank:'U',revision:'ieyasu-u-20261202'};
+const ieyasuPortrait={id:'of_b0616adde162',rank:'U',revision:'ieyasu-u-gold-20261203'};
 const deputyPortrait={id:'of_45e0f4cb36ad',rank:'U',revision:'shimazu-relief-u-20261127',file:'deputy-shimazu-yoshihisa-u-relief'};
 // A castle's identity belongs to the location, not the viewer's operator role.
 // Every mode shares these files; level changes keep the historical Goromon gate.

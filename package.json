@@ -1,6 +1,6 @@
 {
   "name": "sengoku-vs-web",
-  "version": "5.76.2",
+  "version": "5.76.3",
   "private": true,
   "description": "Reproducible production assets for the Sengoku VS browser game",
   "scripts": {
