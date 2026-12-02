@@ -1,10 +1,11 @@
 'use strict';
-// Reference GPU bytes were captured from v5.64.1 before optimizing allocation.
-// Every quality must keep the actual polygons, colors, normals and winding.
+// v5.65.1 intentionally replaces the old doll-like geometry with anatomical
+// faces, adult proportions and articulated hands. Freeze all approved GPU
+// bytes here; keep v5.64.1 fixtures intact for the historical CPU benchmark.
 const assert=require('node:assert/strict');
 const {createHash}=require('node:crypto');
 const {buildGeometry}=require('../hero-renderer.js');
-const fixtures=require('./fixtures/hero-geometry-v5641.json');
+const fixtures=require('./fixtures/hero-geometry-v5651.json');
 for(const fixture of fixtures){
   const geometry=buildGeometry(fixture.options,fixture.quality),hash=createHash('sha256');
   for(const chunk of geometry.chunks){

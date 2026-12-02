@@ -8,3 +8,29 @@
 /* Native checked indicators also work where :has() is unavailable. */
 .hero-palette-option input,.hero-face-options input,.hero-surface-options input{top:7px;left:7px;opacity:1;width:14px;height:14px;pointer-events:auto;accent-color:#d8bf7b}
 .hero-stage-model .hero-renderer-fallback{width:100%;height:100%}
+/* Fieldsets otherwise retain the intrinsic width of four face miniatures. */
+.hero-room fieldset{min-width:0;min-inline-size:0}
+.hero-palette-options,.hero-face-options{grid-template-columns:repeat(4,minmax(0,1fr))}
+.hero-face-options label{min-width:0}
+.hero-face-options .hero-miniature{max-width:100%}
+.hero-stage-card:has(.hero-renderer-fallback) .hero-view-hint{display:none}
+@media(max-width:360px){.hero-face-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Camera presets reveal the sculpted face and equipment without changing the
+   character, its saved appearance, or the workshop's focused form. */
+.hero-inspection-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:16px 20px 0;padding:4px;border:1px solid #a8bdab36;border-radius:12px;background:#07151db3}
+.hero-inspection-controls button{display:flex;align-items:center;justify-content:center;min-width:0;min-height:44px;padding:8px 6px;border:1px solid transparent;border-radius:8px;background:transparent;color:#b9cbc6;font:500 .875rem/1.4 system-ui,-apple-system,"Noto Sans JP",sans-serif;white-space:nowrap;cursor:pointer}
+.hero-inspection-controls button::before,.hero-inspection-controls button::after{content:none}
+.hero-inspection-controls button[aria-pressed="true"]{border-color:#d8bf7b8c;background:linear-gradient(140deg,#87713d45,#304c432b);color:#fae8b7;box-shadow:inset 0 1px #ead5a526}
+.hero-inspection-controls button:hover:not(:disabled){color:#fff1cd;background-color:#acbd9a15}
+.hero-inspection-controls button:disabled{opacity:.45;cursor:default}
+.hero-inspection-controls button:focus-visible,.hero-view-controls button:focus-visible,.hero-view-controls select:focus-visible{outline:2px solid #e3ce91;outline-offset:2px}
+.hero-stage{background:radial-gradient(ellipse at 47% 34%,#637d713b,transparent 61%),radial-gradient(ellipse at 50% 100%,#8ab7a21b,transparent 42%),linear-gradient(95deg,#04111a33,transparent 35%,transparent 65%,#04111a33)}
+.hero-stage-halo{border-color:#c9b37c1f;box-shadow:0 0 0 15px #c9b37c03,0 0 0 16px #c9b37c0c}
+.hero-stage[data-hero-inspection="portrait"] .hero-stage-halo,.hero-stage[data-hero-inspection="armor"] .hero-stage-halo,.hero-stage[data-hero-inspection="portrait"]::after,.hero-stage[data-hero-inspection="armor"]::after{display:none}
+.hero-stage[data-hero-inspection="portrait"] .hero-stage-kanji{opacity:.35}
+.hero-view-controls button,.hero-view-controls select{min-height:44px}
+.hero-view-hint{margin:0 18px 8px;font-size:.875rem;line-height:1.65;color:#b6c9bf}
+.hero-render-info{font-size:.8125rem;line-height:1.6;margin-inline:18px}
+@media(max-width:760px){.hero-inspection-controls{margin:14px 16px 0}.hero-stage[data-hero-inspection="portrait"]{height:clamp(23rem,108vw,29rem);min-height:23rem}.hero-view-controls{padding:10px 14px;gap:8px}.hero-view-hint{font-size:.875rem}}
+@media(max-width:410px){.hero-inspection-controls{margin-inline:10px}.hero-inspection-controls button{padding-inline:3px}.hero-view-controls button{font-size:.875rem}.hero-view-controls label{flex-basis:100%;justify-content:center}}
+@media(forced-colors:active){.hero-inspection-controls{border-color:CanvasText;background:Canvas}.hero-inspection-controls button{color:ButtonText;background:ButtonFace}.hero-inspection-controls button[aria-pressed="true"]{border-color:Highlight;background:Highlight;color:HighlightText;box-shadow:none}.hero-inspection-controls button:focus-visible,.hero-view-controls button:focus-visible,.hero-view-controls select:focus-visible{outline-color:Highlight}}
