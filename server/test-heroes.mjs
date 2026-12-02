@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {harness} from './test-support.mjs';
-import {fixture,post,updateSave,row,save} from './test-court-support.mjs';
+import {fixture,post,updateSave,row,save,makeImperial} from './test-court-support.mjs';
 import {GameEngine,GAME_OFFICERS} from './game-runtime.js';
 const originalFetch=globalThis.fetch;globalThis.fetch=async()=>{throw Error('Character tests must not contact production');};
 const H=globalThis.SengokuHero;
@@ -53,6 +53,25 @@ try{
   const first=(await h.api('/field?view=owners&limit=1',{token:lord.token})).data;assert(first.nextCursor);
   const second=(await h.api('/field?view=owners&limit=1&cursor='+first.nextCursor,{token:lord.token})).data;assert.equal([...first.heroes,...second.heroes].filter(r=>r.playerId===retainer.user.id).length,1);
   await mutate(h,retainer,g=>g.recallHero());assert.equal((await h.api('/field?view=owners&limit=100',{token:lord.token})).data.heroes.length,0);
+ });
+ await scope('deployed heroes follow verified court membership and lineage without changing the saved patrol',async h=>{
+  const admin=await fixture(h,'役職を管理する領主',{admin:true});
+  const p=await fixture(h,'出陣中の領主',{startCastle:'inuyama'});
+  await mutate(h,p,g=>{g.createHero({name:'明光',face:3});g.trainHero();g.upgradeHeroEquipment('head');g.deployHero('field','edo');});
+  const previous=structuredClone(save(h,p).state.hero);
+  async function visible(){
+   const response=(await h.api('/field?view=owners&limit=100',{token:admin.token})).data;
+   return response.heroes.find(hero=>hero.playerId===p.user.id)?.hero;
+  }
+  assert.equal((await visible()).role,'samurai');
+  makeImperial(h,p);const royal=await visible();
+  assert.equal(royal.role,'court');assert.equal(royal.equipment.weapon,previous.equipment.weapon);assert.deepEqual(royal.deployment,{surface:'field',castleId:'edo'});
+  assert.deepEqual(save(h,p).state.hero,previous);
+  h.sql.prepare('DELETE FROM court_lineages WHERE user_id=?').run(p.user.id);
+  assert.equal((await visible()).role,'samurai');
+  await h.api('/admin/staff',post(admin,{targetPlayerId:p.user.id,action:'appoint',requestId:crypto.randomUUID()}));
+  const appointed=await visible();assert.equal(appointed.role,'court');
+  assert.deepEqual(save(h,p).state.hero,previous);
  });
  await scope('public summaries use verified imperial role and end obsolete patrols without rewriting another save',async h=>{
   const p=await fixture(h,'院の姿を持つ領主',{startCastle:'inuyama'});await mutate(h,p,g=>g.createHero({name:'雅道'}));

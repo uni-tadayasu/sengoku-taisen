@@ -1,5 +1,5 @@
 /* 本体は先に保存。大きな絵巻は、実際に開いたものから保存します。 */
-const RELEASE='5.69.0-20261202';
+const RELEASE='5.70.0-20261202';
 const CACHE='sengoku-taisen-v'+RELEASE;
 const scopeURL=()=>self.registration?.scope||self.location.origin+'/';
 const currentMatch=(request,name=CACHE)=>caches.open(name).then(cache=>cache.match(request));
@@ -210,13 +210,14 @@ self.addEventListener('fetch', event => {
   if (request.headers?.has('Range')) return;
   const versionQuery=!url.search||/^\?v=[A-Za-z0-9._-]{1,64}(?:&portrait=[A-Za-z0-9._-]{1,64})?$/.test(url.search);
   const artwork=versionQuery&&/^\.\/assets\/.+\.(?:webp|png|svg|jpe?g|avif|woff2?)$/i.test(relative);
+  const heroModel=versionQuery&&/^\.\/assets\/heroes\/models\/(?:samurai|court)\.glb$/.test(relative);
   const code=versionQuery&&/^\.\/(?:[a-z0-9][a-z0-9.-]*\.(?:js|css|webmanifest)|tools\/music-audition\.js)$/i.test(relative);
   // Only the generated public guide index is eligible. Saves, player JSON and
   // API responses remain outside offline storage; the index loads on demand.
   const publicSearch=versionQuery&&relative==='./public-search-index.json';
   const pageKey=relative.endsWith('/index.html')?relative.slice(0,-10):relative;
   const page=request.mode==='navigate'&&pages.has(pageKey);
-  if(!page&&!artwork&&!code&&!publicSearch)return;
+  if(!page&&!artwork&&!heroModel&&!code&&!publicSearch)return;
 
   const indexURL=new URL('index.html',scopeURL()).href;
   const cacheKey=page?(pageKey==='./'?indexURL:new URL(pageKey,scopeURL()).href):request.url;
@@ -239,13 +240,14 @@ self.addEventListener('fetch', event => {
     const cacheName=await clientCache(event),cached=await currentMatch(cacheKey,cacheName).catch(()=>null);
     if(cached&&!refresh)return cached;
     try{
-      const remember=artwork||publicSearch||code&&optionalCode.has(relative)||page&&pageKey!=='./'&&!url.search;
+      const remember=artwork||heroModel||publicSearch||code&&optionalCode.has(relative)||page&&pageKey!=='./'&&!url.search;
       // Cached resources are public. Never fill them using session cookies.
       const response=await fetch(request,remember?{credentials:'omit'}:undefined);
       // Only an install can replace the game's document. A manual reload may
       // show newer HTML while the tab still has an older worker, without
       // overwriting that worker's coherent offline entry.
-      if(remember&&mayStore(response)&&(!(code||publicSearch)||entryMime(request.url,response))){
+      const modelMime=!heroModel||/^(?:model\/gltf-binary|application\/octet-stream)(?:;|$)/i.test(response.headers.get('Content-Type')||'');
+      if(remember&&modelMime&&mayStore(response)&&(!(code||publicSearch)||entryMime(request.url,response))){
         const copy=response.clone();
         event.waitUntil(caches.open(cacheName).then(cache=>cache.put(cacheKey,copy)).catch(()=>{}));
       }

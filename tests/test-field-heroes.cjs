@@ -63,6 +63,13 @@ test('the current local character overrides an own stale remote summary and filt
  try{
   await f.controller.refresh();const heroes=f.heroes();assert.equal(heroes.length,2);const own=heroes.find(h=>h.playerId==='me');assert.equal(own.name,'あなたの分身');assert.equal(own.deployment.castleId,'odawara');assert.equal(own.isSelf,true);assert(!heroes.some(h=>h.name==='古いあなた'||h.playerId==='map-only'));
   f.selectHero('me');assert.equal(f.selectedHeroes.at(-1).isSelf,true);assert.equal(f.selectedHeroes.at(-1).name,'あなたの分身');
+  let identity={id:'me',courtMember:true},verified=false;
+  f.scope.SengokuSocial={getUser:()=>identity,getPublicCourtIdentity:()=>verified?identity.id:''};
+  f.update({identity});assert.equal(f.heroes().find(h=>h.playerId==='me').role,'samurai');
+  verified=true;f.update({identity});
+  assert.equal(f.heroes().find(h=>h.playerId==='me').role,'court','Verified court membership refreshes a deployed marker without changing its revision');
+  identity={id:'me'};f.update({identity});
+  assert.equal(f.heroes().find(h=>h.playerId==='me').role,'samurai');
   f.game.isSecondaryOperator=true;f.update();assert.equal(f.heroes().find(h=>h.playerId==='me').role,'joko');assert.equal(f.heroes().find(h=>h.playerId==='me').equipment.weapon,'kusanagi','Verified role changes invalidate the public marker memo independently of hero revision.');
   delete f.local.hero;f.update();assert(!f.heroes().some(h=>h.playerId==='me'),'A stale remote own character cannot replace the current local absence.');assert(f.heroes().some(h=>h.playerId==='other'));
  }finally{f.destroy();}

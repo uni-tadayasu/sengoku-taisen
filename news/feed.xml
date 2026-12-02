@@ -9,6 +9,17 @@
     <ttl>60</ttl>
     <atom:link href="https://www.kasai-solutions-inc.com/news/feed.xml" rel="self" type="application/rss+xml"/>
     <item>
+      <title>Ver.5.70.0｜育成キャラクターに武士と公家の3Dモデルを導入</title>
+      <link>https://www.kasai-solutions-inc.com/news/#v5-70-0</link>
+      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-70-0</guid>
+      <dc:date>2026-12-02</dc:date>
+      <description>役職と家柄に応じて、育成キャラクターの姿が甲冑の武士と装束姿の公家に切り替わります。
+
+育成と出陣で同じ人物を表示：育成画面には全身の立ち姿を、天下地図と共通フィールドには顔の縮小画像を表示します。「全身3D」「顔」「装束」を選ぶと、現在の人物のモデルを読み込んで回転・拡大できます。装備と強化値は装備欄で確認できます。
+
+上部メニューの並びを変更：一番左の「城下」から城下町に戻れます。「地図」のすぐ右の「共通」から共通フィールドを開けます。</description>
+    </item>
+    <item>
       <title>Ver.5.69.0｜共通フィールドへの近道と、育成キャラクターの十二の人物画</title>
       <link>https://www.kasai-solutions-inc.com/news/#v5-69-0</link>
       <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-69-0</guid>
@@ -434,17 +445,6 @@ BAN済みアカウントの完全削除：管理者がBAN済みアカウント�
 保存と画面更新の重複処理を削減：同期データの照合を従来と同じ結果を保ったまま軽量化し、保存成功時の二重照合と通常通信時の重複する役職表示更新を減らします。収支欄も変更された要素を追跡して更新します。
 
 既存の戦役をそのまま継続：保存形式、兵数・資産、出陣条件、同時3部隊の進軍と全領土撤収は継続します。性能検証の数値は同一状態の処理単位で比較した値で、端末ごとのゲーム全体の速度倍率ではありません。</description>
-    </item>
-    <item>
-      <title>Ver.5.51.0｜全領土の兵を本拠へ一括撤収</title>
-      <link>https://www.kasai-solutions-inc.com/news/#v5-51-0</link>
-      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-51-0</guid>
-      <dc:date>2026-11-30</dc:date>
-      <description>軍団編成と自領の城の詳細に「全領土から本拠点へ撤収」を追加しました。各城・支拠点の駐留兵を、本拠の本隊へまとめられます。
-
-対象拠点と兵数を確認して撤収：撤収人数・対象拠点の内訳・撤収後の本隊兵数を確認して実行します。本拠の守備兵も本隊へ合流し、指令1回で即時に撤収します。資材は消費しません。
-
-兵数を保った一括処理：本隊の保有上限を超える場合は撤収を行わず、各拠点の兵を保持します。通信の再試行による二重の撤収・指令消費を防ぎます。進軍中の部隊や空城への配置兵、足軽・公家の派遣は対象外です。</description>
     </item>
   </channel>
 </rss>

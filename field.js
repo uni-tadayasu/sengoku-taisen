@@ -309,7 +309,7 @@ function mount(container,options={}){
   const sourceCastles=()=>attackSourceCastles(opts.getGame?.()||global.SengokuBridge?.getGame?.(),state(),homeId());
   const pendingTarget=player=>targetMarchStatus({player,state:state(),marches,identity:opts.identity,clock:{...clockSnapshot().clock,...marchClock}});
   function fieldHeroes(){
-    const game=opts.getGame?.(),hero=game?.state?.hero,roles=game?global.SengokuHero?.roleFor(game):'',identity=opts.identity?.id||'';
+    const game=opts.getGame?.(),hero=game?.state?.hero,roles=game?global.SengokuHeroMap?.localRole(game):'',identity=opts.identity?.id||'';
     if(heroReads?.source===cache.heroes&&heroReads.local===hero&&heroReads.revision===hero?.revision&&heroReads.role===roles&&heroReads.identity===identity)return heroReads.rows;
     const local=global.SengokuHeroMap?.fromGame(game,'field'),remote=(cache.heroes||[]).filter(row=>row.playerId!==identity&&row.deployment?.surface==='field'),rows=local?[{...local,playerId:identity||'self'},...remote]:remote;
     heroReads={source:cache.heroes,local:hero,revision:hero?.revision,role:roles,identity,rows};return rows;

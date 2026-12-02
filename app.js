@@ -497,7 +497,7 @@
   function destroyHeroRoom(){if(heroController){heroController.dispose();heroController=null;}}
   function renderHero(){return heading('育成キャラクター','CHARACTER ATELIER · あなたと歩む、一人の分身','名前と姿を選び、鍛錬・世話・装備強化で育てる。天下地図と共通フィールドへ、ともに出陣。')+'<div id="hero-room"><p class="notice" role="status">キャラクターの育成画面を開いています。</p></div>';}
   function heroWritable(){return saveEnabled&&!startPending&&!heroActionPending&&!maintenanceCatchupPending&&window.SENGOKU_AT_TITLE!==true&&canMutate();}
-  function heroOptions(){return{getStatus:()=>game.getHeroStatus(),getDeployment:()=>window.SengokuHero.deploymentView(state().hero,state(),data.castles,window.SengokuHero.roleFor(game)),getCastles:()=>data.castles,getSelectedCastle:surface=>surface==='map'&&game.castle(selectedCastle)?selectedCastle:state().home,canMutate:heroWritable,mutate:applyHeroAction,navigate:(surface,castleId)=>go(surface,{castleId})};}
+  function heroOptions(){return{getStatus:()=>window.SengokuHero.status(state().hero,state(),window.SengokuHeroMap.localRole(game),data.castles),getDeployment:()=>window.SengokuHero.deploymentView(state().hero,state(),data.castles,window.SengokuHero.roleFor(game)),getCastles:()=>data.castles,getSelectedCastle:surface=>surface==='map'&&game.castle(selectedCastle)?selectedCastle:state().home,canMutate:heroWritable,mutate:applyHeroAction,navigate:(surface,castleId)=>go(surface,{castleId})};}
   function heroActionScope(){return JSON.stringify([String(window.SengokuSocial?.getUser?.()?.id||''),roleEpoch,state().walking?.campaignId||'',syncAccess.linked===true]);}
   function refreshHeroSortieControls(){
     const map=$('#hero-map-sortie'),field=$('#hero-field-sortie');

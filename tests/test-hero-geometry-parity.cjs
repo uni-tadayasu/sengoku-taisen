@@ -1,58 +1,60 @@
 'use strict';
-// v5.69.0 refines facial sculpting, the resting stance, layered armour,
-// folded lapels and sleeve winding. Record the resulting geometry with
-// lighting normals at 1e-7 resolution.
-// Earlier v5.65.1 cross-runtime checks found one-ULP normal differences between
-// Node 22/24 after central differences and normalization (up to 3.7252903e-9).
-// Retain that tolerance for lighting normals only; position, material and index
-// bytes stay exact. Keep v5.64.1 fixtures for the historical benchmark.
-const assert=require('node:assert/strict');
-const {createHash}=require('node:crypto');
-const {buildGeometry}=require('../hero-renderer.js');
-const fixtures=require('./fixtures/hero-geometry-v5690.json');
-const NORMAL_PRECISION=1e-7;
-function geometryFingerprint(geometry){
-  const hash=createHash('sha256');
-  for(const chunk of geometry.chunks){
-    // Work on a copy: this test never alters the renderer's actual GPU data.
-    const vertices=new Float32Array(chunk.vertices);
-    for(let i=0;i<vertices.length;i+=12)for(let j=3;j<6;j++){
-      assert(Number.isFinite(vertices[i+j]),'Lighting normals remain finite');
-      const rounded=Math.round(vertices[i+j]/NORMAL_PRECISION);
-      vertices[i+j]=rounded===0?0:rounded*NORMAL_PRECISION;
-    }
-    hash.update(new Uint8Array(vertices.buffer,vertices.byteOffset,vertices.byteLength));
-    hash.update(new Uint8Array(chunk.indices.buffer,chunk.indices.byteOffset,chunk.indices.byteLength));
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const renderer = require('../hero-renderer.js');
+
+function readModel(role) {
+  const dir = path.join(__dirname, '../assets/heroes/models');
+  const bytes = fs.readFileSync(path.join(dir, role + '.glb'));
+  assert.equal(bytes.toString('ascii', 0, 4), 'glTF');
+  assert.equal(bytes.readUInt32LE(4), 2);
+  assert.equal(bytes.readUInt32LE(8), bytes.length);
+  assert(bytes.length < 4 * 1024 * 1024, role + ' stays within the mobile transfer budget');
+  const jsonLength = bytes.readUInt32LE(12);
+  const doc = JSON.parse(bytes.toString('utf8', 20, 20 + jsonLength));
+  const binary = bytes.subarray(28 + jsonLength);
+  assert.equal(doc.meshes.length, 1);
+  assert.equal(doc.meshes[0].primitives.length, 1, 'One material and one draw call');
+  assert.equal(doc.buffers.length, 1);
+  assert.equal(doc.buffers[0].uri, undefined, 'The mesh has no external buffer requests');
+  assert.equal(doc.images.length, 3, 'Color, normal and metallic/roughness textures survive optimization');
+  for (const image of doc.images) {
+    assert.equal(image.uri, undefined, 'Textures are embedded in the active role asset');
+    assert(Number.isInteger(image.bufferView));
+    const view = doc.bufferViews[image.bufferView];
+    assert(view.byteLength > 32);
   }
-  return hash.digest('hex');
-}
-// Verify what the fingerprint permits and rejects, independently of snapshots.
-// Positions/colors/materials retain every Float32 bit; valid index reordering
-// (triangle winding) and meaningful normal changes must also remain detectable.
-{
-  const vertex=[.2,.3,.4,.007098711561411619,.5,.86,.5,.6,.7,.7,.4,0];
-  const sample=()=>({chunks:[{vertices:new Float32Array([...vertex,...vertex,...vertex]),indices:new Uint16Array([0,1,2])}]});
-  const expected=geometryFingerprint(sample()),rounding=sample();
-  rounding.chunks[0].vertices[3]=.0070987120270729065;
-  assert.equal(geometryFingerprint(rounding),expected,'One observed runtime rounding ULP is insignificant');
-  const zero=sample(),negativeZero=sample();zero.chunks[0].vertices[3]=0;negativeZero.chunks[0].vertices[3]=-0;
-  assert.equal(geometryFingerprint(negativeZero),geometryFingerprint(zero),'Normal signed zero has one canonical representation');
-  negativeZero.chunks[0].vertices[3]=-1e-12;
-  assert.equal(geometryFingerprint(negativeZero),geometryFingerprint(zero),'Tiny negative normals round to positive zero too');
-  for(const [offset,label]of [[0,'position'],[6,'color'],[9,'material']]){
-    const changed=sample(),bits=new Uint32Array(changed.chunks[0].vertices.buffer);bits[offset]++;
-    assert.notEqual(geometryFingerprint(changed),expected,'A single '+label+' bit is still detected');
+  for (const view of doc.bufferViews) {
+    assert.equal(view.buffer, 0);
+    assert((view.byteOffset || 0) + view.byteLength <= binary.length);
   }
-  const normal=sample();normal.chunks[0].vertices[3]+=1e-5;
-  assert.notEqual(geometryFingerprint(normal),expected,'A changed lighting direction is detected');
-  const winding=sample();winding.chunks[0].indices.set([0,2,1]);
-  assert.notEqual(geometryFingerprint(winding),expected,'Changed triangle winding is detected');
+  const raw = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  assert.throws(() => renderer.parseModel(raw.slice(0, raw.byteLength - 1)), 'Incomplete responses never upload a mesh');
+  const model = renderer.parseModel(raw);
+  assert(model.triangles > 0 && model.triangles < 100000);
+  const primitive = doc.meshes[0].primitives[0];
+  const indices = doc.accessors[primitive.indices];
+  const position = doc.accessors[primitive.attributes.POSITION];
+  for (const key of ['NORMAL', 'TEXCOORD_0']) {
+    assert.equal(doc.accessors[primitive.attributes[key]].count, position.count);
+  }
+  assert.equal(indices.componentType, 5123, '16-bit triangles work on WebGL 1');
+  assert.equal(indices.count % 3, 0);
+  assert.equal(model.triangles, indices.count / 3);
+  assert.equal(model.vertices, position.count);
+  const offset = (doc.bufferViews[indices.bufferView].byteOffset || 0) + (indices.byteOffset || 0);
+  for (let i = 0; i < indices.count; i++) {
+    assert(binary.readUInt16LE(offset + i * 2) < position.count, 'Every index resolves to a vertex');
+  }
+  for (const suffix of ['.webp', '-thumb.webp']) {
+    const image = fs.readFileSync(path.join(dir, role + suffix));
+    assert.equal(image.toString('ascii', 0, 4), 'RIFF');
+    assert.equal(image.toString('ascii', 8, 12), 'WEBP');
+    if (suffix === '-thumb.webp') assert(image.length < 32000, 'Field markers use small thumbnails');
+  }
+  return bytes;
 }
-for(const fixture of fixtures){
-  const geometry=buildGeometry(fixture.options,fixture.quality),label=fixture.options.role+'/'+fixture.quality;
-  assert.equal(fixture.normalPrecision,NORMAL_PRECISION,'Fixtures use the documented normal precision');
-  assert.equal(geometryFingerprint(geometry),fixture.canonicalSha256,label+' retains positions, materials, topology and meaningful normals');
-  for(const key of ['triangles','vertices','bytes'])assert.equal(geometry[key],fixture[key],label+' retains '+key);
-  assert.equal(geometry.chunks.length,fixture.chunks,label+' retains portable draw batches');
-}
-console.log('hero geometry parity: '+fixtures.length+' role/quality fixtures preserve exact geometry/material/index bytes and normals at 1e-7');
+
+assert(!readModel('samurai').equals(readModel('court')), 'The warrior and courtier have distinct assets');
+console.log('PASS two self-contained indexed mobile character models with matching local portraits and thumbnails');

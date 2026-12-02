@@ -14,7 +14,7 @@ function fixture(){
       this.classList={toggle:(name,on)=>{if(on)this._classes.add(name);else this._classes.delete(name);},contains:name=>this._classes.has(name)};
     }
     set innerHTML(value){this.htmlSource=value;this.htmlWrites++;metrics.html++;}
-    // A real browser serializes SVG differently from the string first assigned.
+    // A browser can reserialize supplied markup between updates.
     get innerHTML(){return(this.htmlSource||'').replaceAll('/>','></normalized>');}
     set hidden(value){this._hidden=value;metrics.hidden++;}get hidden(){return this._hidden;}
     setAttribute(name,value){this.attributes.set(name,String(value));metrics.attributes++;}getAttribute(name){return this.attributes.get(name)||null;}
@@ -36,7 +36,7 @@ test('public normalization bounds values, drops private fields, and rejects inva
   const raw=makeHero({name:'a'.repeat(100),palette:'__proto__',face:999,equipment:{weapon:'bad" onclick="alert(1)',head:'head_01'},upgrades:{head:999,feet:NaN},inventory:{secret:10},resources:{gold:999999}}),normalized=api.normalize(raw);
   assert.equal(normalized.name.length,48);assert.equal(normalized.palette,'indigo');assert.equal(normalized.face,3);assert.equal(normalized.equipment.weapon,undefined);assert.equal(normalized.equipment.head,'head_01');assert.equal(normalized.upgrades.head,30);assert.equal(normalized.upgrades.feet,0);
   assert.equal(normalized.inventory,undefined);assert.equal(normalized.resources,undefined);assert.notEqual(normalized.equipment,raw.equipment);
-  assert.doesNotThrow(()=>api.silhouette({palette:'__proto__',face:1.5}));assert(!api.silhouette({face:1.5}).includes('undefined'));
+  assert.equal(api.normalize(makeHero({role:'court'})).role,'court');
 });
 test('local map summaries derive the imperial role from authenticated runtime and keep private save data intact',()=>{
   const api=load(),state={hero:Hero.create({name:'後鳥羽院'},'joko').hero,castles:{edo:{}},turn:0,realtime:{elapsed:0}};
@@ -46,30 +46,26 @@ test('local map summaries derive the imperial role from authenticated runtime an
   game.isSecondaryOperator=false;assert.equal(api.fromGame(game,'field').role,'samurai');assert.notEqual(api.fromGame(game,'field').equipment.weapon,'kusanagi');assert.equal(JSON.stringify(state),before,'A public read cannot rewrite the save.');
   game.isSento=true;assert.equal(api.fromGame(game,'field').role,'hoo');
 });
-test('miniatures have distinct role silhouettes and safely escape their surrounding attributes',()=>{
-  const api=load(),samurai=api.silhouette(makeHero()),joko=api.silhouette(makeHero({role:'joko'})),hoo=api.silhouette(makeHero({role:'hoo'}));
-  assert.notEqual(samurai,joko);assert.notEqual(samurai,hoo);assert.notEqual(joko,hoo);assert(joko.includes('#ddf9ed'),'Kusanagi has its own pale green blade.');
-  const html=api.badge(makeHero({role:'samurai" onmouseover="alert(1)'}),{className:'" onclick="alert(1)'});assert(!html.includes(' onclick="'));assert(!html.includes(' onmouseover="'));assert(html.includes('&quot;'));
-  const a=makeHero(),b=makeHero({equipment:{feet:'feet_01',lower:'lower_01',upper:'upper_01',head:'head_01',weapon:'weapon_01'}});assert.equal(api.visualKey(a),api.visualKey(b),'Equipment object insertion order is not part of appearance.');
-  assert.equal(api.visualKey(makeHero({upgrades:{head:7}})),api.visualKey(makeHero({upgrades:undefined,inventory:{head_01:7}})),'Private and public representations share one visual key.');
+test('map miniatures select one local image per model and safely escape their surrounding attributes',()=>{
+  const api=load();
+  for(const role of ['samurai','court','joko','hoo']){
+    const image=role==='samurai'?'samurai':'court';
+    const html=api.badge(makeHero({role,thumbnail:'https://external.example/avatar',modelKind:'../other'}));
+    assert(html.includes('assets/heroes/models/'+image+'-thumb.webp'));
+    assert(!html.includes('external.example'));assert(!html.includes('../other'));assert(!html.includes('.glb'));
+  }
+  const html=api.badge(makeHero({role:'samurai" onmouseover="alert(1)'}),{className:'" onclick="alert(1)'});
+  assert(!html.includes(' onclick="'));assert(!html.includes(' onmouseover="'));assert(html.includes('&quot;'));
 });
-test('thumbnail cache accepts only bounded PNG/WebP base64 and evicts the oldest appearance',()=>{
-  const api=load(),hero=makeHero();
-  for(const url of ['https://example.test/image.png','data:image/svg+xml;base64,AAAA','data:image/png;base64," onerror="alert(1)','data:image/webp;base64,QUJDRA==\n','data:image/webp;base64,'+'A'.repeat(300000)])assert.equal(api.rememberThumbnail(hero,url),false);
-  assert.equal(api.rememberThumbnail(hero,'data:image/webp;base64,QUJDRA=='),true);assert(api.badge(hero).includes('<img '));assert(!api.badge(hero,{thumbnail:false}).includes('<img '));
-  const appearances=Array.from({length:13},(_,i)=>makeHero({equipment:{weapon:'test_'+i}}));for(const h of appearances)assert(api.rememberThumbnail(h,'data:image/png;base64,QQ=='));
-  assert(!api.badge(appearances[0]).includes('<img '));for(const h of appearances.slice(1))assert(api.badge(h).includes('<img '));assert(!api.badge(hero).includes('<img '));
-});
-test('identical data and normalized browser SVG preserve DOM, while only changed characters repaint',()=>{
+test('identical data and normalized browser markup preserve DOM, while only changed characters repaint',()=>{
   const f=fixture(),heroes=[row('one'),row('two',{face:2})],coordinates=[{id:'edo',lon:10,lat:20}];
   f.map.update({heroes,coordinates});f.render();assert.equal(f.buttons().length,2);assert.equal(f.metrics.projections,1,'Characters sharing a castle project that position once.');
   const a=f.buttons()[0],b=f.buttons()[1],before={...f.metrics};
   for(let i=0;i<10;i++){f.map.update({heroes,coordinates});f.render();}
   assert.deepEqual(f.metrics,before,'Identical array inputs perform no DOM writes or projections.');
-  f.map.update({heroes:[{...heroes[0],level:4},heroes[1]],coordinates:coordinates.map(p=>({...p}))});f.render();assert.equal(a.htmlWrites,2);assert.equal(b.htmlWrites,1,'An unchanged marker is not rewritten after SVG normalization.');assert.equal(f.metrics.projections,1);
-  f.api.rememberThumbnail(heroes[0],'data:image/webp;base64,QQ==');assert.equal(a.htmlWrites,3);assert.equal(b.htmlWrites,1);assert(a.htmlSource.includes('<img '),'A late 3D thumbnail appears immediately without changing hero rows.');
-  const imageWrites=f.metrics.html;f.api.rememberThumbnail(heroes[0],'data:image/webp;base64,QQ==');assert.equal(f.metrics.html,imageWrites);
-  f.api.rememberThumbnail(heroes[0],'data:image/png;base64,Qg==');assert.equal(a.htmlWrites,4);assert(a.htmlSource.includes('image/png'));
+  f.map.update({heroes:[{...heroes[0],level:4},heroes[1]],coordinates:coordinates.map(p=>({...p}))});f.render();assert.equal(a.htmlWrites,2);assert.equal(b.htmlWrites,1,'An unchanged marker is not rewritten after markup normalization.');assert.equal(f.metrics.projections,1);
+  f.map.update({heroes:[{...heroes[0],level:4,role:'court'},heroes[1]],coordinates});f.render();
+  assert.equal(a.htmlWrites,3);assert.equal(b.htmlWrites,1);assert(a.htmlSource.includes('/court-thumb.webp'));
   f.map.destroy();
 });
 test('projection, panning, resizing and in-place coordinate changes keep correct bounded marker positions',()=>{
@@ -95,7 +91,7 @@ test('duplicate players and page caps retain the owner, update click delivery, a
   const count=replacement.length;f.map.update({onSelect:null});owner.fire('click');assert.equal(replacement.length,count);
   f.map.update({heroes:[]});assert.equal(f.buttons().length,0);assert.equal(owner.fire('click'),0,'Removed markers do not retain event handlers.');
   f.map.update({heroes:[own]});f.render();const last=f.buttons()[0];f.map.destroy();assert.equal(f.host.children.length,0);assert.equal(last.fire('click'),0);const final={...f.metrics};
-  f.api.rememberThumbnail(own,'data:image/webp;base64,Qw==');f.map.update({heroes:remote});f.render();f.map.destroy();assert.deepEqual(f.metrics,final,'Destroyed layers unsubscribe from thumbnail and data updates.');
+  f.map.update({heroes:remote});f.render();f.map.destroy();assert.deepEqual(f.metrics,final,'Destroyed layers ignore later data updates.');
 });
 test('a missing coordinate, unsafe label or failed projection cannot create an invalid DOM position',()=>{
   const f=fixture(),unsafe=row('safe',{name:'<img src=x onerror=alert(1)>',playerName:'<script>領主</script>'});

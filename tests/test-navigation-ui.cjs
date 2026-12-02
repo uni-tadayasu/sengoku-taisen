@@ -102,7 +102,8 @@ test('the top strip opens the shared field and world map separately and records 
   assert(strip, 'Use the actual top navigation markup');
   root.innerHTML = strip[1];
   assert.equal(root.querySelector('[data-network-search]'), null);
-  assert.equal(root.querySelectorAll('[data-view="field"]').length, 1);
+  const shortcutOrder = Array.from(root.querySelectorAll('.network-route'), button => button.getAttribute('data-view') || button.getAttribute('data-action'));
+  assert.deepEqual(shortcutOrder, ['town', 'hero', 'facilities', 'map', 'field', 'army', 'command-activity']);
   s.app.append(root); s.doc.body.setAttribute('data-main-view', 'town'); s.win.SengokuNavigation = s.api;
   const bar = createNetworkUI(s.win), location = root.querySelector('[data-network-location]');
   const field = root.querySelector('[data-view="field"]'), map = root.querySelector('[data-view="map"]');
