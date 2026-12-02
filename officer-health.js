@@ -21,7 +21,9 @@
   if(!ids.length)return'';
   return `<section class="officer-health-squad" aria-label="${escape(options.title||'出陣する武将の体力')}" data-stable-key="officer-health-squad"><h4>${escape(options.title||'出陣する武将の体力')}</h4><div class="officer-health-members">${ids.map(id=>`<div class="officer-health-member" data-stable-key="health-member-${escape(id)}"><strong class="officer-health-name">${escape(game.officer?.(id)?.name||id)}</strong>${markup(game,id,{compact:true,deferred:options.deferred})}</div>`).join('')}</div>${options.explain===false?'':`<details class="officer-health-help"><summary>体力の消耗・回復と戦闘への影響</summary><p>${explanation(game)}</p></details>`}</section>`;
  }
- function refresh(root=global.document,game=global.SengokuBridge?.getGame?.()){
+ function refresh(root=global.document,game){
+  // Keep the optional method call out of default-argument lowering.
+  if(game===undefined)game=global.SengokuBridge?.getGame?.();
   if(typeof game?.officerHealth!=='function'||!root?.querySelectorAll||(root.ownerDocument||root).hidden)return;
   // Retained rosters and closed dialogs need no health projection. The shared
   // registry tracks additions and removals without rescanning every view.
