@@ -977,11 +977,11 @@
       1024,
       1024
     ],
-    "bytes": 603020,
-    "sha256": "2aeee982b44c23da946a8e2118a6093a374f805860ea6bd3f2d64cb8cb2c8488",
-    "source": "提供イラスト",
-    "sourceSha256": "7a6e6ce6171a391bd82cf7af75ba233b87a3aa0d7f9599f6831b2b5f0ff75c58",
-    "artRevision": "ieyasu-u-20261202"
+    "bytes": 435794,
+    "sha256": "3171b271fb5f0d1e3fbd2176287e999d5c10ac43301a79868eed5fd0add7f5cb",
+    "source": "提供イラストをもとに、葵紋の金刺繍と江戸城・松の金屏風を描いた全身像。",
+    "sourceSha256": "473990de5bfa654c05ee665eb838403bb0482b27ecba9f3a1fca22e07053d0d6",
+    "artRevision": "ieyasu-u-gold-20261203"
   },
   "deputyExclusive": {
     "name": "島津義久",

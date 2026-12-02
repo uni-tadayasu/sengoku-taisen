@@ -35,7 +35,7 @@ for(const kind of ['officer','castle','facility'])assert.equal(illustrations.fil
 const atlasIndex=new Map(atlases.map((a,i)=>[a.file,i]));
 const specialFile='assets/ieyasu-u.webp',specialBytes=fs.readFileSync(path.join(root,specialFile)),[specialWidth,specialHeight]=dimensions(specialBytes);
 assert.ok(specialWidth>=1000&&specialHeight===specialWidth,'Ieyasu U portrait resolution');
-const overrides=[{kind:'officer',subjectId:'of_b0616adde162',name:'德川家康',rank:'U',file:specialFile,width:specialWidth,height:specialHeight,bytes:specialBytes.length,sha256:crypto.createHash('sha256').update(specialBytes).digest('hex'),description:'徳川家康のUランクに表示する、黒い装束の全身像。'}];
+const overrides=[{kind:'officer',subjectId:'of_b0616adde162',name:'德川家康',rank:'U',file:specialFile,width:specialWidth,height:specialHeight,bytes:specialBytes.length,sha256:crypto.createHash('sha256').update(specialBytes).digest('hex'),description:'徳川家康のUランク特別肖像。葵紋の金刺繍を施した黒の束帯をまとい、江戸城と松の金屏風を背に立つ全身像。'}];
 const deputyFile='assets/deputy-shimazu-yoshihisa-u-relief.webp',deputyBytes=fs.readFileSync(path.join(root,deputyFile)),[deputyWidth,deputyHeight]=dimensions(deputyBytes);
 assert.ok(deputyWidth>=1000&&deputyHeight===deputyWidth,'Deputy Shimazu relief portrait resolution');
 overrides.push({kind:'officer',subjectId:'of_45e0f4cb36ad',name:'島津義久',rank:'U',access:'deputy-only',requiredMarker:'deputyExclusive',file:deputyFile,width:deputyWidth,height:deputyHeight,bytes:deputyBytes.length,sha256:crypto.createHash('sha256').update(deputyBytes).digest('hex'),description:'サブ運営専用・総大将のレリーフ加工特別肖像。認証済みサブ運営の専用武将ビューだけに表示し、通常の島津義久Uの原画は維持。'});
