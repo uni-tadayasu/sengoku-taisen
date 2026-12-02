@@ -15,9 +15,9 @@
     "vertices": 49461,
     "bytes": 2829144,
     "chunks": 1,
-    "sha256": "57f3b05edc60a37112f3cd0316378228d588d35da60d111f4a31b37a4346ceb6",
+    "sha256": "f739988bc7b2177359e41621ab0c2d38afc4439e7ced8eb301b62a74bfd47042",
     "normalPrecision": 1e-7,
-    "canonicalSha256": "98086491fa97d73c18031cdf724ad8c9d6c40d5ff951905e4452820621d7da4d"
+    "canonicalSha256": "b6b5372874ba57680faf57c2413f184f3a747e9ec1ec1e6abd7e60c6dbb84ae4"
   },
   {
     "options": {
@@ -35,9 +35,9 @@
     "vertices": 175881,
     "bytes": 10298088,
     "chunks": 3,
-    "sha256": "a53c539da5d797dea145ed2cb918c6a24d5a0bea36ffb97024ddae497c4d7bfc",
+    "sha256": "99af2c7ece591cb27d463fedd75686e06994497ddbe3d4f2afcd09cad1508dab",
     "normalPrecision": 1e-7,
-    "canonicalSha256": "ee5ef6a809f275b02589a5f2150b2ba4571c71dfabfc4ba50820e72975677c9f"
+    "canonicalSha256": "8c163b49e8c10afd43c819f23cb9217b2d4f8d685aaf949eabf41d1011c168e9"
   },
   {
     "options": {
@@ -55,9 +55,9 @@
     "vertices": 419961,
     "bytes": 24824040,
     "chunks": 8,
-    "sha256": "5fdfa955fb511c018a3373cf0ddff27c867da946ed40d0a03f37f54c95e9cba3",
+    "sha256": "94d667980dacd8f2110a80188248be388836f1d72a5f8ab765a88c5056845f54",
     "normalPrecision": 1e-7,
-    "canonicalSha256": "fa81c094cdd140207d38c6535c17376749e665d4c7600fb78bc291a8ecbbbe4f"
+    "canonicalSha256": "1a35671940626276a93447a2ac1a3ad82343d136a63ae8c25499a41ce3adfef8"
   },
   {
     "options": {
@@ -98,9 +98,9 @@
     "vertices": 36609,
     "bytes": 2106324,
     "chunks": 1,
-    "sha256": "2df28625143a85cb48364bd318cb33262cc5688aad1f65e53b7bd21387961c88",
+    "sha256": "3419a9d8d7547e88d2f082e71713fa81b73f050f7fb9c332204b13b59e9bc0af",
     "normalPrecision": 1e-7,
-    "canonicalSha256": "02a7450655ed7c51f05b3fa397ed1f6a1612eae0a8075ed72e01cdd2bcefc0eb"
+    "canonicalSha256": "043173a01cb44cc691d7df6d51f59df23643860b01e84bdead677ea30af8444e"
   },
   {
     "options": {
@@ -141,9 +141,9 @@
     "vertices": 144757,
     "bytes": 8511408,
     "chunks": 3,
-    "sha256": "c580def32dc12a0cb9a2079a46d406291a5ec43b90bb1da54741e2f1d5bc420a",
+    "sha256": "f238524d9a9cce6fa6cf130bd00e1f1de7211677a2695bde36ed447f51bae8ae",
     "normalPrecision": 1e-7,
-    "canonicalSha256": "1e95f6651a95a42b0c00155a56ab4d2930549af2174f7c86a98e3d97c661e9c6"
+    "canonicalSha256": "dfa90c6e43da935c8c518c77d1c1f69148277b85ae0226c5ead7c441ecf03c57"
   },
   {
     "options": {
@@ -184,9 +184,9 @@
     "vertices": 346828,
     "bytes": 20562864,
     "chunks": 7,
-    "sha256": "67ea1c665a0ec490d3d3fc727a6cbf0a115eaca6be198a5767596bed25b11ef7",
+    "sha256": "6200086af2a2145d97cff599c0ece57526f6f137ca768306d495f1f2b4b2d314",
     "normalPrecision": 1e-7,
-    "canonicalSha256": "1aa34de2ad4ed6f91e7abe4b84fb83444fa6ed4e8355644fd6146361417ba915"
+    "canonicalSha256": "90008ff58a3b07acd8c093a8d6c950c4b341709a62756fddbb971fff98480920"
   },
   {
     "options": {
@@ -201,9 +201,9 @@
     "vertices": 34121,
     "bytes": 1968648,
     "chunks": 1,
-    "sha256": "4dedf9e6db85537cd2917ab3d2feceb11a98c132ec98f7044e9cb5b6bb5a1618",
+    "sha256": "cb5730052b7e8abeffb1c946ca835715c5eb0f1e1d01ce98d5be5652a5bf2c03",
     "normalPrecision": 1e-7,
-    "canonicalSha256": "ff51327a97460bccd99533eb246d14fe8eb5e90db66b9caf2c45782602f2bc69"
+    "canonicalSha256": "4d4fb103bf72ec6fb81ef85cd65a0f1f9c60da6dcc01bb56fcd0b00d1566c861"
   },
   {
     "options": {
@@ -218,9 +218,9 @@
     "vertices": 146364,
     "bytes": 8620092,
     "chunks": 3,
-    "sha256": "94ce624a54ae0c2d401c4d983ca5fcf4da5f29b58a0e461ab377d2b396cd1327",
+    "sha256": "40dc2dc34e2ebf62284c25625ed1ecfcd46ea589025a4fd062a638a97c02824e",
     "normalPrecision": 1e-7,
-    "canonicalSha256": "d293320308b59326d3c33f9107652e2b0f67957df86469da4667166f01a1ae6b"
+    "canonicalSha256": "74a983da8942be3799de6d3c5e0fb0d949f498d98e70aa9d77a1deab50fc965c"
   },
   {
     "options": {
@@ -235,8 +235,8 @@
     "vertices": 369015,
     "bytes": 21897528,
     "chunks": 7,
-    "sha256": "5473381e320c46c80994e2784857ca4aac10793c779abf5a52dd85d2c81bc6de",
+    "sha256": "8bb9c080fa5735fa13ba413697114c91a031fdbf51fa38e7d181b7f26d0a920d",
     "normalPrecision": 1e-7,
-    "canonicalSha256": "f138e631e8cafe4e47fa4ab404c3d8df70e7a24e76ca2388e9ef00e0071196e6"
+    "canonicalSha256": "92fd81ed50e388fc0bebb549b7ed5cebf46050877a890835b7d8efd7385121a5"
   }
 ]

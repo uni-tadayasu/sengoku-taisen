@@ -330,7 +330,11 @@
       };
       const browShade=m.role==='hoo'?.38:.28;
       b.sculptGrid(24,6,(u,v)=>{
-        const t=clamp(sign>0?u:1-u,0,1),p=browPoint(t),span=Math.sin(t*Math.PI)**.46;
+        const t=clamp(sign>0?u:1-u,0,1),p=browPoint(t);
+        // The taper closes to a single point. Raising the floating-point
+        // residue of sin(π) to a fractional power creates a tiny spurious
+        // face whose normal can change with the runtime's math library.
+        const span=t>0&&t<1?Math.sin(t*Math.PI)**.46:0;
         const thickness=.015-.007*t,rake=t*70-v*(2.5+1.5*t);
         const y=p[1]+(v-.44)*thickness*span+.0008*Math.sin(rake)*span;
         const density=Math.sin(Math.PI*v)**.48*span;
