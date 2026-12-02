@@ -9,6 +9,21 @@
     <ttl>60</ttl>
     <atom:link href="https://www.kasai-solutions-inc.com/news/feed.xml" rel="self" type="application/rss+xml"/>
     <item>
+      <title>Ver.5.66.0｜黒漆・藍・金の統一デザインと、軽やかな画面演出</title>
+      <link>https://www.kasai-solutions-inc.com/news/#v5-66-0</link>
+      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-66-0</guid>
+      <dc:date>2026-12-02</dc:date>
+      <description>背景と操作画面を黒漆・深い藍・落ち着いた金で統一。城と武将の絵が引き立つ配色に整え、文字・資産・メニューを読みやすくしました。装飾対象の走査と画面表示時の重複計測も削減しています。
+
+落ち着いた和の質感：タイトル・上部メニュー・城下町・施設・地図の操作パネル・育成・設定画面の色と枠を整理。主要操作は金で示し、本文と数値は読みやすい書体で表示します。
+
+背景演出の負荷を抑制：背景の光と回路を控えめにし、重なった装飾を整理。ダイアログ背面のぼかしをなくし、静かなモード・装飾軽量・端末のデータ節約設定を尊重します。
+
+表示処理を整理：装飾候補の確認を必要数で打ち切り、画面に入るパネルの位置とスタイルを同じ処理内で再利用。画面外や非表示タブの装飾停止も維持しています。
+
+各画面に合わせた操作：横一列の上部メニュー、機能検索、スマホの下部メニューを継続。狭い画面でも項目を選べる配置と、44px以上の主要操作を保ちます。</description>
+    </item>
+    <item>
       <title>Ver.5.65.1｜育成キャラクターの人体・表情・装束を精細化、上部メニューを一列に</title>
       <link>https://www.kasai-solutions-inc.com/news/#v5-65-1</link>
       <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-65-1</guid>
@@ -430,17 +445,6 @@ BAN済みアカウントの完全削除：管理者がBAN済みアカウント�
 地域と拠点を選んで出陣準備：天下地図と共通フィールドに「地域から出陣」を追加。地域と城名・領主名などで拠点を絞り、拠点を選ぶと既存の部隊選択へ進めます。同じ城の異なる領主や支拠点も区別して選べます。
 
 部隊・兵数・戦法を確認して攻撃：保存済みの部隊・待機武将の自動編成・個別選択を使って準備し、最後に出陣します。攻撃できない拠点には理由を表示。進軍の時刻更新では地図のカメラ位置を動かしません。</description>
-    </item>
-    <item>
-      <title>Ver.5.46.1｜共通フィールドの戦後保護を廃止</title>
-      <link>https://www.kasai-solutions-inc.com/news/#v5-46-1</link>
-      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-46-1</guid>
-      <dc:date>2026-11-30</dc:date>
-      <description>共通フィールドで戦闘後に守備側へ付いていた60秒間の保護をなくしました。戦闘直後でも、通常の出陣条件を満たす部隊はその拠点へ攻撃できます。
-
-戦闘直後の追加攻撃に対応：通常の襲撃・支拠点戦・京都御所への攻撃・派遣部隊の反撃で、戦後保護を理由とする待機や到着時の帰還が発生しなくなります。
-
-古い保護時間による表示を解消：過去の戦闘履歴や旧形式の保護終了時刻があっても、戦後保護の残り時間や攻撃不可表示には使いません。共通フィールドの案内と攻略ガイドも更新しました。</description>
     </item>
   </channel>
 </rss>

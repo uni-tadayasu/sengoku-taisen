@@ -73,13 +73,17 @@
     // over its enclosing panel; buttons, inputs and portraits never animate.
     // Viewport changes only need to reconsider the intersecting subset.
     for (const el of visible) {
-      if (eligible(el, dialog)) buckets[tracked.get(el).bucket].push(el);
+      const record = tracked.get(el);
+      if (record) buckets[record.bucket].push(el);
     }
     const chosen = new Set();
     function admit(el) {
       // IntersectionObserver excludes display:none and clipped scroll content.
       // Visibility is the only remaining paint check, limited to admitted nodes.
-      if (chosen.size >= cap) return;
+      // A dense town can expose dozens of candidates at once. Validate only
+      // the candidates needed to fill the paint budget; unused ones perform
+      // no selector walks or style reads until a slot becomes available.
+      if (chosen.size >= cap || !eligible(el, dialog)) return;
       // IO can report a child before its parent. Either order must keep only
       // one decorative layer on the same nested branch.
       for (const selected of chosen) if (selected.contains(el) || el.contains(selected)) return;

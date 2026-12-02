@@ -223,6 +223,14 @@ function fixture(markup, {intersection = true} = {}) {
   assert.equal(f.marked().length, 0, 'Ancestor visibility still pauses all affected candidates.');
   f.byId('list').removeAttribute('hidden'); f.flush();
   assert.equal(f.marked().length, 2);
+  f.doc.ambientCandidateChecks = 0;
+  f.io.emit(); f.flush();
+  assert.equal(f.marked().length, 8);
+  assert.equal(f.doc.ambientCandidateChecks, 8, '80 visible panels validate only the 8 admitted surfaces.');
+  f.doc.ambientCandidateChecks = 0;
+  f.coarse.matches = true; f.coarse.fire('change'); f.flush();
+  assert.equal(f.marked().length, 4);
+  assert.equal(f.doc.ambientCandidateChecks, 4, 'Touch input needs only 4 candidate validations in the same dense scene.');
   f.win.SengokuAmbientMotion.destroy();
 }
 
