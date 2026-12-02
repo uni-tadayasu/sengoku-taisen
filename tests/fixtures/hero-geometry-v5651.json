@@ -15,7 +15,9 @@
     "vertices": 47804,
     "bytes": 2740128,
     "chunks": 1,
-    "sha256": "754ae4e64a81e0670110a0f85d632b3641ab8ad0459d69425c2b96bf4df6fc2d"
+    "sha256": "754ae4e64a81e0670110a0f85d632b3641ab8ad0459d69425c2b96bf4df6fc2d",
+    "normalPrecision": 1e-7,
+    "canonicalSha256": "29eb71bd953a64d7f093e4414146ee0eb5bb605c59549bd184b23561a6503c7e"
   },
   {
     "options": {
@@ -33,7 +35,9 @@
     "vertices": 182217,
     "bytes": 10687920,
     "chunks": 4,
-    "sha256": "bb640c132eec022419315fc17e0b901cc1a27defe833f52cd86bb8738b022207"
+    "sha256": "bb640c132eec022419315fc17e0b901cc1a27defe833f52cd86bb8738b022207",
+    "normalPrecision": 1e-7,
+    "canonicalSha256": "b784b53e814aaa42e5d8a62e5b032b3b9e46afeca948b270c4be79d625ca27cf"
   },
   {
     "options": {
@@ -51,7 +55,9 @@
     "vertices": 487764,
     "bytes": 28866636,
     "chunks": 9,
-    "sha256": "45f81c0cea5010311cb48e906e6be4ac678feefa8a0b059f4a128d379c69999a"
+    "sha256": "45f81c0cea5010311cb48e906e6be4ac678feefa8a0b059f4a128d379c69999a",
+    "normalPrecision": 1e-7,
+    "canonicalSha256": "70846cc91761c8634bdf49794d558bfd4dea5e6431b2830a1e561a0acae666b0"
   },
   {
     "options": {
@@ -92,7 +98,9 @@
     "vertices": 39025,
     "bytes": 2243940,
     "chunks": 1,
-    "sha256": "2c1e46c3eae6e0849761e7f8ffb11bfefa9ae4544ff70d3a1716abcf3e0f4bca"
+    "sha256": "2c1e46c3eae6e0849761e7f8ffb11bfefa9ae4544ff70d3a1716abcf3e0f4bca",
+    "normalPrecision": 1e-7,
+    "canonicalSha256": "012889a40e5fa6dbf595209cc21958e9374c2992261f33f64487e3adbec9564c"
   },
   {
     "options": {
@@ -133,7 +141,9 @@
     "vertices": 151428,
     "bytes": 8904960,
     "chunks": 3,
-    "sha256": "2278aef11fd530d529f6ceb4091f3a8e9016eaed1e2ec13f54c97822d169bd7c"
+    "sha256": "2278aef11fd530d529f6ceb4091f3a8e9016eaed1e2ec13f54c97822d169bd7c",
+    "normalPrecision": 1e-7,
+    "canonicalSha256": "6439452baa94d807993572f625256e978f7a227dc3850c7a54c5d86596c4cc82"
   },
   {
     "options": {
@@ -174,7 +184,9 @@
     "vertices": 403350,
     "bytes": 23916168,
     "chunks": 8,
-    "sha256": "7e249a6c70358060de88f40387cf6ef765d5be27b441020dc05be78540e38df8"
+    "sha256": "7e249a6c70358060de88f40387cf6ef765d5be27b441020dc05be78540e38df8",
+    "normalPrecision": 1e-7,
+    "canonicalSha256": "fc36d470f8968076f17fbf67556a0cb442e8d82fb772f379f371a656214dbeb4"
   },
   {
     "options": {
@@ -189,7 +201,9 @@
     "vertices": 35585,
     "bytes": 2049192,
     "chunks": 1,
-    "sha256": "c93127843fb02d544ab7a20e2b00fc7f69e90fd454c1d89a1b9579d165036e6f"
+    "sha256": "c93127843fb02d544ab7a20e2b00fc7f69e90fd454c1d89a1b9579d165036e6f",
+    "normalPrecision": 1e-7,
+    "canonicalSha256": "f385575ddc2951cfefa9247275bcacb5de265c117f4c733251cb7b38f20031d9"
   },
   {
     "options": {
@@ -204,7 +218,9 @@
     "vertices": 154943,
     "bytes": 9122448,
     "chunks": 3,
-    "sha256": "a48f481df359a0d15b0f86e9d25081b6062324428c70bc43db0761aa65592e13"
+    "sha256": "a48f481df359a0d15b0f86e9d25081b6062324428c70bc43db0761aa65592e13",
+    "normalPrecision": 1e-7,
+    "canonicalSha256": "fab88d2a3d6f91f343a3e9956ade28984030ec3241878e4d20aa1503e49fdb62"
   },
   {
     "options": {
@@ -219,6 +235,8 @@
     "vertices": 427637,
     "bytes": 25370436,
     "chunks": 8,
-    "sha256": "18f60078c56c9ac3eea0953adc6d2505bf7fce93cc7f0f92580824bea535883f"
+    "sha256": "18f60078c56c9ac3eea0953adc6d2505bf7fce93cc7f0f92580824bea535883f",
+    "normalPrecision": 1e-7,
+    "canonicalSha256": "fcdb201ae30cff1a779aeedb7ccf13be269d4218f8443b2d15d84c5d1dde27b5"
   }
 ]
