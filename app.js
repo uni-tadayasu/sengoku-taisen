@@ -520,7 +520,10 @@
   function heroHealingKey(owner,campaignId){
     return 'sengoku-hero-heal-v1:'+encodeURIComponent(owner)+':'+encodeURIComponent(campaignId);
   }
-  function pendingHeroHealing(owner=window.SengokuSocial?.getUser?.()?.id,campaignId=state().walking?.campaignId){
+  function pendingHeroHealing(owner,campaignId){
+    // Resolve method defaults here so production minification preserves the receiver.
+    if(owner===undefined)owner=window.SengokuSocial?.getUser?.()?.id;
+    if(campaignId===undefined)campaignId=state().walking?.campaignId;
     if(!owner||!campaignId)return null;
     try{
       const row=JSON.parse(localStorage.getItem(heroHealingKey(owner,campaignId))||'null');

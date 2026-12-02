@@ -23,7 +23,9 @@
   return `<section class="durability-battle-report" data-stable-key="battle-durability"><h4>拠点の耐久</h4><div><span>戦闘前 <b>${num(before)}</b></span><span>損傷 <b>−${num(damage)}</b></span><span>戦闘後 <b>${num(after)}</b></span></div>${result.captured?'<p>占領した城は最大耐久の25%から復旧を始めます。</p>':result.breached?'<p>城壁が突破されました。</p>':''}</section>`;
  }
  function explanation(){return '耐久は城や支拠点の守りの状態です。城郭・城壁・支拠点のレベルで最大値が増え、損傷すると城壁などの防御効果が弱まります。自領の城と稼働中の支拠点は、月替わりに最大耐久の10%まで修復します。回復100につき木材5・石材4を使い、月途中の損傷は経過時間に応じて計算します。資材不足時は回復量を抑え、満タン後は消費しません。陥落した支拠点は、見積額を一括払いする復旧工事が必要です。';}
- function refresh(root=global.document,game=global.SengokuBridge?.getGame?.()){
+ function refresh(root=global.document,game){
+  // Keep the optional method call out of default-argument lowering.
+  if(game===undefined)game=global.SengokuBridge?.getGame?.();
   if(!root?.querySelectorAll||!game||(root.ownerDocument||root).hidden)return;
   const indexed=root===global.document&&global.SengokuLiveDOM?.nodes?.('[data-durability-live]');
   const nodes=(indexed||[...(root.matches?.('[data-durability-live]')?[root]:[]),...root.querySelectorAll('[data-durability-live]')]).filter(node=>node.isConnected!==false&&!node.closest?.('[hidden],[inert],dialog:not([open])')&&!(global.SENGOKU_AT_TITLE===true&&node.closest?.('#app')));if(!nodes.length)return;
