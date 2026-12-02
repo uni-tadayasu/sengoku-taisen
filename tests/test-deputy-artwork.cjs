@@ -27,7 +27,7 @@ assert(special.includes('aria-label="総大将 島津義久 Uランクのレリ�
 assert.doesNotMatch(special,/運営/,'the special portrait keeps its artwork without announcing an operator role');
 const ieyasu=scope.SENGOKU_OFFICERS.find(o=>o.id==='of_b0616adde162');assert(ieyasu);
 const principal=art.portrait({...ieyasu,rank:'U'});
-assert(principal.includes('operator-ieyasu-u.webp'),'the principal special portrait remains publicly renderable');
+assert(principal.includes('ieyasu-u.webp'),'the principal special portrait remains publicly renderable');
 assert.doesNotMatch(principal,/運営/);
 assert(special.includes('aria-busy="true"'));
 assert(special.includes('loading="lazy"'));
@@ -50,6 +50,6 @@ for(const [attribute,width]of [['url',1024],['small',160],['native',384]]){
  if(width<1024)assert(read(file).length<110000,'Lazy previews stay below 110 KB');
 }
 const css=read('artwork.css').toString();
-assert(css.includes(':not(.operator-portrait):not(.deputy-portrait)'),'Preview atlas positioning must not stretch the independent portrait');
+assert(css.includes(':not(.ieyasu-portrait):not(.deputy-portrait)'),'Preview atlas positioning must not stretch the independent portrait');
 assert(css.includes('.deputy-portrait>.art-surface { background-size:cover; background-position:center; }'));
 console.log('PASS deputy-only Shimazu art, ordinary variants, forged identity/rank guards, accessible lazy markup and square WebP derivatives');

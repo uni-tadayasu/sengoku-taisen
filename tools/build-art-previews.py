@@ -102,7 +102,7 @@ def build(dest):
         picture = cell(path, index if kind == 'officer' else 15)
         parts.append(picture.resize((96, 96), Image.Resampling.LANCZOS))
     write_grid(dest, 'controls', parts, 4, 4)
-    for name in ('operator-ieyasu-u', 'deputy-shimazu-yoshihisa-u-relief'):
+    for name in ('ieyasu-u', 'deputy-shimazu-yoshihisa-u-relief'):
         original = sheet(f'assets/{name}.webp')
         for width in (160, 384):
             height = round(width * original.height / original.width)

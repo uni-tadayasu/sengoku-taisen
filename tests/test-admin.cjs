@@ -286,6 +286,25 @@ test('the exclusive U uses 德川家 while ordinary Tokugawa variants and select
   const loaded=E.fromSave(operator.exportSave(),roster,{isAdmin:true});assert.equal(loaded.officer(IEYASU).name,'德川家康');loaded.setAdminAccess(false);assert.equal(loaded.officer(IEYASU).name,'徳川家康');assert.equal(loaded.highestOwnedRank(IEYASU),'SSS');
 });
 
+test('Ieyasu U retains four maximum abilities in his card, active formation and reloaded campaign',()=>{
+  const owner=create({isAdmin:true}),abilities=['lead','valor','intellect','politics'];
+  const values=officer=>abilities.map(stat=>officer[stat]);
+  assert(owner.assignArmy([IEYASU]).ok);
+  const loaded=E.fromSave(owner.exportSave(),roster,{isAdmin:true});
+  for(const game of [owner,loaded]){
+    assert.deepEqual(values(game.officer(IEYASU)),[100,100,100,100]);
+    assert.deepEqual(values(game.armyStats()),[100,100,100,100]);
+    assert.deepEqual(values(game.officer(IEYASU,'D')),[96,82,94,98]);
+    assert.deepEqual(values(game.officer(IEYASU,'SSS')),[100,94,100,100]);
+  }
+  for(const roles of [{},{isStaff:true},{isDeputy:true},{isSecondaryOperator:true},{isSento:true}]){
+    const other=E.fromSave(owner.exportSave(),roster,roles);
+    assert.equal(other.ownsVariant(IEYASU,'U'),false);
+    assert.equal(other.highestOwnedRank(IEYASU),'SSS');
+    assert.deepEqual(values(other.officer(IEYASU)),[100,94,100,100]);
+  }
+});
+
 test('the reserved house cannot be selected by ordinary players, whose Tokugawa choice still round-trips',()=>{
   assert.throws(()=>create({clan:'德川家'}),/運営・スタッフ専用/);
   assert(!D.clans.some(c=>c.name==='德川家'));assert(D.clans.some(c=>c.name==='徳川家'));

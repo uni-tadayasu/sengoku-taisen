@@ -316,6 +316,7 @@
   [100,100,200,300,200,150,500,1000].forEach((amount,i)=>QUESTS[i].reward.magatama=amount);
   const RANK_BONUSES={D:0,C:2,B:4,A:6,S:8,SS:10,SSS:12,U:15};
   const ADMIN_ASSETS=Object.freeze({castleId:'edo',officerId:'of_b0616adde162',rank:'U',clanName:'德川家'});
+  const isIeyasuU=(id,rank)=>id===ADMIN_ASSETS.officerId&&rank===ADMIN_ASSETS.rank;
   const DEPUTY_ASSETS=Object.freeze({castleId:DEPUTY_BASE_ID,officerId:'of_45e0f4cb36ad',rank:'U'});
   const ADMIN_CLAN=Object.freeze({...CLANS.find(c=>c.name==='徳川家'),name:ADMIN_ASSETS.clanName,leader:'德川家康',home:ADMIN_ASSETS.castleId,description:'江戸城を本拠とする、運営専用の家。'});
   const STAFF_CLAN=Object.freeze({...CLANS.find(c=>c.name==='徳川家'),name:ADMIN_ASSETS.clanName,leader:'徳川家康',home:STAFF_BASE_ID,description:'京都御所を共同本拠とする、スタッフの家。'});
@@ -714,7 +715,10 @@
       if(rankIndex<0)rankIndex=Math.max(0,RANKS.indexOf(base.rank||base.rarity));
       highestRanks.set(id,rankIndex);rankCounts[rankIndex]++;
     }
-    const ability=(id,stat)=>evaluationNumber(evaluationNumber(officerMap.get(id)[stat],100)+RANK_BONUSES[RANKS[highestRanks.get(id)]],100);
+    const ability=(id,stat)=>{
+      const rank=RANKS[highestRanks.get(id)];
+      return isIeyasuU(id,rank)?100:evaluationNumber(evaluationNumber(officerMap.get(id)[stat],100)+RANK_BONUSES[rank],100);
+    };
     const holdings=typeof s.clan==='string'&&s.clan?CASTLES.filter(c=>s.castles?.[c.id]?.owner===s.clan):[];
     const castleLevels=holdings.reduce((sum,c)=>sum+evaluationNumber(s.castles[c.id].level,c.id===STAFF_BASE_ID?128:c.id==='edo'?64:MAJOR_CITY_IDS.includes(c.id)?48:32),0);
     const buildingLevels=BUILDINGS.reduce((sum,b)=>sum+evaluationNumber(s.buildings?.[b.id],32),0);
@@ -1311,7 +1315,7 @@
       if(jobs.length!==s.jobs.length){s.jobs=jobs;changed=true;}
       const rewards=s.captureRewards.filter(id=>id!==ADMIN_ASSETS.castleId);
       if(rewards.length!==s.captureRewards.length){s.captureRewards=rewards;changed=true;}
-      if(changed)this.log('運営専用資産の条件を適用しました。德川家康Uは徳川家康SSSへ引き継ぎ、江戸城を本拠としていた場合は一般の城へ移しています。','system');
+      if(changed)this.log('武将と本拠の情報を更新しました。德川家康Uは徳川家康SSSへ引き継ぎ、江戸城を本拠としていた場合は一般の城へ移しています。','system');
       this._updateCampaignOutcome();return changed;
     }
     _enforceAdminHome(){
@@ -1531,8 +1535,8 @@
     restoreAdminAssets(){
       if(!this.isAdmin)return fail('運営として認証された領主だけが専用資産を復元できます。');
       const homeChanged=this._enforceAdminHome(),acquired=this._grantOfficerVariant(ADMIN_ASSETS.officerId,ADMIN_ASSETS.rank),changed=homeChanged||Boolean(acquired?.isNew);
-      if(changed)this.log('運営専用の德川家康Uと、江戸城の固定本拠を反映しました。','system');
-      this._updateCampaignOutcome();return{ok:true,changed,officerId:ADMIN_ASSETS.officerId,rank:ADMIN_ASSETS.rank,castleGranted:true,message:changed?'運営専用資産を復元しました。':'運営専用資産はすでに反映されています。'};
+      if(changed)this.log('德川家康Uの絵巻と江戸城の本拠を反映しました。','system');
+      this._updateCampaignOutcome();return{ok:true,changed,officerId:ADMIN_ASSETS.officerId,rank:ADMIN_ASSETS.rank,castleGranted:true,message:changed?'武将と本拠を復元しました。':'武将と本拠はすでに反映されています。'};
     }
     restoreDeputyAssets({assignCommander=false}={}){
       if(!this.isDeputy)return fail('サブ運営として認証された領主だけが島津義久の特別絵巻を復元できます。');
@@ -1571,8 +1575,8 @@
       // The special painting is an authenticated role entitlement. Its stats
       // and appearance are derived here, never trusted from an imported save.
       const deputyExclusive=this.isDeputy&&base.id===DEPUTY_ASSETS.officerId&&chosen===DEPUTY_ASSETS.rank&&variantOwned;
-      const rankBonus=deputyExclusive?0:RANK_BONUSES[chosen],baseStats=Object.fromEntries(['lead','valor','intellect','politics'].map(k=>[k,deputyExclusive?100:base[k]]));
-      const exclusive=base.id===ADMIN_ASSETS.officerId&&chosen==='U';
+      const exclusive=isIeyasuU(base.id,chosen),fixedStats=deputyExclusive||exclusive;
+      const rankBonus=fixedStats?0:RANK_BONUSES[chosen],baseStats=Object.fromEntries(['lead','valor','intellect','politics'].map(k=>[k,fixedStats?100:base[k]]));
       return{...base,name:exclusive?'德川家康':base.name,clan:exclusive?ADMIN_ASSETS.clanName:base.clan,baseRank:base.rank||base.rarity,rank:chosen,rarity:chosen,rankBonus,baseStats,...Object.fromEntries(Object.entries(baseStats).map(([k,v])=>[k,clamp(v+rankBonus,0,100)])),variantOwned,...(deputyExclusive?{deputyExclusive:true,skill:'commander'}:{})};
     }
     officer(id,rank){
@@ -2130,7 +2134,7 @@
       // Economic projections need politics and the specialty only. Constructing
       // complete portrait/army views for every governor on every tick allocates
       // hundreds of objects which the production ledger never reads.
-      return RANKS.includes(rank)?{politics:clamp(base.politics+RANK_BONUSES[rank],0,100),skill:base.skill}:null;
+      return RANKS.includes(rank)?{politics:isIeyasuU(id,rank)?100:clamp(base.politics+RANK_BONUSES[rank],0,100),skill:base.skill}:null;
     }
     governorBonusFor(buildingId,officerId,officers){return governorBonusForCategory(BUILDING_BY_ID[buildingId]?.category,officers?officers.get(officerId):this._governorOfficer(officerId));}
     _governorViews(assignments=this.state.governors,buildingIds){

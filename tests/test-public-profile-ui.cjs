@@ -76,7 +76,7 @@ async function sharedEntryTiming(){
 }
 async function main(){
  await sharedEntryTiming();
- for(const [id,asset]of [['of_45e0f4cb36ad','deputy-shimazu-yoshihisa-u-relief'],['of_b0616adde162','operator-ieyasu-u']]){
+ for(const [id,asset]of [['of_45e0f4cb36ad','deputy-shimazu-yoshihisa-u-relief'],['of_b0616adde162','ieyasu-u']]){
   const specialOfficer=context.SENGOKU_OFFICERS.find(person=>person.id===id);assert(specialOfficer);
   const specialCommander={...commander(specialOfficer,'U'),deputyExclusive:true,isAdmin:true,isDeputy:true,canOperate:true};
   const card=ui.commanderCard(specialCommander);

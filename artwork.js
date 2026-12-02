@@ -15,7 +15,7 @@ const previewDir='assets/art-previews/', previewRevision='atlas-20261123';
 const previewUrl=name=>previewDir+name+'.webp?v='+previewRevision;
 const numberTag=value=>String(value).padStart(2,'0');
 const frames=Object.fromEntries(ranks.map(r=>[r,`assets/frames/rank-${r}.svg?v=4.9.10-20261123`]));
-const operatorPortrait={id:'of_b0616adde162',rank:'U',url:'assets/operator-ieyasu-u.webp?v=ieyasu-anime-u-20261123'};
+const ieyasuPortrait={id:'of_b0616adde162',rank:'U',revision:'ieyasu-u-20261202'};
 const deputyPortrait={id:'of_45e0f4cb36ad',rank:'U',revision:'shimazu-relief-u-20261127',file:'deputy-shimazu-yoshihisa-u-relief'};
 // A castle's identity belongs to the location, not the viewer's operator role.
 // Every mode shares these files; level changes keep the historical Goromon gate.
@@ -124,7 +124,7 @@ function tile(kind,id,className='',variant=1,appearance=null){const t=tileInfo(k
 }
 function portrait(o){
  if(!o)return'';
- const base=officers.get(o.id),rank=(base?.cloisteredReward===true||base?.secondaryReward===true)?base.rank:ranks.includes(o.rank)?o.rank:'D',special=o.id===operatorPortrait.id&&rank===operatorPortrait.rank;
+ const base=officers.get(o.id),rank=(base?.cloisteredReward===true||base?.secondaryReward===true)?base.rank:ranks.includes(o.rank)?o.rank:'D',special=o.id===ieyasuPortrait.id&&rank===ieyasuPortrait.rank;
  // The engine supplies this flag only for the current, verified deputy's view.
  // An ordinary Shimazu U, another officer, or another rank keeps its atlas art.
  const deputy=o.deputyExclusive===true&&o.id===deputyPortrait.id&&o.rank===deputyPortrait.rank;
@@ -133,7 +133,8 @@ function portrait(o){
   const art=deputyPortrait,preview=width=>`${previewDir}${art.file}-${width}.webp?v=${art.revision}`;
   painting=`<span class="painted-art painted-portrait deputy-portrait" data-art-url="assets/${art.file}.webp?v=${art.revision}" data-art-small="${preview(160)}" data-small-width="160" data-small-height="160" data-art-native="${preview(384)}" data-native-width="384" data-native-height="384" data-art-x="50" data-art-y="50" role="img" aria-label="総大将 島津義久 Uランクのレリーフ加工特別イラスト" aria-busy="true"><span class="art-surface" aria-hidden="true"></span><span class="art-loading" aria-hidden="true">${icon('officers')}</span></span>`;
  }else if(special){
-  painting=`<span class="painted-art painted-portrait operator-portrait" data-art-url="${operatorPortrait.url}" data-art-small="${previewUrl('operator-ieyasu-u-160')}" data-small-width="160" data-small-height="240" data-art-native="${previewUrl('operator-ieyasu-u-384')}" data-native-width="384" data-native-height="576" data-art-x="50" data-art-y="50" role="img" aria-label="束帯姿の晩年の${esc(o.name||officers.get(o.id)?.name||'德川家康')} Uランクの特別肖像" aria-busy="true"><span class="art-surface" aria-hidden="true"></span><span class="art-loading" aria-hidden="true">${icon('officers')}</span></span>`;
+  const revision=ieyasuPortrait.revision;
+  painting=`<span class="painted-art painted-portrait ieyasu-portrait" data-art-url="assets/ieyasu-u.webp?v=${revision}" data-art-small="${previewDir}ieyasu-u-160.webp?v=${revision}" data-small-width="160" data-small-height="160" data-art-native="${previewDir}ieyasu-u-384.webp?v=${revision}" data-native-width="384" data-native-height="384" data-art-x="50" data-art-y="50" role="img" aria-label="${esc(o.name||officers.get(o.id)?.name||'德川家康')} Uランクの特別肖像" aria-busy="true"><span class="art-surface" aria-hidden="true"></span><span class="art-loading" aria-hidden="true">${icon('officers')}</span></span>`;
  }else painting=tile('officer',o.id,'painted-portrait',rank);
  return `<span class="portrait-frame${deputy?' deputy-relief-frame':''}${base?.courtNoble===true||base?.cloisteredReward===true||base?.secondaryReward===true?' court-noble-portrait-frame':''}" data-rank="${rank}">${painting}<img class="rank-frame" src="${frames[rank]}" alt="" aria-hidden="true" loading="lazy"><b class="portrait-rank-badge" aria-hidden="true">${rank}</b></span>`;
 }

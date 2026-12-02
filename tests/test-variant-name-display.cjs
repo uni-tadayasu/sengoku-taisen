@@ -39,7 +39,7 @@ vm.runInContext(read('artwork.js'),context);
 vm.runInContext(read('public-profile.js').replace('global.SengokuLordProfile={open','global.__publicVariantDetail=detail;global.SengokuLordProfile={open'),context);
 test('officer artwork, public profiles and the owner profile retain source names and affiliations',()=>{
  assert.equal(context.SengokuArt.tileInfo('officer',officer.id,'U').name,officer.name);
- assert(context.SengokuArt.portrait(officer).includes('晩年の德川家康 Uランク'));
+ assert(context.SengokuArt.portrait(officer).includes('aria-label="德川家康 Uランクの特別肖像"'));
  const commander={officerId:officer.id,rank:'U'},person={id:'u_variant',name:'神葛\u{E0100}城',clan:'德川家',commander};
  assert(context.SengokuLordProfile.commanderCard(commander).includes('>德川家康</p>'));
  const detail=context.__publicVariantDetail(person);assert(detail.includes('>德川家</p>'));assert(detail.includes(esc(person.name)));

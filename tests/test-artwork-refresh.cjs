@@ -22,7 +22,7 @@ function portraitRanks(){
   assert(html.includes(`aria-hidden="true">${rank}</b>`));
   assert(html.includes(`${rank}ランク`));
   assert.equal((html.match(/class="portrait-rank-badge"/g)||[]).length,1);
-  assert.equal(html.includes('assets/operator-ieyasu-u.webp'),officer.id==='of_b0616adde162'&&rank==='U');
+  assert.equal(html.includes('assets/ieyasu-u.webp'),officer.id==='of_b0616adde162'&&rank==='U');
  }
  const app=fs.readFileSync(path.join(game,'app.js'),'utf8');
  const artScope={window:{},data:{ranks},icon:()=>'',esc:String};
