@@ -9,6 +9,15 @@
     <ttl>60</ttl>
     <atom:link href="https://www.kasai-solutions-inc.com/news/feed.xml" rel="self" type="application/rss+xml"/>
     <item>
+      <title>Ver.5.73.1｜Uランク徳川家康の肖像と能力値を更新</title>
+      <link>https://www.kasai-solutions-inc.com/news/#v5-73-1</link>
+      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-73-1</guid>
+      <dc:date>2026-12-02</dc:date>
+      <description>Uランク徳川家康の武将カードに、黒い装束と冠をまとった全身の肖像を採用しました。統率・武勇・知略・政治の四つの基礎能力は、すべて100です。
+
+既存の武将にも反映：所持済みのUランク徳川家康も、武将詳細や編成から新しい肖像と能力値を確認できます。</description>
+    </item>
+    <item>
       <title>Ver.5.73.0｜江戸城の施設強化と育成キャラクターの更新</title>
       <link>https://www.kasai-solutions-inc.com/news/#v5-73-0</link>
       <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-73-0</guid>
@@ -408,21 +417,6 @@ BAN済みアカウントの完全削除：管理者がBAN済みアカウント�
 上皇専用の院政：京都御所の所属者や朝廷関係者を支配下に置く能力、室町殿の生産量を10分間1.5倍にする儀式、他の武士の生産量を10分間半減する院令を追加しました。10分ごとに再発動でき、倍率は重複しません。
 
 公家による攻撃と忍者：室町殿からの公家の攻撃は通常兵の2倍の威力です。忍者による他領主の資源奪取も利用でき、指定した資源の移動はサーバーで確定します。</description>
-    </item>
-    <item>
-      <title>Ver.5.55.0｜画面の切り替え・待機中の処理を大幅に軽量化</title>
-      <link>https://www.kasai-solutions-inc.com/news/#v5-55-0</link>
-      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-55-0</guid>
-      <dc:date>2026-11-30</dc:date>
-      <description>見た目と遊び方は変えずに、画面の切り替え、ダイアログの表示、何もしていない間に動き続けていた処理を大きく減らしました。スマホの発熱と電池の消費も抑えます。
-
-待機中の再描画をほぼ停止：背景の回路模様は静止した装飾として描き、月の進行バーと工事の進捗バーは1秒ごとの更新で表示します。画面を開いたまま待っている間の全画面の描き直しとレイアウト計算がほぼなくなりました。読み込みが長引く挿絵の明滅も数回で止まります。
-
-画面切り替えとダイアログ表示を高速化：見た目の指定を、ブラウザーが該当する要素だけを素早く照合できる形で配信します。表示結果は同じまま、画面の切り替えやダイアログを開くときのスタイル計算を減らしました。
-
-スマホの毎秒の更新を軽く：画面全体の状態を条件にしていた指定を、状態ごとの目印に置き換えました。時刻や資源の表示が毎秒変わっても、関係する部分だけを計算し直します。
-
-変化のない更新での再計測を省略：値が変わらない表示の書き直しでは、画面サイズの再計測や装飾の再判定を行いません。画面の切り替え時に、入れ替わる部分のスクロール位置を一つずつ測り直す処理と、地図以外の画面全体へ地図の高さを伝え直す処理も省きました。</description>
     </item>
   </channel>
 </rss>

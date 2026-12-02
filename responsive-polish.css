@@ -326,7 +326,7 @@ html.sengoku-desktop-fit dialog:is(.social-dialog,.letters-dialog,.campaign-reco
 html.sengoku-desktop-fit #modal .art-preview-stage {
   width: min(100%, max(460px, 66dvh));
 }
-html.sengoku-desktop-fit #modal .officer-detail-portrait:not(:has(.operator-portrait)) {
+html.sengoku-desktop-fit #modal .officer-detail-portrait:not(:has(.ieyasu-portrait)) {
   width: clamp(180px, 17vw, 30dvh);
   flex-basis: auto;
 }

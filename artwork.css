@@ -33,17 +33,17 @@
 
 .art-surface{display:block;position:absolute;inset:0;background-size:800% 400%;background-position:var(--tile-x) var(--tile-y);background-repeat:no-repeat}.portrait-cell{background:linear-gradient(90deg,#172726,#2f3b30 50%,#172726)}.portrait-cell>.art-surface{left:12.5%;right:12.5%;box-shadow:0 0 0 1px #d6b97440}
 
-/* A dedicated full-resolution portrait replaces the atlas portrait for operator Ieyasu U. */
-.operator-portrait>.art-surface{background-size:cover;background-position:center top}.operator-portrait-frame{background:#17241e;box-shadow:0 0 0 1px #e2bd64,0 0 24px #d5ac382d}.operator-art-seal{position:absolute;bottom:10%;left:50%;transform:translateX(-50%);z-index:4;padding:4px 9px;color:#ffe9ac;background:#171a12e8;border:1px solid #c9a54f;border-radius:3px;font-size:10px;letter-spacing:.12em;white-space:nowrap;pointer-events:none}#modal .officer-detail-portrait:has(.operator-portrait){
+/* U-rank Ieyasu uses a square portrait in all three resolutions. */
+.ieyasu-portrait>.art-surface{background-size:contain;background-position:center;background-color:#fff}
+#modal .officer-detail-portrait:has(.ieyasu-portrait){
   position:relative;
   width:min(100%,230px);
   height:auto;
   flex:0 0 auto;
-  aspect-ratio:2/3;
+  aspect-ratio:1;
 }
-#modal .officer-detail-portrait:has(.operator-portrait)>.portrait-frame{position:absolute;inset:0}
-#modal .officer-detail-portrait .operator-portrait>.art-surface{background-size:contain;background-position:center}.officer-detail-portrait .operator-art-seal{font-size:11px}
-@media(max-width:600px){.officer-detail-top:has(.operator-portrait){flex-direction:column;align-items:center}#modal .officer-detail-portrait:has(.operator-portrait){width:min(100%,280px)}.operator-art-seal{font-size:9px;letter-spacing:.04em;padding:3px 6px}}
+#modal .officer-detail-portrait:has(.ieyasu-portrait)>.portrait-frame{position:absolute;inset:0}
+@media(max-width:600px){.officer-detail-top:has(.ieyasu-portrait){flex-direction:column;align-items:center}#modal .officer-detail-portrait:has(.ieyasu-portrait){width:min(100%,280px)}}
 
 /* The paintings carry the visual detail; a restrained mount gives them depth. */
 .portrait-frame{background:#111a1a;box-shadow:inset 0 0 0 1px #edce8b66,0 9px 24px #0005}
@@ -93,11 +93,11 @@ html[data-presentation-motion="quiet"] .painted-art>.art-surface{transition:none
 
 
 /* Derivatives keep paint on the original node while its rank or level changes. */
-.painted-art[data-art-sheet="small"]:not(.operator-portrait):not(.deputy-portrait):not(.special-castle-painting)>.art-surface {
+.painted-art[data-art-sheet="small"]:not(.ieyasu-portrait):not(.deputy-portrait):not(.special-castle-painting)>.art-surface {
  background-size:var(--small-size);
  background-position:var(--small-x) var(--small-y);
 }
-.painted-art[data-art-sheet="native"]:not(.operator-portrait):not(.deputy-portrait):not(.special-castle-painting)>.art-surface {
+.painted-art[data-art-sheet="native"]:not(.ieyasu-portrait):not(.deputy-portrait):not(.special-castle-painting)>.art-surface {
  background-size:var(--native-size);
  background-position:var(--native-x) var(--native-y);
 }

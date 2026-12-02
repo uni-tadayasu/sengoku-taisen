@@ -972,17 +972,16 @@
   "exclusive": {
     "name": "徳川家康",
     "rank": "U",
-    "file": "assets/operator-ieyasu-u.webp",
+    "file": "assets/ieyasu-u.webp",
     "size": [
       1024,
-      1536
+      1024
     ],
-    "bytes": 547622,
-    "sha256": "1f7dbafd5dbae5a9bd7eeebad5196a942b230cc191e26a3d166cafc38cb44701",
-    "sourceGenerationId": "exec-f42731d5-6a13-46ea-9c30-9cf6600e0384",
-    "sourceSha256": "44555870b65625dc323d274463518dd7afe0edfbb34f68697e44c15dce0c6313",
-    "promptSummary": "添付の晩年の徳川家康像を人物と衣装の参考に、ゲーム内のUランク武将3名の絵巻をアニメ作画の直接の参考に用いた。低めからの斜め向きの構図、鋭い金色の瞳と銀色の眉、黒い束帯と金の葵紋・朱の裏地を描く。松と紅葉、群青の空と白い天守を背景に、硬質なセル塗りと明快な輪郭線で仕上げる。",
-    "artRevision": "ieyasu-anime-u-20261123"
+    "bytes": 603020,
+    "sha256": "2aeee982b44c23da946a8e2118a6093a374f805860ea6bd3f2d64cb8cb2c8488",
+    "source": "提供イラスト",
+    "sourceSha256": "7a6e6ce6171a391bd82cf7af75ba233b87a3aa0d7f9599f6831b2b5f0ff75c58",
+    "artRevision": "ieyasu-u-20261202"
   },
   "deputyExclusive": {
     "name": "島津義久",

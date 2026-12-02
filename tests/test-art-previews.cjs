@@ -46,9 +46,16 @@ const town=[...starter].reduce((sum,url)=>sum+measure(url),0);
 assert(town<400000,'Opening town sheets must remain small on a cold cache');
 assert(controls<60000);
 const ieyasu=scope.SengokuArt.portrait({id:'of_b0616adde162',rank:'U'});
-for(const attribute of ['small','native']){
+const replacement=manifest.overrides.find(item=>item.subjectId==='of_b0616adde162'&&item.rank==='U');
+assert.equal(replacement.file,'assets/ieyasu-u.webp');assert.equal(replacement.width,1024);assert.equal(replacement.height,1024);
+assert.equal(replacement.bytes,file(replacement.file).length);
+assert.doesNotMatch(JSON.stringify(replacement),/operator|admin|運営|管理者/i);
+assert.doesNotMatch(ieyasu,/operator|admin|運営|管理者/i);
+for(const [attribute,width]of [['small',160],['native',384]]){
+ assert(ieyasu.includes('data-'+attribute+'-width="'+width+'"'));
+ assert(ieyasu.includes('data-'+attribute+'-height="'+width+'"'));
  const url=new RegExp('data-art-'+attribute+'="([^"]+)"').exec(ieyasu)[1];
- assert(url.includes('operator-ieyasu-u-'));assert(measure(url)<110000);
+ assert(url.includes('ieyasu-u-'));assert(measure(url)<110000);
 }
 assert.equal(sizes.size,277);
 console.log('PASS 8,224 canonical cells, 160 small sheets, 114 native groups, 6 dedicated city scenes, unique city and officer locations');
