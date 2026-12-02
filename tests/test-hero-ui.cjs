@@ -11,9 +11,9 @@ function fixture({created=true,role='samurai',mutate,mode='webgl'}={}){
   const hero=created?Hero.create({name:'天翔',palette:role==='joko'?'ivory':'crimson',face:2},role).hero:null;
   const state={turn:0,realtime:{elapsed:0},resources:{gold:1000000,rice:1000000,wood:1000000,stone:1000000},castles:{edo:{},kiyosu:{}},hero};
   const castles=[{id:'edo',name:'江戸城',province:'武蔵'},{id:'kiyosu',name:'清洲城',province:'尾張'}];
-  const calls={status:0,patrol:0,mount:0,update:0,dispose:0,thumbnail:0,mutations:[],models:[],qualities:[],navigation:[],remembered:[]};
-  let quality='high';
-  const renderInfo=()=>({mode,quality,triangles:mode==='webgl'?43210:43210});
+  const calls={status:0,patrol:0,mount:0,update:0,dispose:0,thumbnail:0,resets:0,mutations:[],models:[],qualities:[],views:[],navigation:[],remembered:[]};
+  let quality='high',view='full';
+  const renderInfo=()=>({mode,quality,view,triangles:mode==='webgl'?43210:43210});
   const options={
     getStatus(){calls.status++;return Hero.status(state.hero,state,role,castles);},
     getDeployment(){calls.patrol++;return Hero.deploymentView(state.hero,state,castles,role);},
@@ -27,7 +27,7 @@ function fixture({created=true,role='samurai',mutate,mode='webgl'}={}){
   }
   const win={document:doc,SengokuStableDOM:stable,SengokuHero:Hero,SengokuHeroMap:{...HeroMap,rememberThumbnail(summary,url){calls.remembered.push({summary,url});HeroMap.rememberThumbnail(summary,url);}},localStorage:{getItem:()=>null,setItem(){}},
     requestAnimationFrame(fn){frames.set(++seq,fn);return seq;},cancelAnimationFrame:id=>frames.delete(id),setTimeout(fn,ms){timers.set(++seq,{fn,ms});return seq;},clearTimeout:id=>timers.delete(id),
-    SengokuHeroRenderer:{mount(container,model){calls.mount++;calls.models.push(model);model.onStats?.(renderInfo());return{update(next){calls.update++;calls.models.push(next);},setQuality(value){quality=value==='auto'?'high':value;calls.qualities.push(value);model.onStats?.(renderInfo());},resetView(){},stats:renderInfo,thumbnail(){calls.thumbnail++;return 'data:image/webp;base64,dGVzdA==';},dispose(){calls.dispose++;}};}}
+    SengokuHeroRenderer:{mount(container,model){calls.mount++;calls.models.push(model);model.onStats?.(renderInfo());return{update(next){calls.update++;calls.models.push(next);},setQuality(value){quality=value==='auto'?'high':value;calls.qualities.push(value);model.onStats?.(renderInfo());},setView(value){view=value;calls.views.push(value);model.onStats?.(renderInfo());},resetView(){view='full';calls.resets++;model.onStats?.(renderInfo());},stats:renderInfo,thumbnail(){calls.thumbnail++;return 'data:image/webp;base64,dGVzdA==';},dispose(){calls.dispose++;}};}}
   };
   vm.runInNewContext(source,{window:win,FormData:FormDataFixture,console});
   const ui=win.SengokuHeroUI.mount(host,options);
@@ -50,7 +50,24 @@ test('an authenticated emperor preview receives Kusanagi and records a WebP mini
 
 test('context-loss illustrations are labeled accurately even if old triangle metadata remains',()=>{
   const f=fixture({mode:'illustration'});assert.match(f.get('[data-hero-render-info]').textContent,/軽量イラスト/);assert.doesNotMatch(f.get('[data-hero-render-info]').textContent,/WebGL/);
+  assert.equal(f.get('[data-hero-view="portrait"]').disabled,true);assert.equal(f.get('[data-hero-view="armor"]').disabled,true);assert.equal(f.get('[data-hero-view="full"]').getAttribute('aria-pressed'),'true');
+  f.click('[data-hero-view="portrait"]');assert.equal(f.calls.views.length,0,'Unavailable close-ups cannot pretend to inspect a flat fallback');
   const quality=f.get('[data-hero-quality]');quality.value='ultra';f.event(quality,'change');assert.deepEqual(f.calls.qualities,['ultra']);f.ui.dispose();
+});
+
+test('detail cameras preserve workshop inputs and remain read-only through background updates',()=>{
+  const f=fixture();f.frame();f.click('[data-hero-action="tab"][data-tab="shop"]');
+  const input=f.get('[data-hero-search]');input.value='太刀';input.focus();input.setSelectionRange(1,2);f.event(input,'input');
+  const updates=f.calls.update;f.setWritable(false);
+  f.click('[data-hero-view="portrait"]');assert.deepEqual(f.calls.views,['portrait']);
+  assert.equal(f.get('[data-hero-view="portrait"]').getAttribute('aria-pressed'),'true');assert.equal(f.get('[data-hero-view="full"]').getAttribute('aria-pressed'),'false');
+  assert.equal(f.get('[data-hero-stage]').getAttribute('data-hero-inspection'),'portrait');
+  f.state.resources.gold=0;f.ui.update({});
+  assert.equal(f.get('[data-hero-search]'),input);assert.equal(input.value,'太刀');assert.equal(input.selectionStart,1);assert.equal(input.selectionEnd,2);
+  assert.equal(f.get('[data-hero-view="portrait"]').getAttribute('aria-pressed'),'true');
+  f.click('[data-hero-view="armor"]');assert.deepEqual(f.calls.views,['portrait','armor']);
+  f.click('[data-hero-action="reset-view"]');assert.equal(f.calls.resets,1);assert.equal(f.get('[data-hero-view="full"]').getAttribute('aria-pressed'),'true');
+  assert.equal(f.calls.update,updates,'Camera selection never rebuilds the character model');assert.equal(f.calls.mutations.length,0,'Camera inspection cannot spend, save or change appearance');assert.equal(f.timers.size,0);f.ui.dispose();
 });
 
 test('pending actions run once, keep save state visible, and unlock after completion',async()=>{

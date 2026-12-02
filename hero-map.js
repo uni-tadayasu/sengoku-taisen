@@ -22,10 +22,39 @@ function rememberThumbnail(hero,url){
 }
 function silhouette(raw){
   const hero=raw||{},[dark,light]=Object.hasOwn(palettes,hero.palette)?palettes[hero.palette]:palettes.indigo,noble=hero.role==='joko'||hero.role==='hoo',skin=['#edc9aa','#c99575','#ddb48d','#b97a58'][clamp(Number.isSafeInteger(hero.face)?hero.face:0,0,3)],sword=hero.role==='joko';
-  return '<svg viewBox="0 0 96 120" fill="none" aria-hidden="true" focusable="false"><ellipse cx="48" cy="112" rx="32" ry="5" fill="#000" opacity=".35"/>'+(noble?
-    '<path d="M31 45 17 53 7 82 27 87 31 73 27 105Q48 114 69 105L65 73 69 87 89 82 79 53 65 45Z" fill="'+dark+'" stroke="#d8bc72" stroke-width="1.4"/><path d="M36 47 48 61 60 47 63 105 48 111 33 105Z" fill="'+light+'"/><path d="M35 58 61 58M33 81 63 81M32 98 64 98" stroke="#e3c98b" opacity=".65"/><path d="M48 62v43M39 63l-3 40M57 63l3 40" stroke="'+dark+'" stroke-width="2"/><path d="M20 57 14 80 26 82M76 57l6 23-12 2" stroke="'+light+'" stroke-width="2"/><path d="M37 30V12Q48 4 59 12v18M45 12 47 2h5l-1 13" fill="#131c27" stroke="#d8bc72"/><path d="M41 110h-8v5h13M55 110h8v5H50" fill="#151c27"/>':
-    '<path d="M32 48 19 52 12 72 28 77 32 66 29 85 23 101 41 106 48 96 55 106 73 101 67 85 64 66 68 77 84 72 77 52 64 48Z" fill="'+dark+'" stroke="#d6b46e" stroke-width="1.4"/><path d="M32 53 48 48 64 53 62 75 48 81 34 75Z" fill="'+light+'"/><path d="M34 59h28M34 65h28M34 71h28M28 88l14 5M26 94l12 5M54 93l14-5M58 99l12-5" stroke="'+dark+'" stroke-width="3"/><path d="m22 57-5 11 11 3m46-14 5 11-11 3" stroke="#f2d99b" stroke-width="2"/><path d="M31 105h12v9H28ZM53 105h12l3 9H53Z" fill="#17212d" stroke="#d6b46e"/><path d="M31 34q0-20 17-20t17 20l6 10-14-4H39l-14 4Z" fill="#26303d" stroke="#cdb16e"/><path d="m36 22-8-9 3 15 11 2m18-8 8-9-3 15-11 2" fill="#ecc67c"/><path d="m48 14-5 16h10Z" fill="#f7e1a8"/>')+
-    '<path d="M37 29q11-5 22 0v13q-11 15-22 0Z" fill="'+skin+'"/><path d="m39 36 5-1m8 0 5 1" stroke="#342923" stroke-width="2"/><path d="m47 37-1 6h4m-6 4h8" stroke="#a56c53" stroke-width="1.3"/><path d="M35 30h26" stroke="#171c25" stroke-width="3"/>'+(sword?'<path d="m77 87 4-59 4 4-4 57Z" fill="#ddf9ed" stroke="#f0d27d"/><path d="m73 89 14 1m-8 0-1 17" stroke="#e5bc65" stroke-width="4"/>':noble?'<path d="m74 71-8 17 12 3 5-17Z" fill="#e4d09e"/>':'<path d="m77 86 5-36 3 1-2 37Z" fill="#dfe9ed"/><path d="m73 88 14 1m-8 1-1 14" stroke="#c9a76a" stroke-width="3"/>')+'<circle cx="48" cy="66" r="4" fill="#f3d38e"/></svg>';
+  // Adult proportions and broad material planes stay readable at map scale.
+  // All interpolated colors come from the fixed palettes; no SVG IDs or assets.
+  const path=(d,fill,stroke,width,extra='')=>'<path d="'+d+'"'+(fill?' fill="'+fill+'"':'')+(stroke?' stroke="'+stroke+'"':'')+(width?' stroke-width="'+width+'"':'')+extra+'/>';
+  const body=noble?
+    path('M35 105h11v9H31q-2-4 4-9Zm16 0h11l5 9H51Z','#17212b','#ad925b')+
+    path('M37 40q11-5 22 0l13 8 12 27-13 7-8-17 4 43q-19 8-38 0l4-43-8 17-13-7 12-27Z',dark,'#d5b879','1.2')+
+    path('m29 48-11 25 7 3 9-23Zm38 0 11 25-7 3-9-23ZM33 69l-4 38 10 3 3-44Zm30 0 4 38-10 3-3-44Z','#09141c',0,0,' opacity=".32"')+
+    path('m42 40 6 8 6-8 5 69-11 3-11-3Z',light)+
+    path('m38 40 10 10-7 10-6-16m23-4L48 50l7 10 6-16','#eee1c4','#b59a65','.9')+
+    path('M32 63q16 5 32 0l1 6q-17 4-34 0Z','#b89958')+path('M45 64h6v7h-6Z','#f3dba1')+
+    path('m41 73-3 33m9-34-1 37m8-36 4 33M28 54l-7 16m47-16 7 16',0,'#eef5df','1.3',' opacity=".55"')+
+    path('m34 75-2 28m30-28 2 28M18 74l7 3m46 0 7-3',0,'#e6c788','1.5')+
+    (sword?path('m26 76 4 2-2 7q-3 2-5-1l1-6Zm46 1 4-2 5 10-5 3-4-6Z',skin,'#785743','.8'):
+      path('m35 41 8 4-3 34-8-2Zm20 4 7-4 5 35-9 4Z','#d1af65','#f0dcb0','.9')+path('m36 53 5 1m-6 9 5 1m19-11 5-1m-3 12 4-1',0,dark,'2')+path('m28 75 5 2 1 6-4 2-4-5Zm39 1 4-1 5 7-4 4-5-4Z',skin)+path('M38 44q10 18 20 0',0,'#49362b','2.5',' stroke-dasharray="1 3" stroke-linecap="round"')):
+    path('m35 75 12 2-3 31-11 1-2-19Zm15 2 12-2 4 32-12 2-5-20Z',dark,'#17212b','1.2')+
+    path('m35 89 9 1-1 17-9 1Zm20 1 8-1 2 18-10 1Z','#273847','#d2b475','1.1')+path('m38 92-1 12m21-12 2 12',0,light,'2')+
+    path('m33 106 11 1 1 8H28q0-5 5-9Zm21 1 11-1q4 3 5 9H53Z','#18222b','#bb9f68')+
+    path('M34 41q14-6 28 0l7 17 5 20-7 4-8-21H37L29 82l-7-4 5-20Z',dark,'#cfaf70','1.1')+
+    path('m26 59 7 3-4 16-7-2Zm37 3 7-3 4 17-7 2Z','#263442')+path('m25 65 6 2m-7 4 6 2m36-6 6-2m-4 8 6-2',0,light,'1.5')+
+    path('m31 42-7 3-4 13 14 4 4-16Zm34 0 7 3 4 13-14 4-4-16Z',dark,'#d8b875','1.2')+path('m25 49 9 3m-10 2 9 3m30-5 8-3m-7 8 9-3',0,light,'2')+
+    path('M35 44q13-5 26 0l1 23-14 6-14-6Z',light,'#e8cc8f','1.1')+path('M37 50h22M36 56h24M36 62h24',0,dark,'3')+path('m37 45 3 20m16-20-2 20',0,'#f3dc9f','1.1')+
+    path('m33 68 15 3 15-3 6 16-16 3-5-10-5 10-16-3Z',dark,'#c6a66b','1.1')+path('m32 75 10 2m-12 3 11 2m13-5 10-2m-9 7 11-2',0,light,'2')+path('M34 67h28v5H34Z','#1c2730')+'<circle cx="48" cy="69" r="2.5" fill="#edcf8b"/>'+
+    path('m23 77 6 2-1 7q-3 3-6 0Zm45 2 6-2 4 8-4 4-5-4Z',skin,'#785743','.8');
+  const headwear=sword?
+    path('M40 24V12q1-4 6-5l1-5 7 1 1 18 3 4Z','#121a22','#ccb178','1.1')+path('m44 11 1 11m6-16 1 15',0,'#60717a','1')+path('M40 24h17',0,'#dec78e','1.5'):noble?
+    path('M36 28q-1-12 12-13 13 1 12 13l3 13-8 5-2-9 4-10q-1-7-9-7-8 0-9 7l4 10-2 9-8-5Z','#dfdfcf','#aeb9af','1.1')+path('m37 26-1 12 4 4m19-16 1 12-4 4',0,'#fbf8e9','1.5'):
+    path('M36 25q0-13 12-13t12 13l-4 2q-8-4-16 0Z','#253541','#c6a86d','1.1')+path('M36 25h4l1 8-9 3Zm20 0h4l4 11-9-3Z','#253541','#c6a86d','1.1')+path('M38 24q10-4 20 0l-1 2H39Z','#15212b')+path('m38 19-8-9 4 13 10 1m14-5 8-9-4 13-10 1','#e5c17b','#f5dfab','.8')+path('m48 10-4 12h8Z','#efd79a')+path('m35 29 5 3m16 0 5-3',0,light,'2');
+  const weapon=sword?
+    path('m78 80 1-50 3-7 3 7-3 50Z','#ddf9ed','#ddc583','1.2')+path('m82 30-2 47',0,'#fff','1.1')+path('M73 82q7-4 14 0l-1 3H74Z','#e4c578','#967843')+path('m78 85-1 15 5 1 1-16Z','#346a5f','#e6cc85','1.2')+path('m78 89 4 1m-4 3 4 1m-4 3 4 1',0,'#d9c28b')+path('m75 85 6 1-1 5-5-2Z',skin)+'<circle cx="79" cy="103" r="2.2" fill="#e9cf87"/>':noble?
+    path('m69 79 7-17 4 2-6 18Z','#ebdab1','#b99b61','1.1')+path('m69 79 5 2-1 5-5-2Z',skin):
+    path('m77 84 4-39 3-5 1 6-4 39Z','#dfe9ed','#778d9c','.8')+path('m82 47-3 35',0,'#fff','1.1')+path('m73 85 13 1',0,'#e1c17d','2.4')+path('m77 88-1 13 4 1 1-14Z','#202d36','#d5b575')+path('m74 85 6 1-1 5-5-2Z',skin);
+  return '<svg viewBox="0 0 96 120" fill="none" aria-hidden="true" focusable="false"><ellipse cx="48" cy="115" rx="28" ry="3.5" fill="#000" opacity=".35"/>'+path('M44 33h8l1 10-5 4-5-4Z',skin)+body+
+    path('M40 24q0-7 8-7t8 7l-1 10-4 5h-6l-4-5Z',skin,'#775b47','.7')+path('m41 26-2-1v6l2 1m14-6 2-1v6l-2 1',skin)+path('m51 22 3 2-1 10-3 3h-3l4-4Z','#7b4f3b',0,0,' opacity=".22"')+path('m42 27 4-.5m4 0 4 .5',0,'#342c29','1.1',' stroke-linecap="round"')+path('m48 28-1 4h2m-4 3h6',0,'#98654d','.8',' stroke-linecap="round"')+headwear+weapon+'</svg>';
 }
 function badge(hero,{className='',thumbnail=true}={}){const src=thumbnail?thumbnails.get(visualKey(hero)):null;return '<span class="hero-miniature '+esc(className)+'" data-hero-role="'+esc(hero?.role||'samurai')+'">'+(src?'<img src="'+esc(src)+'" alt="" width="96" height="120">':silhouette(hero))+'</span>';}
 function fromGame(game,surface){const h=game?.state?.hero;if(!h)return null;const raw=global.SengokuHero?.publicSummary?.(h,game,game.state);const hero=normalize(raw);return hero&&(!surface||hero.deployment?.surface===surface)?{...hero,isSelf:true,playerId:'self',playerName:'あなた'}:null;}

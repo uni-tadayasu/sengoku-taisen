@@ -323,7 +323,13 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // Preserve the 4.7 MB raw ceiling and allow 1,339 gzip bytes of headroom for
 // this measured feature addition. Initial-title 90% reduction gates below
 // stay unchanged. This is a payload budget, never a whole-site speed claim.
-const rawBudget=4700000,gzipBudget=1285000;
+// v5.65.1 adds detailed adult-proportion SVG miniatures and the single-row
+// menu. Shared SVG path assembly preserves all 48 rendered variants while
+// reducing duplication. Against v5.65.0 (330e1ee), final bundles add 1,795 raw
+// and 1,135 gzip bytes: 4,699,794 raw / 1,285,244 gzip. Keep the 4.7 MB raw
+// ceiling and explicitly allow 500 additional gzip bytes (256 bytes headroom).
+// The detailed 3D renderer remains lazy; title and GPU-memory gates are unchanged.
+const rawBudget=4700000,gzipBudget=1285500;
 assert(totalBytes <= rawBudget, `Complete-session bundles exceed ${rawBudget} bytes: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Complete-session bundles exceed ${gzipBudget} gzip bytes: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
