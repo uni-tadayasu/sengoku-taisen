@@ -145,7 +145,17 @@ try {
   const restored=(await api('/sync',write(operator.token,'operatorA',1,opSave.save))).data;
   assert.deepEqual(restored.save.state,opSave.save.state,'repeat restoration changes no resources or collection counts');
   const opEdo=current(operator.token);opEdo.state.home='edo';opEdo.state.castles.edo.owner=opEdo.state.clan;
+  opEdo.state.buildings.keep=40;opEdo.state.buildings.wall=39;opEdo.state.castles.edo.wall=39;
+  opEdo.state.jobs.push({kind:'building',id:'wall',targetLevel:40,remaining:3,total:3,remainingSeconds:180,totalSeconds:180});
   const selectedEdo=(await api('/sync',write(operator.token,'operatorA',2,opEdo))).data;
+  assert.equal(selectedEdo.save.state.buildings.keep,40);
+  const refreshed=(await api('/sync?deviceId=operatorA',{token:operator.token})).data;
+  assert.equal(refreshed.save.state.castles.edo.wall,39);assert.equal(refreshed.save.state.jobs.find(j=>j.id==='wall').targetLevel,40);
+  const rewind=structuredClone(refreshed.save);rewind.state.buildings.keep=32;
+  assert.equal((await api('/sync',write(operator.token,'operatorA',3,rewind,409))).data.error.code,'EDO_DEVELOPMENT_CHANGED');
+  const dropped=structuredClone(refreshed.save);dropped.state.jobs=dropped.state.jobs.filter(j=>j.id!=='wall');
+  assert.equal((await api('/sync',write(operator.token,'operatorA',3,dropped,409))).data.error.code,'EDO_DEVELOPMENT_CHANGED');
+
   const legacy=structuredClone(selectedEdo.save);
   legacy.state.castles.kiyosu.owner='在地衆';legacy.state.castles.edo.level=17;legacy.state.castles.edo.troops=3210;
   if(!legacy.state.captureRewards.includes('edo'))legacy.state.captureRewards.push('edo');

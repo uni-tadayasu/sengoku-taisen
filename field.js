@@ -65,7 +65,7 @@ function battlePolicy(player,rules={}){
 function keepLevelInfo(player){
   const value=player?.keepLevel,level=typeof value==='number'||typeof value==='string'&&value.trim()?Number(value):NaN;
   const known=player?.keepLevelKnown!==false&&Number.isFinite(level)&&Number.isInteger(level)&&level>=1;
-  return{level:known?Math.min([RETIRED_BASE_ID,MUROMACHI_BASE_ID].includes(targetCastleId(player))?Number.MAX_SAFE_INTEGER:32,level):1,known};
+  return{level:known?Math.min(['edo',RETIRED_BASE_ID,MUROMACHI_BASE_ID].includes(targetCastleId(player))?Number.MAX_SAFE_INTEGER:32,level):1,known};
 }
 const keepLabel=player=>{if(player?.targetBranchId)return`支拠点 Lv.${integer(player.level)}`;if(!isHomeTarget(player))return`城郭 Lv.${Math.max(1,integer(player.level))}`;const keep=keepLevelInfo(player);return keep.known?`天守 Lv.${keep.level}`:'天守 未取得';};
 function castleAppearance(player,{marker=false}={}){

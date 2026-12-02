@@ -25,10 +25,35 @@ try{
   const ready=await current(h,p),rewound=structuredClone(ready.save);rewound.state.hero.xp=0;
   const rejected=await write(h,p,ready,rewound,409);assert.equal(rejected.error.code,'HERO_PROGRESS_REWIND');assert.deepEqual(save(h,p).state.hero,before);
  });
+ await scope('historical Edo characters keep their progress and expose only the warrior appearance on both maps',async h=>{
+  const owner=await fixture(h,'葵の領主',{admin:true}),viewer=await fixture(h,'隣国の領主',{startCastle:'inuyama'});
+  const legacy=H.create({name:'葵丸',face:3,palette:'indigo'}).hero;
+  legacy.xp=240;legacy.inventory.head_01=2;
+  updateSave(h,owner,s=>{s.hero=legacy;});
+  const roundtrip=await mutate(h,owner,g=>{
+   assert.equal(g.state.hero.equipment.weapon,'muramasa');assert.equal(g.state.hero.xp,legacy.xp);
+   assert.equal(g.state.hero.inventory.head_01,2);assert(g.upgradeHeroEquipment('weapon').ok);
+   assert(g.deployHero('field','azuchi').ok);
+  });
+  assert.equal(roundtrip.save.state.hero.inventory.muramasa,1);
+  assert.deepEqual(engine(await current(h,owner)).state.hero,roundtrip.save.state.hero);
+  for(const route of ['/field?limit=100','/field?view=owners&limit=100']){
+   const response=(await h.api(route,{token:viewer.token})).data;
+   const hero=response.heroes.find(r=>r.playerId===owner.user.id).hero;
+   assert.equal(hero.role,'samurai');assert.equal(hero.modelKind,'tokugawa');
+   assert.equal(hero.equipment.weapon,'muramasa');assert.equal(hero.upgrades.weapon,1);
+   assert.doesNotMatch(JSON.stringify(hero),/運営|管理者|isAdmin|operator|inventory/i);
+  }
+ });
  await scope('untrusted character flags cannot obtain Kusanagi or publish internal operator permissions',async h=>{
   const p=await fixture(h,'武将の領主',{startCastle:'inuyama'});await mutate(h,p,g=>g.createHero({name:'尚武'}));
   const snapshot=await current(h,p),forged=structuredClone(snapshot.save);forged.state.hero.inventory.kusanagi=30;forged.state.hero.equipment.weapon='kusanagi';forged.state.hero.role='joko';forged.state.isSecondaryOperator=true;
   const prior=row(h,p).save_json;assert.equal((await write(h,p,snapshot,forged,400)).error.code,'INVALID_SAVE');assert.equal(row(h,p).save_json,prior);
+  const falseGrant=structuredClone(snapshot.save);
+  falseGrant.state.hero.inventory.muramasa=1;falseGrant.state.hero.equipment.weapon='muramasa';
+  falseGrant.state.hero.role='tokugawa';falseGrant.state.isAdmin=true;
+  assert.equal((await write(h,p,snapshot,falseGrant,400)).error.code,'INVALID_SAVE');
+  assert.equal(row(h,p).save_json,prior);
   for(const mutate of [s=>s.hero.inventory.fake=0,s=>s.hero.equipment.head='weapon_01',s=>s.hero.xp=-1,s=>s.hero.deployment={surface:'field',castleId:'kiyosu',startedElapsedMs:s.worldClock.elapsedMs+1}]){
    const next=structuredClone(snapshot.save);mutate(next.state);assert.equal((await write(h,p,snapshot,next,400)).error.code,'INVALID_SAVE');assert.equal(row(h,p).save_json,prior);
   }

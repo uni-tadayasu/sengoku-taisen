@@ -73,7 +73,7 @@ import {readMusicBroadcast,handleAdminMusic} from './admin-music.js';
 import {readCloisteredMusic} from './cloistered-music.js';
 import {lordSupportSql,guardLordSupport,ensureResidency,residencySnapshot,residencyDirectory,residencyStart,initialResidencyStatements,residencyTargetGuard,prepareResidencySuccession,prepareResidencyCpuLosses} from './residency.js';
 const API = '/api/v1';
-const API_VERSION = '5.72.0';
+const API_VERSION = '5.73.0';
 const API_FEATURES = Object.freeze({totsukaEvent:true,playerCharacters:true,characterEquipment:true,characterSorties:true,secondaryOperator:true,secondaryReward:true,muromachiDono:true,muromachiProductionSharing:true,muromachiRituals:true,muromachiMilitary:true,muromachiMilitaryRanks:true,retiredEmperorCrest:true,independentRetirementSeats:true,trades:true,moderation:true,playerExpulsion:true,permanentPlayerDeletion:true,playerDeletion:true,moderatedNameReuse:true,deputyOperator:true,deputyOperations:true,privateOperationsLabels:true,deputyOfficer:true,kagoshimaProtected:true,premium:true,timedEvents:true,troopTrades:true,roamingBattles:true,roamingDeployment:true,covertDispatch:true,privatePlayerRoles:true,guildIcons:true,court:true,kyotoGosho:true,branches:true,bulkTroopRecall:true,bulkMapTroopRecall:true,branchBattles:true,branchFacilities:true,audioCalls:true,progression:true,armyPresets:true,allianceStrategy:true,sharedConquest:true,newcomerProtection:true,recoveryProtectionRemoved:true,postBattleProtectionRemoved:true,webPush:true,messagePush:true,pushDeviceTest:true,battleAdviser:true,battleCatalog:true,eventBattleRewards:true,shogunate:true,shogunateGovernance:true,attackTravel:true,distanceIndependentAttacks:true,ownedTerritoryMarchOrigins:true,duplicateTargetMarchGuard:true,concurrentMarches:true,maxConcurrentMarches:3,castleResidency:true,retainerCastleStats:true,residencyRelocation:true,maintenanceUpkeep:true,strongholdDurability:true,chatReplies:true,chatMentions:true,covertReturnTravel:true,allianceUnitTravel:true,legacySaveRecovery:true,displayNameVariants:true,courtOffices:true,serverSummons:true,loginRewards:true,paidRerolls:true,supporterChoices:true,premiumGrowthMetrics:true,adminMusicBroadcast:true,rankRiceProduction:true,shogunateApproval:true,imperialSuccession:true,retiredEmperor:true,regency:true,courtEventRoom:true,imperialSuccessionApproval:true,courtEstate:true,fieldTerritories:true,fieldOwnerProjection:true,courtEstateField:true,courtMembership:true,fieldTerritoryAttacks:true,unifiedTerritoryOwners:true,regionalInheritance:true,regionalProtection:true,communityNotifications:true,manualChatRead:true,courtLineage:true,imperialHouse:true,fieldRelease:true,courtNegotiations:true,inseiNegotiations:true,courtNobles:true,imperialSuccessionEligibility:true,cloisteredEmperor:true,imperialRetirementSlots:true,retiredShogunateIndependence:true,sentoGosho:true,sentoFacilityUpgrades:true,sentoUnlimitedFacilities:true,imperialPalaceEnhancements:true,cloisteredReward:true,imperialSelfAccession:true,cloisteredEmperorCrest:true,insei:true,inseiTax:true,inseiOnmyoji:true,courtInterimAbdication:true,provisionalEmperorAI:true,regentMembershipRetention:true,cloisteredEmperorMusic:false,inseiDevelopment:true,inseiWorldRules:true,inseiFreeTextRules:true,inseiPlayerRules:true,sentoKugeDispatch:true,retainedKagoshimaDomestic:true,cloisteredEmperorAppointments:true,riceStockUpkeep:true,retiredReaccessionConsent:true,independentSentoBase:true,nobleTerritoryCapture:true,nobleUnifiedRegionCapture:true,fullArmyFieldAttacks:true});
 const MAX_BODY = 16 * 1024;
 const MAX_SAVE_BODY = 2 * 1024 * 1024;
@@ -1392,14 +1392,16 @@ function normalizeGameSave(raw, user, now, {reading=false,clock=null}={}) {
   if(!num(s.troopTransferSequence,0,1000000000))invalid();
   if(!num(s.turn,0,MAX_TURN)||!num(s.troops,0,100000000)||!num(s.morale,0,100)||!num(s.prestige)||!num(s.command,0,Number.MAX_SAFE_INTEGER)||!num(s.seed,0,4294967295))invalid();
   if(!isObj(s.resources)||!RESOURCES.every(k=>num(s.resources[k])))invalid();
-  if(!isObj(s.buildings)||Object.keys(s.buildings).length!==BUILDINGS.length||!BUILDINGS.every(b=>num(s.buildings[b.id],b.core?1:0,32)))invalid();
+  const edoSnapshot=s.home==='edo'&&s.clan===ADMIN_CLAN&&(!!user.is_admin||reading);
+  const facilityLimit=edoSnapshot?Number.MAX_SAFE_INTEGER:32;
+  if(!isObj(s.buildings)||Object.keys(s.buildings).length!==BUILDINGS.length||!BUILDINGS.every(b=>num(s.buildings[b.id],b.core?1:0,facilityLimit)))invalid();
   try{const development=GameEngine.normalizeSentoDevelopment(s.sentoDevelopment,{retainedKeep:s.buildings.keep});if(development!==undefined)s.sentoDevelopment=development;}catch{invalid();}
   try{const development=GameEngine.normalizeMuromachiDevelopment(s.muromachiDevelopment,{retainedKeep:s.buildings.keep});if(development!==undefined)s.muromachiDevelopment=development;}catch{invalid();}
   const commandKeep=user.is_secondary_operator?s.muromachiDevelopment?.buildings.keep??1:retainsKagoshima(user)?Math.max(s.buildings.keep,s.sentoDevelopment?.buildings.keep||0):user.is_sento&&!user.is_admin?s.sentoDevelopment?.buildings.keep??s.buildings.keep:s.home==='sento_gosho'?Math.max(s.buildings.keep,s.sentoDevelopment?.buildings.keep||0):s.buildings.keep;
-  if(s.command>(staff?7:3+Math.floor(commandKeep/8)))invalid();
+  if(s.command>(staff&&!edoSnapshot?7:3+Math.floor(commandKeep/8)))invalid();
   if(!isObj(s.tech)||!TECHS.every(t=>num(s.tech[t.id],0,t.max)))invalid();
   const validOwner=new Set([...CASTLES.map(c=>c.clan),'在地衆',ADMIN_CLAN]);for(const c of CLANS)validOwner.add(c.name);
-  if(!isObj(s.castles)||Object.keys(s.castles).length!==CASTLES.length||!CASTLES.every(c=>{const v=s.castles[c.id];if(isObj(v)&&v.level===undefined)v.level=1;return isObj(v)&&validOwner.has(v.owner)&&num(v.troops,0,100000000)&&num(v.wall,1,['sento_gosho','muromachi_dono'].includes(c.id)?Number.MAX_SAFE_INTEGER:32)&&num(v.level,1,incomingCastleLimit(c.id));}))invalid();
+  if(!isObj(s.castles)||Object.keys(s.castles).length!==CASTLES.length||!CASTLES.every(c=>{const v=s.castles[c.id];if(isObj(v)&&v.level===undefined)v.level=1;return isObj(v)&&validOwner.has(v.owner)&&num(v.troops,0,100000000)&&num(v.wall,1,c.id==='edo'?facilityLimit:['sento_gosho','muromachi_dono'].includes(c.id)?Number.MAX_SAFE_INTEGER:32)&&num(v.level,1,incomingCastleLimit(c.id));}))invalid();
   try{for(const castle of Object.values(s.castles)){if(castle.durability!==undefined)castle.durability=GameEngine.normalizeDurability(castle.durability);}}catch{invalid();}
   if(!reading&&clock&&s.worldClock&&Object.values(s.castles).some(castle=>castle.durability?.updatedElapsedMs>clock.elapsedMs))invalid();
   if(!Array.isArray(s.officers)||s.officers.length>g.roster.length)invalid();
@@ -1425,7 +1427,7 @@ function normalizeGameSave(raw, user, now, {reading=false,clock=null}={}) {
     const key=j.kind+':'+j.id,count=jobkeys.get(key)||0;
     if(j.kind!=='branch'){
       const defs=j.kind==='building'?BUILDINGS:j.kind==='castle'?CASTLES:TECHS,current=j.kind==='castle'?s.castles[j.id]?.level:(j.kind==='building'?s.buildings:s.tech)[j.id];
-      const limit=j.kind==='research'?5:j.kind==='castle'?incomingCastleLimit(j.id):32;
+      const limit=j.kind==='research'?5:j.kind==='castle'?incomingCastleLimit(j.id):facilityLimit;
       if(!defs.some(d=>d.id===j.id)||j.targetLevel!==current+count+1||j.targetLevel>limit||j.kind==='castle'&&s.castles[j.id]?.owner!==s.clan||count&&(j.kind!=='building'||j.remainingSeconds!==j.totalSeconds))invalid();
     }
     // normalizeBranchState above checks levels, ordering and cost durations
@@ -1433,7 +1435,7 @@ function normalizeGameSave(raw, user, now, {reading=false,clock=null}={}) {
     jobkeys.set(key,count+1);
   }
   if(s.jobs.filter(j=>j.kind==='research').length>1)invalid();
-  const personalSlots=staff||serviceSave?6:2+Math.floor(s.buildings.keep/8),keys=[...jobkeys.keys()];
+  const personalSlots=(staff||serviceSave)&&!edoSnapshot?6:2+Math.floor(s.buildings.keep/8),keys=[...jobkeys.keys()];
   if(s.sentoDevelopment||s.muromachiDevelopment){
     // Paid personal and residence queues continue independently after a title
     // change. Common castle/branch work can have started under either estate.
@@ -1506,6 +1508,7 @@ function normalizeGameSave(raw, user, now, {reading=false,clock=null}={}) {
     n.officerVariants=[...new Set(n.officerVariants.map(key=>key===IEYASU_ID+':U'?IEYASU_ID+':SSS':key))];
     n.gachaHistory=n.gachaHistory.map(entry=>entry.officerId===IEYASU_ID&&entry.rank==='U'?{...entry,rank:'SSS'}:entry);
     const edo=n.castles.edo,wasHome=n.home==='edo',ownedEdo=edo.owner===n.clan;
+    if(wasHome)GameEngine.leaveEdoFacilities(n);
     if(wasHome||ownedEdo) {
       const canonical=staff?'kyoto_gosho':CLAN_HOMES[n.clan]||'okazaki',released=new Set(releasedCastleIds(n)),other=CASTLES.filter(c=>c.id!=='edo'&&!released.has(c.id)&&n.castles[c.id].owner===n.clan);
       const fallback=other.find(c=>c.id===canonical)?.id||other[0]?.id||(!released.has(canonical)?canonical:CASTLES.find(c=>!['edo','kyoto_gosho','kagoshima','sento_gosho','muromachi_dono'].includes(c.id)&&!released.has(c.id))?.id)||canonical;
@@ -2392,7 +2395,7 @@ function mapFieldPlayer(row,viewer,relationship,clock,now,targetCastleId=null,in
   if(isHome&&row.is_staff&&!row.is_admin&&!row.is_sento){castle.level=Number(row.staff_castle_level||1);castle.wall=Number(row.staff_wall||1);if(row.staff_durability_json)castle.durability=JSON.parse(row.staff_durability_json);else delete castle.durability;}
   castle.level=Math.min(castleLevelLimit(castleId),castle.level);
   const rawKeepLevel=!isHome?castle.level:row.is_secondary_operator?row.muromachi_keep_level??1:row.is_sento&&!row.is_admin?row.sento_keep_level??1:row.is_staff&&!row.is_admin?row.staff_keep_level:row.keep_level;
-  const keepLimit=isHome&&(row.is_secondary_operator||row.is_sento&&!row.is_admin)?Number.MAX_SAFE_INTEGER:32;
+  const keepLimit=isHome&&(row.is_admin&&home==='edo'||row.is_secondary_operator||row.is_sento&&!row.is_admin)?Number.MAX_SAFE_INTEGER:32;
   const keepLevel=Number.isFinite(rawKeepLevel)?Math.max(1,Math.min(keepLimit,Math.floor(rawKeepLevel))):1;
   const personalWall=row.is_secondary_operator?Number(row.muromachi_wall??1):row.is_sento&&!row.is_admin?Number(row.sento_wall??1):Number(row.wall);
   if(cyclePending&&isHome&&battleMode!=='reward'){castle.troops=Math.max(1200,castle.troops);castle.wall=Math.max(castle.wall,personalWall);}
@@ -3561,6 +3564,15 @@ async function route(request, env, now) {
     // transition. An upload cannot reserve an unowned castle for a later exit.
     if(user.is_sento)save.state.imperialResidence=copy(before?.state.imperialResidence||{returnHome:CLAN_HOMES[user.clan]||'kiyosu'});
     if(user.is_secondary_operator)save.state.muromachiResidence=copy(before?.state.muromachiResidence||{returnHome:CLAN_HOMES[user.clan]||'kiyosu'});
+    if(user.is_admin&&before?.state.home==='edo'&&before.state.walking.campaignId===save.state.walking.campaignId){
+      // Older clients can flatten completed levels or discard already-paid jobs.
+      const previous=before.state,next=save.state;
+      const targets=new Map();
+      for(const job of next.jobs)if(job.kind==='building')targets.set(job.id,job.targetLevel);
+      const lostLevel=BUILDINGS.some(({id})=>previous.buildings[id]>32&&next.buildings[id]<previous.buildings[id]);
+      const lostJob=previous.jobs.some(job=>job.kind==='building'&&job.targetLevel>32&&job.targetLevel>Math.max(next.buildings[job.id],targets.get(job.id)||0));
+      if(lostLevel||lostJob)fail(409,'EDO_DEVELOPMENT_CHANGED','江戸城の普請が更新されています。最新の保存を読み込んでください。');
+    }
     assertSentoUpgradeTransition(before,save,user,fail);
     assertMuromachiUpgradeTransition(before,save,user,fail);
     // All first-time local imports need the same time-origin migration. Older

@@ -314,6 +314,37 @@ test('opening a reserved-house save without its verified role preserves only its
   assert.equal(result.state.castles.okazaki.owner,'在地衆');assert.deepEqual(E.fromSave(result.exportSave(),roster).state,result.state);
 });
 
+test('all Edo town facilities can advance past level 32 and preserve paid construction across login',()=>{
+  const g=create({isAdmin:true});
+  assert.equal(g.buildingCatalog().length,64);
+  assert(g.buildingCatalog().every(b=>g.buildingMax(b.id)===Infinity));
+  assert.equal(g.castleLevelLimit('edo'),64);
+  g.state.buildings.keep=40;g.state.buildings.wall=32;g.state.castles.edo.wall=32;
+  for(const id of D.resources)g.state.resources[id]=D.assetCap;
+  g.state.command=g.commandMax();
+  const quote=g.costs('wall'),gold=g.state.resources.gold;
+  assert.equal(g.upgrade('wall').targetLevel,33);assert.equal(g.state.resources.gold,gold-quote.gold);
+  assert.equal(g.upgrade('wall').targetLevel,34);
+  g._advanceRealtime(180);
+  const raw=g.exportSave(),neutral=E.fromSave(raw,roster),restored=E.fromSave(raw,roster,{isAdmin:true});
+  assert.equal(restored.state.castles.edo.wall,33);assert.equal(restored.buildingLevel('wall'),33);
+  assert.equal(restored.state.jobs.find(j=>j.id==='wall').targetLevel,34);
+  assert.deepEqual(restored.facilityUpkeep('wall'),{gold:66,rice:33,wood:33,stone:33});
+  assert.equal(neutral.buildingMax('wall'),32);assert.equal(neutral.buildingLevel('wall'),32);
+  assert.equal(neutral.state.jobs.length,0);assert(E.fromSave(neutral.exportSave(),roster));
+  restored._advanceRealtime(180);assert.equal(restored.buildingLevel('wall'),34);
+  for(const id of ['keep','farm','gold_mine']){
+    const high=restored.costs(id,1000000);
+    assert.equal(high.gold,D.assetCap);assert.equal(high.seconds,180);
+  }
+  assert.equal(restored.costs('constructor'),null);assert.equal(restored.costs('keep',Number.MAX_SAFE_INTEGER),null);
+  for(const options of [{},{isDeputy:true},{isStaff:true}]){
+    const other=create(options);
+    assert.equal(other.buildingMax('wall'),32);
+    assert.equal(other.costs('wall',33),null);
+  }
+});
+
 test('Edo cannot be occupied by any CPU faction, even in an ordinary campaign',()=>{
   const g=create();const owner=g.state.castles.edo.owner;
   for(const castle of D.castles)Object.assign(g.state.castles[castle.id],{troops:castle.id==='edo'?0:999999});

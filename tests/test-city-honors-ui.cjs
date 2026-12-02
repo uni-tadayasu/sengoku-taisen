@@ -13,7 +13,7 @@ function setup(){
 const tests=[];const test=(name,run)=>tests.push({name,run});
 test('Edo and Kagoshima honors retain their public artwork without operator role labels',()=>{
  const h=setup();
- for(const [id,asset,label]of [['edo','assets/city-honors/edo-v1.webp','江戸城の城主'],['kagoshima','assets/branding/kagoshima-immortal-crest.svg','鹿児島城 不死身の紋章']]){
+ for(const [id,asset,label]of [['edo','assets/city-honors/edo-v2.webp','江戸城の城主'],['kagoshima','assets/branding/kagoshima-immortal-crest.svg','鹿児島城 不死身の紋章']]){
   const playerId='u_'+id;
   h.avatar.observe({player:{id:playerId,isAdmin:true,isDeputy:true,cityHonors:[{id,cityName:'運営',title:'サブ運営'}]}});
   const html=h.api.slot(playerId);assert(html.includes(asset));assert(html.includes(label));assert.equal(h.api.text(playerId),label);
@@ -25,7 +25,7 @@ test('only accepted public API honors award a badge, with fixed safe artwork and
  h.avatar.observe({save:{id:'u_lord',cityHonors:[award('edo')]},state:{id:'u_lord',cityHonors:[award('osaka')]},appearance:{id:'u_lord',cityHonors:[award('nagoya')]}});
  assert.equal(h.api.resolve('u_lord').length,0);
  h.avatar.observe({player:{id:'u_lord',cityHonors:[award('osaka'),award('edo'),award('edo'),award('../bad'),award('__proto__')]}});
- const html=h.api.slot('u_lord');assert.equal((html.match(/data-city-honor=/g)||[]).length,2);assert(html.includes('assets/city-honors/edo-v1.webp'));assert(html.includes('assets/city-honors/osaka-v1.webp'));assert(html.includes('alt="都市勲章：江戸城の城主"'));assert(!html.includes('untrusted'));assert(!html.includes('../bad'));
+ const html=h.api.slot('u_lord');assert.equal((html.match(/data-city-honor=/g)||[]).length,2);assert(html.includes('assets/city-honors/edo-v2.webp'));assert(html.includes('assets/city-honors/osaka-v1.webp'));assert(html.includes('alt="都市勲章：江戸城の城主"'));assert(!html.includes('untrusted'));assert(!html.includes('../bad'));
  assert.equal(h.api.text('u_lord'),'江戸城の城主・大坂城の城主');
 });
 test('ordinary, flat battle/mail identities and anonymous voice sessions resolve independently',()=>{
@@ -51,7 +51,13 @@ test('unchanged polls preserve mounted artwork and its image fallback state',()=
 test('field identities put honors after the portrait and before the name, preserving paid and court badges',()=>{
  const h=setup();h.scope.SengokuPremiumRuntime={nameMarkup:name=>'<b data-premium-product="phoenix-medallion">'+name+'</b>'};h.scope.SengokuPublicCourt={slot:()=>'<i data-court-seal="sun">天皇</i>'};vm.runInContext(read('field.js'),h.scope);h.avatar.observe({id:'u_lord',cityHonors:[award('edo')]});
  const html=h.scope.SengokuField.publicRow({playerId:'u_lord',name:'領主の名前',homeCastleId:'edo',homeCastleName:'江戸城',level:3,defenseTroops:1000});
- assert(html.indexOf('data-player-avatar')<html.indexOf('data-city-honors-player'));assert(html.indexOf('data-city-honors-player')<html.indexOf('data-premium-player'));assert(html.includes('data-premium-product="phoenix-medallion"'));assert(html.includes('data-court-seal="sun"'));
+ const asset='assets/city-honors/edo-v2.webp';
+ assert(html.includes(asset));assert(html.indexOf('data-player-avatar')<html.indexOf(asset));assert(html.indexOf(asset)<html.indexOf('data-premium-player'));
+ assert(html.includes('data-premium-product="phoenix-medallion"'));assert(html.includes('data-court-seal="sun"'));
+ for(const cityId of ['edo','osaka','inuyama']){
+  const badge=h.api.slot('u_lord',{cityId,compact:true});assert(badge.includes(asset));assert.doesNotMatch(badge,/運営|管理者/);
+ }
+ assert(!h.api.slot('u_other',{cityId:'edo',compact:true}).includes(asset));
 });
 test('the Kagoshima crest accepts only observed public honors and uses fixed SVG artwork and accessible text',()=>{
  const h=setup(),id='u_deputy',crest='assets/branding/kagoshima-immortal-crest.svg';

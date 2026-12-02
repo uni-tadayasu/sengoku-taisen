@@ -35,6 +35,38 @@ test('shop ownership, slot mapping, upgrade costs and both strength and patrol p
  const paid=copy(g.state);for(const action of [()=>g.buyHeroEquipment('weapon_15'),()=>g.buyHeroEquipment('missing'),()=>g.equipHeroEquipment('head_08'),()=>g.upgradeHeroEquipment('__proto__')]){assert.equal(action().ok,false);assert.deepEqual(g.state,paid);}
  g.state.hero.inventory.weapon_15=30;const max=copy(g.state);assert.equal(g.upgradeHeroEquipment('weapon').ok,false);assert.deepEqual(g.state,max);
 });
+test('Muramasa follows the Edo character across creation, old saves, reload and role changes',()=>{
+ const options={isAdmin:true},newGame=game(options);
+ assert(newGame.createHero({name:'葵'}).ok);
+ assert.equal(newGame.getHeroStatus().roleLabel,'武士');
+ assert.equal(H.modelKind(newGame.getHeroStatus().role),'tokugawa');
+ assert.equal(newGame.state.hero.equipment.weapon,'muramasa');
+ assert.equal(H.getItem('muramasa').name,'村正');
+
+ const old=game();
+ old.createHero({name:'千秋',face:2,palette:'jade'});old.trainHero();old.upgradeHeroEquipment('head');
+ const before=copy(old.state.hero),resources=copy(old.state.resources);
+ const migrated=E.fromSave(old.exportSave(),[],options),hero=migrated.state.hero;
+ assert.equal(hero.equipment.weapon,'muramasa');assert.equal(hero.inventory.muramasa,0);
+ assert.deepEqual(hero.inventory,{...before.inventory,muramasa:0});
+ for(const key of ['name','face','palette','xp','training','stamina','bond'])assert.equal(hero[key],before[key]);
+ assert.deepEqual(migrated.state.resources,resources);
+ assert(migrated.upgradeHeroEquipment('weapon').ok);assert.equal(hero.inventory.muramasa,1);
+ assert(migrated.equipHeroEquipment('weapon_01').ok);
+ const reloaded=E.fromSave(migrated.exportSave(),[],options);
+ assert.deepEqual(reloaded.state.hero,hero,'Repeated loads preserve upgrades and the chosen weapon');
+ assert(reloaded.equipHeroEquipment('muramasa').ok);
+ assert(reloaded.setRoleAccess({isSecondaryOperator:true}).ok);
+ assert(!Object.hasOwn(reloaded.state.hero.inventory,'muramasa'));
+ assert.equal(reloaded.state.hero.equipment.weapon,'kusanagi');
+ for(const role of [{},{isStaff:true},{isSento:true},{isDeputy:true},{isSecondaryOperator:true}]){
+   const other=game(role);other.createHero({name:'城守'});
+   assert(!Object.hasOwn(other.state.hero.inventory,'muramasa'));
+   assert(!other.getHeroStatus().shop.some(item=>item.id==='muramasa'));
+   assert.equal(other.buyHeroEquipment('muramasa').ok,false);
+   assert.equal(other.equipHeroEquipment('muramasa').ok,false);
+ }
+});
 test('authenticated imperial roles choose nobles and grant Kusanagi once without forged save privileges',()=>{
  const g=game();g.createHero({name:'尊氏'});const before=copy(g.state.resources);assert(g.setRoleAccess({isSecondaryOperator:true}).ok);
  assert.equal(g.getHeroStatus().role,'joko');assert.equal(g.state.hero.equipment.weapon,'kusanagi');assert.equal(g.state.hero.inventory.kusanagi,0);assert.deepEqual(g.state.resources,before);

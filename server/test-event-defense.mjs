@@ -77,7 +77,9 @@ await scenario('late lord succession prevents the former lord receiving a defens
 
 await scenario('special castle advice remains private and is withdrawn after a role change or ambiguous defenders',async h=>{
  const op=await fixture(h,'江戸の守備者',{admin:true}),visitor=await resident(h,'来訪する領主','okazaki');
- const edo=await publish(h,op,'castle:edo');checkAdvice(await detail(h,edo.id,op));assert.equal((await detail(h,edo.id,visitor)).progress.defenseAdviser,null);assert.equal((await detail(h,edo.id)).progress,null);
+ updateSave(h,op,s=>{s.buildings.wall=33;s.castles.edo.wall=33;});
+ const edo=await publish(h,op,'castle:edo'),edoWall=checkAdvice(await detail(h,edo.id,op)).measures.find(measure=>measure.id==='wall');
+ assert(edoWall.detail.includes('Lv.33（上限なし）'));assert(edoWall.detail.includes('Lv.34へ増築'));assert.equal((await detail(h,edo.id,visitor)).progress.defenseAdviser,null);assert.equal((await detail(h,edo.id)).progress,null);
  await write(h,'/admin/events/'+edo.id+'/end',op,{requestId:crypto.randomUUID()});
  const palace=await publish(h,op,'castle:kyoto_gosho'),member=await fixture(h,'御所の守備者',{staff:true});checkAdvice(await detail(h,palace.id,member));
  h.beforeStatement=async sql=>{if(!sql.startsWith('SELECT 1 AS event_defense_current'))return;h.beforeStatement=null;await write(h,'/admin/staff',op,{targetPlayerId:member.user.id,action:'dismiss',requestId:crypto.randomUUID()});};
@@ -107,5 +109,6 @@ assert.deepEqual(advice,adviseEventDefense(plan,profile));assert.equal(JSON.stri
 assert(new Set(advice.stages.map(s=>s.defensePlan)).size>1);
 for(const stage of advice.stages){const configured=plan.stages.find(s=>s.id===stage.stageId);assert.equal(configured.tacticMultipliers[stage.attackTactic],Math.max(...Object.values(configured.tacticMultipliers)));}
 assert.throws(()=>adviseEventDefense(plan,{...profile,castleId:'okazaki'}));assert.throws(()=>adviseEventDefense(plan,{...profile,armyRankPower:NaN}));
+assert.throws(()=>adviseEventDefense(plan,{...profile,wallLevel:33}));
 console.log('PASS deterministic defense planning preserves its input and distinguishes stage risks without an invented attacking army');
 console.log(JSON.stringify({cases:cases+1,localHttpRequests:calls,productionRequests:0}));

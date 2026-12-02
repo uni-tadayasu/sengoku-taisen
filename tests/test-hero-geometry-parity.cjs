@@ -56,7 +56,7 @@ function readModel(role) {
   return bytes;
 }
 
-const warrior = readModel('samurai'), courtier = readModel('court'), retiredEmperor = readModel('retired-emperor');
-assert(!warrior.equals(courtier) && !retiredEmperor.equals(warrior) && !retiredEmperor.equals(courtier),
-  'The warrior, courtier and retired emperor each have their own model');
-console.log('PASS three self-contained indexed mobile character models with matching local portraits and thumbnails');
+const models = ['samurai', 'court', 'retired-emperor', 'tokugawa'].map(readModel);
+models.forEach((model, i) => assert(models.slice(0, i).every(other => !other.equals(model)),
+  'Each character appearance has distinct geometry and textures'));
+console.log('PASS four self-contained indexed mobile character models with matching local portraits and thumbnails');

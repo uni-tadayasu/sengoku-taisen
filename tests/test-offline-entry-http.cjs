@@ -63,7 +63,7 @@ const vm=require('node:vm');
     assert(moderation&&!requests.some(p=>p.includes('/moderation.js')),'Management code is not downloaded during ordinary entry or installation');
     const onlineModeration=await (await emit('fetch',request(moderation))).text();assert(onlineModeration.includes('createController'));
     const guide=await (await emit('fetch',request('guide/','navigate'))).text();
-    const models=['assets/heroes/models/samurai.glb','assets/heroes/models/retired-emperor.glb'];
+    const models=['assets/heroes/models/samurai.glb','assets/heroes/models/retired-emperor.glb','assets/heroes/models/tokugawa.glb'];
     assert(!requests.some(url=>url.endsWith('.glb')),'3D models are fetched only when opened');
     const modelBytes=new Map();
     for(const model of models){
