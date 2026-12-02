@@ -28,6 +28,7 @@ assert.equal(renderer.resolveQuality('auto',{width:390,navigator:{hardwareConcur
 assert.equal(renderer.resolveQuality('auto',{width:1440,navigator:{hardwareConcurrency:8,deviceMemory:8}}),'high');
 assert.equal(renderer.resolveQuality('auto',{width:1440,navigator:{connection:{saveData:true}}}),'low');
 assert.equal(renderer.resolveQuality('ultra',{width:390}),'ultra','An explicit maximum selection remains available.');
+assert.deepEqual(renderer.lightings,['studio','warm','moon']);
 
 const a=renderer.illustration({role:'joko',hero:{name:'<img onerror=alert(1)>'}}),b=renderer.illustration({role:'hoo'});
 assert(a.startsWith('<svg'));assert(a.endsWith('</svg>'));assert(!a.includes('onerror'));
@@ -37,8 +38,8 @@ assert(renderer.fallbackMarkup({hero:{name:'<script>'}}).includes('&lt;script&gt
 // Verify GPU ownership and scheduling with a browser contract stub. These are
 // the failure modes that otherwise leak work across modal opens and tab hides.
 const original={};for(const key of ['document','requestAnimationFrame','cancelAnimationFrame','CustomEvent','ResizeObserver','IntersectionObserver','matchMedia'])original[key]=global[key];
-let pending=new Map(),nextFrame=0,deletedBuffers=0,createdBuffers=0,draws=0,intersection,resizeStage,layoutReads=0,lastViewMatrix=null;
-const thumbnailViews=[];
+let pending=new Map(),nextFrame=0,deletedBuffers=0,createdBuffers=0,draws=0,intersection,resizeStage,layoutReads=0,lastViewMatrix=null,lastLighting=null;
+const thumbnailViews=[],thumbnailLightings=[];
 class Node {
   constructor(){this.listeners={};this.style={};this.children=[];this.attributes={};this.width=0;this.height=0;}
   addEventListener(name,fn){(this.listeners[name]||=[]).push(fn);}
@@ -51,13 +52,14 @@ class Node {
   querySelector(){return null;}
   remove(){if(this.parent)this.parent.children=this.parent.children.filter(child=>child!==this);}
   getBoundingClientRect(){layoutReads++;return this.rect||{width:360,height:460};}
-  getContext(kind){return kind==='2d'?{drawImage(){thumbnailViews.push([...lastViewMatrix]);}}:gl;}
+  getContext(kind){return kind==='2d'?{drawImage(){thumbnailViews.push([...lastViewMatrix]);thumbnailLightings.push(lastLighting);}}:gl;}
   toDataURL(){return 'data:image/webp;base64,AAAA';}
 }
 const gl=new Proxy({
   createShader:()=>({}),createProgram:()=>({}),getShaderParameter:()=>true,getProgramParameter:()=>true,
   getAttribLocation:(_program,name)=>['aPosition','aNormal','aColor','aMaterial'].indexOf(name),getUniformLocation:(_program,name)=>name,
   uniformMatrix4fv:(name,_transpose,value)=>{if(name==='uView')lastViewMatrix=Array.from(value);},
+  uniform1f:(name,value)=>{if(name==='uLighting')lastLighting=value;},
   createBuffer:()=>{createdBuffers++;return{};},deleteBuffer:()=>{deletedBuffers++;},drawElements:()=>{draws++;},getExtension:()=>null
 },{get:(object,key)=>key in object?object[key]:/^[A-Z_]+$/.test(String(key))?1:()=>{}});
 try{
@@ -72,11 +74,21 @@ try{
   const flush=()=>{const list=[...pending.values()];pending.clear();for(const fn of list)fn(100);};flush();
   assert(draws>0);assert.equal(pending.size,0,'A resting character has no continuous render loop.');
   const fullView=[...lastViewMatrix],inspectionBuffers=createdBuffers;
+  assert.equal(view.stats().lighting,'studio');assert.equal(lastLighting,0);
+  assert.equal(view.setLighting('warm'),true);flush();assert.equal(view.stats().lighting,'warm');assert.equal(lastLighting,1);
+  assert.equal(createdBuffers,inspectionBuffers,'Lighting only changes uniforms, never geometry or GPU buffers.');
+  assert.deepEqual(lastViewMatrix,fullView,'Changing illumination preserves the inspection camera.');
+  assert.equal(pending.size,0,'A lighting choice draws one frame without a continuing render loop.');
+  assert.equal(view.setLighting('warm'),true);assert.equal(pending.size,0,'Selecting the active light needs no redraw.');
+  assert.equal(view.setLighting('invalid'),false);assert.equal(view.stats().lighting,'warm');
+  view.update({lighting:'moon'});flush();assert.equal(lastLighting,2);assert.equal(createdBuffers,inspectionBuffers);
   assert.equal(view.stats().view,'full');assert.equal(view.setView('portrait'),true);flush();
   const portraitView=[...lastViewMatrix];assert.notDeepEqual(portraitView,fullView,'Face inspection uses a real close camera.');
   assert.equal(view.stats().view,'portrait');assert.equal(createdBuffers,inspectionBuffers,'Inspection never rebuilds the mesh.');
   assert.equal(view.thumbnail(160),'data:image/webp;base64,AAAA');
   assert.deepEqual(thumbnailViews.at(-1),fullView,'Field thumbnails always use the canonical full-body camera.');
+  assert.equal(thumbnailLightings.at(-1),0,'Field thumbnails use neutral studio lighting even while moonlight is selected.');
+  assert.equal(lastLighting,2,'Capturing a miniature restores the chosen inspection lighting.');
   assert.deepEqual(lastViewMatrix,portraitView,'Capturing a miniature restores the inspection camera.');
   assert.equal(view.stats().view,'portrait');assert.equal(pending.size,0,'Static inspection and thumbnail capture do not start a loop.');
   assert.equal(view.setView('armor'),true);flush();assert.equal(view.stats().view,'armor');
@@ -92,10 +104,12 @@ try{
   const before=createdBuffers;view.update({hero:{...model.hero,name:'新しい名'}});assert.equal(createdBuffers,before,'Renaming does not rebuild mesh buffers.');
   view.update({hero:{...model.hero,palette:'jade'}});assert(createdBuffers>before,'An updated hero palette rebuilds the visible materials.');
   doc.hidden=true;doc.dispatchEvent({type:'visibilitychange'});assert.equal(pending.size,0,'Hidden tabs cancel queued frames.');
+  view.setLighting('warm');assert.equal(pending.size,0,'Lighting changes do not start work in a hidden tab.');
   doc.hidden=false;doc.dispatchEvent({type:'visibilitychange'});assert.equal(pending.size,1);
   intersection([{isIntersecting:false}]);assert.equal(pending.size,0,'Offscreen stages cancel queued frames.');
   intersection([{isIntersecting:true}]);assert.equal(pending.size,1);
   view.dispose();assert.equal(pending.size,0);assert.equal(deletedBuffers,createdBuffers);assert.equal(host.children.length,0);
+  assert.equal(view.setLighting('moon'),false,'Disposed renderers cannot schedule lighting work.');
   view.dispose();assert.equal(deletedBuffers,createdBuffers,'Repeated disposal is safe.');
   const observerType=global.ResizeObserver;global.ResizeObserver=undefined;
   const oldHost=new Node(),oldView=renderer.mount(oldHost,{...model,quality:'low',motion:true});flush();
