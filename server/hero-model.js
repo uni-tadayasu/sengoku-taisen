@@ -47,7 +47,10 @@
     if(roles?.isStaff===true&&!roles.isAdmin||identity?.isCourtNoble===true||identity?.courtMember===true||lineage==='kuge'||lineage==='imperial')return 'court';
     return 'samurai';
   }
-  function modelKind(role){return ['court','joko','hoo'].includes(role)?'court':'samurai';}
+  function modelKind(role){
+    if(role==='joko')return 'retired-emperor';
+    return role==='court'||role==='hoo'?'court':'samurai';
+  }
   function cleanName(value){if(typeof value!=='string')return null;const name=value.trim().normalize('NFC');return name&&Array.from(name).length<=24&&!/[\u0000-\u001f\u007f<>]/u.test(name)?name:null;}
   function elapsed(state){return Math.max(0,Math.round((state?.turn||0)*60000+(state?.realtime?.elapsed||0)*1000));}
   function getItem(id){return typeof id==='string'?byId[id]||null:null;}

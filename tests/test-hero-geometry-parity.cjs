@@ -56,5 +56,7 @@ function readModel(role) {
   return bytes;
 }
 
-assert(!readModel('samurai').equals(readModel('court')), 'The warrior and courtier have distinct assets');
-console.log('PASS two self-contained indexed mobile character models with matching local portraits and thumbnails');
+const warrior = readModel('samurai'), courtier = readModel('court'), retiredEmperor = readModel('retired-emperor');
+assert(!warrior.equals(courtier) && !retiredEmperor.equals(warrior) && !retiredEmperor.equals(courtier),
+  'The warrior, courtier and retired emperor each have their own model');
+console.log('PASS three self-contained indexed mobile character models with matching local portraits and thumbnails');

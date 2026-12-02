@@ -44,6 +44,8 @@ test('public normalization bounds values, drops private fields, and rejects inva
   assert.deepEqual(compatible,api.normalize(makeHero({role:'court'})));
   for(const role of ['joko','hoo'])assert.equal(api.normalize(makeHero({role,modelKind:'court'})).role,role);
   assert.equal(api.normalize(makeHero({role:'samurai',modelKind:'unknown'})).role,'samurai');
+  const ordinary=api.normalize(makeHero({role:'samurai',modelKind:'retired-emperor'}));
+  assert(api.badge(ordinary).includes('/samurai-thumb.webp'),'A model hint cannot grant the retired emperor appearance');
 });
 test('local map summaries derive the imperial role from authenticated runtime and keep private save data intact',()=>{
   const api=load(),state={hero:Hero.create({name:'後鳥羽院'},'joko').hero,castles:{edo:{}},turn:0,realtime:{elapsed:0}};
@@ -55,8 +57,7 @@ test('local map summaries derive the imperial role from authenticated runtime an
 });
 test('map miniatures select one local image per model and safely escape their surrounding attributes',()=>{
   const api=load();
-  for(const role of ['samurai','court','joko','hoo']){
-    const image=role==='samurai'?'samurai':'court';
+  for(const [role,image] of Object.entries({samurai:'samurai',court:'court',joko:'retired-emperor',hoo:'court'})){
     const html=api.badge(makeHero({role,thumbnail:'https://external.example/avatar',modelKind:'../other'}));
     assert(html.includes('assets/heroes/models/'+image+'-thumb.webp'));
     assert(!html.includes('external.example'));assert(!html.includes('../other'));assert(!html.includes('.glb'));

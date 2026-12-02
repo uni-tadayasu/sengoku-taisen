@@ -4,7 +4,7 @@
 
   const PIXEL_RATIO = Object.freeze({low: 1, high: 1.5, ultra: 2});
   const LIGHTINGS = Object.freeze(['studio', 'warm', 'moon']);
-  // Both authored meshes stand at ground level, face +Z and are about one unit tall.
+  // The authored meshes stand at ground level, face +Z and are about one unit tall.
   const VIEWS = Object.freeze({
     full: {target: .49, distance: 2.04, elevation: .035, min: 1.38, max: 2.8},
     portrait: {target: .805, distance: .63, elevation: .015, min: .38, max: .95},
@@ -22,7 +22,7 @@
       (nav.hardwareConcurrency && nav.hardwareConcurrency <= 4) ? 'low' : 'high';
   }
 
-  // Only the static, one-primitive subset emitted for these two game assets is needed.
+  // Only the static, one-primitive subset emitted for the game assets is needed.
   // Return views into the response buffer; vertex attributes stay interleaved/quantized.
   function parseModel(buffer) {
     const header = new DataView(buffer);
@@ -242,7 +242,9 @@
       mesh = null;
     }
     function modelKind() {
-      return root.SengokuHero?.modelKind?.(options.role) || (['court','joko','hoo'].includes(options.role) ? 'court' : 'samurai');
+      if (root.SengokuHero?.modelKind) return root.SengokuHero.modelKind(options.role);
+      if (options.role === 'joko') return 'retired-emperor';
+      return options.role === 'court' || options.role === 'hoo' ? 'court' : 'samurai';
     }
     function asset(ext) { return 'assets/heroes/models/' + modelKind() + ext; }
     function fallback(code, error) {
@@ -260,7 +262,7 @@
         poster.style.cssText = 'display:block;width:100%;height:100%;object-fit:contain';
         container.appendChild(poster);
       }
-      poster.alt = (modelKind() === 'court' ? '公家' : '武士') + 'の育成キャラクター';
+      poster.alt = {samurai: '武士', court: '公家', 'retired-emperor': '上皇'}[modelKind()] + 'の育成キャラクター';
       poster.src = asset('.webp');
       notify();
     }

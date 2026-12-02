@@ -63,7 +63,7 @@ function browser() {
   vm.runInNewContext(source, {...window, window, console, ArrayBuffer, Uint8Array, DataView, setTimeout, clearTimeout});
   function deliver(index) {
     const request = requests[index];
-    const match = request.url.match(/\/(samurai|court)\.glb(?:\?.*)?$/);
+    const match = request.url.match(/\/(samurai|court|retired-emperor)\.glb(?:\?.*)?$/);
     assert(match, 'Only a trusted local role model is requested');
     const bytes = fs.readFileSync(path.join(__dirname, '../assets/heroes/models', match[1] + '.glb'));
     request.resolve({ok:true, arrayBuffer:async() => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)});
@@ -98,9 +98,11 @@ async function run() {
   b.doc.hidden=true;b.doc.dispatchEvent({type:'visibilitychange'});assert.equal(b.frames.size,0);
   b.doc.hidden=false;b.doc.dispatchEvent({type:'visibilitychange'});b.intersect(false);assert.equal(b.frames.size,0);
   b.intersect(true);view.update({motion:false});b.flush();assert.equal(b.frames.size,0);
-  view.update({role:'joko'});assert.match(b.requests[1].url,/court\.glb/);
+  view.update({role:'joko'});assert.match(b.requests[1].url,/retired-emperor\.glb/);
   b.deliver(1);await settle();b.flush();assert.equal(view.stats().mode,'webgl');
-  view.update({role:'hoo'});b.flush();assert.equal(b.requests.length,2,'Both imperial offices share one loaded model');
+  view.update({role:'hoo'});assert.match(b.requests[2].url,/court\.glb/);
+  b.deliver(2);await settle();b.flush();assert.equal(view.stats().mode,'webgl');
+  view.update({role:'court'});b.flush();assert.equal(b.requests.length,3,'The cloistered emperor and courtiers share the court model');
   view.dispose();view.dispose();assert.equal(b.frames.size,0);assert.deepEqual(b.released,b.uploads);
   const c = browser(), abandoned = c.api.mount(c.host(), opts);
   abandoned.update({role:'hoo'});assert.equal(c.requests.length,2);
@@ -113,14 +115,14 @@ async function run() {
   const e = browser();e.setContextAvailable(false);
   const fallback=e.api.mount(e.host(),opts);assert.equal(fallback.stats().mode,'illustration');
   assert.equal(e.requests.length,0,'No model transfer when WebGL is unavailable');fallback.dispose();
-  const recovery=browser(),stage=recovery.host(),inspector=recovery.api.mount(stage,{role:'court'});
+  const recovery=browser(),stage=recovery.host(),inspector=recovery.api.mount(stage,{role:'joko'});
   recovery.deliver(0);await settle();recovery.flush();
   const canvas=stage.children[0];
   canvas.dispatchEvent({type:'webglcontextlost',preventDefault(){}});
   assert.equal(inspector.stats().error,'webgl-context-lost');assert.equal(recovery.frames.size,0);
-  assert(stage.children.some(child=>child.src?.endsWith('/court.webp')), 'Context loss shows the matching role poster');
+  assert(stage.children.some(child=>child.src?.endsWith('/retired-emperor.webp')), 'Context loss shows the matching role poster');
   canvas.dispatchEvent({type:'webglcontextrestored'});
-  assert.match(recovery.requests[1].url,/court\.glb/);recovery.deliver(1);await settle();recovery.flush();
+  assert.match(recovery.requests[1].url,/retired-emperor\.glb/);recovery.deliver(1);await settle();recovery.flush();
   assert.equal(inspector.stats().mode,'webgl');assert.equal(stage.children.length,1);inspector.dispose();
   console.log('PASS role-only GLB fetch, GPU lifetime, lazy cancellation, cameras, quality, scheduling and fallback');
 }

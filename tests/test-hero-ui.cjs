@@ -40,8 +40,8 @@ function fixture({created=true,role='samurai',mutate,mode='webgl',lightingPrefer
 }
 
 test('new and saved characters initially show only their role model poster, including after previous 3D use',()=>{
-  for(const created of [false,true])for(const role of ['samurai','court','joko','hoo']){
-    const f=fixture({created,role,viewPreference:'model'}),kind=role==='samurai'?'samurai':'court';
+  for(const created of [false,true])for(const [role,kind] of Object.entries({samurai:'samurai',court:'court',joko:'retired-emperor',hoo:'court'})){
+    const f=fixture({created,role,viewPreference:'model'});
     assert.equal(f.calls.mount,0);assert.equal(f.calls.thumbnail,0);assert.equal(f.get('input[name="face"]'),null);
     assert.equal(f.get('[data-hero-view="art"]').getAttribute('aria-pressed'),'true');
     const plate=f.get('[data-hero-role-plate]');assert.equal(plate.getAttribute('src'),'assets/heroes/models/'+kind+'.webp');

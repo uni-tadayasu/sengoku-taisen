@@ -1,5 +1,5 @@
 /* 本体は先に保存。大きな絵巻は、実際に開いたものから保存します。 */
-const RELEASE='5.70.0-20261202';
+const RELEASE='5.70.1-20261202';
 const CACHE='sengoku-taisen-v'+RELEASE;
 const scopeURL=()=>self.registration?.scope||self.location.origin+'/';
 const currentMatch=(request,name=CACHE)=>caches.open(name).then(cache=>cache.match(request));
@@ -210,7 +210,7 @@ self.addEventListener('fetch', event => {
   if (request.headers?.has('Range')) return;
   const versionQuery=!url.search||/^\?v=[A-Za-z0-9._-]{1,64}(?:&portrait=[A-Za-z0-9._-]{1,64})?$/.test(url.search);
   const artwork=versionQuery&&/^\.\/assets\/.+\.(?:webp|png|svg|jpe?g|avif|woff2?)$/i.test(relative);
-  const heroModel=versionQuery&&/^\.\/assets\/heroes\/models\/(?:samurai|court)\.glb$/.test(relative);
+  const heroModel=versionQuery&&/^\.\/assets\/heroes\/models\/(?:samurai|court|retired-emperor)\.glb$/.test(relative);
   const code=versionQuery&&/^\.\/(?:[a-z0-9][a-z0-9.-]*\.(?:js|css|webmanifest)|tools\/music-audition\.js)$/i.test(relative);
   // Only the generated public guide index is eligible. Saves, player JSON and
   // API responses remain outside offline storage; the index loads on demand.
