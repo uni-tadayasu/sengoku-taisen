@@ -149,15 +149,15 @@ export function adviseEventDefense(plan,defense){
   for(const key of ['defenseTroops','defensePower','reinforcementTroops','garrisonTroops','fieldTroops','homeContribution','wallLevel','castleLevel','castleMaxLevel','disciplineLevel','armyCount']){
     if(!Number.isSafeInteger(defense[key])||defense[key]<0||defense[key]>1e12)invalid('現在の守備情報を確認できません。');
   }
-  const d=defense,unboundedWall=d.isHome===true&&castleId==='edo';
-  if(typeof d.isHome!=='boolean'||d.defensePower<1||d.reinforcementTroops>d.defenseTroops||d.wallLevel<1||!unboundedWall&&d.wallLevel>32||d.castleLevel<1||d.castleLevel>d.castleMaxLevel||d.castleMaxLevel>128||d.disciplineLevel>5||d.armyCount>3||!Number.isFinite(d.armyRankPower)||d.armyRankPower<.75||d.armyRankPower>1.5)invalid('現在の守備情報を確認できません。');
+  const d=defense,wallLimit=d.isHome?globalThis.SENGOKU_DATA.homeBuildingLimit(castleId):32;
+  if(typeof d.isHome!=='boolean'||d.defensePower<1||d.reinforcementTroops>d.defenseTroops||d.wallLevel<1||d.wallLevel>wallLimit||d.castleLevel<1||d.castleLevel>d.castleMaxLevel||d.castleMaxLevel>128||d.disciplineLevel>5||d.armyCount>3||!Number.isFinite(d.armyRankPower)||d.armyRankPower<.75||d.armyRankPower>1.5)invalid('現在の守備情報を確認できません。');
   const n=value=>value.toLocaleString('ja-JP'),measures=[],add=(id,priority,title,detail)=>measures.push({id,priority,title,detail});
   add('troops',d.defenseTroops<2000||d.fieldTroops===0?1:2,d.fieldTroops===0?'本隊兵の補充を優先':'本隊を保ち、守備兵を確保',
     `城の駐屯兵は${n(d.garrisonTroops)}兵、本隊${n(d.fieldTroops)}兵のうち${n(d.homeContribution)}兵がこの城の守りに加わっています。通常の募兵で本隊を補い、別の戦への出陣前に守備戦力を確認しましょう。`);
   if(d.isHome){
-    const canUpgradeWall=unboundedWall||d.wallLevel<32;
+    const canUpgradeWall=d.wallLevel<wallLimit;
     add('wall',d.wallLevel<4?1:canUpgradeWall?2:3,canUpgradeWall?'城壁の増築を検討':'完成した城壁を維持',
-      `現在の城壁はLv.${d.wallLevel}${unboundedWall?'（上限なし）':' / 32'}です。${canUpgradeWall?`城下町で城壁をLv.${d.wallLevel+1}へ増築できるか、資源と普請枠を確認しましょう。守備力への反映は工事の完成後です。`:'城壁は上限です。本隊兵・軍法整備・軍団ランクの準備に資源を回しましょう。'}`);
+      `現在の城壁はLv.${d.wallLevel} / ${wallLimit}です。${canUpgradeWall?`城下町で城壁をLv.${d.wallLevel+1}へ増築できるか、資源と普請枠を確認しましょう。守備力への反映は工事の完成後です。`:'城壁は上限です。本隊兵・軍法整備・軍団ランクの準備に資源を回しましょう。'}`);
   }else{
     add('wall',3,'領有拠点の城壁を確認',`この城の城壁はLv.${d.wallLevel}です。本拠の城壁とは別の値が守備計算に使われます。この城の城郭強化、本隊の確保、駐留援軍を組み合わせて備えましょう。`);
   }

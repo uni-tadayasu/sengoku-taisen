@@ -139,7 +139,7 @@ try {
   assert.equal(opSave.user.isAdmin,true);assert.equal(opSave.save.state.home,'edo');
   assert.equal(opSave.user.clan,'德川家');assert.equal(opSave.save.state.clan,'德川家');
   assert.equal(opSave.save.state.castles.edo.owner,'德川家');assert.equal(opSave.save.state.castles[base.state.home].owner,'德川家');
-  assert.deepEqual(opSave.save.state.resources,base.state.resources);assert.deepEqual(opSave.save.state.buildings,base.state.buildings);
+  assert.deepEqual(opSave.save.state.resources,base.state.resources);assert.equal(Object.keys(opSave.save.state.buildings).length,64);assert(Object.values(opSave.save.state.buildings).every(level=>level===256));
   assert.equal(opSave.save.state.officers.filter(id=>id===ieyasu).length,1);
   assert.equal(opSave.save.state.officerVariants.filter(id=>id===ieyasu+':U').length,1);
   const restored=(await api('/sync',write(operator.token,'operatorA',1,opSave.save))).data;
@@ -148,13 +148,26 @@ try {
   opEdo.state.buildings.keep=40;opEdo.state.buildings.wall=39;opEdo.state.castles.edo.wall=39;
   opEdo.state.jobs.push({kind:'building',id:'wall',targetLevel:40,remaining:3,total:3,remainingSeconds:180,totalSeconds:180});
   const selectedEdo=(await api('/sync',write(operator.token,'operatorA',2,opEdo))).data;
-  assert.equal(selectedEdo.save.state.buildings.keep,40);
+  assert(Object.values(selectedEdo.save.state.buildings).every(level=>level===256));
+  assert.equal(selectedEdo.save.state.castles.edo.wall,256);assert(!selectedEdo.save.state.jobs.some(job=>job.kind==='building'));
+  const oldStored=structuredClone(opEdo);
+  oldStored.state.buildings.keep=320;oldStored.state.command=43;
+  const ordinaryIds=Object.keys(oldStored.state.castles).filter(id=>!['edo','kyoto_gosho','kagoshima','sento_gosho','muromachi_dono'].includes(id));
+  for(const id of ordinaryIds.slice(0,37))oldStored.state.castles[id].owner=oldStored.state.clan;
+  for(const id of ordinaryIds.slice(0,36))oldStored.state.jobs.push({kind:'castle',id,targetLevel:oldStored.state.castles[id].level+1,remaining:1,total:1,remainingSeconds:60,totalSeconds:60});
+  database.prepare('UPDATE player_saves SET save_json=? WHERE user_id=?').run(JSON.stringify(oldStored),operator.user.id);
   const refreshed=(await api('/sync?deviceId=operatorA',{token:operator.token})).data;
-  assert.equal(refreshed.save.state.castles.edo.wall,39);assert.equal(refreshed.save.state.jobs.find(j=>j.id==='wall').targetLevel,40);
-  const rewind=structuredClone(refreshed.save);rewind.state.buildings.keep=32;
-  assert.equal((await api('/sync',write(operator.token,'operatorA',3,rewind,409))).data.error.code,'EDO_DEVELOPMENT_CHANGED');
-  const dropped=structuredClone(refreshed.save);dropped.state.jobs=dropped.state.jobs.filter(j=>j.id!=='wall');
-  assert.equal((await api('/sync',write(operator.token,'operatorA',3,dropped,409))).data.error.code,'EDO_DEVELOPMENT_CHANGED');
+  assert.equal(refreshed.revision,3);assert.equal(refreshed.save.state.command,35);
+  assert(Object.values(refreshed.save.state.buildings).every(level=>level===256));
+  assert.equal(refreshed.save.state.castles.edo.wall,256);assert(!refreshed.save.state.jobs.some(job=>job.kind==='building'));
+  assert.equal(refreshed.save.state.jobs.filter(job=>job.kind==='castle').length,36);
+  const extra=structuredClone(refreshed.save);
+  extra.state.jobs.push({...extra.state.jobs.at(-1),id:ordinaryIds[36],targetLevel:extra.state.castles[ordinaryIds[36]].level+1});
+  assert.equal((await api('/sync',write(operator.token,'operatorA',3,extra,400))).data.error.code,'INVALID_SAVE');
+  const above=structuredClone(refreshed.save);above.state.buildings.market=257;
+  assert.equal((await api('/sync',write(operator.token,'operatorA',3,above,400))).data.error.code,'INVALID_SAVE');
+  const queued=structuredClone(refreshed.save);queued.state.jobs.push({...opEdo.state.jobs.at(-1),targetLevel:257});
+  assert.equal((await api('/sync',write(operator.token,'operatorA',3,queued,400))).data.error.code,'INVALID_SAVE');
 
   const legacy=structuredClone(selectedEdo.save);
   legacy.state.castles.kiyosu.owner='在地衆';legacy.state.castles.edo.level=17;legacy.state.castles.edo.troops=3210;
@@ -216,6 +229,15 @@ try {
   tick(90000);
   await api('/me',{token:operator.token});assert.equal((await api('/online')).data.total,0,'at 90s the old presence expires even after authenticated reads');
   await presence(linked.token,'phone',true);assert.equal((await api('/online')).data.players[0].id,operator.user.id);
+
+  // A first upload has no earlier cloud ledger. Keep the valid paid castle queues
+  // that a new client migrated from its formerly uncapped local campaign.
+  const localAccount=await session('江戸の旧端末からの移行');
+  database.prepare("UPDATE settings SET value=? WHERE key='adminUserId'").run(localAccount.user.id);
+  await lease(localAccount.token,'localFirst');
+  const migrated=(await api('/sync',write(localAccount.token,'localFirst',0,refreshed.save))).data;
+  assert.equal(migrated.save.state.jobs.filter(job=>job.kind==='castle').length,36);
+  assert(Object.values(migrated.save.state.buildings).every(level=>level===256));
 
   console.log(JSON.stringify({ok:true,calls,checks:['schema-only migrations','real save validation and authority-field removal','canonical export timestamp and stable readback','first legacy import preserves resources and attaches the shared clock','missing and stale maintenance authority preserve the committed save','unanchored replay cannot replace an anchored save','cross-user isolation','single writer lease and explicit takeover','atomic concurrent revision conflict','read-only sync does not renew lease','30-second lease expiry','2MiB body limit','server-exclusive Edo and U Ieyasu','idempotent administrator restoration','revoked-role read migration preserves progress and strict write restrictions','hashed expiring one-time pairing','concurrent redemption and per-device tokens','original recovery token compatibility','pairing IP rate limit','public privacy-safe paginated presence','deduplicated foreground-only online count','90-second disconnect expiry']},null,2));
 } finally {

@@ -75,7 +75,7 @@ test('Kagoshima presents its complete domestic interface and independent facilit
  assert.equal(g.state.jobs.find(j=>j.kind==='building'&&j.id==='keep').targetLevel,10);assert.deepEqual(g.state.sentoDevelopment,before.state.sentoDevelopment);assert.equal(g.state.command,before.state.command-1);assert.equal(f.writes.length,1);
  for(const key of data.resources)assert.equal(g.state.resources[key],before.state.resources[key]-(cost[key]||0));
  f.c.go('facilities');assert.equal(g.domesticBaseId(),'kagoshima');assert.match(f.host.textContent,/鹿児島城の普請帳/);assert.match(f.host.textContent,/64種類/);assert.doesNotMatch(f.host.textContent,/仙洞御所の普請帳/);
- f.c.visitRetainedResidence('sento_gosho');assert.equal(g.domesticBaseId(),'sento_gosho');await f.click('building','keep');assert.match(f.c.modalTitle,/Lv.2 \/ 上限なし/);assert.match(f.c.modalSubtitle,/仙洞御所/);
+ f.c.visitRetainedResidence('sento_gosho');assert.equal(g.domesticBaseId(),'sento_gosho');await f.click('building','keep');assert.match(f.c.modalTitle,/Lv.2 \/ 200/);assert.match(f.c.modalSubtitle,/仙洞御所/);
 });
 test('same-named facility orders charge once and remain separate in both towns',async()=>{
  const f=fixture(),g=f.game(),before=JSON.parse(g.exportSave());f.c.visitRetainedResidence('kagoshima');await f.click('building','farm');const cost=g.costs('farm');await f.click('upgrade','farm',f.modal);

@@ -170,6 +170,10 @@ test('shared growth presentation normalizes malformed inputs and never promotes 
   assert.equal(art.castleGrowthInfo('kyoto_gosho',{castleLevel:Infinity,keepLevel:32,home:true}).level,32);
   const sento=art.castleGrowthInfo('sento_gosho',{castleLevel:128,keepLevel:150,home:true});
   assert.equal(sento.keepLevel,150);assert.equal(sento.castleLevel,128);assert.equal(sento.level,150);assert(sento.summary.includes('天守 Lv.150'));
+  for(const [id,limit] of [['edo',256],['sento_gosho',200],['muromachi_dono',200]]){
+    const growth=art.castleGrowthInfo(id,{castleLevel:16,keepLevel:limit+1,home:true});
+    assert.equal(growth.keepLevel,limit);assert.equal(growth.level,limit);assert.equal(growth.label,'天守 Lv.'+limit);
+  }
   assert.equal(art.castleGrowthInfo('kiyosu',{castleLevel:1,keepLevel:150,home:true}).keepLevel,32);
 });
 

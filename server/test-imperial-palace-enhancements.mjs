@@ -47,7 +47,7 @@ try{
  await scope('Kyoto inherited facilities retain their full limits beyond the Sento personal catalogue',async h=>{
   const{retired}=await setup(h);seedPalace(h,{farm:30,dojo:28,main_gate:24});
   const s=await snapshot(h,retired),g=engine(s),before=structuredClone(g.state.buildings);
-  assert.equal(g.buildingCatalog().length,12);assert.equal(g.buildingMax('farm'),Infinity);assert.equal(g.buildingMax('dojo'),0);
+  assert.equal(g.buildingCatalog().length,12);assert.equal(g.buildingMax('farm'),200);assert.equal(g.buildingMax('dojo'),0);
   assert.equal(g.effectiveBuildings().farm,30);assert.equal(g.effectiveBuildings().dojo,28);assert.equal(g.effectiveBuildings().main_gate,24);
   const plain=engine(s,ordinaryProjection(s.courtEstateProjection));assert.equal(plain.effectiveBuildings().dojo,0);assert(g._facilityEffect('military')>plain._facilityEffect('military'));assert(g.defensePower(g.state.home)>plain.defensePower(plain.state.home));
   assert.deepEqual(g.state.buildings,before);assert.deepEqual(save(h,retired).state.buildings,before);

@@ -67,6 +67,72 @@ test('Muramasa follows the Edo character across creation, old saves, reload and 
    assert.equal(other.equipHeroEquipment('muramasa').ok,false);
  }
 });
+test('character HP starts at vitality and a historical save initializes it after the authenticated role is applied',()=>{
+ const ordinary=game();ordinary.createHero({name:'千秋'});
+ const initial=ordinary.getHeroStatus();
+ assert.deepEqual(initial.health,{current:initial.stats.vitality,max:initial.stats.vitality});
+ assert.equal(ordinary.state.hero.hp,initial.health.current);
+ const historical=JSON.parse(ordinary.exportSave());
+ delete historical.state.hero.hp;
+ for(const options of [{},{isAdmin:true},{isSecondaryOperator:true},{isSento:true}]){
+   const loaded=E.fromSave(historical,[],options),status=loaded.getHeroStatus();
+   assert.deepEqual(status.health,{current:status.stats.vitality,max:status.stats.vitality});
+   assert.deepEqual(H.health(loaded.state.hero,status.role),status.health);
+   assert.equal(loaded.state.hero.hp,status.stats.vitality);
+   assert.deepEqual(E.fromSave(loaded.exportSave(),[],options).state.hero,loaded.state.hero);
+ }
+});
+test('explicit HP validates against the saved equipment before role migration and stays within the new vitality',()=>{
+ const edo=game({isAdmin:true});edo.createHero({name:'葵'});
+ const before=edo.getHeroStatus(),save=JSON.parse(edo.exportSave());
+ const departed=E.fromSave(save,[]),ordinary=departed.getHeroStatus();
+ assert(ordinary.health.max<before.health.max);
+ assert.equal(departed.state.hero.hp,ordinary.health.max);
+ for(const hp of [ordinary.health.max+1,-1,0.5,'10',null]){
+   const invalid=JSON.parse(departed.exportSave());invalid.state.hero.hp=hp;
+   assert.throws(()=>E.fromSave(invalid,[],{isAdmin:true}));
+ }
+ const invalid=copy(save);invalid.state.hero.hp=before.health.max+1;
+ assert.throws(()=>E.fromSave(invalid,[]));
+ for(const hp of [0,1,13]){
+   const injured=copy(save);injured.state.hero.hp=hp;
+   const g=E.fromSave(injured,[]);assert.equal(g.getHeroStatus().health.current,hp);
+   assert(g.setRoleAccess({isAdmin:true}).ok);assert.equal(g.getHeroStatus().health.current,hp);
+   assert.equal(E.fromSave(g.exportSave(),[],{isAdmin:true}).state.hero.hp,hp);
+ }
+});
+test('Muramasa spends half the current Edo hero HP with integer rounding and rejects empty HP or other roles atomically',()=>{
+ const g=game({isAdmin:true});g.createHero({name:'葵'});
+ assert(g.equipHeroEquipment('weapon_01').ok);
+ const hero=g.state.hero,max=H.stats(hero,'tokugawa').vitality;
+ hero.hp=13;
+ for(const [before,after] of [[13,6],[6,3],[3,1],[1,0]]){
+   const revision=hero.revision,result=H.spendMuramasaHealth(hero,'tokugawa');
+   assert.deepEqual(result,{ok:true,previousHp:before,hp:after,maxHp:max,hpCost:before-after});
+   assert.equal(hero.hp,after);assert.equal(hero.revision,revision+1);
+   assert.deepEqual(g.getHeroStatus().health,{current:after,max});
+ }
+ const exhausted=copy(hero);assert.equal(H.spendMuramasaHealth(hero,'tokugawa').ok,false);assert.deepEqual(hero,exhausted);
+ assert.equal(H.spendMuramasaHealth(undefined,'tokugawa').ok,false);
+ hero.hp=7;
+ for(const role of ['samurai','court','joko','hoo']){
+   const before=copy(hero);assert.equal(H.spendMuramasaHealth(hero,role).ok,false);assert.deepEqual(hero,before);
+ }
+});
+test('gear changes clamp an overfull health bar and never refill expended HP',()=>{
+ const g=game({isAdmin:true});g.createHero({name:'葵'});
+ const greatMax=g.getHeroStatus().health.max;
+ assert(g.equipHeroEquipment('weapon_01').ok);
+ const reduced=g.getHeroStatus().health;
+ assert(reduced.max<greatMax);assert.equal(reduced.current,reduced.max);assert.equal(g.state.hero.hp,reduced.current);
+ assert(g.equipHeroEquipment('muramasa').ok);
+ assert.deepEqual(g.getHeroStatus().health,{current:reduced.current,max:greatMax});
+ const spent=H.spendMuramasaHealth(g.state.hero,'tokugawa');assert(spent.ok);
+ for(const id of ['weapon_01','muramasa']){
+   assert(g.equipHeroEquipment(id).ok);assert.equal(g.getHeroStatus().health.current,spent.hp);
+ }
+ assert.equal(E.fromSave(g.exportSave(),[],{isAdmin:true}).state.hero.hp,spent.hp);
+});
 test('authenticated imperial roles choose nobles and grant Kusanagi once without forged save privileges',()=>{
  const g=game();g.createHero({name:'尊氏'});const before=copy(g.state.resources);assert(g.setRoleAccess({isSecondaryOperator:true}).ok);
  assert.equal(g.getHeroStatus().role,'joko');assert.equal(g.state.hero.equipment.weapon,'kusanagi');assert.equal(g.state.hero.inventory.kusanagi,0);assert.deepEqual(g.state.resources,before);

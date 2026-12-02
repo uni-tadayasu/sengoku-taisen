@@ -79,7 +79,7 @@ await scenario('special castle advice remains private and is withdrawn after a r
  const op=await fixture(h,'江戸の守備者',{admin:true}),visitor=await resident(h,'来訪する領主','okazaki');
  updateSave(h,op,s=>{s.buildings.wall=33;s.castles.edo.wall=33;});
  const edo=await publish(h,op,'castle:edo'),edoWall=checkAdvice(await detail(h,edo.id,op)).measures.find(measure=>measure.id==='wall');
- assert(edoWall.detail.includes('Lv.33（上限なし）'));assert(edoWall.detail.includes('Lv.34へ増築'));assert.equal((await detail(h,edo.id,visitor)).progress.defenseAdviser,null);assert.equal((await detail(h,edo.id)).progress,null);
+ assert(edoWall.detail.includes('Lv.256 / 256'));assert(edoWall.detail.includes('城壁は上限'));assert.equal((await detail(h,edo.id,visitor)).progress.defenseAdviser,null);assert.equal((await detail(h,edo.id)).progress,null);
  await write(h,'/admin/events/'+edo.id+'/end',op,{requestId:crypto.randomUUID()});
  const palace=await publish(h,op,'castle:kyoto_gosho'),member=await fixture(h,'御所の守備者',{staff:true});checkAdvice(await detail(h,palace.id,member));
  h.beforeStatement=async sql=>{if(!sql.startsWith('SELECT 1 AS event_defense_current'))return;h.beforeStatement=null;await write(h,'/admin/staff',op,{targetPlayerId:member.user.id,action:'dismiss',requestId:crypto.randomUUID()});};

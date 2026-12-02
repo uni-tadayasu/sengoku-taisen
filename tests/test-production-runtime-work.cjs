@@ -65,8 +65,11 @@ test('construction, monthly deficits and material-limited repairs match fraction
  for(const role of roles){
   const source=new E({clan:'武田家',officers,seed:75,...role,productionEvidence:false});source._cpuTurn=()=>[];
   source.state.resources={gold:1000000,rice:1000000,wood:1000000,stone:1000000};
-  assert(source.upgrade('farm').ok);damage(source);source.state.resources.wood=0;source.state.resources.stone=0;
-  source.state.troops=1000000;
+  const work=role.isAdmin?source.upgradeCastle('edo'):source.upgrade('farm');
+  assert(work.ok);damage(source);source.state.resources.wood=0;source.state.resources.stone=0;
+  // A Lv256 town can support the smaller army used by the other residences.
+  const initialTroops=role.isAdmin?10000000:1000000;
+  source.state.troops=initialTroops;
   const snapshot=source.exportSave(),load=save=>{const game=E.fromSave(save,officers,{...role,productionEvidence:false});game._cpuTurn=()=>[];return game;};
   const whole=load(snapshot);let parts=load(snapshot);
   whole._advanceRealtime(120);
@@ -74,7 +77,7 @@ test('construction, monthly deficits and material-limited repairs match fraction
   const a=structuredClone(whole.state),b=structuredClone(parts.state);
   for(const key of D.resources){assert(Math.abs(a.realtime.incomeRemainders[key]-b.realtime.incomeRemainders[key])<1e-7);b.realtime.incomeRemainders[key]=a.realtime.incomeRemainders[key];}
   assert.deepEqual(a,b,JSON.stringify(role));
-  assert.equal(whole.state.repair.settledTurn,2);assert(whole.state.stats.upgrades>0);assert(whole.state.troops<1000000);
+  assert.equal(whole.state.repair.settledTurn,2);assert(whole.state.stats[role.isAdmin?'castleUpgrades':'upgrades']>0);assert(whole.state.troops<initialTroops);
  }
 });
 console.log(checks+' production-runtime correctness/work groups passed.');

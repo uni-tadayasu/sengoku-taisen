@@ -54,7 +54,7 @@ try {
   assert.equal(all.players.find(p=>p.playerId===admin.user.id).homeCastleId,'edo');assert.equal(all.players.find(p=>p.playerId===admin.user.id).attackable,true);assert.equal(all.players.find(p=>p.playerId===admin.user.id).battleMode,'reward');assert.equal(all.players.find(p=>p.playerId===admin.user.id).capturable,false);
   assert(all.players.find(p=>p.playerId===a.user.id).self);assert(all.players.find(p=>p.playerId===a.user.id).online);
   assert.equal(all.players.find(p=>p.playerId===b.user.id).online,false);assert(all.players.find(p=>p.playerId===b.user.id).attackable);
-  assert(all.players.every(p=>p.keepLevel===base.state.buildings.keep),'initial uploaded bases publish their completed keep level');
+  assert(all.players.every(p=>p.keepLevel===(p.playerId===admin.user.id?256:base.state.buildings.keep)),'initial uploaded bases publish their completed keep level');
   const publicText=JSON.stringify(publicList);for(const secret of ['token','writer_device','deviceName','resources','save_json','request_hash','commit_token'])assert(!publicText.includes(JSON.stringify(secret)+':'));
   assert((await me(a)).attack.ready);assert.equal((await me(missing)).self,null);assert.equal((await me(missing)).attack.ready,false);
   await api('/field?limit=101',{expected:400});await api('/field/me',{expected:401});
@@ -167,9 +167,9 @@ try {
   database.prepare("UPDATE staff_base SET state_json=? WHERE id='kyoto_gosho'").run(JSON.stringify(sharedBase));
   await developBase(admin,32,64);
   const operatorPublic=await publicBase(admin),operatorSelf=(await me(admin)).self;
-  for(const projection of [operatorPublic,operatorSelf]){assert.equal(projection.homeCastleId,'edo');assert.equal(projection.keepLevel,32);assert.equal(projection.level,64);}
+  for(const projection of [operatorPublic,operatorSelf]){assert.equal(projection.homeCastleId,'edo');assert.equal(projection.keepLevel,256);assert.equal(projection.level,64);}
   database.prepare("UPDATE settings SET value=? WHERE key='adminUserId'").run(staffKeeper.user.id);
-  const promoted=await publicBase(staffKeeper);assert.equal(Object.hasOwn(promoted,'isAdmin'),false);assert.equal(Object.hasOwn(promoted,'isStaff'),false);assert.equal(promoted.keepLevel,23,'operator priority uses the personal keep even when a staff membership row exists');
+  const promoted=await publicBase(staffKeeper);assert.equal(Object.hasOwn(promoted,'isAdmin'),false);assert.equal(Object.hasOwn(promoted,'isStaff'),false);assert.equal(promoted.keepLevel,256,'the Edo keep follows the current operator role even before the next save');
   database.prepare("UPDATE settings SET value=? WHERE key='adminUserId'").run(admin.user.id);
   await api('/admin/staff',post(admin.token,{targetPlayerId:staffKeeper.user.id,action:'dismiss',requestId:crypto.randomUUID()}));
   assert.equal((await publicBase(staffKeeper)).keepLevel,23,'dismissal immediately returns the public keep to individual development');

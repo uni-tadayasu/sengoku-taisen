@@ -73,6 +73,33 @@ test('one exact score drives title, progress, and the compact public DTO',()=>{
   state.evaluation={score:100000,rankName:'正一位'};state.rank='正一位';
   assert.equal(evaluate(state).rankName,'従八位');
 });
+test('the authenticated Edo lord keeps the senior first rank while evaluation points track actual progress',()=>{
+  const game=new E({officers:roster,isAdmin:true,seed:31});
+  const noSave=E.publicEvaluation(null,{officers:roster,isAdmin:true});
+  assert.equal(noSave.rankName,'正一位');assert.equal(noSave.score,0);
+  const scoreBased=E.evaluateState(game.state,{officers:roster}),fixed=game.evaluation();
+  assert(fixed.score<98000);assert.equal(fixed.score,scoreBased.score);
+  assert.deepEqual(fixed.breakdown,scoreBased.breakdown);assert.equal(fixed.rankId,'court-16');
+  assert.equal(fixed.rankName,'正一位');assert.equal(fixed.rankIndex,16);
+  assert.equal(fixed.appointmentRank,true);assert.equal(fixed.nextRank,null);
+  assert.equal(fixed.toNext,0);assert.equal(fixed.progressPercent,100);
+  assert.equal(E.publicEvaluation(game.state,{officers:roster,isAdmin:true}).score,fixed.score);
+  assert.equal(E.publicEvaluation({...game.state,isAdmin:true},{officers:roster}).rankName,scoreBased.rankName);
+  assert.equal(E.publicEvaluation({home:'okazaki'},{isAdmin:true}).rankName,'無位');
+  game.state.prestige=1000;assert.equal(game.evaluation().score,fixed.score+500);
+  for(const governors of [game.state.governors,{...game.state.governors}]){
+    const bonus=game.income({governors}).rankRiceBonus;
+    assert.equal(bonus.rankName,'正一位');assert.equal(bonus.percent,32);
+    assert.equal(bonus.amount,Math.floor(bonus.baseRice*32/100));
+  }
+  assert.equal(E.fromSave(game.exportSave(),roster,{isAdmin:true}).evaluation().rankName,'正一位');
+  assert(game.setAdminAccess(false).ok);assert.equal(game.evaluation().rankName,E.evaluationRank(game.evaluation().score).name);
+  assert.equal(game.evaluation().appointmentRank,undefined);
+  for(const roles of [{isStaff:true},{isDeputy:true},{isSento:true}]){
+    const other=new E({officers:roster,...roles}),value=other.evaluation();
+    assert.equal(value.appointmentRank,undefined);assert.equal(value.rankName,E.evaluationRank(value.score).name);
+  }
+});
 test('every real campaign and save round trip stays unchanged when evaluated',()=>{
   for(const clan of D.clans){
     const game=new E({officers:roster,clan:clan.name,seed:25}),before=structuredClone(game.state);

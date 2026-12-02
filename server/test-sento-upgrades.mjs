@@ -9,14 +9,14 @@ const reject=(before,after)=>assert.throws(()=>assertSentoUpgradeTransition(befo
 let checks=0,calls=0;
 function test(name,run){run();checks++;console.log('PASS '+name);}
 const game=new GameEngine({officers:GAME_OFFICERS,isSento:true,seed:9}),base=JSON.parse(game.exportSave()),rules=globalThis.SENGOKU_DATA.sentoRules;
-test('each of the12 residence facilities begins at1 and has no gameplay level ceiling',()=>{
- assert.equal(rules.facilityIds.length,12);assert.equal(rules.limit,null);
- for(const id of rules.facilityIds){assert.equal(base.state.sentoDevelopment.buildings[id],1);for(const level of [20,21,32,100,Number.MAX_SAFE_INTEGER]){const next=clone(base);next.state.sentoDevelopment.buildings[id]=level;assertSentoUpgradeTransition(base,next,user,fail);}}
+test('all 12 residence facilities begin at 1 and can reach 200',()=>{
+ assert.equal(rules.facilityIds.length,12);assert.equal(rules.limit,200);
+ for(const id of rules.facilityIds){assert.equal(base.state.sentoDevelopment.buildings[id],1);for(const level of [20,21,32,100,200]){const next=clone(base);next.state.sentoDevelopment.buildings[id]=level;assertSentoUpgradeTransition(base,next,user,fail);}}
 });
-test('unlimited development still rejects the other52 facilities and invalid numeric levels',()=>{
+test('development rejects the other 52 facilities and out-of-range levels',()=>{
  const excluded=globalThis.SENGOKU_DATA.buildings.filter(def=>!rules.facilityIds.includes(def.id));assert.equal(excluded.length,52);
  for(const {id} of excluded){const next=clone(base);next.state.sentoDevelopment.buildings[id]=1;reject(base,next);delete next.state.sentoDevelopment.buildings[id];next.state.sentoDevelopment.jobs.push({kind:'building',id,targetLevel:2});reject(base,next);}
- for(const level of [0,-1,1.5,NaN,Infinity,Number.MAX_SAFE_INTEGER+1]){const next=clone(base);next.state.sentoDevelopment.buildings.farm=level;reject(base,next);next.state.sentoDevelopment.buildings.farm=1;next.state.sentoDevelopment.jobs=[{kind:'building',id:'farm',targetLevel:level}];reject(base,next);}
+ for(const level of [0,-1,1.5,NaN,201,Infinity,Number.MAX_SAFE_INTEGER+1]){const next=clone(base);next.state.sentoDevelopment.buildings.farm=level;reject(base,next);next.state.sentoDevelopment.buildings.farm=1;next.state.sentoDevelopment.jobs=[{kind:'building',id:'farm',targetLevel:level}];reject(base,next);}
 });
 test('Sento cannot mutate the preserved personal estate or start new personal queues',()=>{
  for(const building of globalThis.SENGOKU_DATA.buildings){
@@ -138,12 +138,12 @@ try{
   const rewind=clone(finished.save);rewind.state.sentoDevelopment.buildings.farm=1;assert.equal((await write(h,retired,finished,rewind,409)).data.error.code,'SENTO_DEVELOPMENT_CHANGED');
   const fresh=new GameEngine({officers:GAME_OFFICERS,isSento:true,seed:19});fresh.applyWorldClock(finished.clock);const restarted=(await write(h,retired,finished,JSON.parse(fresh.exportSave()))).data;assert.notEqual(restarted.save.state.walking.campaignId,finished.save.state.walking.campaignId);assert.equal(restarted.save.state.sentoDevelopment.buildings.farm,1);
  });
- await scope('Lv20, Lv32 and Lv100 construction keeps charging, saving, completing and producing with uncapped public keep levels',async h=>{
+ await scope('construction charges, saves and completes up to Lv200 with matching public keep levels',async h=>{
   const {retired}=await setup(h);
-  for(const from of [20,32,100]){
+  for(const from of [20,32,100,199]){
    updateSave(h,retired,s=>{for(const id of rules.facilityIds)s.sentoDevelopment.buildings[id]=from;s.sentoDevelopment.jobs=[];s.command=3+Math.floor(from/8);for(const key of Object.keys(s.resources))s.resources[key]=GameEngine.ASSET_CAP;});
    const ready=await lease(h,retired),g=load(ready),cost=g.costs('farm'),before=clone(g.state.resources);
-   assert.equal(g.buildingMax('farm'),Infinity);assert.equal(g.buildingLevel('keep'),from);assert.equal(g.effectiveBuildings().farm,from);assert.equal(g.commandMax(),3+Math.floor(from/8));assert.equal(g.state.command,g.commandMax());
+   assert.equal(g.buildingMax('farm'),200);assert.equal(g.buildingLevel('keep'),from);assert.equal(g.effectiveBuildings().farm,from);assert.equal(g.commandMax(),3+Math.floor(from/8));assert.equal(g.state.command,g.commandMax());
    const target=(await h.api('/field?limit=100')).data.targets.find(t=>t.playerId===retired.user.id&&t.targetCastleId==='sento_gosho');assert(target);assert.equal(target.keepLevel,from);
    assert(cost&&Object.values(cost).every(Number.isFinite));assert(g.upgrade('farm').ok);for(const key of Object.keys(before))assert.equal(g.state.resources[key],before[key]-(cost[key]||0));
    const started=(await write(h,retired,ready,JSON.parse(g.exportSave()))).data;assert.equal(started.save.state.sentoDevelopment.jobs[0].targetLevel,from+1);assert.equal(started.save.state.sentoDevelopment.buildings.farm,from);
@@ -151,6 +151,20 @@ try{
    const finished=(await write(h,retired,snapshot,JSON.parse(completed.exportSave()))).data;assert.equal(finished.save.state.sentoDevelopment.buildings.farm,from+1);assert.deepEqual(finished.save.state.sentoDevelopment.jobs,[]);
    const restored=load(await lease(h,retired));assert.equal(restored.buildingLevel('farm'),from+1);assert.equal(restored.effectiveBuildings().farm,from+1);assert(restored.income().gross.rice>0);
   }
+ });
+ await scope('pre-cap residence saves and work orders migrate on read and reject over-cap uploads',async h=>{
+  const {retired}=await setup(h);
+  updateSave(h,retired,s=>{const dev=s.sentoDevelopment;dev.buildings.keep=240;dev.buildings.wall=202;dev.buildings.farm=199;s.castles.sento_gosho.wall=202;s.command=33;
+   const job={kind:'building',total:3,remaining:3,totalSeconds:180,remainingSeconds:180};
+   dev.jobs=[{...job,id:'wall',targetLevel:203},{...job,id:'farm',targetLevel:200},{...job,id:'farm',targetLevel:201}];});
+  const snapshot=await lease(h,retired),s=snapshot.save.state;
+  assert.equal(s.sentoDevelopment.buildings.keep,200);assert.equal(s.sentoDevelopment.buildings.wall,200);
+  assert.equal(s.castles.sento_gosho.wall,200);assert.equal(s.command,28);
+  assert.deepEqual(s.sentoDevelopment.jobs.map(j=>[j.id,j.targetLevel]),[['farm',200]]);
+  const above=clone(snapshot.save);above.state.sentoDevelopment.buildings.wall=201;
+  assert.equal((await write(h,retired,snapshot,above,400)).data.error.code,'INVALID_SAVE');
+  const committed=(await write(h,retired,snapshot,snapshot.save)).data;
+  assert.deepEqual(committed.save.state.sentoDevelopment,s.sentoDevelopment);
  });
  await scope('the save validator derives Sento command capacity from its keep while ordinary buildings and staff commands retain their limits',async h=>{
   const {retired,successor}=await setup(h);updateSave(h,retired,s=>{s.sentoDevelopment.buildings.keep=100;s.command=15;});

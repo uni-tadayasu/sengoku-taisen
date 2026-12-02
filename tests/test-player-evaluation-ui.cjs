@@ -82,6 +82,15 @@ await test('rank details show the current monthly food bonus and every documente
   assert(html.includes(`${evaluation.nextRank.name}で兵糧 +${evaluation.nextRank.riceBonusPercent}%`));
   assert(html.includes('維持費と余剰生産の調整を行う前'));assert(html.includes('備蓄や報酬は増えません'));assert(html.includes('昇格・降格すると加算率も変わります'));
 });
+await test('the Edo lord sees the fixed first rank, earned score and highest rice bonus together',()=>{
+  const h=harness();h.c.game.setAdminAccess(true);h.c.showEvaluation();
+  const evaluation=h.c.game.evaluation(),html=h.html();
+  assert(evaluation.score<98000);
+  assert(html.includes(h.c.num(evaluation.score)));
+  assert(html.includes('位階は正一位に固定されています。'));
+  assert(html.includes('data-rank-rice-bonus="percent">+32%'));
+  assert(!html.includes('昇格・降格すると加算率も変わります'));
+});
 await test('identity switching hides the previous campaign until the new user and save are both confirmed',async()=>{
   const h=harness({linked:true,pending:true});h.draw();assert.equal(h.c.getEvaluation(),null);await h.click('player-evaluation');assert(!h.html().includes('data-evaluation-category='));
   h.c.setSyncAccess({rolePending:false,ready:true,writable:true});const first=h.c.getEvaluation();assert(first);assert(h.html().includes('領主A'));

@@ -9,6 +9,19 @@
     <ttl>60</ttl>
     <atom:link href="https://www.kasai-solutions-inc.com/news/feed.xml" rel="self" type="application/rss+xml"/>
     <item>
+      <title>Ver.5.75.0｜城下町の施設レベルを更新、江戸城に「村正の呪い」を追加</title>
+      <link>https://www.kasai-solutions-inc.com/news/#v5-75-0</link>
+      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-75-0</guid>
+      <dc:date>2026-12-02</dc:date>
+      <description>江戸城の天守・田畑・商家など全64施設に、Lv.256の生産量と施設効果を適用します。室町殿の8施設と仙洞御所の12施設は、個別にLv.200まで強化できます。
+
+既存の城下町にも適用：江戸城は既存の施設もLv.256になります。室町殿と仙洞御所はLv.200までの育成記録を引き継ぎ、すでに上限を超えた施設はLv.200にそろえます。
+
+江戸城領主のスキル「村正の呪い」：対象の領主を選んで発動すると、自分の育成キャラクターの現在体力が半分になり、相手の総兵数の4分の1が減少します。減少する兵数は小数点以下を切り捨てます。
+
+江戸城領主の位階：江戸城領主の位階は正一位に固定されます。</description>
+    </item>
+    <item>
       <title>Ver.5.74.0｜江戸城下町で民からの納入を受け取る</title>
       <link>https://www.kasai-solutions-inc.com/news/#v5-74-0</link>
       <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-74-0</guid>
@@ -402,17 +415,6 @@
 九条家と特別武将：室町殿の上皇は在任中の家柄が九条家になります。現在の在任者にも反映し、統率・武勇・知略・政治がすべて100の特別武将「後鳥羽上皇」Uを所持します。
 
 軽い表示と最新画像への更新：紋章は静止した光沢と彫金で豪華さを表現し、画面ごとの表示寸法を保ちます。以前の画像が残らないよう配信する画像の版も更新しました。</description>
-    </item>
-    <item>
-      <title>Ver.5.57.0｜管理操作の通信不具合を修正・アカウント管理を改善</title>
-      <link>https://www.kasai-solutions-inc.com/news/#v5-57-0</link>
-      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-57-0</guid>
-      <dc:date>2026-12-01</dc:date>
-      <description>役職の任命時に通信結果を確認できなくなる不具合を修正し、BAN済みアカウントを整理する管理機能を追加しました。
-
-任命操作の安定性を改善：任命条件を確認する処理を見直しました。通信が中断した場合も、同じ操作の結果を確認して再試行できます。
-
-BAN済みアカウントの完全削除：管理者がBAN済みアカウントを個別に確認し、対象の公開IDを入力して完全削除する手順を追加しました。削除後は同じアカウントの復帰やBAN解除はできません。</description>
     </item>
   </channel>
 </rss>

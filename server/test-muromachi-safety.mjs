@@ -43,13 +43,16 @@ await scope('forged imports cannot acquire the role, its base, its extra facilit
  const {admin,lord,target}=await setup(h),outsider=(await h.api('/sync/lease',post(target,{deviceId:target.deviceId}))).data,forged=structuredClone(outsider.save);forged.state.home='muromachi_dono';forged.state.castles.muromachi_dono.owner=forged.state.clan;forged.state.isSecondaryOperator=true;
  assert.equal((await h.api('/sync',{method:'PUT',token:target.token,body:{deviceId:target.deviceId,revision:outsider.revision,save:forged},expected:403})).data.error.code,'MUROMACHI_ENTITLEMENT_REQUIRED');
  const own=(await h.api('/sync/lease',post(lord,{deviceId:lord.deviceId}))).data,invalid=structuredClone(own.save);invalid.state.muromachiDevelopment.buildings.temple=1;await h.api('/sync',{method:'PUT',token:lord.token,body:{deviceId:lord.deviceId,revision:own.revision,save:invalid},expected:400});
+ const above=structuredClone(own.save);above.state.muromachiDevelopment.buildings.farm=201;
+ assert.equal((await h.api('/sync',{method:'PUT',token:lord.token,body:{deviceId:lord.deviceId,revision:own.revision,save:above},expected:400})).data.error.code,'INVALID_SAVE');
  const stale=structuredClone(own.save);delete stale.state.muromachiDevelopment;assert.equal((await h.api('/sync',{method:'PUT',token:lord.token,body:{deviceId:lord.deviceId,revision:own.revision,save:stale},expected:409})).data.error.code,'MUROMACHI_DEVELOPMENT_REFRESH_REQUIRED');
  const changed=structuredClone(own.save);changed.state.muromachiResidence.returnHome='himeji';await h.api('/sync',{method:'PUT',token:lord.token,body:{deviceId:lord.deviceId,revision:own.revision,save:changed}});assert.equal(save(h,lord).state.muromachiResidence.returnHome,'kiyosu');await role(h,admin,lord,'dismiss');assert.equal(save(h,lord).state.home,'kiyosu');
 });
 
-await scope('Muromachi defense and public metadata preserve levels above ordinary caps without leaking its internal role',async h=>{
+await scope('legacy Muromachi defense and field metadata use the capped facility levels independently of castle level',async h=>{
  const {lord,target}=await setup(h);updateSave(h,lord,s=>{s.muromachiDevelopment.buildings.keep=256;s.muromachiDevelopment.buildings.wall=256;s.castles.muromachi_dono.level=256;s.castles.muromachi_dono.wall=256;});
- const me=await get(h,lord,'/field/me');assert.equal(me.self.keepLevel,256);assert.equal(me.self.level,256);assert.equal(me.self.battleMode,'reward');assert.equal(me.self.capturable,false);
+ const me=await get(h,lord,'/field/me');assert.equal(me.self.keepLevel,200);assert.equal(me.self.level,256);assert.equal(me.self.battleMode,'reward');assert.equal(me.self.capturable,false);
+ const privateCourt=(await get(h,lord,'/muromachi')).muromachi;assert(privateCourt.facilities.every(f=>f.maxLevel===200));assert.equal(privateCourt.facilities.find(f=>f.id==='wall').level,200);
  const publicField=await get(h,null,'/field'),publicPlayer=await get(h,target,'/players/'+lord.user.id+'/profile');for(const payload of [publicField,publicPlayer])for(const key of ['isSecondaryOperator','canAdminAll','is_secondary_operator','secondary_term'])assert(!JSON.stringify(payload).includes('"'+key+'":'));
  const visible=publicField.players.find(p=>p.playerId===lord.user.id);assert(visible.cityHonors.some(h=>h.id==='retired_emperor'));assert.equal(visible.courtOffice.kind,'retired-emperor');
 });
@@ -88,7 +91,7 @@ await scope('a cancelled march refunds commands against the developed Muromachi 
  const departure=(await h.api('/field/attack',post(lord,{requestId:crypto.randomUUID(),deviceId:lord.deviceId,expectedRevision:row(h,lord).revision,targetPlayerId:target.user.id,targetCastleId:'inuyama',troops:1000,tactic:'balanced'}))).data;
  h.sql.prepare('INSERT INTO player_bans(user_id,active,revision,banned_by,banned_at,updated_at) VALUES(?,1,1,?,?,?)').run(target.user.id,admin.user.id,h.now,h.now);
  h.now+=departure.march.remainingMs;const returned=await get(h,lord,'/marches?deviceId='+lord.deviceId),receipt=returned.history.find(m=>m.id===departure.march.id);
- assert.equal(receipt.status,'cancelled');assert.equal(returned.save.state.command,35);assert.equal(receipt.battle,null);
+ assert.equal(receipt.status,'cancelled');assert.equal(returned.save.state.command,28);assert.equal(receipt.battle,null);
 });
 
 console.log(JSON.stringify({ok:true,scopes,calls,maxBindings,productionRequests:0}));

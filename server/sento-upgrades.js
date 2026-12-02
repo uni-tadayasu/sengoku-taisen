@@ -17,13 +17,13 @@ export function assertSentoUpgradeTransition(before,after,user,fail){
   const ceiling=new Map(Object.entries(prior?.buildings||{}));
   for(const job of paid.values())ceiling.set(job.id,Math.max(ceiling.get(job.id)||0,job.targetLevel));
   for(const [id,level] of Object.entries(development.buildings)){
-   if(!ids.has(id)||!Number.isSafeInteger(level)||level<1)reject();
+   if(!ids.has(id)||!Number.isSafeInteger(level)||level<1||level>rules.limit)reject();
    if(level<(prior?.buildings[id]||1)||!active&&level>(ceiling.get(id)||1))changed();
   }
   const pending=new Set();
   for(const job of development.jobs){
    const key=job.id+':'+job.targetLevel;pending.add(key);
-   if(job.kind!=='building'||!ids.has(job.id)||!Number.isSafeInteger(job.targetLevel)||job.targetLevel<2)reject();
+   if(job.kind!=='building'||!ids.has(job.id)||!Number.isSafeInteger(job.targetLevel)||job.targetLevel<2||job.targetLevel>rules.limit)reject();
    if(!active&&!paid.has(key))changed();
   }
   // A queue may disappear only after its paid level has completed. This also

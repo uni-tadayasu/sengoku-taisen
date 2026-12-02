@@ -99,7 +99,8 @@ let checks=0;async function test(name,run){await run();checks++;console.log('PAS
   const restored=E.fromSave(c.game.exportSave(),officers,{isStaff:true,staffBase:c.game.getStaffBase()});assert.equal(restored.state.castles[f.home].troops,expected);restored.setRoleAccess({isAdmin:false,isStaff:false});assert.equal(restored.state.castles[f.home].troops,expected);c.stop();
  });
  await test('a role change in the response invalidates the in-flight journal',async()=>{
-  const f=fixture(),c=await setup(f.g);c.mutate(g=>recruitUsingLastRice(g,6000));c.state.user.isAdmin=true;const gate=c.hold(),flight=c.sync.flush();await settle();c.mutate(g=>g.assignGovernor('farm',f.farmer));gate.release();assert((await flight).ok);assert.equal(c.tracks.at(-1).current,false);assert.equal(c.game.isAdmin,true);assert(c.applied.some(row=>row.meta.reason==='upkeep-conflict'&&row.meta.backupRuntime));assert.equal(c.game.state.troops,gate.result.save.state.troops);c.stop();
+  const f=fixture();f.g.state.castles[f.g.state.home].troops=50000000;
+  const c=await setup(f.g);c.mutate(g=>recruitUsingLastRice(g,6000));c.state.user.isAdmin=true;const gate=c.hold(),flight=c.sync.flush();await settle();c.mutate(g=>g.assignGovernor('farm',f.farmer));gate.release();assert((await flight).ok);assert.equal(c.tracks.at(-1).current,false);assert.equal(c.game.isAdmin,true);assert(c.applied.some(row=>row.meta.reason==='upkeep-conflict'&&row.meta.backupRuntime));assert.equal(c.game.state.troops,gate.result.save.state.troops);c.stop();
  });
  await test('a response without server reduction cannot revive a local staff-home reduction in its backup',async()=>{
   const f=staffFixture();f.g.state.troops=0;f.g.state.castles[f.home].troops=0;

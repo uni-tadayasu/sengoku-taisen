@@ -12,7 +12,7 @@ function interval(kind,startElapsedMs=30000,endElapsedMs=630000){return{kind,sta
 test('verified secondary operator owns only its reserved base and has the fixed top court rank',()=>{
  const g=fresh(role);assert.equal(g.state.home,'muromachi_dono');assert.equal(g.isAdmin,false);assert.equal(g.isSento,false);assert.equal(g.isStaff,false);assert.equal(g.canAdminAll,true);assert.equal(g.evaluation().rankName,'正一位');assert.equal(g.evaluation().appointmentRank,true);
  assert.equal(g.canOwnCastle('edo'),false);assert.equal(g.canOwnCastle('sento_gosho'),false);assert.equal(g.canOwnCastle('muromachi_dono'),true);assert.equal(g.canReleaseCastle('muromachi_dono'),false);assert.equal(g.relocateResidence('kiyosu',{role:'lord'}).ok,false);
- assert.equal(g.buildingCatalog().length,8);assert.deepEqual(g.buildingCatalog().map(v=>v.id),D.muromachiRules.facilityIds);assert.equal(g.buildingMax('gold_mine'),0);assert.equal(g.buildingMax('keep'),Infinity);
+ assert.equal(g.buildingCatalog().length,8);assert.deepEqual(g.buildingCatalog().map(v=>v.id),D.muromachiRules.facilityIds);assert.equal(g.buildingMax('gold_mine'),0);assert.equal(g.buildingMax('keep'),200);
 });
 test('old saves acquire the new map slot without granting access or damaging existing holdings',()=>{
  const original=fresh(),raw=JSON.parse(original.exportSave());delete raw.state.castles.muromachi_dono;

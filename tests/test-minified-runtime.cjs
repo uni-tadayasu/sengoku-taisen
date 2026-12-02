@@ -92,7 +92,12 @@ for(const options of [{seed:17},{seed:51,isAdmin:true}]){
   assert(action('applyGift',[{gold:50000,rice:50000,wood:10000,stone:10000,magatama:5000},'minified-parity-gift']).already,'Repeated receipts remain idempotent');
   action('drawOfficers',[10]);
   action('assignGovernor',['market',a.state.officers.find(id=>!a.state.army.includes(id))]);
-  action('upgrade',['farm']);
+  if(roles.isAdmin){
+    for(const game of [a,b])assert.equal(game.buildingLevel('farm'),256,'Edo farms start at MAX');
+    const beforeUpgrade=plain(a.state);
+    assert.equal(action('upgrade',['farm'],false).ok,false,'Edo rejects an upgrade beyond MAX');
+    assert.deepEqual(plain(a.state),beforeUpgrade,'A rejected upgrade leaves the farm, resources and jobs intact');
+  }else action('upgrade',['farm']);
   action('research',['commerce']);
   action('recruitTroops',[100]);
   for(const delta of [1,.5,5,5,5])action('tick',[delta]);

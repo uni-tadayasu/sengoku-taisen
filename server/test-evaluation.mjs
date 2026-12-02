@@ -8,7 +8,7 @@ const checks=[];let calls=0;
 const post=(player,body,expected=200)=>({method:'POST',token:player?.token,body,expected});
 const row=(h,p)=>h.sql.prepare('SELECT * FROM player_saves WHERE user_id=?').get(p.user.id);
 const saved=(h,p)=>JSON.parse(row(h,p).save_json);
-const evaluate=state=>E.publicEvaluation(state,{officers});
+const evaluate=(state,roles={})=>E.publicEvaluation(state,{officers,...roles});
 const zero=evaluate(null);
 const ordinaryCrest={id:'castle_lord',cityName:'一般拠点',title:'城主の紋章'};
 const ordinaryMilitary={isMilitaryOfficer:false,militaryRevision:0,militaryStrengthMultiplier:1,militaryTitle:null,militaryRank:null,militaryRankName:null,militaryRankLevel:0};
@@ -34,7 +34,7 @@ async function operator(h,name='評価の運営'){const p=await h.session(name);
 function compact(value){assert.deepEqual(Object.keys(value).sort(),['maxScore','rankId','rankIndex','rankName','score','version'].sort());assert.equal(value.version,1);assert.equal(value.maxScore,100000);assert(Number.isSafeInteger(value.score));}
 async function victory(run){const original=crypto.getRandomValues;crypto.getRandomValues=function(array){return array instanceof Uint32Array&&array.length===1?array.fill(0):original.call(crypto,array);};try{return await run();}finally{crypto.getRandomValues=original;}}
 
-await scope('unsaved identities receive zero rank and cannot submit or promote a title through profile, chat or save metadata',async h=>{
+await scope('only the verified Edo castellan receives an appointed title before saving, and forged profile or chat titles are ignored',async h=>{
   const p=await h.session('未保存の評価');assert.deepEqual(p.user.evaluation,zero);assert.equal(zero.score,0);assert.equal(zero.rankName,'無位');compact(zero);
   const fake={version:1,score:100000,maxScore:100000,rankId:'shou-1',rankName:'正一位',rankIndex:16};
   const profile=(await h.api('/profile',{method:'PATCH',token:p.token,body:{name:p.user.name,evaluation:fake,isAdmin:true}})).data.user;
@@ -44,7 +44,7 @@ await scope('unsaved identities receive zero rank and cannot submit or promote a
   const q=await fixture(h,'保存済みの評価',s=>{s.evaluation=fake;s.score=100000;s.rankName='正一位';});
   assert.deepEqual(q.snapshot.user.evaluation,evaluate(q.snapshot.save.state));assert(q.snapshot.user.evaluation.score<100000);
   for(const key of ['evaluation','score','rankName'])assert.equal(key in saved(h,q).state,false);
-  await h.api('/admin/claim',post(p,{key:h.env.SENGOKU_ADMIN_KEY}));const admin=(await me(h,p)).user;assert(admin.isAdmin);assert.deepEqual(admin.evaluation,zero,'Role badges do not grant an unsaved title');
+  await h.api('/admin/claim',post(p,{key:h.env.SENGOKU_ADMIN_KEY}));const admin=(await me(h,p)).user;assert(admin.isAdmin);assert.equal(admin.evaluation.rankName,'正一位');assert.equal(admin.evaluation.score,0);assert.deepEqual(admin.evaluation,evaluate(null,{isAdmin:true}));
 });
 
 await scope('identity, sync, profile, online, friends, guild members, owners and recent logins publish one current evaluation',async h=>{
@@ -109,7 +109,7 @@ await scope('shared staff facilities and due jobs affect the title through read-
 await scope('role adoption and administrative recovery are projected without gaining arbitrary titles or changing saved formations',async h=>{
   const p=await fixture(h,'役職評価の領主',s=>{s.prestige=9000;s.castles[s.home].level=24;}),before=gameplay(h),raw=saved(h,p);
   const claimed=(await h.api('/admin/claim',post(p,{key:h.env.SENGOKU_ADMIN_KEY}))).data;const admin=E.fromSave(raw,officers,{isAdmin:true});
-  assert(claimed.user.isAdmin);assert.deepEqual(claimed.user.evaluation,evaluate(admin.state));assert.equal(gameplay(h),before);
+  assert(claimed.user.isAdmin);assert.equal(claimed.user.evaluation.rankName,'正一位');assert.equal(claimed.user.evaluation.score,evaluate(admin.state).score);assert.deepEqual(claimed.user.evaluation,evaluate(admin.state,{isAdmin:true}));assert.equal(gameplay(h),before);
   const recover=(await h.api('/admin/recover',{method:'POST',body:{key:h.env.SENGOKU_ADMIN_KEY,requestId:crypto.randomUUID(),deviceName:'評価端末'}})).data;
   assert.equal(recover.user.id,p.user.id);assert.deepEqual(recover.user.evaluation,claimed.user.evaluation);assert.equal(gameplay(h),before);
 });

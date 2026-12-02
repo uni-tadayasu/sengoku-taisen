@@ -77,6 +77,7 @@
         changed=true;
       }
     }
+    hero.hp=health(hero,role).current;
     if(changed)hero.revision=Math.min(1000000000,hero.revision+1);
     return hero;
   }
@@ -90,6 +91,13 @@
     let deployment=null;
     if(raw.deployment!==null){const d=raw.deployment;if(!isObject(d)||!['map','field'].includes(d.surface)||typeof d.castleId!=='string'||!/^[a-z][a-z0-9_]{0,63}$/.test(d.castleId)||state&&!Object.hasOwn(state.castles||{},d.castleId)||!number(d.startedElapsedMs,Number.MAX_SAFE_INTEGER)||state&&d.startedElapsedMs>elapsed(state))invalid();deployment={surface:d.surface,castleId:d.castleId,startedElapsedMs:d.startedElapsedMs};}
     const hero={version:1,name:raw.name,palette:raw.palette,face:raw.face,xp:raw.xp,bond:raw.bond,stamina:raw.stamina,revision:raw.revision,sorties:raw.sorties,training:raw.training,cared:raw.cared,patrolSeconds:raw.patrolSeconds,inventory:Object.fromEntries(ids.map(id=>[id,raw.inventory[id]])),equipment:Object.fromEntries(slots.map(slot=>[slot,raw.equipment[slot]])),deployment};
+    if(raw.hp!==undefined){
+      // A reassignment can remove an equipped exclusive weapon. Validate HP
+      // against the saved loadout before applying the incoming role's maximum.
+      const savedRole=getItem(hero.equipment.weapon).exclusiveRole||role;
+      if(!number(raw.hp,stats(hero,savedRole).vitality))invalid();
+      hero.hp=raw.hp;
+    }
     return applyRole(hero,role);
   }
   function create(options={},role='samurai'){
@@ -107,6 +115,19 @@
     for(const slot of slots){const item=getItem(hero.equipment[slot]);if(!item||item.exclusiveRole&&item.exclusiveRole!==role)continue;const scale=1+(hero.inventory[item.id]||0)*.08;for(const key of ['attack','defense','vitality','agility'])out[key]+=Math.floor(item[key]*scale);}
     for(const key of ['attack','defense','vitality','agility'])out[key]=Math.floor(out[key]*(1+hero.bond/1000));
     out.power=out.attack*4+out.defense*3+out.vitality+out.agility*2;return out;
+  }
+  function health(hero,role){
+    const max=stats(hero,role).vitality;
+    return{current:Math.min(hero?.hp??max,max),max};
+  }
+  function spendMuramasaHealth(hero,role){
+    if(role!=='tokugawa')return{ok:false,code:'EDO_LORD_REQUIRED',message:'江戸城の領主だけが村正の呪いを使えます。'};
+    if(!hero)return{ok:false,code:'HERO_REQUIRED',message:'育成キャラクターを作成してください。'};
+    const {current,max}=health(hero,role);
+    if(current<=0)return{ok:false,code:'HERO_HP_EMPTY',message:'育成キャラクターの体力が尽きています。'};
+    const hp=Math.floor(current/2);
+    hero.hp=hp;hero.revision=Math.min(1000000000,hero.revision+1);
+    return{ok:true,previousHp:current,hp,maxHp:max,hpCost:current-hp};
   }
   const canPay=(state,cost)=>Object.entries(cost).every(([key,value])=>Number.isSafeInteger(state?.resources?.[key])&&state.resources[key]>=value);
   function atHome(hero){return !hero?{ok:false,message:'まず専用キャラクターを作成してください。'}:hero.deployment?{ok:false,message:'出陣中です。帰還してから育成・装備を変更できます。'}:null;}
@@ -136,7 +157,7 @@
   function status(hero,state,roles={},castles=[]){
     const role=typeof roles==='string'?roles:roleFor(roles),info=levelInfo(hero);
     const shownItems=role==='tokugawa'&&hero&&Object.hasOwn(hero.inventory,'muramasa')?[...catalog,byId.muramasa]:catalog;
-    return{created:!!hero,hero:hero?clone(hero):null,role,roleLabel:roleLabels[role],...info,stats:stats(hero,role),maxUpgrade:MAX_UPGRADE,
+    return{created:!!hero,hero:hero?clone(hero):null,role,roleLabel:roleLabels[role],...info,stats:stats(hero,role),health:health(hero,role),maxUpgrade:MAX_UPGRADE,
       equipment:slots.map(slot=>({slot,label:slotLabels[slot],item:getItem(hero?.equipment?.[slot]),upgrade:hero?hero.inventory[hero.equipment[slot]]:0,upgradeQuote:upgradeQuote(hero,slot,state,role)})),
       shop:shownItems.map(item=>{const quote=buyQuote(hero,item.id,state,role);return{...item,owned:!!hero&&Object.hasOwn(hero.inventory,item.id),equipped:hero?.equipment[item.slot]===item.id,upgrade:hero?.inventory[item.id]??0,canBuy:quote.ok,reason:quote.message};}),training:trainingQuote(hero,state),care:careQuote(hero,state),patrol:patrolRate(hero,role),deployment:deploymentView(hero,state,castles,role)};
   }
@@ -144,6 +165,6 @@
     if(!hero)return null;const role=typeof roles==='string'?roles:roleFor(roles);let h;try{h=normalize(hero,{state,role});}catch{return null;}
     return{name:h.name,role:role==='tokugawa'?'samurai':role,...(role==='tokugawa'?{modelKind:'tokugawa'}:{}),palette:h.palette,face:h.face,level:levelInfo(h).level,equipment:{...h.equipment},upgrades:Object.fromEntries(slots.map(slot=>[slot,h.inventory[h.equipment[slot]]])),deployment:h.deployment?{surface:h.deployment.surface,castleId:h.deployment.castleId}:null};
   }
-  const api={catalog,items:catalog,slots,slotLabels,palettes,roleLabels,MAX_LEVEL,MAX_UPGRADE,MAX_XP,MAX_PATROL_SECONDS,getItem,roleFor,modelKind,cleanName,elapsed,levelInfo,applyRole,normalize,create,stats,trainingQuote,careQuote,buyQuote,upgradeQuote,patrolRate,deploymentView,status,publicSummary};
+  const api={catalog,items:catalog,slots,slotLabels,palettes,roleLabels,MAX_LEVEL,MAX_UPGRADE,MAX_XP,MAX_PATROL_SECONDS,getItem,roleFor,modelKind,cleanName,elapsed,levelInfo,applyRole,normalize,create,stats,health,spendMuramasaHealth,trainingQuote,careQuote,buyQuote,upgradeQuote,patrolRate,deploymentView,status,publicSummary};
   root.SengokuHero=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
