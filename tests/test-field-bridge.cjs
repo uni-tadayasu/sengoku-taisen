@@ -389,6 +389,70 @@ test('expansion reads bypass the writer flow and a changed account cannot finish
  const flush=deferred();h.control.onFlush=()=>flush.promise;const task=h.c.requestExpansion('/progress/claim',{method:'POST',data:{key:'d:20000:build'}});await until(()=>h.control.flushes===1);h.control.user={...h.control.user,id:'player-other'};flush.resolve({ok:true});await assert.rejects(task,e=>e.code==='STALE_IDENTITY');assert.equal(h.posts.length,0);assert.equal(expansionRecords(h).length,0);assert.equal(h.c.fieldActionPending,false);
 });
 
+function edoSetup(stored){
+  const h=setup({stored}),sync=h.c.window.SengokuCloudSync;
+  h.control.user.isAdmin=true;
+  h.c.game=SengokuEngine.fromSave(h.stored.get('save'),roster,{isAdmin:true});
+  h.c.data={assetCap:SengokuEngine.ASSET_CAP};
+  h.c.resNames={gold:'金銭',rice:'兵糧',wood:'木材',stone:'石材'};
+  sync.flushConfirmed=sync.flush;
+  vm.runInContext(['edoContributionKey','pendingEdoContribution'].map(fn).join('\n'),h.c);
+  return h;
+}
+test('Edo contributions survive a lost response and reload at capacity without issuing a new grant',async()=>{
+  const h=edoSetup(),route='/edo/contributions',cap=SengokuEngine.ASSET_CAP;
+  h.c.game.state.resources.gold=cap-9;
+  const data={campaignId:h.c.game.state.walking.campaignId,resource:'gold',amount:9};
+  h.control.onFlush=()=>{assert.equal(JSON.parse(h.stored.get('save')).state.resources.gold,cap-9);h.control.status.revision=9;return{ok:true};};
+  let response;
+  h.control.onPost=call=>{
+    const body=call.options.data;
+    const saved=JSON.parse(h.stored.get('save'));saved.state.resources.gold=cap;
+    assert.equal(body.expectedRevision,9);
+    response={ok:true,revision:10,user:h.control.user,save:saved,idempotent:false,
+      receipt:{kind:'edo_contribution',requestId:body.requestId,campaignId:data.campaignId,resource:'gold',amount:9,balance:cap,remaining:0}};
+    throw Error('response lost after commit');
+  };
+  await assert.rejects(h.c.requestField(route,{method:'POST',data}),/response lost/);
+  const first=h.c.pendingEdoContribution(h.control.user.id,data.campaignId);
+  assert.equal(first.requestId,response.receipt.requestId);
+  assert.equal(h.c.game.state.resources.gold,cap-9,'An uncertain reply cannot grant a local credit');
+  h.stored.set('save',JSON.stringify(response.save));
+  const retry=edoSetup(h.stored);
+  retry.control.status.revision=response.revision;
+  const rejected=patch=>retry.c.requestField(route,{method:'POST',data:{...data,...patch}});
+  await assert.rejects(rejected({amount:1}),/前回/);
+  await assert.rejects(rejected({campaignId:'another-campaign'}),/本拠/);
+  retry.control.user.isAdmin=false;await assert.rejects(rejected({}),/本拠/);retry.control.user.isAdmin=true;
+  assert.equal(retry.posts.length,0);
+  retry.control.onPost=call=>{
+    assert.deepEqual(call.options.data,h.posts[0].options.data);
+    assert.equal(retry.c.game.state.resources.gold,cap);
+    return {...response,idempotent:true};
+  };
+  retry.c.window.SengokuCloudSync.acceptSnapshot=async(result,{reason})=>{
+    assert.equal(reason,'edo-contribution');assert.equal(result.save.state.resources.gold,cap);
+    return{ok:true};
+  };
+  const recovered=await rejected({});
+  assert.equal(recovered.idempotent,true);
+  assert.equal(retry.posts.length,1);assert.equal(retry.control.flushes,0);assert.equal(retry.control.uuidCalls,0);
+  assert.equal(retry.c.pendingEdoContribution(retry.control.user.id,data.campaignId),null);
+});
+test('Edo refuses a grant if the writer cannot flush preceding progress or the campaign changes while flushing',async()=>{
+  const h=edoSetup(),route='/edo/contributions';
+  const data={campaignId:h.c.game.state.walking.campaignId,resource:'wood',amount:25};
+  h.c.game.state.resources.stone+=173;
+  h.control.onFlush=()=>{assert.equal(JSON.parse(h.stored.get('save')).state.resources.stone,h.c.game.state.resources.stone);return{ok:false};};
+  await assert.rejects(h.c.requestField(route,{method:'POST',data}),/同期/);
+  assert.equal(h.posts.length,0);assert.equal(h.c.pendingEdoContribution(h.control.user.id,data.campaignId),null);
+  const held=deferred();h.control.onFlush=()=>held.promise;
+  const operation=h.c.requestField(route,{method:'POST',data});await until(()=>h.control.flushes===2);
+  h.c.game.state.walking.campaignId='new-campaign';held.resolve({ok:true});
+  await assert.rejects(operation,e=>e.code==='STALE_IDENTITY');
+  assert.equal(h.posts.length,0);assert.equal(h.c.pendingEdoContribution(h.control.user.id,data.campaignId),null);
+});
+
 const releaseRecords=h=>[...h.stored.entries()].filter(([key])=>key.startsWith('sengoku-castle-release-pending-v1:'));
 const releaseBody={castleId:'nijo',confirmed:true};
 const releaseReply=(call,revision=8,idempotent=false)=>({ok:true,revision,release:{requestId:call.options.data.requestId,castleId:call.options.data.castleId,castleName:'二条城',removedBranchCount:1,idempotent}});

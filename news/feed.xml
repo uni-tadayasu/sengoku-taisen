@@ -9,6 +9,15 @@
     <ttl>60</ttl>
     <atom:link href="https://www.kasai-solutions-inc.com/news/feed.xml" rel="self" type="application/rss+xml"/>
     <item>
+      <title>Ver.5.74.0｜江戸城下町で民からの納入を受け取る</title>
+      <link>https://www.kasai-solutions-inc.com/news/#v5-74-0</link>
+      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-74-0</guid>
+      <dc:date>2026-12-02</dc:date>
+      <description>江戸城下町で金銭・兵糧・木材・石材・勾玉から一つを選び、数量を指定して備蓄に加えられます。備蓄に空きがある限り、日ごとの回数制限や待ち時間はありません。
+
+納入する資産と数量を選択：城下町から民の納入を受け取ると、指定した数量が江戸城の備蓄に加算されます。</description>
+    </item>
+    <item>
       <title>Ver.5.73.1｜Uランク徳川家康の肖像と能力値を更新</title>
       <link>https://www.kasai-solutions-inc.com/news/#v5-73-1</link>
       <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-73-1</guid>
@@ -404,19 +413,6 @@
 任命操作の安定性を改善：任命条件を確認する処理を見直しました。通信が中断した場合も、同じ操作の結果を確認して再試行できます。
 
 BAN済みアカウントの完全削除：管理者がBAN済みアカウントを個別に確認し、対象の公開IDを入力して完全削除する手順を追加しました。削除後は同じアカウントの復帰やBAN解除はできません。</description>
-    </item>
-    <item>
-      <title>Ver.5.56.0｜上皇専用の室町殿・院政能力と豪華紋章を追加</title>
-      <link>https://www.kasai-solutions-inc.com/news/#v5-56-0</link>
-      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-56-0</guid>
-      <dc:date>2026-11-30</dc:date>
-      <description>上皇の専用拠点「室町殿」を追加しました。法皇と上皇はそれぞれ定員1人となり、同時に在位できます。
-
-室町殿と八つの施設：室町殿の上皇は正一位となり、本人専用の8施設と城郭を上限なく強化できます。領主アイコンと名称の間には上皇専用の豪華紋章を表示します。
-
-上皇専用の院政：京都御所の所属者や朝廷関係者を支配下に置く能力、室町殿の生産量を10分間1.5倍にする儀式、他の武士の生産量を10分間半減する院令を追加しました。10分ごとに再発動でき、倍率は重複しません。
-
-公家による攻撃と忍者：室町殿からの公家の攻撃は通常兵の2倍の威力です。忍者による他領主の資源奪取も利用でき、指定した資源の移動はサーバーで確定します。</description>
     </item>
   </channel>
 </rss>

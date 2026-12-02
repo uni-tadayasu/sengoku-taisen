@@ -41,3 +41,8 @@ html:not(.sengoku-desktop-fit) #app.chronicle-shell #main .town-console > [role=
   #app.chronicle-shell #main .town-console-nav > [aria-selected="true"] { color: HighlightText; background: Highlight; border-color: Highlight; }
   #app.chronicle-shell #main .town-command-shortcuts > button { color: ButtonText; background: ButtonFace; border-color: ButtonText; }
 }
+
+.edo-contribution-form { display:grid; gap:.65rem; }
+.edo-contribution-form label { font-weight:600; }
+.edo-contribution-form input,.edo-contribution-form select { width:100%; min-width:0; min-height:44px; }
+.edo-contribution-form p { margin:0; }

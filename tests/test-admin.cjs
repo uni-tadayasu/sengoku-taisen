@@ -364,6 +364,40 @@ test('all Edo town facilities can advance past level 32 and preserve paid constr
   }
 });
 
+test('Edo NPC contributions grant exact quantities with no action cost or cooldown and persist on reload',()=>{
+  const g=create({isAdmin:true}),keys=['gold','rice','wood','stone','magatama'];
+  const balances=state=>({...state.resources,magatama:state.magatama});
+  const expected=balances(g.state),command=g.state.command,clock=g.state.turn;
+  for(const [index,key] of keys.entries()){
+    const amount=123+index;
+    for(let i=0;i<3;i++){
+      const before=structuredClone(g.state);
+      assert(g.edoContributionQuote(key,amount).ok);assert.deepEqual(g.state,before);
+      assert(g.receiveEdoContribution(key,amount).ok);expected[key]+=amount;
+      assert.deepEqual(balances(g.state),expected);assert.equal(g.state.command,command);assert.equal(g.state.turn,clock);
+    }
+  }
+  assert.deepEqual(balances(E.fromSave(g.exportSave(),roster,{isAdmin:true}).state),expected);
+  for(const key of keys){
+    if(key==='magatama')g.state.magatama=D.assetCap-2;else g.state.resources[key]=D.assetCap-2;
+    let before=structuredClone(g.state);assert.equal(g.receiveEdoContribution(key,3).ok,false);
+    assert.deepEqual(g.state,before);assert(g.receiveEdoContribution(key,2).ok);
+    before=structuredClone(g.state);assert.equal(g.receiveEdoContribution(key,1).ok,false);assert.deepEqual(g.state,before);
+  }
+  const clean=create({isAdmin:true});
+  for(const [key,n] of [['unknown',1],['__proto__',1],['constructor',1],['wood',0],['wood',-3],['wood',1.5],['wood','8'],['wood',NaN],['wood',Infinity],['wood',Number.MAX_SAFE_INTEGER+1]]){
+    const before=structuredClone(clean.state);
+    assert.equal(clean.edoContributionQuote(key,n).ok,false);assert.equal(clean.receiveEdoContribution(key,n).ok,false);assert.deepEqual(clean.state,before);
+  }
+  for(const roles of [{},{isStaff:true},{isDeputy:true},{isSecondaryOperator:true},{isSento:true}]){
+    const other=create(roles);
+    other.state.home='edo';const before=structuredClone(other.state);
+    assert.equal(other.receiveEdoContribution('magatama',9).ok,false);assert.deepEqual(other.state,before);
+  }
+  clean.state.home='kiyosu';const before=structuredClone(clean.state);
+  assert.equal(clean.receiveEdoContribution('wood',10).ok,false);assert.deepEqual(clean.state,before);
+});
+
 test('Edo cannot be occupied by any CPU faction, even in an ordinary campaign',()=>{
   const g=create();const owner=g.state.castles.edo.owner;
   for(const castle of D.castles)Object.assign(g.state.castles[castle.id],{troops:castle.id==='edo'?0:999999});

@@ -2033,6 +2033,24 @@
     }
     buildingCatalog(){return this.isMuromachiDomestic()?MUROMACHI_BUILDINGS:this.isSentoDomestic()?SENTO_BUILDINGS:BUILDINGS;}
     isEdoDomestic(){return this.isAdmin&&this.state.home===ADMIN_ASSETS.castleId;}
+    edoContributionQuote(resource,amount){
+      const s=this.state;
+      if(!this.isEdoDomestic()||s.castles.edo.owner!==s.clan)return {ok:false,code:'EDO_RESIDENCE_REQUIRED',message:'江戸城の城下町で受け取れます。'};
+      if(!RESOURCES.includes(resource)&&resource!=='magatama')return {ok:false,code:'INVALID_INPUT',message:'受け取る資産を選んでください。'};
+      const balance=resource==='magatama'?s.magatama:s.resources[resource],remaining=ASSET_CAP-balance;
+      const quote={resource,amount,balance,remaining};
+      if(!Number.isSafeInteger(amount)||amount<1||amount>ASSET_CAP)return {...quote,ok:false,code:'INVALID_INPUT',message:'数量は1〜1億の整数で指定してください。'};
+      if(amount>remaining)return {...quote,ok:false,code:'ASSET_LIMIT',message:'所持上限を超えます。受け取れる数量は'+remaining.toLocaleString('ja-JP')+'です。'};
+      return {...quote,ok:true};
+    }
+    receiveEdoContribution(resource,amount){
+      const quote=this.edoContributionQuote(resource,amount);if(!quote.ok)return quote;
+      this._gain({[resource]:amount});
+      const name={gold:'金銭',rice:'兵糧',wood:'木材',stone:'石材',magatama:'勾玉'}[resource];
+      const message='江戸城下の民から'+name+'を'+amount.toLocaleString('ja-JP')+'受け取りました。';
+      this.log(message,'reward');
+      return {...quote,balance:quote.balance+amount,remaining:quote.remaining-amount,message};
+    }
     buildingMax(id){
       if(this.isImperialDomestic())return id===undefined||this._domesticFacilitySet().has(id)?Infinity:0;
       return this.isEdoDomestic()?Infinity:32;
