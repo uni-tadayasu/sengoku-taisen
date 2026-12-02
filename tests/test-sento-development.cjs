@@ -44,9 +44,11 @@ test('paid wall upgrades reach the original castle and Sento independently',()=>
   assert.equal(g.state.castles.kagoshima.wall,28);assert.equal(g.state.castles.sento_gosho.wall,2);
 });
 
-test('Sento castle construction pays once and survives active role refresh and reload before completing',()=>{
+test('Sento holds its completed castle while other paid castle work survives refresh and reload',()=>{
   for(const access of [{isSento:true},roles]){
-    const g=rich(access),id='sento_gosho',before=clone(g.state.resources),command=g.state.command,cost=g.castleUpgradeCost(id),personal=clone(g.state.buildings),kagoshima=clone(g.state.castles.kagoshima);
+    const g=rich(access),id='nijo';g.state.castles[id].owner=g.state.clan;
+    assert.equal(g.castle('sento_gosho').level,200);assert.equal(g.upgradeCastle('sento_gosho').ok,false);
+    const before=clone(g.state.resources),command=g.state.command,cost=g.castleUpgradeCost(id),personal=clone(g.state.buildings),kagoshima=clone(g.state.castles.kagoshima);
     assert(g.upgradeCastle(id).ok);assert.equal(g.state.command,command-1);
     for(const key of D.resources)assert.equal(g.state.resources[key],before[key]-(cost[key]||0));
     assert.equal(g.constructionChains(),1);assert.equal(g.constructionJobs().find(job=>job.id===id).targetLevel,2);
@@ -57,16 +59,27 @@ test('Sento castle construction pays once and survives active role refresh and r
     const completedDefense=loaded.defensePower(id);loaded.state.castles[id].level=1;assert(completedDefense>loaded.defensePower(id));loaded.state.castles[id].level=2;
     assert.deepEqual(loaded.state.buildings,personal);assert.equal(loaded.state.castles.kagoshima.level,kagoshima.level);
     const finished=read(loaded,access);assert.equal(finished.castle(id).level,2);assert.equal(finished.state.stats.castleUpgrades,1);assert.equal(finished.state.jobs.length,0);
-    assert(finished.upgradeCastle(id).ok);const nextWork=clone(finished.state.jobs);finished._settleCycle(finished.state.cycle.index+1);
-    assert.equal(finished.castle(id).level,2);assert.deepEqual(finished.state.jobs,nextWork);
+    finished._settleCycle(finished.state.cycle.index+1);assert.equal(finished.castle('sento_gosho').level,200);
   }
 });
 
-test('Sento castle shares its facility slots and refuses unaffordable or unauthorized upgrades atomically',()=>{
-  const g=rich(roles);assert(g.upgradeCastle('sento_gosho').ok);assert(g.upgrade('farm').ok);assert.equal(g.constructionChains(),2);
+test('past Sento castle work is superseded while other paid construction is preserved',()=>{
+  const g=rich({isSento:true});assert(g.upgrade('farm').ok);
+  const raw=JSON.parse(g.exportSave());raw.state.castles.sento_gosho.level=127;
+  raw.state.jobs.push({kind:'castle',id:'sento_gosho',targetLevel:128,total:3,remaining:2,totalSeconds:180,remainingSeconds:110});
+  const loaded=E.fromSave(raw,officers,{isSento:true});
+  assert.equal(loaded.castle('sento_gosho').level,200);
+  assert.equal(loaded.state.jobs.length,0);
+  assert.deepEqual(loaded.state.sentoDevelopment.jobs,raw.state.sentoDevelopment.jobs);
+  assert.deepEqual(loaded.state.resources,raw.state.resources);
+  assert.deepEqual(read(loaded,{isSento:true}).state,loaded.state);
+});
+
+test('Sento holders share facility slots with other castles and refuse unaffordable or unauthorized upgrades atomically',()=>{
+  const g=rich(roles);g.state.castles.nijo.owner=g.state.clan;assert(g.upgradeCastle('nijo').ok);assert(g.upgrade('farm').ok);assert.equal(g.constructionChains(),2);
   const full=clone(g.state);assert.equal(g.upgrade('market').ok,false);assert.deepEqual(g.state,full);assert.equal(read(g).constructionChains(),2);
   for(const setup of [g=>{g.state.resources.gold=0;},g=>{g.state.command=0;}]){
-    const blocked=rich(roles);setup(blocked);const before=clone(blocked.state);assert.equal(blocked.upgradeCastle('sento_gosho').ok,false);assert.deepEqual(blocked.state,before);
+    const blocked=rich(roles);blocked.state.castles.nijo.owner=blocked.state.clan;setup(blocked);const before=clone(blocked.state);assert.equal(blocked.upgradeCastle('nijo').ok,false);assert.deepEqual(blocked.state,before);
   }
   const ordinary=rich();ordinary.state.castles.sento_gosho.owner=ordinary.state.clan;const before=clone(ordinary.state);
   assert.equal(ordinary.upgradeCastle('sento_gosho').ok,false);assert.deepEqual(ordinary.state,before);

@@ -51,8 +51,8 @@ await test('followers and unverified staff can read guides without enabling a mu
 });
 await test('ordinary, metropolitan, operator and staff guide targets use the real limits and correct operation labels',async()=>{
   const ordinary=rich(new E({seed:5}));ordinary.state.castles.nijo.owner=ordinary.state.clan;ordinary.state.castles.nijo.level=47;
-  const cases=[{game:ordinary,id:'nijo',limit:48,label:'Lv.48へ拡張する'},{game:new E({isAdmin:true,seed:6}),id:'edo',limit:64,label:'あなたの本拠は江戸城'},{game:staff(),id:'kyoto_gosho',limit:128,label:'Lv.128へ共同普請する'}];
-  for(const entry of cases){const h=harness(entry.game),before=stateJson(h.game);await h.click('level-guide',entry.id,{force:true});assert.equal(h.game.castleLevelLimit(entry.id),entry.limit);assert(h.content.innerHTML.includes(entry.label));assert(!/運営|スタッフ/.test(h.content.innerHTML),'Development guidance describes the castle without disclosing management roles');assert(h.content.innerHTML.includes('guide/#castle-upgrades'));assert(h.content.innerHTML.includes('<dt>京都御所の城郭</dt><dd>Lv.128</dd>'));assert(h.content.innerHTML.includes('<dt>江戸城の城郭</dt><dd>Lv.64</dd>'));assert(h.content.innerHTML.includes('城郭は連続予約できない'));assert(h.content.innerHTML.includes('取り消しはできません'));assert.equal(stateJson(h.game),before);}
+  const cases=[{game:ordinary,id:'nijo',limit:48,label:'Lv.48へ拡張する'},{game:new E({isAdmin:true,seed:6}),id:'edo',limit:256,label:'あなたの本拠は江戸城'},{game:staff(),id:'kyoto_gosho',limit:128,label:'Lv.128へ共同普請する'}];
+  for(const entry of cases){const h=harness(entry.game),before=stateJson(h.game);await h.click('level-guide',entry.id,{force:true});assert.equal(h.game.castleLevelLimit(entry.id),entry.limit);assert(h.content.innerHTML.includes(entry.label));assert(!/運営|スタッフ/.test(h.content.innerHTML),'Development guidance describes the castle without disclosing management roles');assert(h.content.innerHTML.includes('guide/#castle-upgrades'));assert(h.content.innerHTML.includes('<dt>京都御所の城郭</dt><dd>Lv.128</dd>'));assert(h.content.innerHTML.includes('<dt>江戸城の城郭</dt><dd>Lv.256</dd>'));assert(h.content.innerHTML.includes('城郭は連続予約できない'));assert(h.content.innerHTML.includes('取り消しはできません'));assert.equal(stateJson(h.game),before);}
   const h=harness(staff());await h.click('level-guide','kyoto_gosho',{force:true});await h.click('level-guide-castle');assert.equal(h.c.activeModal,'staff-base');await h.click('upgrade-castle','kyoto_gosho');assert.deepEqual(h.requests,[{kind:'castle',id:'kyoto_gosho'}]);assert.equal(h.writes.length,0,'shared upgrade retains its existing server command');
   const fallback=harness();await fallback.click('level-guide','osaka',{force:true});assert.equal(fallback.c.activeModalContext.id,fallback.game.state.home,'an enemy guide opens a safe own-castle development target');
 });
@@ -61,16 +61,22 @@ await test('guided castle construction closes the old action, shows the job and 
   await h.click('level-guide',id,{force:true});await h.click('level-guide-castle');assert(h.content.innerHTML.includes(`Lv.${level+1}へ拡張する`));await h.click('upgrade-castle',id);assert.equal(h.dialog.open,false);assert.equal(h.writes.length,1);assert.equal(h.game.state.jobs.filter(j=>j.kind==='castle'&&j.id===id).length,1);
   h.c.castleUpgradeModal(id);assert(h.content.innerHTML.includes('拡張中'));assert(!h.buttons().some(b=>b.dataset.action==='upgrade-castle'));for(let seconds=0;seconds<cost.seconds;seconds+=5)h.game.tick(Math.min(5,cost.seconds-seconds));h.c.refreshActiveModal();assert.equal(h.game.castle(id).level,level+1);assert(h.content.innerHTML.includes(`Lv.${level+2}へ拡張する`));assert(!h.content.innerHTML.includes('拡張中'));assert.deepEqual(h.game.state.army,army);assert.equal(h.writes.length,1,'a guide refresh is not another save or upgrade');
 });
-await test('Sento guide separates its level 200 facilities from level 128 castle growth and explains inherited defense',async()=>{
-  const g=rich(new E({isSento:true,seed:18})),id='sento_gosho',sharedBuildings=Object.fromEntries(D.buildings.map(b=>[b.id,b.core?8:3]));g._cpuTurn=()=>[];
-  assert(g.setCourtEstateProjection({version:1,campaignId:g.state.walking.campaignId,revision:1,proof:'verified-sento-guide',asOfElapsedMs:120000,accessWindows:[{fromElapsedMs:0,toElapsedMs:null}],enhancementWindows:[{fromElapsedMs:0,toElapsedMs:null}],base:{id:'kyoto_gosho',revision:1,createdElapsedMs:0,initial:{castleLevel:12,buildings:sharedBuildings},history:[],jobs:[]}}).ok);
-  const h=harness(g),before=stateJson(g),cost=g.castleUpgradeCost(id);
-  await h.click('level-guide',id,{force:true});assert(h.content.innerHTML.includes('Lv.1 / 200'));assert(h.content.innerHTML.includes('Lv.1 / 128'));assert(h.content.innerHTML.includes('仙洞御所の城郭はLv.128まで'));assert(!h.content.innerHTML.includes('城の守り・領地収入を高める'));
-  await h.click('level-guide-castle');assert.equal(h.c.activeModal,'castle-upgrade');assert(h.content.innerHTML.includes('Lv.1 / 128'));assert(h.content.innerHTML.includes('防衛に適用する城郭'));assert(h.content.innerHTML.includes('Lv.12'));assert(!h.content.innerHTML.includes('領地の基礎収入'));assert.equal(stateJson(g),before);
-  await h.click('upgrade-castle',id);assert.equal(h.writes.length,1);assert.equal(h.requests.length,0);assert.equal(g.state.jobs.find(job=>job.kind==='castle'&&job.id===id).targetLevel,2);assert.equal(g.state.sentoDevelopment.jobs.length,0);
-  h.c.castleUpgradeModal(id);assert(h.content.innerHTML.includes('拡張中'));assert(!h.buttons().some(b=>b.dataset.action==='upgrade-castle'));
-  for(let seconds=0;seconds<cost.seconds;seconds+=5)g.tick(Math.min(5,cost.seconds-seconds));h.c.refreshActiveModal();
-  assert.equal(g.castle(id).level,2);assert.equal(g.effectiveCastleLevel(id),12);assert(h.content.innerHTML.includes('Lv.2 / 128'));assert(h.content.innerHTML.includes('Lv.3へ拡張する'));assert(h.content.innerHTML.includes('Lv.12'));assert(!h.content.innerHTML.includes('拡張中'));assert.equal(h.writes.length,1);
+await test('castle guides use the fixed home level and display no payable upgrade at MAX',async()=>{
+  for(const [role,id,limit] of [[{isAdmin:true},'edo',256],[{isSento:true},'sento_gosho',200],[{isSecondaryOperator:true},'muromachi_dono',200]]){
+    const g=rich(new E({...role,seed:18})),h=harness(g),before=stateJson(g);
+    await h.click('level-guide',id,{force:true});
+    assert(h.content.innerHTML.includes(`Lv.${limit} / ${limit}`));
+    for(const label of ['仙洞御所','室町殿'])assert(h.content.innerHTML.includes(`<dt>${label}の城郭</dt><dd>Lv.200</dd>`));
+    if(id==='sento_gosho'){
+      assert(h.content.innerHTML.includes('Lv.1 / 200'),'The 12 facilities can still develop independently');
+      assert(h.content.innerHTML.includes('京都御所の強化を継承'));
+    }
+    await h.click('level-guide-castle');assert.equal(h.c.activeModal,'castle-upgrade');
+    assert(h.content.innerHTML.includes(`城郭は最高のLv.${limit}です。`));
+    const upgrade=h.buttons().find(b=>b.dataset.action==='upgrade-castle');assert(!upgrade||upgrade.disabled);
+    if(id==='sento_gosho')assert(h.content.innerHTML.includes('防衛に適用する城郭'));
+    assert.equal(stateJson(g),before);assert.equal(h.writes.length,0);assert.equal(h.requests.length,0);
+  }
 });
 await test('sync refresh preserves expanded explanation sections and updates current levels',async()=>{
   const h=harness();await h.click('level-guide',h.game.state.home,{force:true});h.details().find(d=>d.dataset.levelGuideSection==='queue').open=true;h.details().find(d=>d.dataset.levelGuideSection==='limits').open=true;

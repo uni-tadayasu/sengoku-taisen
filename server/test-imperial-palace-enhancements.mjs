@@ -26,14 +26,14 @@ try{
  await scope('verified retirement moves to Sento and applies the higher palace levels exactly once',async h=>{
   const{retired}=await setup(h),s=await snapshot(h,retired),g=engine(s),baseline=engine(s,ordinaryProjection(s.courtEstateProjection)),original=structuredClone(s.save.state),shared=g.courtEstateEffects().enhancements;
   assert.equal(s.user.isSento,true);assert.equal(s.entitlements.sentoGosho,true);assert.equal(g.state.home,'sento_gosho');assert.equal(g.state.cycle.home,'sento_gosho');assert.equal(g.isStaff,false);assert.equal(g.isSento,true);assert.equal(s.residency,null);
-  assert.equal(shared.mode,'maximum');assert.equal(shared.castleLevel,7);assert.equal(shared.buildings.dojo,4);assert.equal(g.buildingLevel('keep'),1);assert.equal(g.effectiveBuildings().keep,8);assert.equal(g.state.buildings.keep,16,'the former personal estate is retained');assert.equal(g.effectiveBuildings().farm,6);assert.equal(g.effectiveCastleLevel(g.state.home),7);
+  assert.equal(shared.mode,'maximum');assert.equal(shared.castleLevel,7);assert.equal(shared.buildings.dojo,4);assert.equal(g.buildingLevel('keep'),1);assert.equal(g.effectiveBuildings().keep,8);assert.equal(g.state.buildings.keep,16,'the former personal estate is retained');assert.equal(g.effectiveBuildings().farm,6);assert.equal(g.effectiveCastleLevel(g.state.home),200);
   const developed=engine(s);developed.state.sentoDevelopment.buildings.keep=16;assert.equal(developed.effectiveBuildings().keep,16,'stronger Sento development takes precedence over the shared palace');
   // The formula oracle supplies the expected combined levels directly. A
   // second Sento personal save would correctly cap inherited-only facilities,
   // so it cannot stand in for a verified Kyoto projection.
   const reference=engine(s,ordinaryProjection(s.courtEstateProjection)),expectedBuildings=Object.fromEntries(globalThis.SENGOKU_DATA.buildings.map(building=>[building.id,Math.max(original.sentoDevelopment.buildings[building.id]||0,shared.buildings[building.id])]));
   assert.deepEqual(g.effectiveBuildings(),expectedBuildings);assert.equal(g.buildingLevel('dojo'),0);assert.equal(g.effectiveBuildings().dojo,4);
-  reference.effectiveBuildings=()=>expectedBuildings;reference.state.castles[reference.state.home].level=7;
+  reference.effectiveBuildings=()=>expectedBuildings;reference.state.castles[reference.state.home].level=200;
   assert.equal(g.troopCapacity(),reference.troopCapacity());assert.equal(g._facilityEffect('military'),reference._facilityEffect('military'));assert.equal(g._facilityEffect('defense'),reference._facilityEffect('defense'));assert.equal(g.defensePower(g.state.home),reference.defensePower(reference.state.home));
   for(const key of ['gold','wood','stone'])assert.equal(g.income().gross[key],reference.income().gross[key]);assert.equal(g.income().rankRiceBonus.baseRice,reference.income().rankRiceBonus.baseRice);assert.deepEqual(g.maintenance().facilityUpkeep,reference.maintenance().facilityUpkeep);
   assert(g.troopCapacity()>baseline.troopCapacity());assert(g.defensePower(g.state.home)>baseline.defensePower(baseline.state.home));assert(g.income().rankRiceBonus.baseRice>baseline.income().rankRiceBonus.baseRice);assert(g.researchCost('commerce').gold<baseline.researchCost('commerce').gold);assert(g.diplomacyCost().gold<baseline.diplomacyCost().gold);

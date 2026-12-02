@@ -150,7 +150,7 @@ export function adviseEventDefense(plan,defense){
     if(!Number.isSafeInteger(defense[key])||defense[key]<0||defense[key]>1e12)invalid('現在の守備情報を確認できません。');
   }
   const d=defense,wallLimit=d.isHome?globalThis.SENGOKU_DATA.homeBuildingLimit(castleId):32;
-  if(typeof d.isHome!=='boolean'||d.defensePower<1||d.reinforcementTroops>d.defenseTroops||d.wallLevel<1||d.wallLevel>wallLimit||d.castleLevel<1||d.castleLevel>d.castleMaxLevel||d.castleMaxLevel>128||d.disciplineLevel>5||d.armyCount>3||!Number.isFinite(d.armyRankPower)||d.armyRankPower<.75||d.armyRankPower>1.5)invalid('現在の守備情報を確認できません。');
+  if(typeof d.isHome!=='boolean'||d.defensePower<1||d.reinforcementTroops>d.defenseTroops||d.wallLevel<1||d.wallLevel>wallLimit||d.castleLevel<1||d.castleLevel>d.castleMaxLevel||d.castleMaxLevel>Math.max(globalThis.SENGOKU_DATA.castleLevelLimit(castleId),d.palaceCombatEffects&&d.isHome?128:0)||d.disciplineLevel>5||d.armyCount>3||!Number.isFinite(d.armyRankPower)||d.armyRankPower<.75||d.armyRankPower>1.5)invalid('現在の守備情報を確認できません。');
   const n=value=>value.toLocaleString('ja-JP'),measures=[],add=(id,priority,title,detail)=>measures.push({id,priority,title,detail});
   add('troops',d.defenseTroops<2000||d.fieldTroops===0?1:2,d.fieldTroops===0?'本隊兵の補充を優先':'本隊を保ち、守備兵を確保',
     `城の駐屯兵は${n(d.garrisonTroops)}兵、本隊${n(d.fieldTroops)}兵のうち${n(d.homeContribution)}兵がこの城の守りに加わっています。通常の募兵で本隊を補い、別の戦への出陣前に守備戦力を確認しましょう。`);

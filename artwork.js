@@ -85,8 +85,9 @@ function icon(name='default'){return `<svg class="item-icon" viewBox="0 0 24 24"
 function sheetCell(name,index,columns,rows){
  return {url:previewUrl(name),x:(index%columns)/(columns-1)*100,y:Math.floor(index/columns)/(rows-1)*100,size:columns*100+'% '+rows*100+'%'};
 }
+const castleLevelLimit=id=>data.castleLevelLimit?.(id)??(id==='edo'?256:['muromachi_dono','sento_gosho'].includes(id)?200:id==='kyoto_gosho'?128:(data.majorCityIds||['nijo','osaka','nagoya']).includes(id)?48:32);
 function castleGrowthInfo(id,{castleLevel=1,keepLevel,home=false}={}){
- const limit=id===(data.muromachiBaseId||'muromachi_dono')?Number.MAX_SAFE_INTEGER:['kyoto_gosho','sento_gosho'].includes(id)?128:id==='edo'?64:(data.majorCityIds||['nijo','osaka','nagoya']).includes(id)?48:32;
+ const limit=castleLevelLimit(id);
  const numeric=value=>(typeof value==='number'||typeof value==='string'&&value.trim())&&Number.isFinite(Number(value))?Number(value):NaN;
  const castle=Math.max(1,Math.min(limit,Math.round(numeric(castleLevel)||1))),rawKeep=numeric(keepLevel);
  const keepLimit=data.homeBuildingLimit?.(id)??32;
@@ -103,7 +104,7 @@ function tileInfo(kind,id,variant,appearance=null){
   return{small,native,portraitShape:true,url:`assets/illustrations/officers-${rank}-${String(Math.floor(o.index/32)+1).padStart(2,'0')}.webp?v=${officerArtRevision}`,x:(cell%8)/7*100,y:Math.floor(cell/8)/3*100,name:o.name,rank};
  }
  const item=(kind==='castle'?castles:facilities).get(id);if(!item)return null;
- const limit=kind!=='castle'?32:id===(data.muromachiBaseId||'muromachi_dono')?Number.MAX_SAFE_INTEGER:['kyoto_gosho','sento_gosho'].includes(id)?128:id==='edo'?64:(data.majorCityIds||['edo','kyoto_gosho','nijo','osaka','nagoya']).includes(id)?48:32;
+ const limit=kind!=='castle'?32:castleLevelLimit(id);
  const level=Math.max(1,Math.min(limit,Math.round(Number(variant)||1))),artLevel=Math.min(32,level),cell=artLevel-1;
  const special=kind==='castle'&&castleScene(id,'day',appearance);
  if(special)return{special:true,scenery:special.scenery,small:{url:special.small,x:50,y:50,size:'cover'},native:{url:special.native,x:50,y:50,size:'cover'},url:special.src,x:50,y:50,name:special.name,level,artLevel,finalStage:level>32};

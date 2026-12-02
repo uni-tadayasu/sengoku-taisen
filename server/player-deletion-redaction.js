@@ -17,7 +17,7 @@ const ID_KEYS=[
  'regent_id','lord_id','vassal_id','sender_id','recipient_id','previous_lord_id',
  'appointed_by','resolved_by','proposed_by','created_by'
 ];
-const ARRAY_KEYS=['playerIds','userIds','memberIds','participantIds','actorIds','targetIds','players','members','participants','assignees','assignments'];
+const ARRAY_KEYS=['playerIds','userIds','memberIds','participantIds','actorIds','targetIds','recipientIds','players','members','participants','assignees','assignments'];
 const PAIRS=[];
 const pair=(id,field,type='label',unless=null)=>PAIRS.push({id,field,type,unless});
 for(const id of ['id','userId']){

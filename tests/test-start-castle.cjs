@@ -180,7 +180,7 @@ await test('an upper-emperor login refreshes the mounted title after authenticat
   bridge.setRoleAccess({isSecondaryOperator:true});
   bridge.setSyncAccess({linked:true,ready:true,writable:false,reason:'follower'});
   const extra=roster.find(officer=>!expected.state.officers.includes(officer.id)&&!officer.courtNoble&&!officer.cloisteredReward&&!officer.secondaryReward);
-  expected._grantOfficerVariant(extra.id,'D');expected.state.castles.muromachi_dono.level=80;expected.state.resources.gold=56789;
+  expected._grantOfficerVariant(extra.id,'D');expected.state.resources.gold=56789;
   assert(bridge.applyCloudSave(expected.exportSave(),{isSecondaryOperator:true,reason:'initial'}).ok);
   assert.equal(title.name.textContent,'天皇家 · 室町殿');
   assert.match(title.detail.textContent,new RegExp('家臣 '+expected.state.officers.length+'名'),'cloud replacement refreshes progress while the title stays open');
@@ -192,7 +192,7 @@ await test('an upper-emperor login refreshes the mounted title after authenticat
   b.c.SengokuTitle.enter();
   const town=b.nodes.get('main').innerHTML,header=b.nodes.get('clan-panel').innerHTML;
   assert.match(town,/<h1>室町殿<\/h1>/);
-  assert.match(town,/山城国 · 天皇家 · 上皇専用の独立拠点 · 城郭 Lv\.80/);
+  assert.match(town,/山城国 · 天皇家 · 上皇専用の独立拠点 · 城郭 Lv\.200 \/ 200/);
   assert.match(town,/data-town-scene-type>独立拠点<\/span>/);
   assert.doesNotMatch(town,/山城国 · 織田家|織田家の本拠/);
   assert.match(header,/<b>天皇家<\/b>/);assert.match(header,/<small>上皇 · 九条家 · 室町殿<\/small>/,'the public affiliation and preserved pedigree remain separate');

@@ -49,9 +49,15 @@ await scope('forged imports cannot acquire the role, its base, its extra facilit
  const changed=structuredClone(own.save);changed.state.muromachiResidence.returnHome='himeji';await h.api('/sync',{method:'PUT',token:lord.token,body:{deviceId:lord.deviceId,revision:own.revision,save:changed}});assert.equal(save(h,lord).state.muromachiResidence.returnHome,'kiyosu');await role(h,admin,lord,'dismiss');assert.equal(save(h,lord).state.home,'kiyosu');
 });
 
-await scope('legacy Muromachi defense and field metadata use the capped facility levels independently of castle level',async h=>{
- const {lord,target}=await setup(h);updateSave(h,lord,s=>{s.muromachiDevelopment.buildings.keep=256;s.muromachiDevelopment.buildings.wall=256;s.castles.muromachi_dono.level=256;s.castles.muromachi_dono.wall=256;});
- const me=await get(h,lord,'/field/me');assert.equal(me.self.keepLevel,200);assert.equal(me.self.level,256);assert.equal(me.self.battleMode,'reward');assert.equal(me.self.capturable,false);
+await scope('legacy Muromachi defense and field metadata use the current facility and fortification limits',async h=>{
+ const {lord,target}=await setup(h);
+ assert.equal((await get(h,lord,'/sync')).save.state.castles.muromachi_dono.level,200);
+ updateSave(h,lord,s=>{s.muromachiDevelopment.buildings.keep=256;s.muromachiDevelopment.buildings.wall=256;s.castles.muromachi_dono.level=256;s.castles.muromachi_dono.wall=256;});
+ const me=await get(h,lord,'/field/me');assert.equal(me.self.keepLevel,200);assert.equal(me.self.level,200);assert.equal(me.self.battleMode,'reward');assert.equal(me.self.capturable,false);
+ const normalized=(await h.api('/sync/lease',post(lord,{deviceId:lord.deviceId}))).data;
+ assert.equal(normalized.save.state.castles.muromachi_dono.level,200);
+ const excessive=structuredClone(normalized.save);excessive.state.castles.muromachi_dono.level=201;
+ await h.api('/sync',{method:'PUT',token:lord.token,body:{deviceId:lord.deviceId,revision:normalized.revision,save:excessive},expected:400});
  const privateCourt=(await get(h,lord,'/muromachi')).muromachi;assert(privateCourt.facilities.every(f=>f.maxLevel===200));assert.equal(privateCourt.facilities.find(f=>f.id==='wall').level,200);
  const publicField=await get(h,null,'/field'),publicPlayer=await get(h,target,'/players/'+lord.user.id+'/profile');for(const payload of [publicField,publicPlayer])for(const key of ['isSecondaryOperator','canAdminAll','is_secondary_operator','secondary_term'])assert(!JSON.stringify(payload).includes('"'+key+'":'));
  const visible=publicField.players.find(p=>p.playerId===lord.user.id);assert(visible.cityHonors.some(h=>h.id==='retired_emperor'));assert.equal(visible.courtOffice.kind,'retired-emperor');

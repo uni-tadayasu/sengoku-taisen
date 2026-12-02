@@ -60,7 +60,21 @@ test('all-variant gacha save roundtrip preserves lower and higher variant outcom
 
 test('castle construction pays once, runs independently of month boundary and boosts real defense/income',()=>{let g=rich(game());advance(g,50);let id=g.state.home,cost=g.castleUpgradeCost(id),before=structuredClone(g.state.resources),income=g.income(),defense=g.defensePower(id);assert(g.upgradeCastle(id).ok);assert.equal(g.state.resources.gold,before.gold-cost.gold);let paid=structuredClone(g.state);assert.equal(g.upgradeCastle(id).ok,false);assert.deepEqual(g.state,paid);advance(g,10);assert.equal(g.castle(id).level,1);assert.equal(g.state.jobs[0].remainingSeconds,50);g=E.fromSave(g.exportSave(),officers);advance(g,49);assert.equal(g.castle(id).level,1);let result=g.tick(1);assert.equal(g.castle(id).level,2);assert.equal(result.completed[0].kind,'castle');assert.equal(g.state.stats.castleUpgrades,1);assert(g.income().gold>income.gold);assert(g.income().rice>income.rice);assert(g.defensePower(id)>defense);assert(g.state.log.some(l=>l.text.includes('普請')&&l.text.includes('完成')));});
 test('castle and facility jobs share construction slots and enemy upgrades reject atomically',()=>{let g=rich(game()),id=g.state.home;assert(g.upgradeCastle(id).ok);assert(g.upgrade('farm').ok);let full=structuredClone(g.state);assert.equal(g.upgrade('market').ok,false);assert.deepEqual(g.state,full);let enemy=g.adjacentTargets()[0].id;assert.equal(g.upgradeCastle(enemy).ok,false);assert.deepEqual(g.state,full);assert(g.research('commerce').ok);assert.equal(g.state.jobs.length,3);assert.equal(E.fromSave(g.exportSave(),officers).state.jobs.length,3);});
-test('eligible personal castles reach128,64,48 or32 and retain their limit through save loading',()=>{for(const castle of D.castles.filter(c=>!['kyoto_gosho','muromachi_dono'].includes(c.id))){let g=rich(game({isAdmin:castle.id==='edo',isDeputy:castle.id==='kagoshima',isSento:castle.id==='sento_gosho'})),limit=g.castleLevelLimit(castle.id);assert.equal(limit,castle.id==='sento_gosho'?128:castle.id==='edo'?64:D.majorCityIds.includes(castle.id)?48:32);g.state.castles[castle.id].owner=g.state.clan;g.state.castles[castle.id].level=limit-1;assert(g.upgradeCastle(castle.id).ok,castle.id);advance(g,180,5);assert.equal(g.castle(castle.id).level,limit,castle.id);assert.equal(g.upgradeCastle(castle.id).ok,false);assert.equal(E.fromSave(g.exportSave(),officers,{isAdmin:g.isAdmin,isDeputy:g.isDeputy,isSento:g.isSento}).castle(castle.id).level,limit);}});
+test('personal castles retain their own limits across construction and reloads',()=>{
+ for(const castle of D.castles.filter(c=>c.id!=='kyoto_gosho')){
+  const roles={isAdmin:castle.id==='edo',isDeputy:castle.id==='kagoshima',isSento:castle.id==='sento_gosho',isSecondaryOperator:castle.id==='muromachi_dono'};
+  const g=rich(game(roles)),limit=g.castleLevelLimit(castle.id);
+  const fixed=castle.id==='edo'?256:['sento_gosho','muromachi_dono'].includes(castle.id)?200:0;
+  assert.equal(limit,fixed||(D.majorCityIds.includes(castle.id)?48:32));
+  if(!fixed){
+   g.state.castles[castle.id].owner=g.state.clan;g.state.castles[castle.id].level=limit-1;
+   assert(g.upgradeCastle(castle.id).ok,castle.id);advance(g,180,5);
+  }
+  assert.equal(g.castle(castle.id).level,limit,castle.id);
+  assert.equal(g.upgradeCastle(castle.id).ok,false);
+  assert.equal(E.fromSave(g.exportSave(),officers,roles).castle(castle.id).level,limit);
+ }
+});
 test('legacy metropolitan49-64 migration retains the complete campaign and cancels only over-cap castle jobs',()=>{
  for(const city of ['nijo','osaka','nagoya'])for(const level of [48,49,63,64]){
   const g=rich(game());g.state.castles[city].owner=g.state.clan;g.state.castles[city].level=level;

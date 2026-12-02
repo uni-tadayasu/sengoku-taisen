@@ -92,8 +92,8 @@ test('protected bases keep their action restrictions without disclosing operator
   context.player=player('legacy','kyoto_gosho');assert.equal(F.attackValidation(context).ok,false,'The reserved castle stays protected while a legacy player snapshot is migrating');
   const operator=F.normalizePlayers([player('operator','edo',{isStaff:true,isAdmin:true})])[0];assert.equal(operator.isStaff,false);assert(!F.publicRow(operator).includes('運営'));assert(F.publicRow(operator).includes('領主'));
 });
-test('Edo caps at 64, Kyoto Gosho and Sento Gosho at 128, the three capturable cities at 48, and ordinary castles at 32',()=>{
-  for(const [id,limit]of [['edo',64],['kyoto_gosho',128],['sento_gosho',128],['nijo',48],['osaka',48],['nagoya',48]]){const [p]=F.normalizePlayers([player(id,id,{level:999})]);assert.equal(p.level,limit);assert(F.publicRow(p).includes('城郭 Lv.'+limit));}
+test('Edo caps at 256, Muromachi and Sento at 200, Kyoto Gosho at 128, the three capturable cities at 48, and ordinary castles at 32',()=>{
+  for(const [id,limit]of [['edo',256],['kyoto_gosho',128],['sento_gosho',200],['muromachi_dono',200],['nijo',48],['osaka',48],['nagoya',48]]){const [p]=F.normalizePlayers([player(id,id,{level:999})]);assert.equal(p.level,limit);assert(F.publicRow(p).includes('城郭 Lv.'+limit));}
   assert.equal(F.normalizePlayers([player('a','kiyosu',{level:64})])[0].level,32);assert.equal(F.normalizePlayers([player('sunpu','sunpu',{level:999})])[0].level,32);
   assert.equal(F.normalizePlayers([player('a','kyoto_gosho',{level:999})])[0].level,128);
   const shared=F.groupBases(F.normalizePlayers([player('a','kyoto_gosho',{level:128,isStaff:true,attackable:false}),player('b','kyoto_gosho',{level:128,isStaff:true,attackable:false})]),{kyoto_gosho:{lon:135.7621,lat:35.0254}});
@@ -390,7 +390,7 @@ async function pvpUiTest(){
     await Promise.resolve();await send('attack');assert.equal(requests.length,1,'Double activation during the pending request cannot send another battle');
     assert.equal(requests[0].data.targetPlayerId,'enemy');assert.equal(requests[0].data.targetCastleId,'osaka');assert.equal(JSON.stringify(local),before);
     resolve(receipt('osaka','capture'));await pending;assert(detail().includes('城を占領'));assert(detail().includes('大坂城'));assert(detail().includes('data-field-reward-kind="loot"'));
-    await select('operator:edo');assert(!/占領不可|報酬戦/.test(detail()));assert(detail().includes('勝利すると報酬を獲得')); assert(detail().includes('城郭上限 Lv.64'));await send('confirm-attack');assert(detail().includes('江戸城へ出陣しますか'));
+    await select('operator:edo');assert(!/占領不可|報酬戦/.test(detail()));assert(detail().includes('勝利すると報酬を獲得')); assert(detail().includes('城郭上限 Lv.256'));await send('confirm-attack');assert(detail().includes('江戸城へ出陣しますか'));
     nextReply=receipt('edo','reward',false);await send('attack');assert.equal(requests.at(-1).data.targetCastleId,'edo');assert(detail().includes('合戦から撤退'));assert(detail().includes('勝利報酬はありません'));
     await select('staff:kyoto_gosho');nextReply={ok:false,error:{message:'世界の共通時間が停止中です。'}};await send('confirm-attack');await send('attack');assert.equal(messages.at(-1).error,true);assert(!detail().includes('field-battle-report'));
     nextReply={ok:true,accepted:true,marching:true,march:{id:'field-trip',kind:'field',status:'marching',sourceCastleId:'kiyosu',targetCastleId:'kyoto_gosho',distanceKm:120,durationMs:60000,departedAtMs:0,arrivesAtMs:60000}};

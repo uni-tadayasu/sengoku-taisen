@@ -79,6 +79,8 @@ export const deletionSchema=[
  {"name":"deputy_campaign_backups","columns":["user_id","term_id","original_home","save_json","active","updated_at"],"fks":[{"table":"users","from":["user_id"],"to":["id"]}]},
  {"name":"deputy_operator_state","columns":["id","user_id","term_id","revision","appointed_by","appointed_at","updated_at"],"fks":[{"table":"users","from":["appointed_by"],"to":["id"]},{"table":"users","from":["user_id"],"to":["id"]}]},
  {"name":"deputy_role_requests","columns":["actor_id","request_id","target_id","action","request_hash","commit_token","result_json","created_at"],"fks":[{"table":"users","from":["target_id"],"to":["id"]},{"table":"users","from":["actor_id"],"to":["id"]}]},
+ {"name":"edo_shitenno_members","columns":["slot","user_id","appointed_at"],"fks":[{"table":"users","from":["user_id"],"to":["id"]}]},
+ {"name":"edo_shitenno_roster","columns":["id","revision"],"fks":[]},
  {"name":"expelled_campaigns","columns":["user_id","campaign_id","expulsion_revision","created_at"],"fks":[{"table":"users","from":["user_id"],"to":["id"]}]},
  {"name":"expulsion_requests","columns":["actor_id","request_id","target_id","request_hash","commit_token","result_json","created_at"],"fks":[{"table":"users","from":["target_id"],"to":["id"]},{"table":"users","from":["actor_id"],"to":["id"]}]},
  {"name":"external_troop_accounts","columns":["user_id","activated_elapsed_ms","sealed_elapsed_ms","last_effective_elapsed_ms","revision","campaign_id","vacant_troops","trade_troops","alliance_troops"],"fks":[{"table":"users","from":["user_id"],"to":["id"]}]},

@@ -19,8 +19,8 @@ function near(actual,expected,label){assert(Math.abs(actual-expected)<1e-7,label
 test('only each full resource produces a separate equal-per-recipient amount',()=>{
  const game=full(fresh()),income=game.income();game.state.resources.rice=1000;game.state.resources.stone=2000;
  game._advanceRealtime(30);const receipt=game.takeProductionOverflow();
- assert.deepEqual(receipt.amounts,{gold:income.operatingNet.gold/2,rice:0,wood:Math.floor(income.operatingNet.wood/2),stone:0,magatama:0});
- assert.equal(receipt.remainders.wood,.5);assert.equal(game.state.resources.gold,cap);assert.equal(game.state.resources.wood,cap);
+ assert.deepEqual(receipt.amounts,{gold:Math.floor(income.operatingNet.gold/2),rice:0,wood:Math.floor(income.operatingNet.wood/2),stone:0,magatama:0});
+ for(const key of ['gold','wood'])near(receipt.remainders[key],income.operatingNet[key]/2%1,key+' fractional surplus');assert.equal(game.state.resources.gold,cap);assert.equal(game.state.resources.wood,cap);
  assert.equal(game.state.resources.rice,1000+Math.floor(income.operatingNet.rice/2));
  assert.deepEqual(game.takeProductionOverflow().amounts,zero(),'draining does not replay a receipt');
 });
@@ -32,10 +32,10 @@ test('a cap crossing fills the source gap before distributing the remainder',()=
 });
 
 test('spending below the cap suspends that asset while preserving its fractional carry',()=>{
- const game=full(fresh()),rate=game.income().operatingNet.gold;game._advanceRealtime(.1);
- const first=game.takeProductionOverflow();assert.equal(first.amounts.gold,0);near(first.remainders.gold,rate/600,'initial fractional production');
+ const game=full(fresh()),rate=game.income().operatingNet.gold,shortTick=45/rate;game._advanceRealtime(shortTick);
+ const first=game.takeProductionOverflow();assert.equal(first.amounts.gold,0);near(first.remainders.gold,.75,'initial fractional production');
  game.state.resources.gold-=100;game._advanceRealtime(1);const paused=game.takeProductionOverflow();assert.equal(paused.amounts.gold,0);near(paused.remainders.gold,first.remainders.gold,'carry while rebuilding reserve');
- const productionCarry=game.state.realtime.incomeRemainders.gold;game.state.resources.gold=cap;game._advanceRealtime(.1);const resumed=game.takeProductionOverflow();assert.equal(resumed.amounts.gold,1);near(resumed.remainders.gold,2*rate/600+productionCarry-1,'carry after resuming');
+ const productionCarry=game.state.realtime.incomeRemainders.gold;game.state.resources.gold=cap;game._advanceRealtime(shortTick);const resumed=game.takeProductionOverflow(),expected=1.5+productionCarry;assert.equal(resumed.amounts.gold,Math.floor(expected));near(resumed.remainders.gold,expected%1,'carry after resuming');
 });
 
 test('one long interval and short ticks with trusted reloads yield identical totals',()=>{
@@ -111,8 +111,8 @@ const clock=elapsedMs=>({id:'world-v1',elapsedMs,running:true,speed:1});
 const proof=game=>game.exportSnapshot().productionEvidence;
 test('automatic evidence records a real local purchase before the next cloud save',()=>{
  const game=full(fresh({productionOverflow:undefined}));assert(game.applyWorldClock(clock(0)).ok);const baseline=proof(game);
- assert(game.upgrade('farm').ok);assert(game.state.resources.gold<cap);assert(game.applyWorldClock(clock(30000)).ok);assert(game.state.resources.gold<cap);
- const evidence=proof(game);assert.equal(evidence.id,baseline.id);assert.equal(evidence.fromElapsedMs,0);assert.equal(evidence.throughElapsedMs,30000);assert.equal(evidence.clockId,'world-v1');assert.equal(evidence.campaignId,game.state.walking.campaignId);assert.equal(evidence.amounts.gold,0);assert.equal(evidence.remainders.gold,0);
+ assert(game.upgrade('farm').ok);assert(game.state.resources.gold<cap);assert(game.applyWorldClock(clock(1000)).ok);assert(game.state.resources.gold<cap);
+ const evidence=proof(game);assert.equal(evidence.id,baseline.id);assert.equal(evidence.fromElapsedMs,0);assert.equal(evidence.throughElapsedMs,1000);assert.equal(evidence.clockId,'world-v1');assert.equal(evidence.campaignId,game.state.walking.campaignId);assert.equal(evidence.amounts.gold,0);assert.equal(evidence.remainders.gold,0);
  assert.deepEqual(game.takeProductionOverflow().amounts,zero(),'automatic evidence never enables the explicit replay collector');
 });
 

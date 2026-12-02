@@ -6,13 +6,14 @@
 
   function identity(kind) {
     const social = global.SengokuSocial;
-    const context = kind === 'premium' ? social?.getModerationContext?.() : kind === 'promotion' ? social?.getPromotionContext?.() : kind === 'tax' ? (global.SengokuBridge?.getExpansionAccess?.() || social?.getExpansionContext?.()) : social?.getCourtContext?.();
+    const context = kind === 'premium' ? social?.getModerationContext?.() : kind === 'promotion' ? social?.getPromotionContext?.() : kind === 'edo' ? social?.getExpansionContext?.() : kind === 'tax' ? (global.SengokuBridge?.getExpansionAccess?.() || social?.getExpansionContext?.()) : social?.getCourtContext?.();
     const user = kind === 'premium' ? social?.getUser?.() : context?.user;
     if (!context || !user?.id || user.isBanned === true) return '';
     const operator = user.isAdmin === true || user.isDeputy === true || user.isSecondaryOperator === true;
     if (kind === 'premium' && (!operator || user.canOperate === false)) return '';
     if (kind === 'promotion' && (!operator || user.canOperate === false || context.playerId !== user.id || (context.canOperate ?? context.isAdmin) !== true || context.pending || context.banned)) return '';
     if (kind === 'court' && (String(context.playerId || user.id) !== user.id || context.pending || context.banned)) return '';
+    if (kind === 'edo' && (user.isAdmin !== true || context.playerId !== user.id || context.pending || context.banned)) return '';
     if (kind === 'tax' && (user.isSecondaryOperator !== true || context.playerId !== user.id || context.pending || context.banned)) return '';
     return JSON.stringify([user.id, user.isAdmin, user.isDeputy, user.isSecondaryOperator, user.isStaff, user.canOperate, user.isBanned,
       context.playerId, context.epoch, context.accountEpoch, context.privilegeEpoch, context.pending, context.banned, context.isCourtRegent]);
@@ -111,5 +112,6 @@
   install('premium', 'premium-admin', 'SengokuPremiumAdmin', '購入の確認画面', ['close', 'clear', 'refreshIdentity', 'dispose', 'isOpen']);
   install('promotion', 'promotion-admin', 'SengokuPromotionAdmin', '宣伝の集計画面', ['close', 'clear', 'refreshIdentity', 'dispose', 'isOpen']);
   install('court', 'court-event-room', 'SengokuCourtEvents', '朝廷のイベント制作室', ['close', 'refreshAccess', 'dispose']);
+  install('edo', 'edo-shitenno', 'SengokuEdoShitenno', '德川四天王の名簿', []);
   install('tax', 'muromachi-tax', 'SengokuMuromachiTax', '上皇の全国徴税', ['close', 'refreshAccess', 'dispose', 'isOpen'], true);
 })(typeof window !== 'undefined' ? window : globalThis);

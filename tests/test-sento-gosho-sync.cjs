@@ -11,7 +11,7 @@ const tests=[],test=(name,run)=>tests.push([name,run]);
 test('verified Sento authority and palace enhancements arrive together without replacing personal facility records',async()=>{
  const h=harness({sentoGosho:true,protectedOffice:true,courtProjection:projection});try{
   const before=copy(h.server.save.state);assert((await h.start()).ok);const game=h.c.game;
-  assert.equal(game.isSento,true);assert.equal(game.state.home,'sento_gosho');assert.equal(game.courtEstateEffects().enhancements.mode,'maximum');assert.equal(game.effectiveBuildings().wall,8);assert.equal(game.effectiveCastleLevel(game.state.home),12);assert.deepEqual(game.state.buildings,before.buildings);
+  assert.equal(game.isSento,true);assert.equal(game.state.home,'sento_gosho');assert.equal(game.courtEstateEffects().enhancements.mode,'maximum');assert.equal(game.effectiveBuildings().wall,8);assert.equal(game.effectiveCastleLevel(game.state.home),200);assert.deepEqual(game.state.buildings,before.buildings);
   assert.equal(h.applied[0].entitlements.sentoGosho,true);assert.equal(h.applied[0].sentoGoshoCampaignId,game.state.walking.campaignId);
   const economyOnly=game.getCourtEstateProjection();delete economyOnly.enhancementWindows;const ordinary=E.fromSave(game.exportSave(),game.roster,{isSento:true,courtEstateProjection:economyOnly});
   assert(game.troopCapacity()>ordinary.troopCapacity());assert(game.defensePower(game.state.home)>ordinary.defensePower(ordinary.state.home));assert(game._facilityEffect('military')>ordinary._facilityEffect('military'));

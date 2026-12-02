@@ -56,9 +56,9 @@ test('Muromachi and Sento finish their last paid stage and migrate legacy levels
  }
 });
 
-test('large Sento stages retain higher effects, command capacity and valid saves without lifting castle limits',()=>{
+test('large Sento stages retain higher effects, command capacity and valid saves within the residence castle limit',()=>{
  const g=fresh({isSento:true});g.state.sentoDevelopment.buildings.keep=100;g.state.sentoDevelopment.buildings.farm=100;g.state.command=g.commandMax();
- assert.equal(g.commandMax(),15);assert.equal(g.constructionSlots(),14);assert.equal(g.effectiveBuildings().farm,100);assert.equal(g.castleLevelLimit('sento_gosho'),128);
+ assert.equal(g.commandMax(),15);assert.equal(g.constructionSlots(),14);assert.equal(g.effectiveBuildings().farm,100);assert.equal(g.castleLevelLimit('sento_gosho'),200);
  const lower=fresh({isSento:true});lower.state.sentoDevelopment.buildings.farm=20;assert(g.income().gross.rice>lower.income().gross.rice);
  const saved=E.fromSave(g.exportSave(),[],{isSento:true});assert.equal(saved.state.command,15);assert.equal(saved.buildingLevel('keep'),100);
  assert(saved.setSentoAccess(false).ok);assert(saved.state.command<=saved.commandMax());assert.equal(saved.buildingMax('farm'),32);assert.equal(saved.state.sentoDevelopment.buildings.farm,100);
@@ -99,7 +99,7 @@ test('legacy private development and paid work survive while Sento starts and re
 test('verified Kyoto enhancements retain their higher levels and facilities outside the Sento catalogue',()=>{
  const g=fresh({isSento:true});g.state.buildings.keep=32;g.state.buildings.farm=32;g.state.buildings.dojo=32;
  g.state.sentoDevelopment.buildings.farm=11;const raw=copy(g.state.buildings);assert.equal(g.buildingLevel('farm'),11);assert.equal(g.effectiveBuildings().dojo,0);
- assert(g.setCourtEstateProjection(projection(g)).ok);assert.equal(g.effectiveBuildings().farm,30);assert.equal(g.effectiveBuildings().dojo,28);assert.equal(g.effectiveCastleLevel(g.state.home),27);
+ assert(g.setCourtEstateProjection(projection(g)).ok);assert.equal(g.effectiveBuildings().farm,30);assert.equal(g.effectiveBuildings().dojo,28);assert.equal(g.effectiveCastleLevel(g.state.home),200);assert.equal(g.courtEstateEffects().enhancements.castleLevel,27);
  assert.equal(g.buildingLevel('farm'),11);assert.equal(g.buildingLevel('dojo'),0);assert.deepEqual(g.state.buildings,raw);
  assert(g.setCourtEstateProjection(null).ok);assert.equal(g.effectiveBuildings().farm,11);assert.equal(g.effectiveBuildings().dojo,0);assert.deepEqual(g.state.buildings,raw);
 });
