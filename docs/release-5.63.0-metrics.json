@@ -1,0 +1,236 @@
+{
+  "schemaVersion": 1,
+  "version": "5.63.0",
+  "release": "5.63.0-20261202",
+  "measuredDate": "2026-12-02",
+  "baselineCommit": "a304ee2596bb086c51e7040fb2035233e78a6830",
+  "publicationStatusAtVerification": "not_deployed",
+  "initialCode": {
+    "scope": "Only initially requested CSS/JavaScript bundles; HTML, images, audio and fonts excluded. Before the first game/settings/profile action; shared-profile, notification and premium deep links intentionally load the game.",
+    "rawBeforeBytes": 4455753,
+    "rawAfterBytes": 264337,
+    "rawSavedBytes": 4191416,
+    "rawReductionPercent": 94.06751227009217,
+    "gzipBeforeBytes": 1206461,
+    "gzipAfterBytes": 83724,
+    "gzipReductionPercent": 93.06036415599013,
+    "compressionMethod": "Node.js zlib.gzipSync with default options; local compression, not a measured CDN transfer.",
+    "bundles": [
+      {
+        "file": "game-preferences.bundle.js",
+        "bytes": 8935,
+        "gzipBytes": 3106
+      },
+      {
+        "file": "game-entry.bundle.js",
+        "bytes": 75446,
+        "gzipBytes": 25468
+      },
+      {
+        "file": "game-title.bundle.css",
+        "bytes": 179956,
+        "gzipBytes": 55150
+      }
+    ]
+  },
+  "completeSessionCode": {
+    "scope": "All declared game bundles plus the additional generated title stylesheet; all retained gameplay code is counted.",
+    "rawBeforeBytes": 4455753,
+    "rawAfterBytes": 4657537,
+    "rawChangeBytes": 201784,
+    "rawIncreasePercent": 4.528617272995161,
+    "gzipBeforeBytes": 1206461,
+    "gzipAfterBytes": 1267645,
+    "gzipIncreasePercent": 5.071361610528635,
+    "bundles": [
+      {
+        "file": "game-layout.bundle.css",
+        "bytes": 1386820,
+        "gzipBytes": 278481
+      },
+      {
+        "file": "game-preferences.bundle.js",
+        "bytes": 8935,
+        "gzipBytes": 3106
+      },
+      {
+        "file": "game-entry.bundle.js",
+        "bytes": 75446,
+        "gzipBytes": 25468
+      },
+      {
+        "file": "game-core.bundle.js",
+        "bytes": 790817,
+        "gzipBytes": 253997
+      },
+      {
+        "file": "game-campaign.bundle.js",
+        "bytes": 885819,
+        "gzipBytes": 257412
+      },
+      {
+        "file": "game-interface.bundle.js",
+        "bytes": 618973,
+        "gzipBytes": 191555
+      },
+      {
+        "file": "game-community.bundle.js",
+        "bytes": 710771,
+        "gzipBytes": 202476
+      },
+      {
+        "file": "game-title.bundle.css",
+        "bytes": 179956,
+        "gzipBytes": 55150
+      }
+    ]
+  },
+  "sourceFileSet": {
+    "scope": "Baseline Git tree blobs versus current tracked and new nonignored regular files; .git and any node_modules excluded. The two release-report files are excluded on both sides to avoid self-referential totals.",
+    "baselineFiles": 3033,
+    "baselineBytes": 520021319,
+    "currentFiles": 3042,
+    "currentBytes": 468784794,
+    "savedBytes": 51236525,
+    "reductionPercent": 9.852773939831494,
+    "excludedReports": [
+      "docs/release-5.63.0-metrics.json",
+      "docs/release-5.63.0-verification.md"
+    ],
+    "baselineCommand": "git ls-tree -r -l -z a304ee2596bb086c51e7040fb2035233e78a6830",
+    "currentInventoryCommands": [
+      "git ls-files -z",
+      "git ls-files --others --exclude-standard -z"
+    ],
+    "currentSizeMethod": "Deduplicate paths, remove excluded paths, sum filesystem file sizes; no Git history/object database or ignored build dependencies."
+  },
+  "images": {
+    "manifest": "assets/raster-optimization.json",
+    "optimized": {
+      "files": 823,
+      "beforeBytes": 259189848,
+      "afterBytes": 207318574,
+      "savedBytes": 51871274,
+      "reductionPercent": 20.013
+    },
+    "allExistingWebpImages": {
+      "beforeBytes": 362514862,
+      "afterBytes": 310643588,
+      "reductionPercent": 14.309
+    },
+    "encoding": {
+      "pillow": "13.0.0",
+      "libwebp": "1.6.0",
+      "numpy": "2.3.5",
+      "qualities": [
+        78,
+        82
+      ],
+      "method": 6,
+      "minimumSavingFraction": 0.08,
+      "minimumLuminanceBlockSsim": 0.985,
+      "minimumRgbPsnrDb": 30,
+      "metricDefinition": "Mean SSIM over non-overlapping 8x8 BT.601 luminance blocks, population variance, C1=(0.01*255)^2, C2=(0.03*255)^2; RGB PSNR over all decoded pixels."
+    },
+    "preserved": [
+      "image dimensions",
+      "image count",
+      "atlas frame/grid layout",
+      "asset paths"
+    ],
+    "lossy": true,
+    "note": "Metrics are objective image-screening thresholds, not a guarantee of perceptual identity. No audio/font re-encoding."
+  },
+  "validation": {
+    "build": "npm run build: passed",
+    "buildParity": "npm run check:build: passed",
+    "assetBudget": "node tests/test-asset-budget.cjs: passed",
+    "fullSuite": {
+      "command": "node tools/run-test-suite.cjs tests --jobs 4",
+      "testFiles": 380,
+      "passed": 379,
+      "environmentBlocked": [
+        "tests/test-roaming-dom.cjs"
+      ],
+      "reason": "The local Chromium wrapper exists but /usr/lib/chromium/chromium is missing; exit 127 before browser assertions."
+    },
+    "targetedTests": [
+      "entry loader and retry",
+      "title entry and hidden-shell release",
+      "minified/source parity: 86 globals, 62 campaign checkpoints",
+      "service worker update and deferred offline assets",
+      "BGM normal speed and time-of-day continuity",
+      "staged save-before-update flow",
+      "navigation and responsive layout",
+      "public profile interactive/complete DOM readiness boundary"
+    ],
+    "cloudBrowserQa": {
+      "environment": "isolated in-memory/offline QA; no production account or multiplayer mutation",
+      "cssViewports": [
+        [
+          320,
+          640
+        ],
+        [
+          390,
+          844
+        ],
+        [
+          650,
+          800
+        ],
+        [
+          820,
+          1180
+        ],
+        [
+          1180,
+          820
+        ],
+        [
+          1366,
+          768
+        ]
+      ],
+      "surfaces": [
+        "title",
+        "facilities"
+      ],
+      "horizontalOverflow": false,
+      "headerSearchDockOverlap": false,
+      "minimumDockTargetWidthCssPx": 46.5,
+      "journeys": [
+        "title -> settings",
+        "title -> castle selection -> town",
+        "search facilities -> facilities -> farm filter -> facility detail",
+        "map",
+        "army"
+      ],
+      "javascriptErrorsObserved": 0,
+      "assetErrorsObserved": 0,
+      "largeTextQa": {
+        "cssViewport": [320, 640],
+        "preferencesSelected": ["文字：大きめ", "表示演出：控えめ", "サイバー装飾：控えめ"],
+        "armyHorizontalOverflow": false,
+        "armyPrimaryPanelOverlap": false,
+        "minimumDockTargetWidthCssPx": 46.5,
+        "titleFiveRegionOverlapCount": 0,
+        "returnToTitleShowsQaContinuationCard": true,
+        "continuationRestoresPriorArmyView": true,
+        "storageScope": "isolated QA page memory only"
+      }
+    },
+    "notBenchmarked": [
+      "physical mobile/tablet hardware",
+      "production network timing",
+      "FPS",
+      "production multiplayer interactions"
+    ]
+  },
+  "compatibility": {
+    "backendChanged": false,
+    "dataMigrationRequired": false,
+    "bgmPlayerHandedOff": true,
+    "serviceWorkerOfflinePreserved": true
+  }
+}

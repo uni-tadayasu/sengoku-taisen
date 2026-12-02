@@ -8,6 +8,7 @@ const context=vm.createContext({self:{addEventListener(){}}});
 vm.runInContext(worker+';this.parse=shellEntries;this.release=RELEASE;',context);
 assert.equal(context.release,manifest.release);
 const urls=[...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css)(?:\?[^"]*)?)"/g)].map(m=>m[1].replaceAll('&amp;','&'));
+urls.push(...[...html.matchAll(/<meta name="sengoku-game-(?:script|style)" content="([^"]+)"/g)].map(m=>m[1]));
 const actual=new Set(context.parse(html).map(url=>url.replace(/^\.\//,'')));
 for(const url of urls){
   const version=new URL(url,'https://game.example/').searchParams.get('v');

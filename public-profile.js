@@ -206,7 +206,9 @@ function dispose(){
   if(dialog?.open)dialog.close();dialog?.remove();
 }
 doc.addEventListener('click',click);doc.addEventListener('submit',search);doc.addEventListener('visibilitychange',visibility);
-if(doc.readyState==='complete')queueMicrotask(openShared);else doc.addEventListener('DOMContentLoaded',openShared,{once:true});
+// Deferred game bundles can run after DOMContentLoaded while images still
+// keep the document interactive. Only wait while its DOM is being parsed.
+if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',openShared,{once:true});else queueMicrotask(openShared);
 global.SengokuLordProfile={open,commanderCard,paintCommander,profileButton,linkedName,directory,dispose};
 })(typeof window!=='undefined'?window:globalThis);
 

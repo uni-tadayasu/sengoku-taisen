@@ -84,6 +84,8 @@
   let music=null,voiceAudioActive=false,musicStarted=false,musicStarting=false,musicWaitingForGesture=false,musicFailure=false,musicRequest=0,musicRequestedId='',musicGestureAvailable=true,musicVolumeRetryPending=false,soundEffects=null;
   let settings={sound:true,volume:10,tips:true,townFacilitiesExpanded:false,townLegendExpanded:false,musicMode:'auto',track:''};
   try{settings={...settings,...JSON.parse(localStorage.getItem(settingsKey)||'{}')};}catch(_){}
+  // A title mute must survive handoff even when this browser blocks storage.
+  Object.assign(settings,window.SengokuEntry?.getAudioPreference?.()||{});
   const storedVolume=settings.volume;
   settings.volume=(typeof storedVolume==='number'||typeof storedVolume==='string'&&storedVolume.trim()!=='')&&Number.isFinite(Number(storedVolume))?Math.round(Math.max(0,Math.min(100,Number(storedVolume)))):10;
   if(settings.musicMode!=='manual'||!(window.SENGOKU_MUSIC_TRACKS||[]).some(track=>track.id===settings.track))settings.musicMode='auto';
@@ -2535,7 +2537,7 @@
     if(music)Promise.resolve(music.setBroadcast?.(next,serverNow)).then(refreshMusicPlayback).catch(musicPlaybackFailed);
   }
   function ensureAudio(){
-    if(!music){music=new SengokuMusic({volume:settings.volume,scene:musicScene(),onTrackChange:refreshMusicPlayback,onStateChange:refreshMusicPlayback,onPlaybackError:musicPlaybackFailed,onPlaybackBlocked:musicPlaybackBlocked});music.setVoiceActive?.(voiceAudioActive);if(musicBroadcastState)void music.setBroadcast?.(musicBroadcastState,new Date(Date.parse(musicBroadcastNow)+Math.max(0,Date.now()-musicBroadcastReceivedAt)).toISOString());}
+    if(!music){const callbacks={onTrackChange:refreshMusicPlayback,onStateChange:refreshMusicPlayback,onPlaybackError:musicPlaybackFailed,onPlaybackBlocked:musicPlaybackBlocked};music=window.SengokuEntry?.takeMusic?.(callbacks)||new SengokuMusic({volume:settings.volume,scene:musicScene(),...callbacks});music.setVolume(settings.volume);music.setVoiceActive?.(voiceAudioActive);if(musicBroadcastState)void music.setBroadcast?.(musicBroadcastState,new Date(Date.parse(musicBroadcastNow)+Math.max(0,Date.now()-musicBroadcastReceivedAt)).toISOString());}
     music.setAuto(settings.musicMode!=='manual');music.setScene(musicScene());return music;
   }
   function sceneTrack(){const tracks=window.SENGOKU_MUSIC_TRACKS||[];if(settings.musicMode==='manual'&&tracks.some(t=>t.id===settings.track))return settings.track;return SengokuMusic.automaticTrackId(musicScene());}

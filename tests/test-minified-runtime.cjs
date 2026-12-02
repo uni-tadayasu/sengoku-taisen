@@ -30,7 +30,7 @@ function load(minified){
   // Load other classic bundles around the engine too, so shared minifier
   // helpers and public APIs are exercised after subsequent scripts execute.
   // The interface bundle starts the actual app and is covered in browser QA.
-  for(const name of ['game-preferences.bundle.js','game-core.bundle.js','game-campaign.bundle.js','game-community.bundle.js']){
+  for(const name of ['game-preferences.bundle.js','game-entry.bundle.js','game-core.bundle.js','game-campaign.bundle.js','game-community.bundle.js']){
     const code=minified?fs.readFileSync(path.join(root,name),'utf8'):groups[name].map(file=>fs.readFileSync(path.join(root,file),'utf8')).join('\n;\n');
     vm.runInContext(code,scope,{filename:name,timeout:10000});
   }

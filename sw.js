@@ -1,5 +1,5 @@
 /* 本体は先に保存。大きな絵巻は、実際に開いたものから保存します。 */
-const RELEASE='5.62.1-20261201';
+const RELEASE='5.63.0-20261202';
 const CACHE='sengoku-taisen-v'+RELEASE;
 const scopeURL=()=>self.registration?.scope||self.location.origin+'/';
 const currentMatch=(request,name=CACHE)=>caches.open(name).then(cache=>cache.match(request));
@@ -51,11 +51,11 @@ function compactAlternatives(relative){
 // before adopting it, even if a CDN serves the previous HTML during a rollout.
 function shellEntries(html){
   const entries=new Set();
-  for(const [tag] of html.matchAll(/<(?:script|link)\b[^>]*>/gi)){
+  for(const [tag] of html.matchAll(/<(?:script|link|meta)\b[^>]*>/gi)){
     const attr=name=>new RegExp('\\s'+name+'=["\']([^"\']+)["\']','i').exec(tag)?.[1]?.replaceAll('&amp;','&');
-    const script=/^<script\b/i.test(tag),rel=attr('rel');
-    if(!script&&rel!=='stylesheet'&&rel!=='manifest')continue;
-    const path=script?attr('src'):attr('href');
+    const script=/^<script\b/i.test(tag),rel=attr('rel'),deferred=/^<meta\b/i.test(tag)&&/^sengoku-game-(?:script|style)$/.test(attr('name')||'');
+    if(!script&&!deferred&&rel!=='stylesheet'&&rel!=='manifest')continue;
+    const path=deferred?attr('content'):script?attr('src'):attr('href');
     if(!path)continue;
     // Only the app's same-scope, root code and manifest are installable assets.
     if(!/^(?:\.\/)?[a-z0-9][a-z0-9.-]*\.(?:js|css|webmanifest)\?v=[a-z0-9._-]+(?:&portrait=[a-z0-9._-]+)?$/i.test(path))throw Error('Invalid offline entry');

@@ -7,7 +7,7 @@ const path = require('node:path');
 const {gzipSync} = require('node:zlib');
 const root = path.resolve(__dirname, '..');
 const groups = require('../tools/game-entry.json');
-const rows = Object.keys(groups).map(file => {
+const rows = [...Object.keys(groups), 'game-title.bundle.css'].map(file => {
   const bytes = fs.readFileSync(path.join(root,file));
   return {file,bytes:bytes.length,gzipBytes:gzipSync(bytes).length};
 });
@@ -312,9 +312,22 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // +4,035 / +575 bytes (0.091% / 0.048%). Only the CSS bundle changes;
 // there are no new images, dependencies, JavaScript bytes or polling loops.
 // Keep 247 raw bytes of headroom and the unchanged gzip ceiling (39 bytes).
-const rawBudget=4456000,gzipBudget=1206500;
-assert(totalBytes <= rawBudget, `Initial bundles exceed the ${rawBudget} byte budget: ${totalBytes}`);
-assert(totalGzipBytes <= gzipBudget, `Initial bundles exceed the ${gzipBudget} gzip byte budget: ${totalGzipBytes}`);
+// v5.63 separates the title from the campaign. Report both phases: the
+// initial code budget must shrink, while all complete-game code and the
+// generated title subset remain honestly counted in the full-session budget.
+const rawBudget=4700000,gzipBudget=1280000;
+assert(totalBytes <= rawBudget, `Complete-session bundles exceed ${rawBudget} bytes: ${totalBytes}`);
+assert(totalGzipBytes <= gzipBudget, `Complete-session bundles exceed ${gzipBudget} gzip bytes: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
-for (const file of Object.keys(groups)) assert(html.includes(file+'?v='), 'Budget must cover the shipped entry: '+file);
-console.log(JSON.stringify({entryBundles:rows,totalBytes,totalGzipBytes,rawBudget,gzipBudget}));
+for (const file of Object.keys(groups)) assert(html.includes(file+'?v='), 'Budget must cover the declared game code: '+file);
+const initialURLs = new Set([...html.matchAll(/<(?:script|link)\b[^>]*(?:src|href)="([^"?]+)\?[^" ]+"/g)].map(match=>match[1]));
+const initialRows = rows.filter(row=>initialURLs.has(row.file));
+assert.deepEqual(initialRows.map(row=>row.file).sort(), ['game-entry.bundle.js','game-preferences.bundle.js','game-title.bundle.css']);
+const initialBytes = initialRows.reduce((sum,row)=>sum+row.bytes,0);
+const initialGzipBytes = initialRows.reduce((sum,row)=>sum+row.gzipBytes,0);
+const previous = {version:'5.62.1',bytes:4455753,gzipBytes:1206461};
+assert(initialBytes <= 300000 && initialBytes <= previous.bytes*.1, `Title bundles exceed the 90% reduction budget: ${initialBytes}`);
+assert(initialGzipBytes <= 100000 && initialGzipBytes <= previous.gzipBytes*.1, `Title bundles exceed the compressed reduction budget: ${initialGzipBytes}`);
+console.log(JSON.stringify({initialBundles:initialRows,initialBytes,initialGzipBytes,
+ initialRawReductionPercent:(1-initialBytes/previous.bytes)*100,initialGzipReductionPercent:(1-initialGzipBytes/previous.gzipBytes)*100,
+ baseline:previous,completeSessionBundles:rows,totalBytes,totalGzipBytes,rawBudget,gzipBudget}));

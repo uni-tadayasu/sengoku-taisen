@@ -53,6 +53,7 @@ const vm=require('node:vm');
     assert.deepEqual([...stored.keys()].filter(key=>key.startsWith(scope+'assets/')).sort(),installedArt.map(stem=>scope+'assets/responsive/'+stem+'.webp').sort(),'Install compact entry illustrations and the fifteen compact time-of-day panoramas');
     const home=await (await emit('fetch',request('./','navigate'))).text();
     const scripts=[...home.matchAll(/(?:src|href)="([^"]+\.(?:js|css)(?:\?[^"]*)?)"/g)].map(m=>m[1].replaceAll('&amp;','&'));
+    scripts.push(...[...home.matchAll(/<meta name="sengoku-game-(?:script|style)" content="([^"]+)"/g)].map(m=>m[1]));
     for(const file of scripts)assert((await (await emit('fetch',request(file))).arrayBuffer()).byteLength>100);
     assert.equal(requests.length,installRequests,'Warm navigation and every entry asset were served without network');
     const map=/<meta name="sengoku-geography" content="([^"]+)"/.exec(home)?.[1];

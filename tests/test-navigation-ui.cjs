@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { createNavigationUI, normalizeQuery, filterEntries, highlightMatch } = require('../navigation-ui.js');
+const { createNetworkUI } = require('../network-ui.js');
 const { documentFixture } = require('./test-events-ui.cjs');
 const tests = [], test = (name, run) => tests.push([name, run]);
 const views = [['town', '城下町'], ['facilities', '城下普請帳'], ['map', '天下地図'], ['field', '共通フィールド'], ['roaming', '野良兵戦'], ['covert', '派遣部隊'], ['court', '京都御所'], ['officers', '武将名鑑'], ['crests', '家紋帳'], ['army', '軍団編成'], ['research', '技術研究'], ['council', '軍議']];
@@ -60,6 +61,35 @@ function delayedNavigation(s) {
   assert.equal(s.main.getAttribute('data-view'), 'army'); assert.equal(s.scrolls.length, 0); assert.equal(s.frames.size, 0, 'Loading must not trigger a polling frame');
   return () => { loading.close(); s.doc.body.classList.remove('is-loading'); s.api.refresh(); s.drain(); };
 }
+
+test('compact dock labels retain full accessible names and follow customized destinations', () => {
+  const s = fixture({ touch: true });
+  for (const [key, short, full] of [['view:town','城下','城下町'],['view:map','地図','天下地図'],['view:field','共通','共通フィールド'],['view:army','軍団','軍団編成']]) {
+    const node = s.get('[data-navigation-quick="' + key + '"]');
+    assert.equal(node.querySelector('span').textContent, short); assert.equal(node.getAttribute('aria-label'), full);
+  }
+  assert(s.api.setDockSlot(0, 'view:facilities'));
+  const facility = s.get('[data-navigation-quick="view:facilities"]');
+  assert.equal(facility.querySelector('span').textContent, '施設'); assert.equal(facility.getAttribute('aria-label'), '城下普請帳');
+  facility.click(); s.drain(); assert.deepEqual(s.calls, ['view:facilities']);
+});
+
+test('command strip reuses search, restores its launcher, records routes once and ignores unchanged refreshes', () => {
+  const s = fixture({ touch: true }), root = s.doc.createElement('nav'); root.className = 'network-wayfinder';
+  root.innerHTML = '<strong data-network-location></strong><button data-network-search aria-expanded="false" disabled>機能を探す</button><button class="network-route" data-view="army">編成</button><button class="network-route" data-action="command-activity">予定</button>';
+  s.app.append(root); s.doc.body.setAttribute('data-main-view', 'town'); s.win.SengokuNavigation = s.api;
+  const bar = createNetworkUI(s.win), search = root.querySelector('[data-network-search]'), route = root.querySelector('[data-view="army"]');
+  assert.equal(search.disabled, false); assert.equal(root.querySelector('[data-network-location]').textContent, '城下町');
+  search.focus(); root.dispatch('click', search); assert(s.api.isOpen()); assert.equal(search.getAttribute('aria-expanded'), 'true'); assert.deepEqual(s.calls, []);
+  s.api.close(); bar.refresh(); assert.equal(s.doc.activeElement, search); assert.equal(search.getAttribute('aria-expanded'), 'false');
+  const event = root.dispatch('click', route); s.drain(); assert(event.stopped); assert.deepEqual(s.calls, ['view:army']); assert.deepEqual(s.api.getPreferences().recent, ['view:army']);
+  s.doc.body.setAttribute('data-main-view', 'army'); bar.refresh(); assert.equal(root.querySelector('[data-network-location]').textContent, '軍団編成'); assert.equal(route.getAttribute('aria-current'), 'page');
+  let reads = 0; const original = s.api.getEntries; s.api.getEntries = () => { reads++; return original(); };
+  bar.refresh(); bar.refresh(); assert.equal(reads, 0, 'Unchanged state must not reread or redraw navigation');
+  s.doc.body.classList.add('is-loading'); root.dispatch('click', route); assert.deepEqual(s.calls, ['view:army']);
+  s.doc.body.setAttribute('data-main-view', 'start'); bar.refresh(); assert(root.hidden);
+  bar.destroy(); root.dispatch('click', search); assert.equal(s.api.isOpen(), false);
+});
 
 test('enhancement preserves all original destinations and never executes a game command while opening', () => {
   const s = fixture(), originals = [...s.nav.children, ...s.bottom.children.filter(node => node.tagName === 'BUTTON')];

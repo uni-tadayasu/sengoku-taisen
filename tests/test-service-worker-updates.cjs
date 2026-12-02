@@ -100,6 +100,17 @@ test('a cold install keeps at most four asset fetches in flight and commits HTML
   for (const request of h.requests) assert.equal(request.settings.credentials, 'omit');
   for (const request of h.requests.slice(1)) assert.equal(request.settings.cache, undefined, 'Mutable assets retain normal HTTP caching');
 });
+test('deferred game assets remain required for a complete offline installation', async () => {
+  const h = fixture({html:'<link rel="manifest" href="manifest.webmanifest?v=' + release + '">' +
+    '<link rel="stylesheet" href="title.css?v=111111111111"><script src="entry.js?v=222222222222"></script>' +
+    '<meta name="sengoku-game-style" content="layout.css?v=333333333333">' +
+    '<meta name="sengoku-game-script" content="engine.js?v=444444444444">'});
+  await h.install();
+  assert(h.urls.some(url => url.includes('layout.css?v=333333333333')));
+  assert(h.urls.some(url => url.includes('engine.js?v=444444444444')));
+  assert.equal(h.writes.at(-1).url, h.indexURL);
+  assert.throws(() => fixture({html:h.html.replace('engine.js?v=444444444444', 'https://other.test/engine.js?v=444444444444')}));
+});
 test('an update copies exact content-hashed JS/CSS while mutable and release-tagged assets still fetch', async () => {
   const h = fixture();
   for (const url of [h.indexURL, ...h.urls]) h.seed(previousName, url);

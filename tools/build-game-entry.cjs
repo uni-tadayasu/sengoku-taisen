@@ -11,11 +11,13 @@ const {packGameCatalog} = require('./pack-game-catalogs.cjs');
 const {gzipSync} = require('node:zlib');
 const {compactCss} = require('./compact-css.cjs');
 const {indexCssSelectors} = require('./index-css-selectors.cjs');
+const {extractTitleCss} = require('./extract-title-css.cjs');
 const groups = require('./game-entry.json');
 const root = path.join(__dirname, '..');
 const check = process.argv.includes('--check');
 const mismatches = [];
 const stats = [];
+let titleCss = '';
 function writeIfChanged(name, data) {
   const filename = path.join(root, name);
   if (fs.existsSync(filename) && fs.readFileSync(filename, 'utf8') === data) return;
@@ -56,7 +58,12 @@ for (const [name, sources] of Object.entries(groups)) {
   stats.push({file:name, sourceBytes:Buffer.byteLength(source), bytes:Buffer.byteLength(data), gzipBytes:gzipSync(data).length});
   writeIfChanged(name, data);
   setRevision(name, data);
+  if (name === 'game-layout.bundle.css') titleCss = extractTitleCss(code, html);
 }
+const titleData = '/* Generated title cascade; the complete game stylesheet loads on demand. */\n' + titleCss;
+writeIfChanged('game-title.bundle.css', titleData);
+setRevision('game-title.bundle.css', titleData);
+stats.push({file:'game-title.bundle.css', bytes:Buffer.byteLength(titleData), gzipBytes:gzipSync(titleData).length, phase:'title'});
 setRevision('map-data.js', fs.readFileSync(path.join(root, 'map-data.js')));
 for (const name of require('./game-lazy.json')) setRevision(name, fs.readFileSync(path.join(root, name)));
 writeIfChanged('index.html', html);
