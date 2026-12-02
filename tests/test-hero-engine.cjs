@@ -55,7 +55,7 @@ test('old characters choose a model from verified court status without rewriting
    [{isSecondaryOperator:true},{courtMember:true},'joko'],[{isSento:true},{courtMember:true},'hoo']
  ]){
    assert.equal(H.roleFor(role,identity),expected);
-   assert.equal(H.modelKind(expected),expected==='samurai'?'samurai':'court');
+   assert.equal(H.modelKind(expected),{samurai:'samurai',court:'court',joko:'retired-emperor',hoo:'court'}[expected]);
  }
  const staff=E.fromSave(ordinarySave,[],{isStaff:true});
  assert.equal(staff.getHeroStatus().role,'court');

@@ -63,12 +63,16 @@ const vm=require('node:vm');
     assert(moderation&&!requests.some(p=>p.includes('/moderation.js')),'Management code is not downloaded during ordinary entry or installation');
     const onlineModeration=await (await emit('fetch',request(moderation))).text();assert(onlineModeration.includes('createController'));
     const guide=await (await emit('fetch',request('guide/','navigate'))).text();
-    const model='assets/heroes/models/samurai.glb';
+    const models=['assets/heroes/models/samurai.glb','assets/heroes/models/retired-emperor.glb'];
     assert(!requests.some(url=>url.endsWith('.glb')),'3D models are fetched only when opened');
-    const onlineModel=Buffer.from(await (await emit('fetch',request(model))).arrayBuffer());
-    assert.equal(onlineModel.toString('ascii',0,4),'glTF');
+    const modelBytes=new Map();
+    for(const model of models){
+      const bytes=Buffer.from(await (await emit('fetch',request(model))).arrayBuffer());
+      assert.equal(bytes.toString('ascii',0,4),'glTF',model);
+      modelBytes.set(model,bytes);
+    }
     connected=false;
-    assert.deepEqual(Buffer.from(await (await emit('fetch',request(model))).arrayBuffer()),onlineModel);
+    for(const [model,bytes] of modelBytes)assert.deepEqual(Buffer.from(await (await emit('fetch',request(model))).arrayBuffer()),bytes,model);
     assert.equal((await emit('fetch',request('assets/heroes/models/court.glb'))).type,'error');
     assert.equal(await (await emit('fetch',request(map))).text(),onlineMap);
     assert.equal(await (await emit('fetch',request(moderation))).text(),onlineModeration);
@@ -96,7 +100,7 @@ const vm=require('node:vm');
     assert.equal(await emit('fetch',request('api/v1/me')),undefined);
     assert.equal(await emit('fetch',request('assets/example.webp','cors',{headers:new Headers({Authorization:'Bearer local-test'})})),undefined);
     assert(![...records.keys()].some(key=>/notice=|api\/|token=/.test(key)));
-    assert.equal(requests.length,installRequests+4);
+    assert.equal(requests.length,installRequests+3+models.length);
     console.log(JSON.stringify({installRequests,installBytes,warmNavigationNetworkRequests:0,offlineEntryAssets:scripts.length,offlineMap:true,offlineModeration:true,offlineGuide:true,offlineArtworkFallback:true}));
   }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1;});
