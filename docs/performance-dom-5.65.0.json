@@ -1,0 +1,36 @@
+{
+  "version": "5.65.0",
+  "baselineVersion": "5.64.1",
+  "baselineCommit": "8c4b0157dcf391e9f16d4050e05dbdf5cea27a65",
+  "measurementKind": "Deterministic DOM selector traversals and source attribute enumeration counts; not browser timing, device FPS, network latency or a percentage reduction in the entire site's response time",
+  "reproduction": [
+    "node tools/audit-live-dom-work.cjs <baseline source directory>",
+    "node tools/audit-live-dom-work.cjs",
+    "node tests/test-public-identity-dom.cjs"
+  ],
+  "scenario": {
+    "initialRows": 64,
+    "insertedRows": 64,
+    "controlSelectorKinds": 15,
+    "publicIdentitySelectorKinds": 4,
+    "metadataResponseBatches": 30,
+    "stableDOMRows": 128,
+    "stableDOMElementsPerRow": 5
+  },
+  "results": {
+    "initialControlDocumentScans": {"before": 15, "after": 1, "reductionPercent": 93.33},
+    "insertedTreeScans": {"before": 15, "after": 1, "reductionPercent": 93.33},
+    "thirtyMetadataResponsesDocumentScans": {"before": 120, "after": 0, "reductionPercent": 100},
+    "stableDOMSourceAttributeReads": {"before": 1280, "after": 640, "reductionPercent": 50},
+    "stableDOMAddedNodes": {"before": 0, "after": 0},
+    "stableDOMRemovedNodes": {"before": 0, "after": 0},
+    "stableDOMTextUpdates": {"before": 128, "after": 128}
+  },
+  "verifiedBehavior": [
+    "Every indexed control and identity slot matches the current connected DOM, including same-task and nested insertions, moves, removals and selector-changing attributes.",
+    "Avatar versions and public honors retain their out-of-order response protection.",
+    "Retired-emperor affiliation remains 天皇家; appointments, dismissals and explicit photo/honor removals update mounted and newly inserted nameplates.",
+    "Explicit detached avatar and honor roots still refresh within the requested subtree.",
+    "Stable DOM updates retain existing inputs, focused drafts, selections, artwork, native controls, source styles and scroll positions."
+  ]
+}

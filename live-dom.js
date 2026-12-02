@@ -7,7 +7,8 @@
   '[data-magatama-balance]','[data-cost-resource]','[data-branch-commands]',
   '[data-army-health-stat]','[data-army-health-stat-bar]','[data-job-clock]','[data-job-progress]',
   '[data-officer-health]','[data-durability-live]',
-  '[data-rank-rice-bonus]','[data-economy-panel]'
+  '[data-rank-rice-bonus]','[data-economy-panel]',
+  '[data-player-avatar]','[data-city-honors-player]','[data-affiliation-player]','[data-court-player]'
  ];
  const dependencies=selector=>new Set([
   ...Array.from(selector.matchAll(/\[([\w-]+)/g),match=>match[1]),
@@ -15,6 +16,8 @@
  ]);
  function create(document,Observer=global.MutationObserver){
   const cache=new Map(),supported=new Map(selectors.map(selector=>[selector,dependencies(selector)]));
+  const combined=selectors.join(','),simple=new Map(),complex=[];
+  for(const selector of selectors){const match=selector.match(/^\[([\w-]+)\]$/);if(match)simple.set(match[1],selector);else complex.push(selector);}
   const affectedBy=new Map();
   for(const [selector,names]of supported)for(const name of names){
    if(!affectedBy.has(name))affectedBy.set(name,[]);
@@ -23,6 +26,18 @@
   let disposed=false;
   const belongs=node=>node?.isConnected!==false&&(document.body?.contains?.(node)??true);
   const matches=(node,selector)=>node?.nodeType===1&&node.matches?.(selector);
+  function indexNode(node){
+   if(node?.nodeType!==1)return;
+   // Route the attributes already on this control to their one owning index.
+   // Each inserted tree is queried once, not once for every meter/button kind.
+   for(const attribute of node.attributes||[]){const selector=simple.get(attribute.name);if(selector)cache.get(selector).add(node);}
+   for(const selector of complex)if(matches(node,selector))cache.get(selector).add(node);
+  }
+  function initialize(){
+   if(cache.size)return;
+   for(const selector of selectors)cache.set(selector,new Set());
+   for(const node of document.querySelectorAll(combined))indexNode(node);
+  }
   function apply(records){
    if(disposed||!cache.size||!records?.length)return;
    const added=new Set(),attributes=new Map();let removed=false;
@@ -52,10 +67,10 @@
     if(!nested)roots.push(node);
    }
    if(!roots.length&&!removed&&!attributes.size)return;
+   for(const root of roots){indexNode(root);for(const node of root.querySelectorAll?.(combined)||[])indexNode(node);}
    for(const [selector,nodes]of cache){
-    if(!roots.length&&!removed&&!attributes.has(selector))continue;
+    if(!removed&&!attributes.has(selector))continue;
     if(removed)for(const node of nodes)if(!belongs(node))nodes.delete(node);
-    for(const root of roots){if(matches(root,selector))nodes.add(root);for(const node of root.querySelectorAll?.(selector)||[])nodes.add(node);}
     for(const node of attributes.get(selector)||[]){
      if(belongs(node)&&matches(node,selector))nodes.add(node);else nodes.delete(node);
     }
@@ -69,7 +84,7 @@
     // A render and its control refresh can run in the same JS task, before
     // MutationObserver callbacks. Consume those records synchronously as well.
     apply(observer.takeRecords?.()||[]);
-    if(!cache.has(selector))cache.set(selector,new Set(document.querySelectorAll(selector)));
+    initialize();
     return Array.from(cache.get(selector));
    },
    dispose(){disposed=true;observer?.disconnect();cache.clear();}

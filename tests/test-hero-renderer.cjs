@@ -34,7 +34,7 @@ assert(renderer.fallbackMarkup({hero:{name:'<script>'}}).includes('&lt;script&gt
 // Verify GPU ownership and scheduling with a browser contract stub. These are
 // the failure modes that otherwise leak work across modal opens and tab hides.
 const original={};for(const key of ['document','requestAnimationFrame','cancelAnimationFrame','CustomEvent','ResizeObserver','IntersectionObserver','matchMedia'])original[key]=global[key];
-let pending=new Map(),nextFrame=0,deletedBuffers=0,createdBuffers=0,draws=0,intersection;
+let pending=new Map(),nextFrame=0,deletedBuffers=0,createdBuffers=0,draws=0,intersection,resizeStage,layoutReads=0;
 class Node {
   constructor(){this.listeners={};this.style={};this.children=[];this.attributes={};this.width=0;this.height=0;}
   addEventListener(name,fn){(this.listeners[name]||=[]).push(fn);}
@@ -46,7 +46,7 @@ class Node {
   appendChild(node){this.children.push(node);node.parent=this;}
   querySelector(){return null;}
   remove(){if(this.parent)this.parent.children=this.parent.children.filter(child=>child!==this);}
-  getBoundingClientRect(){return{width:360,height:460};}
+  getBoundingClientRect(){layoutReads++;return this.rect||{width:360,height:460};}
   getContext(){return gl;}
 }
 const gl=new Proxy({
@@ -58,13 +58,20 @@ try{
   const doc=new Node();doc.hidden=false;doc.createElement=()=>new Node();global.document=doc;
   global.requestAnimationFrame=fn=>{const id=++nextFrame;pending.set(id,fn);return id;};global.cancelAnimationFrame=id=>pending.delete(id);
   global.CustomEvent=class{constructor(type,options){this.type=type;this.detail=options?.detail;}};
-  global.ResizeObserver=class{observe(){}disconnect(){this.disconnected=true;}};
+  global.ResizeObserver=class{constructor(callback){resizeStage=callback;}observe(){}disconnect(){this.disconnected=true;}};
   global.IntersectionObserver=class{constructor(cb){intersection=cb;}observe(){}disconnect(){}};
   global.matchMedia=()=>Object.assign(new Node(),{matches:false});
   const host=new Node(),view=renderer.mount(host,{...model,quality:'low',motion:false});
   assert.equal(view.stats().mode,'webgl');assert.equal(pending.size,1);
   const flush=()=>{const list=[...pending.values()];pending.clear();for(const fn of list)fn(100);};flush();
   assert(draws>0);assert.equal(pending.size,0,'A resting character has no continuous render loop.');
+  const initialLayoutReads=layoutReads;
+  view.update({motion:true});for(let i=0;i<60;i++)flush();
+  assert.equal(layoutReads,initialLayoutReads,'Sixty animated frames reuse the same stage measurements.');
+  host.rect={width:480,height:600};resizeStage();flush();
+  assert.equal(layoutReads,initialLayoutReads+1,'Resizing measures the stage once before drawing.');
+  assert.equal(host.children[0].width,480);assert.equal(host.children[0].height,600);
+  view.update({motion:false});flush();assert.equal(pending.size,0);
   const before=createdBuffers;view.update({hero:{...model.hero,name:'新しい名'}});assert.equal(createdBuffers,before,'Renaming does not rebuild mesh buffers.');
   view.update({hero:{...model.hero,palette:'jade'}});assert(createdBuffers>before,'An updated hero palette rebuilds the visible materials.');
   doc.hidden=true;doc.dispatchEvent({type:'visibilitychange'});assert.equal(pending.size,0,'Hidden tabs cancel queued frames.');
@@ -73,6 +80,11 @@ try{
   intersection([{isIntersecting:true}]);assert.equal(pending.size,1);
   view.dispose();assert.equal(pending.size,0);assert.equal(deletedBuffers,createdBuffers);assert.equal(host.children.length,0);
   view.dispose();assert.equal(deletedBuffers,createdBuffers,'Repeated disposal is safe.');
+  const observerType=global.ResizeObserver;global.ResizeObserver=undefined;
+  const oldHost=new Node(),oldView=renderer.mount(oldHost,{...model,quality:'low',motion:true});flush();
+  oldHost.rect={width:510,height:620};flush();
+  assert.equal(oldHost.children[0].width,510);assert.equal(oldHost.children[0].height,620,'Browsers without ResizeObserver retain live stage measurements.');
+  oldView.dispose();global.ResizeObserver=observerType;
   class FallbackNode extends Node{
     constructor(tag){super();this.tag=tag;this.context=null;}
     getContext(){return this.context;}

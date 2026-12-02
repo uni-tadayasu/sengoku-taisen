@@ -1,0 +1,101 @@
+{
+  "baseline": "8c4b0157dcf391e9f16d4050e05dbdf5cea27a65",
+  "version": "5.65.0",
+  "runtime": "v24.22.3",
+  "trials": 7,
+  "metric": "Local Node CPU milliseconds per procedural mesh build; alternating samples, median",
+  "scope": "Mesh preparation only. No browser FPS, GPU rendering, network latency or whole-site speed measurement.",
+  "geometry": "All vertex attributes and indices match v5.64.1 byte for byte in all nine role/quality fixtures.",
+  "cases": [
+    {
+      "role": "samurai",
+      "quality": "low",
+      "triangles": 70524,
+      "gpuBytes": 2516232,
+      "identicalGpuBytes": true,
+      "beforeMs": 56.76183100000003,
+      "afterMs": 16.824152000000026,
+      "reductionPercent": 70.36009638237354
+    },
+    {
+      "role": "samurai",
+      "quality": "high",
+      "triangles": 249376,
+      "gpuBytes": 8205600,
+      "identicalGpuBytes": true,
+      "beforeMs": 139.36949900000013,
+      "afterMs": 47.08155000000011,
+      "reductionPercent": 66.21818235853738
+    },
+    {
+      "role": "samurai",
+      "quality": "ultra",
+      "triangles": 739074,
+      "gpuBytes": 23393532,
+      "identicalGpuBytes": true,
+      "beforeMs": 398.99046899999985,
+      "afterMs": 110.81763000000046,
+      "reductionPercent": 72.22549443906628
+    },
+    {
+      "role": "joko",
+      "quality": "low",
+      "triangles": 62848,
+      "gpuBytes": 2222736,
+      "identicalGpuBytes": true,
+      "beforeMs": 36.542466000000786,
+      "afterMs": 10.617600999999922,
+      "reductionPercent": 70.94448688821467
+    },
+    {
+      "role": "joko",
+      "quality": "high",
+      "triangles": 232240,
+      "gpuBytes": 7593696,
+      "identicalGpuBytes": true,
+      "beforeMs": 122.62947200000053,
+      "afterMs": 42.84519999999975,
+      "reductionPercent": 65.06125379060626
+    },
+    {
+      "role": "joko",
+      "quality": "ultra",
+      "triangles": 695840,
+      "gpuBytes": 21942288,
+      "identicalGpuBytes": true,
+      "beforeMs": 378.01934600000095,
+      "afterMs": 115.11495599999944,
+      "reductionPercent": 69.5478664734796
+    },
+    {
+      "role": "hoo",
+      "quality": "low",
+      "triangles": 57240,
+      "gpuBytes": 2002704,
+      "identicalGpuBytes": true,
+      "beforeMs": 33.43813399999999,
+      "afterMs": 9.437921999999162,
+      "reductionPercent": 71.77497404610207
+    },
+    {
+      "role": "hoo",
+      "quality": "high",
+      "triangles": 213296,
+      "gpuBytes": 6931824,
+      "identicalGpuBytes": true,
+      "beforeMs": 108.98032799999964,
+      "afterMs": 34.6513619999987,
+      "reductionPercent": 68.20402118811863
+    },
+    {
+      "role": "hoo",
+      "quality": "ultra",
+      "triangles": 639378,
+      "gpuBytes": 20089740,
+      "identicalGpuBytes": true,
+      "beforeMs": 333.9177290000007,
+      "afterMs": 96.98219999999856,
+      "reductionPercent": 70.95625910896203
+    }
+  ]
+}

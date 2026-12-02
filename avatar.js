@@ -31,7 +31,8 @@ function scopedHonors(player,cityId,compact=false){const rows=honorsFor(player),
 // Small map markers display the primary crest; full name rows retain all honors.
 function honorSlot(player,{cityId='',compact=false}={}){const id=honorPlayerId(player);if(!validHonorPlayer(id))return'';const rows=scopedHonors(id,cityId,compact);return `<span class="city-honors-slot" data-city-honors-player="${esc(id)}"${cityId?` data-city-honors-city="${esc(cityId)}"`:''}${compact?' data-city-honors-compact="true"':''} data-city-honors-key="${rows.map(row=>row.id).join(',')}">${honorMarkup(rows)}</span>`;}
 function refreshCityHonors(root=global.document){
- const nodes=[...(root?.matches?.('[data-city-honors-player]')?[root]:[]),...(root?.querySelectorAll?.('[data-city-honors-player]')||[])];
+ const indexed=root===global.document?global.SengokuLiveDOM?.nodes?.('[data-city-honors-player]'):null;
+ const nodes=indexed||[...(root?.matches?.('[data-city-honors-player]')?[root]:[]),...(root?.querySelectorAll?.('[data-city-honors-player]')||[])];
  for(const node of nodes){const rows=scopedHonors(node.dataset.cityHonorsPlayer,node.dataset.cityHonorsCity,node.dataset.cityHonorsCompact==='true'),key=rows.map(row=>row.id).join(',');if(node.dataset.cityHonorsKey===key)continue;node.dataset.cityHonorsKey=key;const html=honorMarkup(rows);if(global.SengokuStableDOM)global.SengokuStableDOM.patch(node,html);else node.innerHTML=html;}
 }
 function observeCityHonors(payload,{requestSequence}={}){
@@ -75,7 +76,8 @@ function observe(payload,{requestSequence,pinnedUser}={}){
 }
 function rename(user){const id=String(user?.id||'');if(!PLAYER.test(id)||typeof user.name!=='string')return;const prior=people.get(id);people.set(id,{name:user.name,avatarVersion:prior?prior.avatarVersion:cleanVersion(user.avatarVersion),sequence:prior?.sequence||0,nameSequence:beginRequest()});refresh();}
 function refresh(root=global.document){
- const nodes=[...(root?.matches?.('[data-player-avatar]')?[root]:[]),...(root?.querySelectorAll?.('[data-player-avatar]')||[])];
+ const indexed=root===global.document?global.SengokuLiveDOM?.nodes?.('[data-player-avatar]'):null;
+ const nodes=indexed||[...(root?.matches?.('[data-player-avatar]')?[root]:[]),...(root?.querySelectorAll?.('[data-player-avatar]')||[])];
  for(const node of nodes){const person=people.get(String(node.dataset.playerAvatar));if(!person)continue;const version=person.avatarVersion||'';if(node.dataset.avatarVersion===version&&node.dataset.playerAvatarName===person.name)continue;
   node.dataset.avatarVersion=version;node.dataset.playerAvatarName=person.name;const user={id:node.dataset.playerAvatar,...person};node.classList?.toggle('has-photo',Boolean(imageURL(user)));if(global.SengokuStableDOM)global.SengokuStableDOM.patch(node,contents(user));else node.innerHTML=contents(user);
  }

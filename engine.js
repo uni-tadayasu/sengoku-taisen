@@ -1606,8 +1606,10 @@
         const view=durabilityView(row.durability,{...options,elapsedMs,recoveryMode:'paid'});
         if(view.current<view.max)targets.push({kind,id,view,requestedHP:Math.min(view.repairPendingHP,view.recoveryPerMonth)});
       };
-      for(const castle of CASTLES){const row=this.state.castles[castle.id];if(this._castleRecoveryMode(castle.id)==='paid')add('castle',castle.id,row,this._castleDurabilityOptions(castle.id,row));}
-      for(const row of this.state.branches)if(row.level>0&&!row.fallen&&!row.retreating&&this._branchRecoveryMode(row)==='paid')add('branch',row.id,row,{castleId:row.parentCastleId,level:row.level,branch:true});
+      // Unrecorded durability is full health and cannot request a paid repair.
+      // Reject it before building role/fortification options for every castle.
+      for(const castle of CASTLES){const row=this.state.castles[castle.id];if(row?.durability&&this._castleRecoveryMode(castle.id)==='paid')add('castle',castle.id,row,this._castleDurabilityOptions(castle.id,row));}
+      for(const row of this.state.branches)if(row.durability&&row.level>0&&!row.fallen&&!row.retreating&&this._branchRecoveryMode(row)==='paid')add('branch',row.id,row,{castleId:row.parentCastleId,level:row.level,branch:true});
       return targets.sort((a,b)=>(a.kind+':'+a.id)<(b.kind+':'+b.id)?-1:1);
     }
     repairQuote({elapsedMs=(this.state.turn+1)*60000,resources=this.state.resources}={}){
@@ -2229,7 +2231,7 @@
       this.log(message,'upkeep');
       return{ok:true,changed:true,removed,reductions,allocations,income:this.income(),message};
     }
-    income({governors:assignments=this.state.governors}={}){
+    _operatingIncome({governors:assignments=this.state.governors}={}){
       // Explicit appointments let previews use the exact production ledger
       // without temporarily changing state or losing instance-bound authority.
       // Its single facility snapshot is shared only within this synchronous
@@ -2258,11 +2260,19 @@
       }else if(muromachiProductionMultiplier!==1)for(const key of RESOURCES)gross[key]=Math.floor(gross[key]*muromachiProductionMultiplier);
       const grossRice=gross.rice;
       const maintenance=this.maintenance({governors:assignments},b),rawNet=Object.fromEntries(RESOURCES.map(key=>[key,gross[key]-maintenance.totalUpkeep[key]])),{net:operatingNet,surplusAdjustment}=balanceSurplus(rawNet);
-      const untilMonth=60-s.realtime.elapsed,forecastResources=Object.fromEntries(RESOURCES.map(key=>{const accrued=s.realtime.incomeRemainders[key]+operatingNet[key]*untilMonth/60;return[key,clamp(s.resources[key]+Math.trunc(accrued+Math.sign(accrued)*1e-9),0,ASSET_CAP)];})),repair=this.repairQuote({resources:forecastResources}),repairUpkeep=repair.cost,net=Object.fromEntries(RESOURCES.map(key=>[key,operatingNet[key]-repairUpkeep[key]]));
       // Full production funds troops, facilities and salaries before excess savings
       // taper. Existing sustainable forces and deficit signs never change just
       // because a developed town produces more than the ordinary savings rate.
-      return{...net,muromachiProductionMultiplier,upkeep:maintenance.totalUpkeep.rice,grossRice,rankRiceBonus,gross,rawNet,surplusAdjustment,operatingNet,repairUpkeep,repair,net,troopUpkeep:maintenance.troopUpkeep,facilityUpkeep:maintenance.facilityUpkeep,governorCount:maintenance.governorCount,governorSalary:maintenance.governorSalary,totalTroops:maintenance.totalTroops,troopBreakdown:maintenance.troops,facilityLevels:maintenance.facilities};
+      return{muromachiProductionMultiplier,upkeep:maintenance.totalUpkeep.rice,grossRice,rankRiceBonus,gross,rawNet,surplusAdjustment,operatingNet,troopUpkeep:maintenance.troopUpkeep,facilityUpkeep:maintenance.facilityUpkeep,governorCount:maintenance.governorCount,governorSalary:maintenance.governorSalary,totalTroops:maintenance.totalTroops,troopBreakdown:maintenance.troops,facilityLevels:maintenance.facilities};
+    }
+    income(options={}){
+      // The UI forecast includes the next material-funded repair. Continuous
+      // production only uses operatingNet; computing a repair allocation on
+      // every clock tick does no work that can affect that ledger. Actual paid
+      // repairs still settle once at the same monthly boundary.
+      const ledger=this._operatingIncome(options),s=this.state,{operatingNet}=ledger;
+      const untilMonth=60-s.realtime.elapsed,forecastResources=Object.fromEntries(RESOURCES.map(key=>{const accrued=s.realtime.incomeRemainders[key]+operatingNet[key]*untilMonth/60;return[key,clamp(s.resources[key]+Math.trunc(accrued+Math.sign(accrued)*1e-9),0,ASSET_CAP)];})),repair=this.repairQuote({resources:forecastResources}),repairUpkeep=repair.cost,net=Object.fromEntries(RESOURCES.map(key=>[key,operatingNet[key]-repairUpkeep[key]]));
+      return{...net,...ledger,repairUpkeep,repair,net};
     }
     buildingCosts(ids=this.buildingCatalog().map(building=>building.id)){
       if(!ids.length)return new Map();
@@ -3136,7 +3146,7 @@
         const step=Math.min(left,60-rt.elapsed,...[...activeJobs].map(j=>j.remainingSeconds),(nextShared-elapsed)/1000,(nextMarch-elapsed)/1000,(nextCovert-elapsed)/1000,(nextFacility-elapsed)/1000,(nextBranchStart-elapsed)/1000,(nextMaintenance-elapsed)/1000,(nextEstate-elapsed)/1000);
         if(!(step>0))break;
         s.officerHealth=projectOfficerHealth(s,Math.round(elapsed+step*1000));
-        const income=this.income();
+        const income=this._operatingIncome();
         for(const key of RESOURCES){
           const accrued=rt.incomeRemainders[key]+(income.operatingNet||income)[key]*step/60;
           const units=Math.trunc(accrued+Math.sign(accrued)*1e-9);
