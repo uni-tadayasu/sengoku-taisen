@@ -243,6 +243,7 @@
     }
     function modelKind() {
       if (root.SengokuHero?.modelKind) return root.SengokuHero.modelKind(options.role);
+      if (options.role === 'tokugawa') return 'tokugawa';
       if (options.role === 'joko') return 'retired-emperor';
       return options.role === 'court' || options.role === 'hoo' ? 'court' : 'samurai';
     }
@@ -262,7 +263,7 @@
         poster.style.cssText = 'display:block;width:100%;height:100%;object-fit:contain';
         container.appendChild(poster);
       }
-      poster.alt = {samurai: '武士', court: '公家', 'retired-emperor': '上皇'}[modelKind()] + 'の育成キャラクター';
+      poster.alt = {samurai: '武士', tokugawa: '武士', court: '公家', 'retired-emperor': '上皇'}[modelKind()] + 'の育成キャラクター';
       poster.src = asset('.webp');
       notify();
     }

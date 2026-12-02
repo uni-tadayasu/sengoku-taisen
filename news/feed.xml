@@ -9,6 +9,15 @@
     <ttl>60</ttl>
     <atom:link href="https://www.kasai-solutions-inc.com/news/feed.xml" rel="self" type="application/rss+xml"/>
     <item>
+      <title>Ver.5.73.0｜江戸城の施設強化と育成キャラクターの更新</title>
+      <link>https://www.kasai-solutions-inc.com/news/#v5-73-0</link>
+      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-73-0</guid>
+      <dc:date>2026-12-02</dc:date>
+      <description>江戸城では、これまでの上限に達した施設も引き続き強化できます。育成キャラクターには、装束の細部を残した軽量な立体モデルを追加しました。
+
+江戸城の施設強化：これまで育てた施設レベルを引き継ぎ、城下町からさらに強化を進められます。</description>
+    </item>
+    <item>
       <title>Ver.5.72.0｜上皇・法皇の言葉を古語に変換</title>
       <link>https://www.kasai-solutions-inc.com/news/#v5-72-0</link>
       <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-72-0</guid>
@@ -414,17 +423,6 @@ BAN済みアカウントの完全削除：管理者がBAN済みアカウント�
 スマホの毎秒の更新を軽く：画面全体の状態を条件にしていた指定を、状態ごとの目印に置き換えました。時刻や資源の表示が毎秒変わっても、関係する部分だけを計算し直します。
 
 変化のない更新での再計測を省略：値が変わらない表示の書き直しでは、画面サイズの再計測や装飾の再判定を行いません。画面の切り替え時に、入れ替わる部分のスクロール位置を一つずつ測り直す処理と、地図以外の画面全体へ地図の高さを伝え直す処理も省きました。</description>
-    </item>
-    <item>
-      <title>Ver.5.54.1｜全軍帰還と自動同期の重なりによる表示待ちを修正</title>
-      <link>https://www.kasai-solutions-inc.com/news/#v5-54-1</link>
-      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-54-1</guid>
-      <dc:date>2026-11-30</dc:date>
-      <description>「全軍を帰還」の処理中に定期同期が始まり、確定済みの結果の表示が遅れる場合がある問題を修正しました。
-
-帰還処理中の定期同期を調整：実行前に必要な保存・同期を済ませ、帰還結果を反映するまで定期的な取得を一時停止します。完了後は自動で再開し、帰還の確定応答から本隊兵数と進軍表示を更新します。
-
-通信失敗や端末切り替えにも対応：通信が失敗した場合にも定期同期を再開します。操作権の期限確認や再接続時の確認を維持し、古い領主や戦役の結果を反映しないようにしています。</description>
     </item>
   </channel>
 </rss>

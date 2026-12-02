@@ -46,6 +46,9 @@ test('public normalization bounds values, drops private fields, and rejects inva
   assert.equal(api.normalize(makeHero({role:'samurai',modelKind:'unknown'})).role,'samurai');
   const ordinary=api.normalize(makeHero({role:'samurai',modelKind:'retired-emperor'}));
   assert(api.badge(ordinary).includes('/samurai-thumb.webp'),'A model hint cannot grant the retired emperor appearance');
+  const tokugawa=api.normalize(makeHero({role:'samurai',modelKind:'tokugawa',equipment:{weapon:'muramasa'}}));
+  assert(api.badge(tokugawa).includes('/tokugawa-thumb.webp'));
+  assert.equal(tokugawa.equipment.weapon,'muramasa');
 });
 test('local map summaries derive the imperial role from authenticated runtime and keep private save data intact',()=>{
   const api=load(),state={hero:Hero.create({name:'後鳥羽院'},'joko').hero,castles:{edo:{}},turn:0,realtime:{elapsed:0}};

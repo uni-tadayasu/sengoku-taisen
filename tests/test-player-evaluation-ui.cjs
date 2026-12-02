@@ -36,7 +36,7 @@ function harness({linked=false,pending=false,court=false,game=new E({officers:ro
   c.syncDomesticResidence=()=>c.game.domesticBaseId?.()||c.game.state.home;vm.createContext(c);
   if(court){c.window.document=c.document;vm.runInContext(fs.readFileSync(require.resolve('../public-court.js'),'utf8'),c);}
   const declaration=source.slice(source.indexOf('  const mutationActions='),source.indexOf('\n',source.indexOf('  const mutationActions=')));
-  vm.runInContext([declaration,...['patchHTML','date','clanInfo','getEvaluation','currentAffiliationPlayer','playerClanName','playerAffiliationText','evaluationCourtPlayer','evaluationCourtSlot','evaluationDescription','evaluationEntryContent','evaluationEntry','evaluationModalKey','refreshEvaluationUI','showEvaluation','modal','closeModal','refreshTouchHeaderStatus','economyNumber','economyBalanceTitle','refreshEconomyPanels','renderHeader','heading','refreshActiveModal','setSyncAccess','trustedBranchAuthority','applyBranchAuthority','trustedMaintenanceAuthority','applyMaintenanceAuthority','trustedCourtProtection','trustedSentoAccess','applyCourtProtection','trustedCourtEstateProjection','applyCloudSave','applyStaffBase','constructionJobs','jobKey','jobDuration','jobClockText','sharedJobAttribution','jobsHtml'].map(fn)].join('\n'),c);
+  vm.runInContext([declaration,...['patchHTML','date','clanInfo','getEvaluation','currentAffiliationPlayer','playerClanName','playerAffiliationText','evaluationCourtPlayer','evaluationCourtSlot','evaluationDescription','evaluationEntryContent','evaluationEntry','evaluationModalKey','refreshEvaluationUI','showEvaluation','modal','closeModal','refreshTouchHeaderStatus','economyNumber','economyBalanceTitle','refreshEconomyPanels','renderHeader','commandPips','heading','refreshActiveModal','setSyncAccess','trustedBranchAuthority','applyBranchAuthority','trustedMaintenanceAuthority','applyMaintenanceAuthority','trustedCourtProtection','trustedSentoAccess','applyCourtProtection','trustedCourtEstateProjection','applyCloudSave','applyStaffBase','constructionJobs','jobKey','jobDuration','jobClockText','sharedJobAttribution','jobsHtml'].map(fn)].join('\n'),c);
   const start=source.indexOf("  document.addEventListener('click',async event=>"),end=source.indexOf("  document.addEventListener('input'",start);vm.runInContext(source.slice(start,end),c);
   function draw(){c.renderHeader();nodes.main.innerHTML=c.heading('城下町','CASTLE TOWN','領国を育てる');}
   async function click(action){const node=buttons().find(node=>node.dataset.action===action);assert(node,action);await handlers.get('click')({target:node});}
@@ -44,6 +44,17 @@ function harness({linked=false,pending=false,court=false,game=new E({officers:ro
 }
 let checks=0;async function test(name,run){await run();checks++;console.log('PASS '+name);}
 (async()=>{
+await test('the heading shows exact command capacity for a high Edo keep without allocating a pip per command',()=>{
+  const h=harness(),game=h.c.game;
+  game.setAdminAccess(true);
+  game.state.buildings.keep=1_000_000;
+  game.state.command=53;
+  h.draw();
+  const html=h.nodes.main.innerHTML;
+  assert(html.includes('id="command-count">53</span>'));
+  assert(html.includes('id="command-pips">/ '+h.c.num(game.commandMax())+'</div>'));
+  assert.equal((h.c.commandPips(2,3).match(/class="filled"/g)||[]).length,2);
+});
 await test('header territory counts do not construct castle display models on repeated refreshes',()=>{
   const h=harness(),game=h.c.game,expected=game.ownedCastleIds().length,before=JSON.stringify(game.state);
   game.ownedCastles=()=>assert.fail('header counts must not construct every castle display model');

@@ -10,10 +10,10 @@ function normalize(raw){
   const equipment={},upgrades={};
   for(const slot of slots){const id=raw.equipment?.[slot];if(typeof id==='string'&&/^[a-z0-9_-]{1,64}$/.test(id))equipment[slot]=id;upgrades[slot]=clamp(Number.isSafeInteger(raw.upgrades?.[slot])?raw.upgrades[slot]:0,0,30);}
   const role=raw.role==='samurai'&&raw.modelKind==='court'?'court':raw.role;
-  return{name:raw.name.slice(0,48),role,level:raw.level,palette:global.SengokuHero.palettes.includes(raw.palette)?raw.palette:'indigo',face:clamp(Number.isSafeInteger(raw.face)?raw.face:0,0,3),equipment,upgrades,deployment:d?{surface:d.surface,castleId:d.castleId}:null};
+  return{name:raw.name.slice(0,48),role,...(role==='samurai'&&raw.modelKind==='tokugawa'?{modelKind:'tokugawa'}:{}),level:raw.level,palette:global.SengokuHero.palettes.includes(raw.palette)?raw.palette:'indigo',face:clamp(Number.isSafeInteger(raw.face)?raw.face:0,0,3),equipment,upgrades,deployment:d?{surface:d.surface,castleId:d.castleId}:null};
 }
 function badge(hero,{className=''}={}){
-  const kind=global.SengokuHero.modelKind(hero?.role);
+  const kind=hero?.role==='samurai'&&hero.modelKind==='tokugawa'?'tokugawa':global.SengokuHero.modelKind(hero?.role);
   return '<span class="hero-miniature '+esc(className)+'" data-hero-role="'+esc(hero?.role||'samurai')+'"><img src="assets/heroes/models/'+kind+'-thumb.webp" alt="" decoding="async" width="96" height="96"></span>';
 }
 function localRole(game){

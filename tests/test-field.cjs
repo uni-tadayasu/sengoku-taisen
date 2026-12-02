@@ -100,10 +100,12 @@ test('Edo caps at 64, Kyoto Gosho and Sento Gosho at 128, the three capturable c
   assert.equal(shared.length,1);assert.equal(shared[0].level,128);assert.equal(shared[0].players.length,2);assert.equal(shared[0].reachable,false);
 });
 test('keep levels are distinct from castle levels and old or malformed data uses the first artwork safely',()=>{
-  for(const [keepLevel,expected]of [[1,1],[8,8],[16,16],[32,32],[64,32],['24',24]]){
+  for(const [keepLevel,expected]of [[1,1],[8,8],[16,16],[32,32],[64,64],[129,129],['24',24]]){
     const p=F.normalizePlayers([player('a','edo',{level:64,keepLevel})])[0];assert.equal(p.level,64);assert.equal(p.keepLevel,expected);assert.equal(p.keepLevelKnown,true);
     assert(F.publicRow(p).includes(`天守 Lv.${expected} · 城郭 Lv.64`));
   }
+  const ordinary=F.normalizePlayers([player('b','kiyosu',{level:12,keepLevel:64})])[0];
+  assert.equal(ordinary.keepLevel,32);assert(F.publicRow(ordinary).includes('天守 Lv.32 · 城郭 Lv.12'));
   for(const keepLevel of [undefined,null,0,-4,NaN,Infinity,'bad',{},true,2.5]){
     const p=F.normalizePlayers([player('a','edo',{level:64,keepLevel})])[0];assert.equal(p.keepLevel,1);assert.equal(p.keepLevelKnown,false);
     assert(F.publicRow(p).includes('天守 未取得'));assert.equal(F.normalizePlayers([p])[0].keepLevelKnown,false);

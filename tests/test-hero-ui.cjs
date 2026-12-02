@@ -41,7 +41,7 @@ function fixture({created=true,role='samurai',mutate,mode='webgl',lightingPrefer
 }
 
 test('new and saved characters initially show only their role model poster, including after previous 3D use',()=>{
-  for(const created of [false,true])for(const [role,kind] of Object.entries({samurai:'samurai',court:'court',joko:'retired-emperor',hoo:'court'})){
+  for(const created of [false,true])for(const [role,kind] of Object.entries({samurai:'samurai',court:'court',joko:'retired-emperor',hoo:'court',tokugawa:'tokugawa'})){
     const f=fixture({created,role,viewPreference:'model'});
     assert.equal(f.calls.mount,0);assert.equal(f.calls.thumbnail,0);assert.equal(f.get('input[name="face"]'),null);
     assert.equal(f.get('[data-hero-view="art"]').getAttribute('aria-pressed'),'true');
@@ -136,6 +136,21 @@ test('catalog specimens distinguish ceremonial and martial weapons while preserv
   f.click('[data-hero-action="filter"][data-slot="weapon"]');assert.equal(f.host.querySelectorAll('.hero-shop-item').length,16);f.ui.dispose();
 });
 
+test('Muramasa appears as personal equipment without a management title and stays out of other shops',()=>{
+  const owner=fixture({role:'tokugawa'});
+  assert.match(owner.get('[data-hero-role]').textContent,/武士/);
+  owner.click('[data-hero-action="tab"][data-tab="equipment"]');
+  assert.match(owner.get('[data-hero-panel]').textContent,/村正/);
+  assert.doesNotMatch(owner.host.textContent,/運営専用|管理者専用/);
+  owner.click('[data-hero-action="tab"][data-tab="shop"]');
+  const card=owner.get('[data-stable-key="hero-item-muramasa"]');
+  assert.match(card.textContent,/村正/);assert.doesNotMatch(card.textContent,/運営|管理者|上皇/);
+  assert.equal(card.querySelector('[data-id="muramasa"]').disabled,true);
+  owner.ui.dispose();
+  const other=fixture();other.click('[data-hero-action="tab"][data-tab="shop"]');
+  assert.equal(other.get('[data-stable-key="hero-item-muramasa"]'),null);
+  assert.doesNotMatch(other.host.textContent,/村正/);other.ui.dispose();
+});
 test('temporary occupation weapon follows the holder and shared calendar without overwriting any equipment',()=>{
   const {calendar,CALENDAR}=require('../world-clock.js');
   const acquiredElapsedMs=235000,expiresElapsedMs=acquiredElapsedMs+CALENDAR.monthsPerCycle*CALENDAR.secondsPerMonth*1000;
