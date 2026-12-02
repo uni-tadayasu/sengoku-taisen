@@ -14,7 +14,7 @@ const and=guards=>({sql:guards.map(g=>'('+g.sql+')').join(' AND '),args:guards.f
 // The number of SQL bindings and expressions stays constant for a thousand
 // deployments. A count check detects newly added rows; the JSON join verifies
 // every original identity/revision/amount, including rows removed meanwhile.
-function exactRows(table,predicate,args,keys,fields,values){
+export function exactRows(table,predicate,args,keys,fields,values){
  const snapshot=JSON.stringify(values.map(row=>Object.fromEntries([...keys,...fields].map(key=>[key,row[key]??null]))));
  const join=keys.map(key=>`t.${key} IS json_extract(s.value,'$.${key}')`).join(' AND ');
  const changed=fields.map(key=>`t.${key} IS NOT json_extract(s.value,'$.${key}')`).join(' OR ');

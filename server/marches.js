@@ -85,7 +85,7 @@ export async function advanceReservedMarch(ctx,saved,clock){
 }
 export async function cancelBattleMarch(ctx,row,message,extraStatements=()=>[]){
  const {db,user,now,helpers:h}=ctx,current=await S(db,'SELECT * FROM battle_marches WHERE id=?',row.id).first();
- if(!current||current.status!=='marching')return false;
+ if(!current||current.status!=='marching'||current.revision!==row.revision)return false;
  const saved=await h.getSyncRow(db,user.id);if(!saved?.save_json)return false;
  const clock=await h.getWorldClock(db,now),journey=await advanceReservedMarch(ctx,saved,clock),save=journey.save;
  save.state.troops=Math.min(100000000,save.state.troops+(row.kind==='rally'?0:Number(row.troops)));

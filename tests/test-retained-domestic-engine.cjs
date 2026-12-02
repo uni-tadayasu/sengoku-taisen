@@ -12,7 +12,7 @@ test('a verified dual residence selects either ledger without relocating or seri
  const g=rich(),before=copy(g.state);assert(g.canManageRetainedDomestic());assert.equal(g.domesticBaseId(),'sento_gosho');assert(g.isSentoDomestic());assert.equal(g.buildingCatalog().length,12);
  select(g,'kagoshima');assert(!g.isSentoDomestic());assert.equal(g.buildingCatalog().length,64);assert.equal(g.buildingMax(),32);assert.equal(g.buildingLevel('farm'),2);assert.equal(g.state.home,'sento_gosho');assert.equal(g.state.cycle.home,'sento_gosho');assert.deepEqual(g.state,before);
  assert.equal(read(g).domesticBaseId(),'sento_gosho');assert(!Object.hasOwn(JSON.parse(g.exportSave()).state,'domesticBaseId'));
- select(g,'sento_gosho');assert.equal(g.buildingLevel('farm'),1);assert.equal(g.buildingMax(),Infinity);assert.deepEqual(g.state,before);
+ select(g,'sento_gosho');assert.equal(g.buildingLevel('farm'),1);assert.equal(g.buildingMax(),200);assert.deepEqual(g.state,before);
 });
 
 test('Kagoshima pays for its own next level while Sento work proceeds independently on the shared clock',()=>{

@@ -100,9 +100,13 @@ test('Edo caps at 64, Kyoto Gosho and Sento Gosho at 128, the three capturable c
   assert.equal(shared.length,1);assert.equal(shared[0].level,128);assert.equal(shared[0].players.length,2);assert.equal(shared[0].reachable,false);
 });
 test('keep levels are distinct from castle levels and old or malformed data uses the first artwork safely',()=>{
-  for(const [keepLevel,expected]of [[1,1],[8,8],[16,16],[32,32],[64,64],[129,129],['24',24]]){
+  for(const [keepLevel,expected]of [[1,1],[8,8],[16,16],[32,32],[64,64],[129,129],[256,256],[257,256],['24',24]]){
     const p=F.normalizePlayers([player('a','edo',{level:64,keepLevel})])[0];assert.equal(p.level,64);assert.equal(p.keepLevel,expected);assert.equal(p.keepLevelKnown,true);
     assert(F.publicRow(p).includes(`天守 Lv.${expected} · 城郭 Lv.64`));
+  }
+  for(const castle of ['sento_gosho','muromachi_dono']){
+    const p=F.normalizePlayers([player('b',castle,{level:12,keepLevel:201})])[0];
+    assert.equal(p.keepLevel,200);assert(F.publicRow(p).includes('天守 Lv.200 · 城郭 Lv.12'));
   }
   const ordinary=F.normalizePlayers([player('b','kiyosu',{level:12,keepLevel:64})])[0];
   assert.equal(ordinary.keepLevel,32);assert(F.publicRow(ordinary).includes('天守 Lv.32 · 城郭 Lv.12'));

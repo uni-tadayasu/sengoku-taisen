@@ -95,8 +95,14 @@ test('trusted carry inputs are validated and detached from caller mutation',()=>
  const receipt=game.takeProductionOverflow();assert.equal(receipt.remainders.gold,.25);receipt.remainders.gold=.8;receipt.amounts.gold=cap;assert.equal(game.takeProductionOverflow().remainders.gold,.25);assert.deepEqual(game.takeProductionOverflow().amounts,zero());
 });
 
-test('unlimited facility output cannot exceed one recipient depot per replay',()=>{
- const game=full(fresh());for(const key of Object.keys(game.state.muromachiDevelopment.buildings))game.state.muromachiDevelopment.buildings[key]=100000000;
+function withLargeProduction(game){
+ const income=game._operatingIncome();
+ game._operatingIncome=()=>({...income,operatingNet:Object.fromEntries(D.resources.map(key=>[key,cap*3]))});
+ return game;
+}
+
+test('large accumulated output cannot exceed one recipient depot per replay',()=>{
+ const game=withLargeProduction(full(fresh()));
  game._advanceRealtime(30);const receipt=game.takeProductionOverflow();
  for(const key of D.resources){assert.equal(receipt.amounts[key],cap);assert(Number.isSafeInteger(receipt.amounts[key]));assert(receipt.remainders[key]>=0&&receipt.remainders[key]<1);}
 });
@@ -132,7 +138,7 @@ test('server replays can suppress exported evidence without suppressing their co
 });
 
 test('cumulative evidence continues beyond one depot and stays outside the game state',()=>{
- const game=full(fresh());for(const key of Object.keys(game.state.muromachiDevelopment.buildings))game.state.muromachiDevelopment.buildings[key]=100000000;
+ const game=withLargeProduction(full(fresh()));
  game.applyWorldClock(clock(0));game.applyWorldClock(clock(30000));const first=proof(game);assert(first.amounts.gold>cap);assert(Number.isSafeInteger(first.amounts.gold));
  game.applyWorldClock(clock(45000));const second=proof(game);assert.equal(second.id,first.id);assert(second.amounts.gold>first.amounts.gold);assert(Number.isSafeInteger(second.amounts.gold));assert.equal(game.state.productionEvidence,undefined);
  second.amounts.gold=0;assert(proof(game).amounts.gold>cap,'exported evidence is detached from internal counters');

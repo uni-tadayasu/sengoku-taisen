@@ -27,7 +27,9 @@ export async function muromachiStatus(ctx){
   S(db,'SELECT result_json FROM muromachi_requests WHERE actor_id=? ORDER BY created_at DESC,request_id DESC LIMIT 20',user.id),
   S(db,'SELECT save_json FROM player_saves WHERE user_id=?',user.id)
  ]);
- const effects=R(batches[0]),save=JSON.parse(R(batches[4])[0]?.save_json||'null'),facilities=globalThis.SENGOKU_DATA.buildings.filter(item=>item.core).map(item=>({id:item.id,name:item.name,level:save?.state?.muromachiDevelopment?.buildings?.[item.id]||1,maxLevel:null}));
+ const effects=R(batches[0]),save=JSON.parse(R(batches[4])[0]?.save_json||'null');
+ const {muromachiBuildings,muromachiRules}=globalThis.SENGOKU_DATA;
+ const facilities=muromachiBuildings.map(item=>({id:item.id,name:item.name,level:Math.min(muromachiRules.limit,save?.state?.muromachiDevelopment?.buildings?.[item.id]||1),maxLevel:muromachiRules.limit}));
  const productionSharing=await muromachiProductionStatus(ctx,role,save);
  const targets=R(batches[2]);return{...result,productionSharing,ritual:status(effects.find(e=>e.kind==='ritual'),now,1.5),suppression:status(effects.find(e=>e.kind==='suppression'),now,.5),subjects:R(batches[1]).map(row=>({id:row.id,name:row.name,title:'院司',createdAt:row.created_at})),targets:targets.slice(0,50).map(row=>({id:row.id,name:row.name,courtRelated:!!row.court_related,warrior:!!row.warrior,eligible:!!row.court_related,homeCastleId:row.home})),hasMore:targets.length>50,facilities,history:R(batches[3]).map(row=>JSON.parse(row.result_json))};
 }

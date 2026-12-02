@@ -49,7 +49,7 @@ test('all 64 normal facilities use real completed levels without changing the ca
   assert.equal(JSON.stringify(game.state), before);
 });
 
-test('uncapped palace facilities never claim a fabricated completion percentage and base changes stay accurate', () => {
+test('palace facility progress uses 200 levels and base changes stay accurate', () => {
   const {host} = setup();
   for (const options of [{isSento:true}, {isSecondaryOperator:true}]) {
     const game = new Engine({seed:82,...options});
@@ -58,8 +58,8 @@ test('uncapped palace facilities never claim a fabricated completion percentage 
     const farm = game.buildingCatalog().find(building => building.id === 'farm');
     const before = JSON.stringify(game.state);
     host.innerHTML = radar.fromGame(game, farm);
-    assert.equal(host.querySelector('[role="progressbar"]'), null);
-    assert.match(host.textContent, /Lv\.123 · 上限なし/);
+    assert.equal(host.querySelector('[role="progressbar"]').getAttribute('aria-valuenow'), '61.5');
+    assert.match(host.textContent, /Lv\.123 \/ 200/);
     assert(!host.textContent.includes('100%'));
     assert.equal(JSON.stringify(game.state), before);
   }
@@ -71,7 +71,7 @@ test('uncapped palace facilities never claim a fabricated completion percentage 
   assert.equal(host.querySelector('[role="progressbar"]').getAttribute('aria-valuenow'), '50');
   assert(game.setDomesticBase('sento_gosho').ok);
   host.innerHTML = radar.fromGame(game, farm);
-  assert.match(host.textContent, /上限なし/);
+  assert.match(host.textContent, /Lv\.1 \/ 200/);
 });
 
 test('existing construction clock updates the radar without resizing it or replacing focused controls', () => {

@@ -118,9 +118,11 @@ test('operator authentication fixes Edo while retaining both castle progress and
   const result=g.setAdminAccess(true);
   assert(result.ok&&result.changed);
   assert.equal(g.state.home,'edo');
-  assert.deepEqual(g.state.castles.edo,{owner:g.state.clan,level:19,wall:12,troops:6543});
+  assert.deepEqual(g.state.castles.edo,{owner:g.state.clan,level:19,wall:256,troops:6543});
   assert.deepEqual(g.state.castles[home],{...original.castles[home],owner:'德川家'});
-  for(const key of ['resources','buildings','jobs','troops','army','governors','tech','magatama','realtime'])assert.deepEqual(g.state[key],original[key],key);
+  assert(Object.values(g.state.buildings).every(level=>level===256));
+  assert.deepEqual(g.state.jobs,original.jobs.filter(job=>job.kind!=='building'));
+  for(const key of ['resources','troops','army','governors','tech','magatama','realtime'])assert.deepEqual(g.state[key],original[key],key);
   assert(g.state.captureRewards.includes(home));assert(g.state.captureRewards.includes('edo'));
   assert(g.ownsVariant(IEYASU,'U'));
   assert.equal(g.state.stats.recruited,recruited+1);
@@ -148,6 +150,7 @@ test('legacy operator loads migrate to Edo and retain valid in-progress castle w
   for(const oldLevel of [19,32,64]){
     const g=create({isAdmin:true}),home=oldLevel===64?'nijo':'kiyosu';
     g.state.home=home;
+    g.state.buildings=structuredClone(create().state.buildings);
     Object.assign(g.state.castles[home],{owner:g.state.clan,level:oldLevel,wall:9,troops:8765});
     Object.assign(g.state.castles.edo,{level:4,wall:6,troops:500});
     g.state.resources.gold=999999;g.state.resources.wood=999999;g.state.resources.stone=999999;
@@ -160,10 +163,10 @@ test('legacy operator loads migrate to Edo and retain valid in-progress castle w
     // Legacy Nijo Lv.64 normalizes to the documented metropolitan cap of 48
     // before its progress moves to Edo; the remaining Edo job then targets 49.
     const expectedLevel=oldLevel===64?48:oldLevel;
-    assert.deepEqual(loaded.state.castles.edo,{owner:g.state.clan,level:expectedLevel,wall:9,troops:8765});
+    assert.deepEqual(loaded.state.castles.edo,{owner:g.state.clan,level:expectedLevel,wall:256,troops:8765});
     assert.deepEqual(loaded.state.castles[home],{...original.state.castles[home],level:expectedLevel});
     assert.deepEqual(loaded.state.resources,g.state.resources);
-    assert.deepEqual(loaded.state.jobs.find(j=>j.kind==='building'),g.state.jobs.find(j=>j.kind==='building'));
+    assert.equal(loaded.state.jobs.some(j=>j.kind==='building'),false);
     const job=loaded.state.jobs.find(j=>j.kind==='castle'&&j.id==='edo');
     assert.deepEqual(job,{...oldJob,targetLevel:expectedLevel+1});
     assert.deepEqual(E.fromSave(loaded.exportSave(),roster,{isAdmin:true}).state,loaded.state,'Migrated jobs must remain saveable');
@@ -333,34 +336,54 @@ test('opening a reserved-house save without its verified role preserves only its
   assert.equal(result.state.castles.okazaki.owner,'在地衆');assert.deepEqual(E.fromSave(result.exportSave(),roster).state,result.state);
 });
 
-test('all Edo town facilities can advance past level 32 and preserve paid construction across login',()=>{
-  const g=create({isAdmin:true});
-  assert.equal(g.buildingCatalog().length,64);
-  assert(g.buildingCatalog().every(b=>g.buildingMax(b.id)===Infinity));
-  assert.equal(g.castleLevelLimit('edo'),64);
-  g.state.buildings.keep=40;g.state.buildings.wall=32;g.state.castles.edo.wall=32;
-  for(const id of D.resources)g.state.resources[id]=D.assetCap;
-  g.state.command=g.commandMax();
-  const quote=g.costs('wall'),gold=g.state.resources.gold;
-  assert.equal(g.upgrade('wall').targetLevel,33);assert.equal(g.state.resources.gold,gold-quote.gold);
-  assert.equal(g.upgrade('wall').targetLevel,34);
-  g._advanceRealtime(180);
-  const raw=g.exportSave(),neutral=E.fromSave(raw,roster),restored=E.fromSave(raw,roster,{isAdmin:true});
-  assert.equal(restored.state.castles.edo.wall,33);assert.equal(restored.buildingLevel('wall'),33);
-  assert.equal(restored.state.jobs.find(j=>j.id==='wall').targetLevel,34);
-  assert.deepEqual(restored.facilityUpkeep('wall'),{gold:66,rice:33,wood:33,stone:33});
-  assert.equal(neutral.buildingMax('wall'),32);assert.equal(neutral.buildingLevel('wall'),32);
-  assert.equal(neutral.state.jobs.length,0);assert(E.fromSave(neutral.exportSave(),roster));
-  restored._advanceRealtime(180);assert.equal(restored.buildingLevel('wall'),34);
-  for(const id of ['keep','farm','gold_mine']){
-    const high=restored.costs(id,1000000);
-    assert.equal(high.gold,D.assetCap);assert.equal(high.seconds,180);
+test('all 64 Edo facilities start complete and supply level 256 production and effects',()=>{
+  const g=create({isAdmin:true}),catalog=g.buildingCatalog();
+  assert.equal(catalog.length,64);
+  const before=structuredClone(g.state);
+  for(const {id} of catalog){
+    assert.equal(g.buildingMax(id),256,id);
+    assert.equal(g.buildingLevel(id),256,id);
+    assert.equal(g.effectiveBuildings()[id],256,id);
+    assert.equal(g.costs(id),null,id);
+    assert.equal(g.upgrade(id).ok,false,id);
   }
-  assert.equal(restored.costs('constructor'),null);assert.equal(restored.costs('keep',Number.MAX_SAFE_INTEGER),null);
+  assert.deepEqual(g.state,before);
+  assert.equal(g.state.castles.edo.wall,256);
+  assert.equal(g.castleLevelLimit('edo'),64);
+  assert.equal(g.commandMax(),35);
+  assert.equal(g.constructionSlots(),34);
+  const income=g.income(),extra=category=>catalog.filter(b=>!b.core&&b.category===category).reduce((sum,b)=>sum+256*b.effect,0);
+  assert.equal(income.facilityLevels.townLevels,64*256);
+  assert.equal(income.gross.gold,180+256*(50+180)+extra('gold')+100);
+  assert.equal(income.rankRiceBonus.baseRice,256*450+extra('rice')+170);
+  assert.equal(income.gross.wood,256*170+extra('wood')+40);
+  assert.equal(income.gross.stone,256*130+extra('stone')+30);
+  const militaryCapacity=catalog.filter(b=>!b.core&&b.category==='military').reduce((sum,b)=>sum+256*b.capacity,0);
+  assert.equal(g.troopCapacity(),1500+256*2500+militaryCapacity);
+  assert.deepEqual(g.facilityUpkeep('wall'),{gold:512,rice:256,wood:256,stone:256});
+  g._advanceRealtime(30);
+  for(const id of D.resources)assert.equal(g.state.resources[id],before.resources[id]+Math.trunc(income.operatingNet[id]/2),id);
+});
+
+test('old Edo saves converge to 256, remove obsolete facility work, and retain unrelated paid jobs',()=>{
+  const owner=create({isAdmin:true});
+  owner.state.resources={gold:D.assetCap,rice:D.assetCap,wood:D.assetCap,stone:D.assetCap};
+  assert(owner.research('commerce').ok);
+  const save=JSON.parse(owner.exportSave()),s=save.state;
+  s.buildings.keep=900;s.buildings.wall=300;s.buildings.farm=4;s.buildings.gold_mine=0;
+  s.castles.edo.wall=300;s.command=100;
+  const research=structuredClone(s.jobs[0]);
+  s.jobs.push({kind:'building',id:'wall',targetLevel:301,total:3,remaining:2,totalSeconds:180,remainingSeconds:110});
+  const original=structuredClone(save),restored=E.fromSave(save,roster,{isAdmin:true});
+  assert.deepEqual(save,original);
+  assert(Object.values(restored.state.buildings).every(level=>level===256));
+  assert.equal(restored.state.castles.edo.wall,256);assert.equal(restored.state.command,35);
+  assert.deepEqual(restored.state.jobs,[research]);assert.deepEqual(restored.state.resources,s.resources);
+  assert.deepEqual(E.fromSave(restored.exportSave(),roster,{isAdmin:true}).state,restored.state);
   for(const options of [{},{isDeputy:true},{isStaff:true}]){
-    const other=create(options);
+    const other=E.fromSave(restored.exportSave(),roster,options);
     assert.equal(other.buildingMax('wall'),32);
-    assert.equal(other.costs('wall',33),null);
+    assert(other.buildingLevel('wall')<=32);
   }
 });
 

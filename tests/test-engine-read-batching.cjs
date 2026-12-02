@@ -46,7 +46,10 @@ test('batch facility prices match individual quotes for every role, queue and re
     const ids=[...keys,'unknown','__proto__','farm'],before=structuredClone(game.state);
     assert.deepEqual(game.buildingCosts(ids),individual(game,ids));assert.deepEqual(game.state,before);
     jobs[1].targetLevel=5;assert.deepEqual(game.buildingCosts(ids),individual(game,ids));
-    const copy=game.buildingCosts(['farm']);copy.get('farm').gold=-1;assert.deepEqual(game.buildingCosts(['farm']),individual(game,['farm']));
+    const copy=game.buildingCosts(['farm']);
+    if(game.isAdmin){assert.equal(copy.get('farm'),null);copy.set('farm',{gold:-1});}
+    else copy.get('farm').gold=-1;
+    assert.deepEqual(game.buildingCosts(['farm']),individual(game,['farm']));
     if(game.canManageRetainedDomestic()){
       game.state.buildings.farm=17;assert(game.setDomesticBase('kagoshima').ok);
       assert.deepEqual(game.buildingCosts(ids),individual(game,ids));assert(game.setDomesticBase('sento_gosho').ok);

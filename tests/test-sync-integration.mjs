@@ -151,6 +151,8 @@ try{
   // a legacy fixture. Keep exactly one owned castle while restoring the old shape.
   for(const [id,castle]of Object.entries(legacy.state.castles))if(id==='edo')castle.owner='織田家';else if(castle.owner===legacy.state.clan||castle.owner==='織田家')castle.owner='在地衆';
   legacy.state.clan='織田家';
+  legacy.state.buildings={...makeGame().state.buildings};
+  legacy.state.castles.edo.wall=legacy.state.buildings.wall;
   const c=makeDevice('other',E.fromSave(legacy.exportSave(),roster));
 
   await test('first writer uploads once and the second device pulls real engine state',async()=>{
