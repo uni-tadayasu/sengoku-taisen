@@ -326,6 +326,7 @@
   const DOMESTIC_BASE=new WeakMap();
   // Appointed military office is authenticated metadata, never a saved entitlement.
   const MILITARY_ACCESS=new WeakMap();
+  const TOTSUKA_EXPIRY=new WeakMap();
   const UPKEEP_TRACKS=new WeakMap(),MAX_UPKEEP_TRACKS=128;
   // A trusted server replay may observe production that cannot enter a full
   // depot. This transient collector is never loaded from or exported in saves.
@@ -941,7 +942,8 @@
     const p=raw.profile;
     if(raw.commandCost!==1||!obj(p)||!num(p.attackPower,1000000000000000)||p.attackPower<1||!num(p.siege,5)||typeof p.medic!=='boolean'||!Array.isArray(p.army)||p.army.length>3||new Set(p.army).size!==p.army.length||p.army.some(id=>typeof id!=='string'||!state.officers.includes(id))||!num(raw.seed,4294967295)||!num(raw.commandBefore,MAX_COMMAND)||raw.commandBefore<1)bad();
     if(p.militaryStrengthMultiplier!==undefined&&![1,1.5].includes(p.militaryStrengthMultiplier))bad();
-    out.profile={attackPower:p.attackPower,siege:p.siege,medic:p.medic,army:[...p.army],...(p.militaryStrengthMultiplier===undefined?{}:{militaryStrengthMultiplier:p.militaryStrengthMultiplier})};out.seed=raw.seed;out.commandBefore=raw.commandBefore;
+    if(p.totsukaTroopMultiplier!==undefined&&p.totsukaTroopMultiplier!==2)bad();
+    out.profile={attackPower:p.attackPower,siege:p.siege,medic:p.medic,army:[...p.army],...(p.totsukaTroopMultiplier===2?{totsukaTroopMultiplier:2}:{}),...(p.militaryStrengthMultiplier===undefined?{}:{militaryStrengthMultiplier:p.militaryStrengthMultiplier})};out.seed=raw.seed;out.commandBefore=raw.commandBefore;
     if(raw.kind==='roaming'){
       const o=raw.options;if(!obj(o)||!walkingId(o.requestId)||o.campaignId!==raw.campaignId||!num(o.sequence,10000000)||!ROAMING_ENCOUNTERS.some(e=>e.id===raw.encounterId)||!ROAMING_TACTICS.some(t=>t.id===raw.tactic))bad();
       out.encounterId=raw.encounterId;out.options={requestId:o.requestId,campaignId:o.campaignId,sequence:o.sequence};if(o.respawnSeconds!==undefined){if(!num(o.respawnSeconds,3600)||o.respawnSeconds<60)bad();out.options.respawnSeconds=o.respawnSeconds;}
@@ -978,6 +980,7 @@
   class SengokuEngine {
     constructor(options={}) {
       MILITARY_ACCESS.set(this,options.isMilitaryOfficer===true);
+      if(Number.isSafeInteger(options.totsukaExpiresElapsedMs))TOTSUKA_EXPIRY.set(this,options.totsukaExpiresElapsedMs);
       ADMIN_ACCESS.set(this,options.isAdmin===true);STAFF_ACCESS.set(this,options.isStaff===true);DEPUTY_ACCESS.set(this,options.isDeputy===true);SENTO_ACCESS.set(this,options.isSento===true);SECONDARY_ACCESS.set(this,options.isSecondaryOperator===true);COURT_PROTECTION.set(this,options.isCourtProtected===true);COURT_ACCESS.set(this,options.isCourtEmperor===true&&options.isStaff===true&&options.isAdmin!==true);REGENT_ACCESS.set(this,options.isCourtRegent===true&&options.isAdmin!==true&&!this.isCourtEmperor);
       const productionOverflow=createProductionOverflow(options.productionOverflow);if(productionOverflow)PRODUCTION_OVERFLOW.set(this,productionOverflow);
       if(options.productionEvidence===false)PRODUCTION_EVIDENCE_DISABLED.add(this);
@@ -1112,6 +1115,17 @@
     get isAdmin(){return ADMIN_ACCESS.get(this)===true;}
     get isMilitaryOfficer(){return MILITARY_ACCESS.get(this)===true;}
     militaryStrengthMultiplier(){return this.isMilitaryOfficer?1.5:1;}
+    static totsukaTroopMultiplier(expiresElapsedMs,elapsedMs){
+      const duration=WORLD_CALENDAR.monthsPerCycle*WORLD_CALENDAR.secondsPerMonth*1000;
+      return Number.isSafeInteger(expiresElapsedMs)&&expiresElapsedMs>=duration&&Number.isFinite(elapsedMs)&&elapsedMs>=expiresElapsedMs-duration&&elapsedMs<expiresElapsedMs?2:1;
+    }
+    totsukaExpiry(){
+      if(TOTSUKA_EXPIRY.has(this))return TOTSUKA_EXPIRY.get(this);
+      return root.SengokuBridge?.getState?.()===this.state?root.SengokuSocial?.getTotsukaSword?.()?.expiresElapsedMs:null;
+    }
+    totsukaTroopMultiplier(elapsedMs=this._marchElapsed()){
+      return SengokuEngine.totsukaTroopMultiplier(this.totsukaExpiry(),elapsedMs);
+    }
     setMilitaryOfficerAccess(value=false){if(typeof value!=='boolean')return fail('武官の任命情報を確認してください。');const changed=this.isMilitaryOfficer!==value;MILITARY_ACCESS.set(this,value);return{ok:true,changed,isMilitaryOfficer:value};}
     get isSecondaryOperator(){return !this.isAdmin&&SECONDARY_ACCESS.get(this)===true;}
     get canAdminAll(){return this.isAdmin||this.isSecondaryOperator;}
@@ -1654,7 +1668,7 @@
     }
     activeBranches(parentCastleId){return this.state.branches.filter(row=>row.parentCastleId===parentCastleId&&row.level>0&&!row.fallen&&!row.retreating).map(row=>this.branch(row.id));}
     parentAttackPermission(parentCastleId){const branches=this.activeBranches(parentCastleId);return branches.length?{ok:false,code:'BRANCHES_REQUIRED',message:'大都市拠点へ攻めるには、残っている支拠点をすべて先に陥落させてください。',branchIds:branches.map(row=>row.id)}:{ok:true,branchIds:[]};}
-    branchDefense(id,tactic='balanced',siege=0){const branch=this.branch(id),parent=branch&&this.castle(branch.parentCastleId);if(!branch||branch.level<1||branch.retreating||!parent)return null;const baselineTroops=Math.max(200,Math.floor(parent.troops*.25)),stationedTroops=branch.stationedTroops||0,force=baselineTroops+stationedTroops,wallFactor=Math.max(.2,1-(Number(siege)||0)*.12)*(tactic==='siege'?.5:1),facilities=branchFacilityEffects(branch,this.state?this.state.turn*60000+this.state.realtime.elapsed*1000:Infinity),condition=durabilityView(branch.durability,{castleId:branch.parentCastleId,level:branch.level,branch:true,fallen:branch.fallen||branch.retreating,elapsedMs:this.state?elapsedMillis(this.state):branch.durability?.updatedElapsedMs||0,recoveryMode:this._branchRecoveryMode(branch)}).fortificationFactor,facilityMultiplier=1+(facilities.defense+facilities.siegeDefense*wallFactor)*condition,power=Math.max(1,Math.round((force+200)*(1+branch.level*.08*condition)*(1+parent.wall*.03*wallFactor*condition)*facilityMultiplier*(parent.owner===this.state?.clan?(this.militaryStrengthMultiplier?.()||1):1)));return{power,force,baselineTroops,stationedTroops,level:branch.level,parentCastleId:branch.parentCastleId,facilityMultiplier};}
+    branchDefense(id,tactic='balanced',siege=0,projectedTroopMultiplier){const branch=this.branch(id),parent=branch&&this.castle(branch.parentCastleId);if(!branch||branch.level<1||branch.retreating||!parent)return null;const baselineTroops=Math.max(200,Math.floor(parent.troops*.25)),stationedTroops=branch.stationedTroops||0,force=baselineTroops+stationedTroops,wallFactor=Math.max(.2,1-(Number(siege)||0)*.12)*(tactic==='siege'?.5:1),facilities=branchFacilityEffects(branch,this.state?this.state.turn*60000+this.state.realtime.elapsed*1000:Infinity),condition=durabilityView(branch.durability,{castleId:branch.parentCastleId,level:branch.level,branch:true,fallen:branch.fallen||branch.retreating,elapsedMs:this.state?elapsedMillis(this.state):branch.durability?.updatedElapsedMs||0,recoveryMode:this._branchRecoveryMode(branch)}).fortificationFactor,facilityMultiplier=1+(facilities.defense+facilities.siegeDefense*wallFactor)*condition,power=Math.max(1,Math.round((force*(projectedTroopMultiplier??(this.state&&parent.owner===this.state.clan?this.totsukaTroopMultiplier():1))+200)*(1+branch.level*.08*condition)*(1+parent.wall*.03*wallFactor*condition)*facilityMultiplier*(parent.owner===this.state?.clan?(this.militaryStrengthMultiplier?.()||1):1)));return{power,force,baselineTroops,stationedTroops,level:branch.level,parentCastleId:branch.parentCastleId,facilityMultiplier};}
     _fallBranch(id){const branch=this.state.branches.find(row=>row.id===id);if(!branch||branch.level<1||branch.fallen)return false;this._damageBranchDurability(id,{won:true});branch.fallen=true;this.state.jobs=this.state.jobs.filter(job=>job.kind!=='branch'||job.id!==id);return true;}
     branchStatus(parentCastleId){
       const rule=BRANCH_RULES.parents.find(parent=>parent.id===parentCastleId),parent=this.castle(parentCastleId),available=!!rule&&parent?.owner===this.state.clan&&(parentCastleId!=='edo'||this.isAdmin),branches=rule?this.state.branches.filter(row=>row.parentCastleId===parentCastleId).map(row=>this.branch(row.id)):[],reason=!rule?'この拠点には支拠点を設置できません。':parentCastleId==='edo'&&!this.isAdmin?'この支拠点は利用条件を満たしていません。':parent?.owner!==this.state.clan?'親拠点を領有すると支拠点を設置できます。':'';
@@ -2121,7 +2135,7 @@
     scoutCost(){return{gold:Math.max(20,Math.round(120/(1+this._facilityEffect('diplomacy'))))};}
     trainingCost(){return{gold:180,rice:250};}
     trainingGain(){return 14+(this.state.clan==='上杉家'?6:0)+Math.floor(this._facilityEffect('military')*4);}
-    defensePower(id){const c=this.castle(id);if(!c)return 0;const s=this.state,condition=c.durability.fortificationFactor;if(c.owner!==s.clan)return Math.round(c.troops*(1+c.wall*.16*condition)*(1+(c.level-1)*.04*condition));const home=id===s.home,reinforce=Math.round(s.troops*(home?.45:.18)),wall=home?this.effectiveBuildings().wall:c.wall;return Math.round((c.troops+retainerDefenseTroops(s,id)+reinforce)*(1+wall*.16*condition)*(1+s.tech.discipline*.06)*(['徳川家',ADMIN_ASSETS.clanName].includes(s.clan)?1.15:1)*(home?this._governorBonus('wall'):1)*(1+this._facilityEffect('defense')*condition)*(1+(this.effectiveCastleLevel(id)-1)*.04*condition)*this.militaryStrengthMultiplier());}
+    defensePower(id){const c=this.castle(id);if(!c)return 0;const s=this.state,condition=c.durability.fortificationFactor;if(c.owner!==s.clan)return Math.round(c.troops*(1+c.wall*.16*condition)*(1+(c.level-1)*.04*condition));const home=id===s.home,reinforce=Math.round(s.troops*(home?.45:.18)),wall=home?this.effectiveBuildings().wall:c.wall;return Math.round(((c.troops+reinforce)*this.totsukaTroopMultiplier()+retainerDefenseTroops(s,id))*(1+wall*.16*condition)*(1+s.tech.discipline*.06)*(['徳川家',ADMIN_ASSETS.clanName].includes(s.clan)?1.15:1)*(home?this._governorBonus('wall'):1)*(1+this._facilityEffect('defense')*condition)*(1+(this.effectiveCastleLevel(id)-1)*.04*condition)*this.militaryStrengthMultiplier());}
 
     facilityUpkeep(id,level=this.buildingLevel(id)){
       if(!BUILDINGS.some(facility=>facility.id===id)||!Number.isSafeInteger(level)||level<0||level>32&&!(this.isSento&&SENTO_BUILDING_SET.has(id)||this.isSecondaryOperator&&MUROMACHI_BUILDING_SET.has(id)))return null;
@@ -2628,7 +2642,7 @@
       let snapshot;try{snapshot=this._covertTargetSnapshot(target,options);}catch(error){return covertError('ONLINE_REQUIRED',error.message);}
       const localGate=target.kind==='castle'?this.parentAttackPermission(target.castleId):{ok:true},remoteBranches=options.targetSnapshot?.activeBranches;if(!localGate.ok||target.kind==='player'&&(Array.isArray(remoteBranches)?remoteBranches.length>0:Number.isSafeInteger(remoteBranches)&&remoteBranches>0))return covertError('BRANCHES_REQUIRED','大都市拠点への反撃は、残っている支拠点をすべて先に陥落させてから実行できます。');
       const rule=COVERT_RULES.retaliate,foodCost=rule.riceBase+Math.ceil(station.count*rule.ricePerUnit);if(this.state.resources.rice<foodCost)return covertError('INSUFFICIENT_RESOURCES','反撃に必要な兵糧が足りません。');
-      const deployed=station.count,attackPower=Math.max(1,Math.round(deployed*(station.unitType==='ninja'?3:2)*(1+this.state.tech.discipline*.06)*this.militaryStrengthMultiplier())),defensePower=Math.max(1,snapshot.defensePower),ratio=attackPower/defensePower;
+      const deployed=station.count,attackPower=Math.max(1,Math.round(deployed*(station.unitType==='ninja'?3:2)*(station.unitType==='ashigaru'?this.totsukaTroopMultiplier():1)*(1+this.state.tech.discipline*.06)*this.militaryStrengthMultiplier())),defensePower=Math.max(1,snapshot.defensePower),ratio=attackPower/defensePower;
       const chance=clamp(.5+Math.log(ratio)*.35,.05,.95),won=this.random()<chance,ourLost=Math.min(deployed,Math.max(1,Math.ceil(deployed*(won?.08:.2)))),protectedTarget=['edo',STAFF_BASE_ID,DEPUTY_BASE_ID,RETIRED_BASE_ID,MUROMACHI_BASE_ID].includes(target.castleId);
       const defenderLost={troops:protectedTarget?0:Math.min(Math.floor(snapshot.troops*.1),Math.floor(deployed*(won?.08:.03))),garrison:protectedTarget?0:Math.min(Math.floor(snapshot.garrison*.1),Math.max(1,Math.floor(deployed*(won?.16:.06))))};
       if(npc)npc.troops=Math.max(0,npc.troops-defenderLost.garrison);
@@ -2660,7 +2674,7 @@
       if(skills.includes('strategist')&&tactic==='ambush')power*=1.08;
       if(s.clan==='武田家')power*=1.1;
       if(s.clan==='島津家'&&tactic==='ambush')power*=1.15;
-      const attackPower=ctx?.attackPower??Math.max(1,Math.round(power*this.militaryStrengthMultiplier())),ratio=attackPower/e.enemyPower,won=attackPower>=e.enemyPower;
+      const attackPower=ctx?.attackPower??Math.max(1,Math.round(power*this.militaryStrengthMultiplier()*this.totsukaTroopMultiplier())),ratio=attackPower/e.enemyPower,won=attackPower>=e.enemyPower;
       const rate=won?clamp(.045+.13/Math.max(1,ratio),.045,.175):clamp(.2+.14/Math.max(.25,ratio),.22,.65);
       const ourLost=Math.min(troops,Math.max(1,Math.ceil(troops*rate*t.loss*((ctx?ctx.medic:skills.includes('medic'))?.85:1))));
       const guard=this._marchBusy()||this._marchArmyBusy()||this._guard();let reason=guard?.message||'';
@@ -2713,7 +2727,7 @@
       if(!p.ok)return{ok:false,code:p.code,message:p.message};
       const travel=this._attackTravel(kind,targetId,options);if(!travel)return fail('出陣元と目的地の距離を確認できません。');
       const departedElapsedMs=this._marchElapsed(),commandBefore=s.command,army=[...s.army],seed=Math.floor(this.random()*4294967296)>>>0;
-      const march={version:1,authority:'local',id:newWalkingCampaign(),kind,campaignId:s.walking.campaignId,cycle:s.cycle.index,clan:s.clan,sourceCastleId:travel.sourceCastleId,targetCastleId:travel.targetCastleId,troops,tactic,foodCost:p.foodCost,commandCost:1,departedElapsedMs,arrivesElapsedMs:departedElapsedMs+travel.durationMs,travel,profile:{attackPower:p.attackPower,militaryStrengthMultiplier:this.militaryStrengthMultiplier(),siege:s.tech.siege,medic:army.some(id=>this.officer(id)?.skill==='medic'),army},seed,commandBefore};
+      const march={version:1,authority:'local',id:newWalkingCampaign(),kind,campaignId:s.walking.campaignId,cycle:s.cycle.index,clan:s.clan,sourceCastleId:travel.sourceCastleId,targetCastleId:travel.targetCastleId,troops,tactic,foodCost:p.foodCost,commandCost:1,departedElapsedMs,arrivesElapsedMs:departedElapsedMs+travel.durationMs,travel,profile:{attackPower:p.attackPower,militaryStrengthMultiplier:this.militaryStrengthMultiplier(),...(this.totsukaTroopMultiplier()===2?{totsukaTroopMultiplier:2}:{}),siege:s.tech.siege,medic:army.some(id=>this.officer(id)?.skill==='medic'),army},seed,commandBefore};
       if(kind==='branch')march.targetBranchId=targetId;
       if(kind==='roaming'){
         march.encounterId=targetId;march.options={requestId:options.requestId,campaignId:options.campaignId,sequence:options.sequence};if(Number.isSafeInteger(options.respawnSeconds)&&options.respawnSeconds>=60&&options.respawnSeconds<=3600)march.options.respawnSeconds=options.respawnSeconds;
@@ -2739,7 +2753,7 @@
       if(s.gameOver||s.castles[m.sourceCastleId]?.owner!==s.clan)return cancel('出陣元を失ったため、部隊は帰還しました。兵と出陣費用を戻しました。');
       if(this._marchElapsed()<m.arrivesElapsedMs)return null;
       if(m.kind!=='roaming'&&s.castles[m.targetCastleId]?.owner!==m.targetOwner)return cancel('到着前に攻撃先の領主が変わったため、部隊は帰還しました。兵と出陣費用を戻しました。');
-      const snapshot=copy(s);s.officerHealth=projectOfficerHealth(s);setActiveMarches(s,activeMarches(s).filter(v=>v.id!==m.id));s.troops+=m.troops;MARCH_CONTEXT.set(this,{...copy(m.profile),attackPower:Math.max(1,Math.round(m.profile.attackPower/(m.profile.militaryStrengthMultiplier||1)*this.militaryStrengthMultiplier())),sourceCastleId:m.sourceCastleId,seed:m.seed,commandBefore:m.commandBefore,departureSequence:m.options?.sequence});
+      const snapshot=copy(s);s.officerHealth=projectOfficerHealth(s);setActiveMarches(s,activeMarches(s).filter(v=>v.id!==m.id));s.troops+=m.troops;MARCH_CONTEXT.set(this,{...copy(m.profile),attackPower:Math.max(1,Math.round(m.profile.attackPower/(m.profile.militaryStrengthMultiplier||1)/(m.profile.totsukaTroopMultiplier||1)*this.militaryStrengthMultiplier()*this.totsukaTroopMultiplier())),sourceCastleId:m.sourceCastleId,seed:m.seed,commandBefore:m.commandBefore,departureSequence:m.options?.sequence});
       let result;
       try{result=m.kind==='castle'?this.attack(m.targetCastleId,m.tactic,m.troops):m.kind==='branch'?this.attackBranch(m.targetBranchId,m.tactic,m.troops):this.battleRoaming(m.encounterId,m.tactic,m.troops,{...m.options,sequence:s.roaming.sequence});}
       catch(error){for(const key of Object.keys(s))delete s[key];Object.assign(s,snapshot);throw error;}
@@ -2788,7 +2802,7 @@
       if(a.count===0)attackPower*=.75;
       // Marches retain integer attack power. Use that exact value from the
       // first forecast so unchanged defenses produce the same arrival odds.
-      attackPower=ctx?.attackPower??Math.round(attackPower*this.militaryStrengthMultiplier());
+      attackPower=ctx?.attackPower??Math.round(attackPower*this.militaryStrengthMultiplier()*this.totsukaTroopMultiplier());
       const condition=c.durability.fortificationFactor,defensePower=(c.troops*(1+c.wall*.11*wallFactor*condition)+c.wall*130*wallFactor*condition)*(s.difficulty==='hard'?1.1:s.difficulty==='easy'?.9:1)*(1+(c.level-1)*.04*condition);
       const ratio=attackPower/Math.max(1,defensePower);
       const chance=ratio>=2.2?.99:ratio<=.45?.02:clamp(.5+Math.log(ratio)*.65,.05,.97);
@@ -3263,7 +3277,7 @@
       if(!isObj(s)||s.version!==2||obj?.game&&obj.game!=='sengoku-tento')invalid();
       if(s.clan!==ADMIN_ASSETS.clanName&&!CLANS.some(c=>c.name===s.clan)||!CASTLE_BY_ID[s.home]||!['easy','normal','hard'].includes(s.difficulty))invalid();
       if(s.magatama===undefined)s.magatama=GACHA.initial;try{normalizeAssets(s);}catch(error){invalid();}
-      const g=new SengokuEngine({clan:s.clan===ADMIN_ASSETS.clanName?'徳川家':s.clan,difficulty:s.difficulty,officers,isAdmin:options?.isAdmin===true,isStaff:options?.isStaff===true,isDeputy:options?.isDeputy===true,isSento:options?.isSento===true,isSecondaryOperator:options?.isSecondaryOperator===true,isCourtEmperor:options?.isCourtEmperor===true,isCourtRegent:options?.isCourtRegent===true,isCourtProtected:options?.isCourtProtected===true,isMilitaryOfficer:options?.isMilitaryOfficer===true,productionOverflow:options?.productionOverflow,productionEvidence:options?.productionEvidence});
+      const g=new SengokuEngine({clan:s.clan===ADMIN_ASSETS.clanName?'徳川家':s.clan,difficulty:s.difficulty,officers,isAdmin:options?.isAdmin===true,isStaff:options?.isStaff===true,isDeputy:options?.isDeputy===true,isSento:options?.isSento===true,isSecondaryOperator:options?.isSecondaryOperator===true,isCourtEmperor:options?.isCourtEmperor===true,isCourtRegent:options?.isCourtRegent===true,isCourtProtected:options?.isCourtProtected===true,isMilitaryOfficer:options?.isMilitaryOfficer===true,totsukaExpiresElapsedMs:options?.totsukaExpiresElapsedMs,productionOverflow:options?.productionOverflow,productionEvidence:options?.productionEvidence});
       if(s.muromachiDevelopment!==undefined)try{s.muromachiDevelopment=normalizeMuromachiDevelopment(s.muromachiDevelopment);}catch{invalid();}
       if(isObj(s.castles)&&!Object.hasOwn(s.castles,MUROMACHI_BASE_ID)){const original=CASTLE_BY_ID[MUROMACHI_BASE_ID];s.castles[MUROMACHI_BASE_ID]={owner:original.clan===s.clan?'在地衆':original.clan,troops:original.initialTroops,wall:original.wall,level:1};}
       if(s.sentoDevelopment!==undefined)try{s.sentoDevelopment=normalizeSentoDevelopment(s.sentoDevelopment,{retainedKeep:s.buildings?.keep});}catch{invalid();}
@@ -3504,13 +3518,13 @@
     battleAnalysis(castleId,tactic='balanced',troops=this.state.troops,sourceCastleId){
       const p=this.previewBattle(castleId,tactic,troops,sourceCastleId);if(!p.attackPower&&!p.defensePower)return{...p,factors:[],notes:[]};const s=this.state,a=this.armyStats(),t=TACTICS.find(t=>t.id===tactic),skills=s.army.map(id=>this.officer(id)?.skill),factors=[];
       const add=(label,multiplier)=>factors.push({label,multiplier});add('兵数',Math.max(0,Math.floor(troops)));add('統率・武勇',.55+a.lead*.005+a.valor*.0025);add('士気',.5+s.morale*.007);add('技術研究',1+s.tech.discipline*.06+s.tech.gunnery*.05);add('戦法',t.modifier);add('軍備施設・奉行',1+this._facilityEffect('military'));
-      if(skills.includes('commander'))add('指揮の特技',1.04);if(skills.includes('cavalry')&&tactic==='assault')add('騎兵の特技',1.06);if(skills.includes('infantry')&&tactic==='balanced')add('足軽の特技',1.05);if(skills.includes('ranged'))add('遠射の特技',1.04);if(skills.includes('strategist')&&tactic==='ambush')add('軍師の特技',1.08);if(tactic==='ambush')add('伏兵の知略',.7+a.intellect*.005);if(s.clan==='武田家')add('武田家の強み',1.1);if(s.clan==='島津家'&&tactic==='ambush')add('島津家の強み',1.15);if(p.scouted)add('偵察',1.1);if(a.count===0)add('武将未任命',.75);if(this.isMilitaryOfficer)add('武官',this.militaryStrengthMultiplier());
+      if(skills.includes('commander'))add('指揮の特技',1.04);if(skills.includes('cavalry')&&tactic==='assault')add('騎兵の特技',1.06);if(skills.includes('infantry')&&tactic==='balanced')add('足軽の特技',1.05);if(skills.includes('ranged'))add('遠射の特技',1.04);if(skills.includes('strategist')&&tactic==='ambush')add('軍師の特技',1.08);if(tactic==='ambush')add('伏兵の知略',.7+a.intellect*.005);if(s.clan==='武田家')add('武田家の強み',1.1);if(s.clan==='島津家'&&tactic==='ambush')add('島津家の強み',1.15);if(p.scouted)add('偵察',1.1);if(a.count===0)add('武将未任命',.75);if(this.isMilitaryOfficer)add('武官',this.militaryStrengthMultiplier());if(this.totsukaTroopMultiplier()===2)add('十束剣（一般兵士）',2);
       const notes=[];if(s.morale<70)notes.push('士気が低下しています。訓練後の戦力と比べてください。');if(new Set(skills).size<skills.length)notes.push('同じ特技は重複して加算されません。別の特技の組み合わせも試せます。');if(!p.scouted)notes.push('偵察で攻撃力を10%高められます。');if(p.defensePower>p.attackPower)notes.push('現在の戦力は相手が上です。兵数・士気・城壁への対策を比較してください。');
       return{...p,factors,notes,army:[...s.army],probabilityNote:'攻城戦は予想勝率に基づく判定です。高い勝率でも勝利を保証しません。'};
     },
     simulateArmy({castleId,tactic='balanced',troops=this.state.troops,army=this.state.army,sourceCastleId}={}){
       if(!Array.isArray(army)||army.length>3||new Set(army).size!==army.length||army.some(id=>!this.state.officers.includes(id)))return fail('所持武将から重複なく最大3名を選んでください。');
-      const g=SengokuEngine.fromSave({game:'sengoku-tento',version:2,state:copy(this.state)},this.roster,{isAdmin:this.isAdmin,isStaff:this.isStaff,isDeputy:this.isDeputy,isSento:this.isSento,isSecondaryOperator:this.isSecondaryOperator,isMilitaryOfficer:this.isMilitaryOfficer,staffBase:this.isStaff?this.getStaffBase?.():undefined,maintenanceAuthority:this.getMaintenanceAuthority(),courtEstateProjection:this.getCourtEstateProjection()}),assigned=g.assignArmy(army);if(!assigned.ok)return assigned;return{...g.battleAnalysis(castleId,tactic,troops,sourceCastleId),simulation:true};
+      const g=SengokuEngine.fromSave({game:'sengoku-tento',version:2,state:copy(this.state)},this.roster,{isAdmin:this.isAdmin,isStaff:this.isStaff,isDeputy:this.isDeputy,isSento:this.isSento,isSecondaryOperator:this.isSecondaryOperator,isMilitaryOfficer:this.isMilitaryOfficer,totsukaExpiresElapsedMs:this.totsukaExpiry(),staffBase:this.isStaff?this.getStaffBase?.():undefined,maintenanceAuthority:this.getMaintenanceAuthority(),courtEstateProjection:this.getCourtEstateProjection()}),assigned=g.assignArmy(army);if(!assigned.ok)return assigned;return{...g.battleAnalysis(castleId,tactic,troops,sourceCastleId),simulation:true};
     }
   });
   // Record real successful operations only. Previews and repeat delivery of a

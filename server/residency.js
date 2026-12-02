@@ -184,7 +184,7 @@ export async function residencyStart(ctx,body){
  if(!expelled&&requestedName!==null)h.fail(400,'INVALID_INPUT','領主名の変更はプロフィールから行ってください。');
  const restoredName=requestedName??user.name;
  if(expelled)await requireAvailablePlayerName(db,user.id,restoredName,h.fail);
- const clock=await h.getWorldClock(db,now),game=expelled?GameEngine.fromSave(h.normalizeGameSave(JSON.parse(expelled.source_save_json),user,now,{reading:true,clock}),GAME_OFFICERS,{isMilitaryOfficer:!!user.is_military_officer,isCourtProtected:!!user.is_court_protected}):new GameEngine({officers:GAME_OFFICERS,clan:body.clan,difficulty:body.difficulty,startCastle:body.castleId,isMilitaryOfficer:!!user.is_military_officer,isCourtProtected:!!user.is_court_protected});
+ const clock=await h.getWorldClock(db,now),game=expelled?GameEngine.fromSave(h.normalizeGameSave(JSON.parse(expelled.source_save_json),user,now,{reading:true,clock}),GAME_OFFICERS,{totsukaExpiresElapsedMs:user.totsuka_expires_ms,isMilitaryOfficer:!!user.is_military_officer,isCourtProtected:!!user.is_court_protected}):new GameEngine({officers:GAME_OFFICERS,clan:body.clan,difficulty:body.difficulty,startCastle:body.castleId,totsukaExpiresElapsedMs:user.totsuka_expires_ms,isMilitaryOfficer:!!user.is_military_officer,isCourtProtected:!!user.is_court_protected});
  // The personal character belongs to the account, even when its campaign is
  // restarted. Only carry the committed hero and reconcile its exclusive gear
  // with the current authenticated role; admission fields never supply a hero.

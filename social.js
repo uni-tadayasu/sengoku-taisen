@@ -90,8 +90,8 @@ function pauseRecentLogins(){recentLoginGeneration++;recentLoginBusy=false;clear
 function clearRecentLogins(){pauseRecentLogins();s.recentLogins={players:[],total:0,cursor:null,serverNow:null,windowStart:null,loaded:false,error:''};for(const selector of ['#social-recent-login-results','#social-recent-login-count','#social-recent-login-window','#social-recent-login-status']){const node=$(selector);if(node)node.textContent='';}}
 function pauseGuildLists(){guildListGeneration++;treasuryBusy=rankingsBusy=false;clearTimeout(guildListTimer);guildListTimer=null;}
 function clearGuildData({resetSection=true}={}){guildEpoch++;if(s.unreadChat)s.unreadChat.guild=0;chatController?.clear('guild');global.SengokuVoice?.refreshAccess?.();global.SengokuProgress?.refresh?.();global.SengokuAlliance?.refreshAccess?.();global.SengokuConquest?.refreshAccess?.();global.SengokuNotifications?.refreshAccess?.();destroyGuildIconEditor();pauseGuildLists();s.guild=null;s.members=[];s.guildTreasury={guildId:null,balance:null,ledger:[],cursor:null,loaded:false,error:'',serverNow:null};if(resetSection)s.guildSection='chat';for(const key of s.chats.keys())if(key.startsWith('guild:'))s.chats.delete(key);for(const selector of ['#social-guild-ledger','#social-guild-balances','#social-guild-members']){const node=$(selector);if(node)node.textContent='';}if(s.confirm?.scope==='guild')clearConfirm();}
-function clearAdminData(){if(s.unreadChat)s.unreadChat.admin=0;resetOperatorRecoveryEntry();privilegeEpoch++;musicBroadcastController?.clear?.();chatController?.clear('admin');global.SengokuTroopGarrisons?.refreshIdentity?.();global.SengokuVoice?.refreshAccess?.();global.SengokuProgress?.refresh?.();global.SengokuAlliance?.refreshAccess?.();global.SengokuConquest?.refreshAccess?.();global.SengokuNotifications?.refreshAccess?.();courtAccessSequence++;courtDutyAccess=null;global.SengokuCourtEstate?.refreshAccess?.();global.SengokuBridge?.applyCourtAccess?.(null);global.SengokuCourtEvents?.refreshAccess?.();destroyGuildIconEditor();s.management=null;global.SengokuPremiumAdmin?.clear?.();global.SengokuPromotionAdmin?.clear?.();refreshOperatorRecoveryAccess();destroyAvatarEditor();clearRecentLogins();for(const key of s.chats.keys())if(key.startsWith('admin:'))s.chats.delete(key);s.adminPlayers=[];s.staff=[];s.staffCandidates=[];s.staffLoaded=false;s.staffQuery='';s.staffPage=1;s.staffCandidatePage=1;s.adminSection='chat';if(s.confirm)clearConfirm();}
-function clearPrivate(){clearSocialNotifications();cancelViewRefresh();chatController?.clear();global.SengokuPublicCourt?.clear?.();global.SengokuVoice?.leave?.('領主の接続を確認し直すため、通話を終了しました。');s.profileNameEdit=null;clearAdminData();clearGuildData();s.mail=[];s.openedMail=null;s.guilds=[];s.players=[];s.friendId=null;s.chats.clear();s.confirm=null;s.pairCode=null;}
+function clearAdminData(){totsukaAdminGeneration++;totsukaAdmin=null;if(s.unreadChat)s.unreadChat.admin=0;resetOperatorRecoveryEntry();privilegeEpoch++;musicBroadcastController?.clear?.();chatController?.clear('admin');global.SengokuTroopGarrisons?.refreshIdentity?.();global.SengokuVoice?.refreshAccess?.();global.SengokuProgress?.refresh?.();global.SengokuAlliance?.refreshAccess?.();global.SengokuConquest?.refreshAccess?.();global.SengokuNotifications?.refreshAccess?.();courtAccessSequence++;courtDutyAccess=null;global.SengokuCourtEstate?.refreshAccess?.();global.SengokuBridge?.applyCourtAccess?.(null);global.SengokuCourtEvents?.refreshAccess?.();destroyGuildIconEditor();s.management=null;global.SengokuPremiumAdmin?.clear?.();global.SengokuPromotionAdmin?.clear?.();refreshOperatorRecoveryAccess();destroyAvatarEditor();clearRecentLogins();for(const key of s.chats.keys())if(key.startsWith('admin:'))s.chats.delete(key);s.adminPlayers=[];s.staff=[];s.staffCandidates=[];s.staffLoaded=false;s.staffQuery='';s.staffPage=1;s.staffCandidatePage=1;s.adminSection='chat';if(s.confirm)clearConfirm();}
+function clearPrivate(){clearTotsukaSword();clearSocialNotifications();cancelViewRefresh();chatController?.clear();global.SengokuPublicCourt?.clear?.();global.SengokuVoice?.leave?.('領主の接続を確認し直すため、通話を終了しました。');s.profileNameEdit=null;clearAdminData();clearGuildData();s.mail=[];s.openedMail=null;s.guilds=[];s.players=[];s.friendId=null;s.chats.clear();s.confirm=null;s.pairCode=null;}
 function accountBannedError(){return Object.assign(Error(s.accountBanned?.message||'この領主は利用を停止されています。解除後、同じ領主で再接続できます。'),{code:'ACCOUNT_BANNED',status:403});}
 function accountAccessError(){return Object.assign(Error(s.accountAccessPending?.message||'利用状態が変わったため、最新の保存と権限を確認しています。'),{code:'ACCOUNT_ACCESS_CHANGED',status:409});}
 function accountBannedView(){return '<section class="social-account-banned"><h2>この領主は利用停止中です</h2><p>'+esc(s.accountBanned?.message||'この領主は利用停止中です。')+'</p><code>'+esc(s.identity?.id||'')+'</code><p>利用停止が解除されると、同じ領主で利用を再開できます。認証情報と保存された進行はこのまま保持します。削除されたチャット・書状の本文は復元されません。</p><button type="button" class="social-button primary" data-social="banned-recheck">接続を再確認</button></section>';}
@@ -215,6 +215,7 @@ async function requestAPI(route,{method='GET',data,auth=true,token,background=fa
   // Private commands and reads can contain a newer branch ledger than the last
   // sync poll. Install only its verified cursor before a later clock refresh.
   if(auth&&implicitIdentity&&bearer===s.identity?.token&&requestPrivilegeEpoch===privilegeEpoch&&!recoveryHeld&&!s.accountBanned&&!s.accountAccessPending&&!/^\/sync(?:[/?]|$)/.test(route))global.SengokuCloudSync?.observeBranchSnapshot?.(result);
+  if(result.totsuka&&auth&&implicitIdentity&&bearer===s.identity?.token&&String(result.user?.id)===String(s.user?.id)&&!/^\/sync(?:[/?]|$)/.test(route))acceptTotsukaStatus(result.totsuka,result.clock);
   global.SengokuPublicCourt?.update?.(result,{requestSequence:requestCourtSequence});if(result.user&&Number.isSafeInteger(requestCourtSequence))courtUserReads.set(result.user,requestCourtSequence);connected(true);return result;
  }catch(error){
   if(error.name==='AbortError')throw Error('通信が混み合っています。少し待って、もう一度お試しください。');
@@ -686,7 +687,7 @@ function acceptUser(user,{fromSync=false}={}){
  if(user?.isBanned===true){markAccountBanned(user);return;}
  if(!user&&s.accountBanned)return;
  const wasBanned=Boolean(s.accountBanned),wasPending=Boolean(s.accountAccessPending);
- if(!user)cancelViewRefresh();
+ if(!user){clearTotsukaSword();cancelViewRefresh();}
  if(!user){clearSocialNotifications();global.SengokuPublicCourt?.clear?.();s.profileNameEdit=null;const wasAdminTab=['admin','recent-logins'].includes(s.tab);s.user=null;s.unreadMail=0;s.unreadLetters=0;s.mail=[];s.openedMail=null;global.SengokuResidency?.refreshIdentity?.();global.SengokuLetters?.refreshIdentity?.();global.SengokuTrade?.refreshIdentity?.();global.SengokuTroopGarrisons?.refreshIdentity?.();global.SengokuModeration?.refreshIdentity?.();global.SengokuDeputyOperator?.refreshIdentity?.();global.SengokuSecondaryOperator?.refreshIdentity?.();global.SengokuMuromachi?.refreshAccess?.();global.SengokuPremiumRuntime?.refreshIdentity?.();global.SengokuEvents?.refreshAccess?.();global.SengokuShogunate?.refreshAccess?.();global.SengokuShogunateGovernance?.refreshAccess?.();global.SengokuCourtEstate?.refreshAccess?.();global.SengokuCourt?.refreshAccess?.();global.SengokuVoice?.refreshAccess?.();global.SengokuProgress?.refresh?.();global.SengokuAlliance?.refreshAccess?.();global.SengokuConquest?.refreshAccess?.();global.SengokuNotifications?.refreshAccess?.();clearAdminData();clearGuildData();if(wasAdminTab)s.tab='profile';if(!fromSync)applyRoleAccess();if(body&&(wasAdminTab||s.open)){clearConfirm();render();}return;}
  if(!s.identity||String(user.id)!==String(s.identity.id))throw staleIdentity();
  user=global.SengokuBridge?.resolveMilitaryProfile?.(user,{source:'social',playerId:String(s.identity.id)})||user;
@@ -713,7 +714,7 @@ function startCloud(){
  const identity=s.identity,epoch=authEpoch;if(!identity){global.SengokuCloudSync?.stop?.();applyRoleAccess();return;}
  global.SengokuBridge?.setSyncAccess?.({linked:true,ready:false,writable:false,reason:'initializing',message:'領主と最新の保存を確認しています…'});
  if(!global.SengokuCloudSync){s.error='同期機能を読み込めませんでした。画面を再読み込みしてください。';return;}
- global.SengokuCloudSync.start({id:identity.id,request:(route,options)=>api(route,{...options,token:identity.token,identityEpoch:epoch,background:true}),onUser:user=>{if(epoch===authEpoch)acceptUser(user,{fromSync:true});}});
+ global.SengokuCloudSync.start({id:identity.id,request:(route,options)=>api(route,{...options,token:identity.token,identityEpoch:epoch,background:true}),onUser:(user,snapshot)=>{if(epoch===authEpoch){acceptUser(user,{fromSync:true});if(user&&snapshot?.totsuka)acceptTotsukaStatus(snapshot.totsuka,snapshot.clock);}}});
 }
 function installIdentity(identity,user){global.SengokuCloudSync?.stop?.({pending:true});authEpoch++;recoveryEpoch++;recovery=null;recoveryHeld=false;clearPrivate();s.accountBanned=null;s.accountAccessPending=null;accountEpoch++;s.identity=identity;s.user=user?{...user,...(global.SengokuAvatar?.resolve?{avatarVersion:global.SengokuAvatar.resolve(user).avatarVersion}:{}),isAdmin:false,isStaff:false,isDeputy:false,isMilitaryOfficer:false}:null;global.SengokuPublicCourt?.update?.({user:s.user});s.friends=[];s.requests=[];s.unreadMail=0;s.unreadLetters=0;global.SengokuResidency?.refreshIdentity?.();global.SengokuLetters?.refreshIdentity?.();global.SengokuTrade?.refreshIdentity?.();global.SengokuTroopGarrisons?.refreshIdentity?.();global.SengokuModeration?.refreshIdentity?.();global.SengokuDeputyOperator?.refreshIdentity?.();global.SengokuSecondaryOperator?.refreshIdentity?.();global.SengokuMuromachi?.refreshAccess?.();global.SengokuPremiumRuntime?.refreshIdentity?.();global.SengokuEvents?.refreshAccess?.();global.SengokuShogunate?.refreshAccess?.();global.SengokuShogunateGovernance?.refreshAccess?.();global.SengokuCourtEstate?.refreshAccess?.();global.SengokuCourt?.refreshAccess?.();global.SengokuVoice?.refreshAccess?.();global.SengokuProgress?.refresh?.();global.SengokuAlliance?.refreshAccess?.();global.SengokuConquest?.refreshAccess?.();global.SengokuNotifications?.refreshAccess?.();s.error='';refreshOperatorRecoveryAccess();if(s.tab==='recent-logins'){s.tab='profile';render();}applyRoleAccess();startCloud();}
 async function loadOnline({more=false}={}){
@@ -757,12 +758,116 @@ function staffConfirmation(targetId,action){
    toast(updated.isStaff?`${playerText(updated.name,updated.evaluation)} をスタッフとして確認しました。`:`${playerText(updated.name,updated.evaluation)} はスタッフから解任されています。`);
   }};
 }
+// The temporary weapon belongs to the signed-in account and uses the shared world clock.
+let totsukaHolder = null, totsukaNotified = null, totsukaSampleAt = -1, totsukaRead = null;
+let totsukaClockSubscription = null, totsukaExpiryTimer = null;
+let totsukaAdmin = null, totsukaAdminGeneration = 0;
+
+function getTotsukaSword() {
+ if (!totsukaHolder || disposed || recoveryHeld || s.accountAccessPending || s.accountBanned ||
+     totsukaHolder.playerId !== s.identity?.id || totsukaHolder.playerId !== s.user?.id) return null;
+ const sample = global.SengokuWorldClock?.snapshot?.();
+ if (!sample?.ready || sample.mode !== 'shared' || sample.clock?.id !== totsukaHolder.clockId ||
+     sample.clock.elapsedMs < totsukaHolder.sword.acquiredElapsedMs || sample.clock.elapsedMs >= totsukaHolder.sword.expiresElapsedMs) return null;
+ return totsukaHolder.sword;
+}
+function updateTotsukaClock() {
+ clearTimeout(totsukaExpiryTimer);
+ totsukaExpiryTimer = null;
+ const sword = getTotsukaSword();
+ if (sword !== totsukaNotified) {
+  totsukaNotified = sword;
+  global.dispatchEvent?.(new global.CustomEvent('sengoku:totsuka-sword'));
+ }
+ if (sword) {
+  const clock = global.SengokuWorldClock.snapshot().clock;
+  if (clock.running) totsukaExpiryTimer = setTimeout(updateTotsukaClock, Math.max(1, Math.ceil((sword.expiresElapsedMs - clock.elapsedMs) / clock.speed)));
+ }
+}
+function clearTotsukaSword() {
+ totsukaHolder = null;
+ totsukaSampleAt = -1;
+ totsukaRead = null;
+ totsukaClockSubscription?.();
+ totsukaClockSubscription = null;
+ updateTotsukaClock();
+}
+function acceptTotsukaStatus(event, clock) {
+ const playerId = s.identity?.id, at = Date.parse(clock?.serverTime);
+ if (!playerId || playerId !== s.user?.id || recoveryHeld || s.accountBanned || s.accountAccessPending ||
+     !Number.isFinite(at) || at < totsukaSampleAt || !['idle','hidden','held'].includes(event?.status) || typeof event.mine !== 'boolean') return;
+ const mine = event.status === 'held' && event.mine;
+ if (mine && (!Number.isSafeInteger(event.acquiredElapsedMs) || !Number.isSafeInteger(event.expiresElapsedMs) ||
+     event.acquiredElapsedMs < 0 || event.acquiredElapsedMs > clock.elapsedMs || event.expiresElapsedMs <= clock.elapsedMs)) return;
+ totsukaSampleAt = at;
+ if (mine) {
+  if (totsukaHolder?.playerId !== playerId || totsukaHolder.clockId !== clock.id || totsukaHolder.sword.acquiredElapsedMs !== event.acquiredElapsedMs || totsukaHolder.sword.expiresElapsedMs !== event.expiresElapsedMs) {
+   totsukaHolder = {playerId, clockId:clock.id, sword:Object.freeze({acquiredElapsedMs:event.acquiredElapsedMs,expiresElapsedMs:event.expiresElapsedMs})};
+  }
+  if (!totsukaClockSubscription) totsukaClockSubscription = global.SengokuWorldClock?.subscribe?.(updateTotsukaClock);
+ } else {
+  totsukaHolder = null;
+  totsukaClockSubscription?.();
+  totsukaClockSubscription = null;
+ }
+ updateTotsukaClock();
+ if (s.open && s.tab === 'admin' && s.adminSection === 'totsuka' && totsukaAdmin?.event && totsukaAdmin.event.status !== event.status) {
+  void loadTotsukaAdmin();
+ }
+}
+function refreshTotsukaSword() {
+ if (!getPromotionContext().user) return Promise.resolve(null);
+ if (totsukaRead) return totsukaRead;
+ const task = api('/totsuka',{background:true}).then(result => {
+  if (result.clock) global.SengokuWorldClock?.accept?.(result.clock);
+  acceptTotsukaStatus(result.event,result.clock);
+  return getTotsukaSword();
+ }).catch(() => getTotsukaSword()).finally(() => { if (totsukaRead === task) totsukaRead = null; });
+ totsukaRead = task;
+ return task;
+}
+
+function totsukaAdminView() {
+ const event = totsukaAdmin?.event, castles = totsukaAdmin?.castles || [];
+ const selected = castles.find(c => c.id === event?.castleId);
+ const status = !event ? (totsukaAdmin?.error || '開催状況を確認しています。') : event.status === 'idle' ? '未開催' :
+  event.status === 'hidden' ? '開催中 · ' + (selected?.name || '指定の拠点') + 'に設置済み' : '獲得済み · 保有期間が終わると再開催できます。';
+ const regions = new Map();
+ for (const castle of castles) {
+  if (!regions.has(castle.region)) regions.set(castle.region,[]);
+  regions.get(castle.region).push(castle);
+ }
+ const options = [...regions].map(([region,rows]) => '<optgroup label="'+esc(region)+'">'+rows.map(c => '<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('')+'</optgroup>').join('');
+ return `<section class="social-admin-form"><h2>十束剣の占領イベント</h2><p>指定した拠点を最初に占領した領主が十束剣を獲得します。獲得からゲーム内時間で一周期（56年）、一般兵士の威力が2倍になります。</p><p role="status"><strong>${esc(status)}</strong></p>${event?.status === 'idle' ? `<form id="social-totsuka-form"><label for="social-totsuka-castle">十束剣を隠す拠点</label><select id="social-totsuka-castle" name="castleId" required><option value="">拠点を選択</option>${options}</select><button class="social-button primary" type="submit">十束剣を隠して開催する</button></form>` : ''}<button class="social-button" type="button" data-social="totsuka-refresh">開催状況を更新</button></section>`;
+}
+async function loadTotsukaAdmin(payload) {
+ requireOperations();
+ const epoch = privilegeEpoch, generation = ++totsukaAdminGeneration;
+ const current = () => epoch === privilegeEpoch && generation === totsukaAdminGeneration && getPromotionContext().canOperate;
+ try {
+  const result = await api('/admin/totsuka',payload ? {method:'POST',data:payload} : {background:true});
+  if (!current()) return;
+  if (!['idle','hidden','held'].includes(result.event?.status) || !Array.isArray(result.castles) ||
+      result.castles.some(c => typeof c?.id !== 'string' || typeof c.name !== 'string' || typeof c.region !== 'string')) throw Error('開催状況を読み込めませんでした。');
+  totsukaAdmin = {event:result.event,castles:result.castles};
+  if (result.clock) global.SengokuWorldClock?.accept?.(result.clock);
+  acceptTotsukaStatus(result.event,result.clock);
+  if (payload) toast('指定した拠点に十束剣を隠しました。');
+ } catch (error) {
+  if (!current()) return;
+  totsukaAdmin = {error:error.message || '開催状況を読み込めませんでした。'};
+ } finally {
+  if (current() && s.open && s.tab === 'admin' && s.adminSection === 'totsuka') render();
+ }
+}
+
 function adminView(){
  if(!hasAdminChat())return empty('この画面を表示できません','この領主には利用権限がありません。','shield');
  if(!hasOperations())s.adminSection='chat';
- const sections=hasOperations()?[['chat','運営チャット'],...(hasFullOperations()?[['staff','スタッフ管理'],['deputy','サブ運営']]:[]),...(s.user.isAdmin?[['secondary','サブサブ運営']]:[]),['moderation','プレイヤー管理'],['premium','購入の確認'],['promotion','宣伝の反応'],['music','全体BGM'],['events','催事・合戦'],['announcement','御触書'],['mail','システム便']]:[['chat','運営チャット']];if(!sections.some(([id])=>id===s.adminSection))s.adminSection='chat';let content='';
+ const sections=hasOperations()?[['chat','運営チャット'],...(hasFullOperations()?[['staff','スタッフ管理'],['deputy','サブ運営']]:[]),...(s.user.isAdmin?[['secondary','サブサブ運営']]:[]),['moderation','プレイヤー管理'],['premium','購入の確認'],['promotion','宣伝の反応'],['music','全体BGM'],['events','催事・合戦'],['totsuka','十束剣'],['announcement','御触書'],['mail','システム便']]:[['chat','運営チャット']];if(!sections.some(([id])=>id===s.adminSection))s.adminSection='chat';let content='';
  if(s.adminSection==='chat')content=chatView(channel());
  if(s.adminSection==='staff')content=staffView();
+ if(s.adminSection==='totsuka')content=totsukaAdminView();
  if(s.adminSection==='deputy')content='<div id="social-deputy-host"></div>';
  if(s.adminSection==='secondary')content='<div id="social-secondary-host"></div>';
  if(s.adminSection==='music')content='<div id="social-music-broadcast"></div>';
@@ -1001,6 +1106,8 @@ async function click(event){
  if(command==='pair-create'){await act(command,button,async()=>{const epoch=authEpoch;await global.SengokuCloudSync?.flush?.();if(epoch!==authEpoch)throw staleIdentity();const r=await api('/devices/pair-code',{method:'POST',data:{}});if(typeof r.code!=='string'||!/^[A-Za-z0-9]{12}$/.test(r.code))throw Error('接続コードを確認できませんでした。');s.pairCode={code:r.code,expiresAt:r.expiresAt};s.tab='sync';render();});return;}
  if(command==='pair-copy'){await act(command,button,async()=>{if(!s.pairCode||Date.parse(s.pairCode.expiresAt)<=Date.now())throw Error('新しい接続コードを発行してください。');if(!global.navigator?.clipboard?.writeText)throw Error('表示された12文字のコードを別の端末へ入力してください。');await global.navigator.clipboard.writeText(s.pairCode.code);toast('接続コードをコピーしました。');});return;}
  if(command==='admin-restore'){await act(command,button,async()=>{if(!s.user?.isAdmin)throw Error('運営権限を確認してください。');const r=await global.SengokuBridge?.restoreAdminAssets?.();if(!r?.ok)throw Error(r?.message||'この端末で進行できる状態を確認してください。');await global.SengokuCloudSync?.flush?.();toast(r.message||'運営専用の武将を確認・復元しました。');});return;}
+ if(command==='totsuka-refresh'){await act(command,button,()=>loadTotsukaAdmin());return;}
+ if(command==='admin-section'&&id==='totsuka'&&hasOperations()){s.adminSection=id;totsukaAdmin=null;render();await loadTotsukaAdmin();return;}
  if(command==='admin-section'){if(!hasAdminChat())return;if(id==='promotion'&&getPromotionContext().canOperate){if(global.SengokuPromotionAdmin){close();await global.SengokuPromotionAdmin.open();}else toast('宣伝の集計画面を読み込めませんでした。画面を再読み込みしてください。',true);return;}if(id==='events'&&hasOperations()){if(global.SengokuEvents){close();await global.SengokuEvents.open({admin:true});}else toast('期間限定合戦を読み込めませんでした。画面を再読み込みしてください。',true);return;}if(id==='premium'&&hasOperations()){if(global.SengokuPremiumAdmin){await global.SengokuPremiumAdmin.open();}else toast('購入の確認画面を読み込めませんでした。画面を再読み込みしてください。',true);return;}if(id==='moderation'&&hasOperations()){if(global.SengokuModeration){close();await global.SengokuModeration.open();}else toast('プレイヤー管理を読み込めませんでした。画面を再読み込みしてください。',true);return;}s.adminSection=hasOperations()&&['chat','music','announcement','mail'].includes(id)||hasFullOperations()&&['staff','deputy'].includes(id)||s.user.isAdmin&&id==='secondary'?id:'chat';render();refresh({view:true});return;}
  if(command==='staff-refresh'){await act(command,button,loadStaff);return;}
  if(command==='staff-page'){if(!hasFullOperations())return;const key=id==='candidates'?'staffCandidatePage':'staffPage';s[key]=Math.max(1,Number(button.dataset.page)||1);renderStaffLists();return;}
@@ -1027,6 +1134,7 @@ async function submit(event){
  await act(form.id,button,async()=>{
   if(form.id==='social-staff-search-form')requireAdmin();
   if(['social-admin-search-form','social-announcement-form','social-admin-mail-form'].includes(form.id))requireOperations();
+  if(form.id==='social-totsuka-form'){const castleId=String(data.get('castleId')||'');if(totsukaAdmin?.event?.status!=='idle'||!totsukaAdmin.castles.some(c=>c.id===castleId))throw Error('開催状況を確認して拠点を選択してください。');await loadTotsukaAdmin({castleId,requestId:crypto.randomUUID()});return;}
   if(form.id==='social-guild-transfer-form'){confirmUI(guildTransferConfirmation({direction:String(data.get('direction')||''),resource:String(data.get('resource')||''),amount:String(data.get('amount')||'')}));return;}
   if(form.id==='social-register-form'){
    const name=normalizedPlayerName(data.get('name'));
@@ -1191,7 +1299,7 @@ function init(){
  if(interruptedRecovery){open('recovery');verifyRecovery({identity:s.identity,save:null,kind:'interrupted'}).catch(error=>{if(error.code!=='STALE_IDENTITY')toast(error.message,true);});return;}
  if(s.identity){const epoch=authEpoch;s.meLoading=true;loadMe().catch(e=>{if(epoch===authEpoch){s.error=e.message;acceptUser(null);}}).finally(()=>{if(epoch!==authEpoch)return;s.meLoading=false;if(s.open){render();refresh({view:true});}});}
 }
-async function dispose(){cancelSocialRefreshes();resetOperatorRecoveryEntry();disposed=true;pauseMusicBroadcast();musicBroadcastController?.dispose?.();chatController?.destroy();global.SengokuLordProfile?.dispose?.();disposeVoiceView();global.SengokuVoice?.dispose?.();global.SengokuEvents?.dispose?.();global.removeEventListener?.('sengoku:letters-updated',lettersUpdated);global.SengokuLetters?.dispose?.();global.SengokuTrade?.dispose?.();global.SengokuTroopGarrisons?.dispose?.();global.SengokuModeration?.dispose?.();global.SengokuDeputyOperator?.dispose?.();global.SengokuSecondaryOperator?.dispose?.();global.SengokuMuromachi?.dispose?.();global.SengokuPremiumRuntime?.dispose?.();global.SengokuPremiumAdmin?.dispose?.();global.SengokuPromotionAdmin?.dispose?.();achievementGeneration++;clearTimeout(achievementTimer);achievementTimer=null;destroyAvatarEditor();clearRecentLogins();clearGuildData();recoveryEpoch++;recovery=null;syncUnsubscribe?.();global.SengokuCloudSync?.stop?.();clearTimeout(onlineTimer);clearTimeout(configTimer);clearTimeout(pollTimer);for(const c of controllers)c.abort();controllers.clear();document.removeEventListener('click',pageClick);document.removeEventListener('visibilitychange',visibility);dialog?.remove();launcher?.remove();}
+async function dispose(){clearTotsukaSword();cancelSocialRefreshes();resetOperatorRecoveryEntry();disposed=true;pauseMusicBroadcast();musicBroadcastController?.dispose?.();chatController?.destroy();global.SengokuLordProfile?.dispose?.();disposeVoiceView();global.SengokuVoice?.dispose?.();global.SengokuEvents?.dispose?.();global.removeEventListener?.('sengoku:letters-updated',lettersUpdated);global.SengokuLetters?.dispose?.();global.SengokuTrade?.dispose?.();global.SengokuTroopGarrisons?.dispose?.();global.SengokuModeration?.dispose?.();global.SengokuDeputyOperator?.dispose?.();global.SengokuSecondaryOperator?.dispose?.();global.SengokuMuromachi?.dispose?.();global.SengokuPremiumRuntime?.dispose?.();global.SengokuPremiumAdmin?.dispose?.();global.SengokuPromotionAdmin?.dispose?.();achievementGeneration++;clearTimeout(achievementTimer);achievementTimer=null;destroyAvatarEditor();clearRecentLogins();clearGuildData();recoveryEpoch++;recovery=null;syncUnsubscribe?.();global.SengokuCloudSync?.stop?.();clearTimeout(onlineTimer);clearTimeout(configTimer);clearTimeout(pollTimer);for(const c of controllers)c.abort();controllers.clear();document.removeEventListener('click',pageClick);document.removeEventListener('visibilitychange',visibility);dialog?.remove();launcher?.remove();}
 function moderationRequest(route,options={}){
  const method=options.method||'GET',valid=method==='GET'&&/^\/admin\/moderation\/(?:players|target|bans)(?:\?[^#]*)?$/.test(route)||method==='POST'&&['/admin/moderation','/admin/moderation/expel','/admin/moderation/delete'].includes(route);
  if(!valid)throw Error('プレイヤー管理の操作を確認してください。');
@@ -1521,6 +1629,6 @@ function acceptPremiumAppearance(playerId,value){
  const appearance=global.SengokuPremiumRuntime?.cleanAppearance?.(value)||null;
  applyPlayerEvaluations([{playerId:owner,appearance}]);
 }
-global.SengokuSocial={open,openNotification,close,openOperatorRecovery,getKnownPlayers,getOnlineCandidates,searchUnguildedPlayers,getPublicProfile:id=>api('/players/'+encodeURIComponent(id)+'/profile',{auth:false,background:true}),searchPublicPlayers:query=>api('/players?q='+encodeURIComponent(query),{auth:false,background:true}),residencyRequest,getPublicCourtIdentity,getExpansionContext,expansionRequest,getVoiceContext,voiceRequest,courtRequest,courtNobleRequest,courtNegotiationRequest,courtEventRequest,acceptCourtSuccession,getCourtContext,branchRequest,getTroopGarrisonContext,troopGarrisonRequest,eventRequest,roamingRequest,covertRequest,marchRequest,getEventContext,premiumRequest,premiumReviewRequest,acceptPremiumAppearance,getPremiumContext:()=>({epoch:authEpoch,playerId:s.identity?String(s.identity.id):'',user:s.user&&!recoveryHeld?{id:String(s.user.id),name:s.user.name,avatarVersion:s.user.avatarVersion||null,evaluation:publicEvaluation(s.user.evaluation)}:null,connected:s.connected,pending:!!s.identity&&!s.user,banned:!!s.accountBanned}),exportRecoveryBackup,tradeRequest,moderationRequest,deputyRequest,secondaryOperatorRequest,muromachiRequest,promotionRequest,getPromotionContext,observeContentRevision,getModerationContext:()=>({epoch:authEpoch,privilegeEpoch}),getUser:()=>s.user?{id:s.user.id,name:s.user.name,clan:s.user.clan,guildId:s.user.guildId||null,guildName:s.user.guildName||null,guildRole:s.user.guildRole||null,guildIconVersion:s.user.guildIconVersion||null,isAdmin:s.user.isAdmin===true,isStaff:s.user.isStaff===true,isDeputy:s.user.isDeputy===true,isSecondaryOperator:s.user.isSecondaryOperator===true,canAdminAll:hasFullOperations(),isSento:s.user.isSento===true,canOperate:hasOperations(),isBanned:s.user.isBanned===true,courtMember:s.user.courtMember===true,nameReleased:s.user.nameReleased===true,avatarVersion:s.user.avatarVersion||null,evaluation:publicEvaluation(s.user.evaluation),courtLineage:global.SengokuPublicCourt?.lineage?.(s.user)||null,courtRelations:global.SengokuPublicCourt?.relations?.(s.user)||null,appearance:global.SengokuPremiumRuntime?.getAppearance?.()||null}:null,lettersRequest:(route,options={})=>{if(!/^\/letters(?:\/(?:summary|recipient|lt_[a-f0-9]{32}(?:\/(?:messages|read))?))?(?:\?[^#]*)?$/.test(route)||!['GET','POST'].includes(options.method||'GET'))throw Error('書状の操作を確認してください。');if(!s.user)throw Error('領主登録・ログイン後に書状を利用できます。');return api(route,{...options,background:true});},walkingRequest:(route,options={})=>{if(!['/walking/start','/walking/claim'].includes(route)||options.method!=='POST')throw Error('ウォーキングの操作を確認してください。');if(!s.user)throw Error('接続中の領主を確認してください。');return api(route,{...options,background:true});},fieldRequest:async(route,options={})=>{if(!/^\/field(?:\/me|\/attack|\/diplomacy|\/release)?(?:\?[^#]*)?$/.test(route))throw Error('フィールドの操作を確認してください。');const result=await api(route,options);if(route==='/field/attack'&&options.method==='POST'&&result.battle)refreshMailStatus();return result;},staffRequest:(route,options={})=>{const method=options.method||'GET';if(!(route==='/staff/base'&&method==='GET'||route==='/staff/base/upgrade'&&method==='POST'))throw Error('スタッフ共同拠点の操作を確認してください。');if(!s.user?.isStaff&&!hasFullOperations())throw Error('スタッフ権限を確認してください。');return api(route,options);},guildRequest:(route,options={})=>{if(route!=='/guild/treasury/transfer'||options.method!=='POST')throw Error('同盟金庫の操作を確認してください。');return api(route,options);},refresh:()=>refresh({view:true}),dispose,setWorldClock:async values=>{requireOperations();const epoch=privilegeEpoch,owner=String(s.identity.id),session=authEpoch;const result=await api('/world-clock',{method:'PATCH',data:values});if(epoch!==privilegeEpoch||session!==authEpoch||owner!==String(s.identity?.id)||!hasOperations())throw staleIdentity();return result;}};
+global.SengokuSocial={open,getTotsukaSword,refreshTotsukaSword,openNotification,close,openOperatorRecovery,getKnownPlayers,getOnlineCandidates,searchUnguildedPlayers,getPublicProfile:id=>api('/players/'+encodeURIComponent(id)+'/profile',{auth:false,background:true}),searchPublicPlayers:query=>api('/players?q='+encodeURIComponent(query),{auth:false,background:true}),residencyRequest,getPublicCourtIdentity,getExpansionContext,expansionRequest,getVoiceContext,voiceRequest,courtRequest,courtNobleRequest,courtNegotiationRequest,courtEventRequest,acceptCourtSuccession,getCourtContext,branchRequest,getTroopGarrisonContext,troopGarrisonRequest,eventRequest,roamingRequest,covertRequest,marchRequest,getEventContext,premiumRequest,premiumReviewRequest,acceptPremiumAppearance,getPremiumContext:()=>({epoch:authEpoch,playerId:s.identity?String(s.identity.id):'',user:s.user&&!recoveryHeld?{id:String(s.user.id),name:s.user.name,avatarVersion:s.user.avatarVersion||null,evaluation:publicEvaluation(s.user.evaluation)}:null,connected:s.connected,pending:!!s.identity&&!s.user,banned:!!s.accountBanned}),exportRecoveryBackup,tradeRequest,moderationRequest,deputyRequest,secondaryOperatorRequest,muromachiRequest,promotionRequest,getPromotionContext,observeContentRevision,getModerationContext:()=>({epoch:authEpoch,privilegeEpoch}),getUser:()=>s.user?{id:s.user.id,name:s.user.name,clan:s.user.clan,guildId:s.user.guildId||null,guildName:s.user.guildName||null,guildRole:s.user.guildRole||null,guildIconVersion:s.user.guildIconVersion||null,isAdmin:s.user.isAdmin===true,isStaff:s.user.isStaff===true,isDeputy:s.user.isDeputy===true,isSecondaryOperator:s.user.isSecondaryOperator===true,canAdminAll:hasFullOperations(),isSento:s.user.isSento===true,canOperate:hasOperations(),isBanned:s.user.isBanned===true,courtMember:s.user.courtMember===true,nameReleased:s.user.nameReleased===true,avatarVersion:s.user.avatarVersion||null,evaluation:publicEvaluation(s.user.evaluation),courtLineage:global.SengokuPublicCourt?.lineage?.(s.user)||null,courtRelations:global.SengokuPublicCourt?.relations?.(s.user)||null,appearance:global.SengokuPremiumRuntime?.getAppearance?.()||null}:null,lettersRequest:(route,options={})=>{if(!/^\/letters(?:\/(?:summary|recipient|lt_[a-f0-9]{32}(?:\/(?:messages|read))?))?(?:\?[^#]*)?$/.test(route)||!['GET','POST'].includes(options.method||'GET'))throw Error('書状の操作を確認してください。');if(!s.user)throw Error('領主登録・ログイン後に書状を利用できます。');return api(route,{...options,background:true});},walkingRequest:(route,options={})=>{if(!['/walking/start','/walking/claim'].includes(route)||options.method!=='POST')throw Error('ウォーキングの操作を確認してください。');if(!s.user)throw Error('接続中の領主を確認してください。');return api(route,{...options,background:true});},fieldRequest:async(route,options={})=>{if(!/^\/field(?:\/me|\/attack|\/diplomacy|\/release)?(?:\?[^#]*)?$/.test(route))throw Error('フィールドの操作を確認してください。');const result=await api(route,options);if(route==='/field/attack'&&options.method==='POST'&&result.battle)refreshMailStatus();return result;},staffRequest:(route,options={})=>{const method=options.method||'GET';if(!(route==='/staff/base'&&method==='GET'||route==='/staff/base/upgrade'&&method==='POST'))throw Error('スタッフ共同拠点の操作を確認してください。');if(!s.user?.isStaff&&!hasFullOperations())throw Error('スタッフ権限を確認してください。');return api(route,options);},guildRequest:(route,options={})=>{if(route!=='/guild/treasury/transfer'||options.method!=='POST')throw Error('同盟金庫の操作を確認してください。');return api(route,options);},refresh:()=>refresh({view:true}),dispose,setWorldClock:async values=>{requireOperations();const epoch=privilegeEpoch,owner=String(s.identity.id),session=authEpoch;const result=await api('/world-clock',{method:'PATCH',data:values});if(epoch!==privilegeEpoch||session!==authEpoch||owner!==String(s.identity?.id)||!hasOperations())throw staleIdentity();return result;}};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })(window);

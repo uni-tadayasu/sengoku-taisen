@@ -21,8 +21,9 @@ function cleanMarch(value){
  if(!travel||!['marching','resolved','cancelled'].includes(status)||!['world','real'].includes(timeBasis)||!finite(departedAtMs)||!finite(arrivesAtMs)||arrivesAtMs<departedAtMs||arrivesAtMs-departedAtMs>31*86400000)return null;
  if(value.battle!=null&&(typeof value.battle!=='object'||Array.isArray(value.battle)||typeof value.battle.won!=='boolean'))return null;
  const targetPlayerId=id(value.targetPlayerId),targetBranchId=id(value.targetBranchId);
+ const reward=value.occupationReward==='totsuka'&&value.authority!=='local'&&status==='resolved'&&value.battle?.won===true;
  // Sanitized projections, such as alliance aid, intentionally omit target IDs.
- return{id:value.id,authority:value.authority==='local'?'local':'server',requestId:id(value.requestId||value.options?.requestId),kind:value.kind,status,phase,timeBasis,travel,...travel,...(targetPlayerId?{targetPlayerId}:{}),...(targetBranchId?{targetBranchId}:{}),departedAtMs,arrivesAtMs,remainingMs:finite(value.remainingMs)?value.remainingMs:null,troops:finite(value.troops)?Math.floor(value.troops):0,tactic:typeof value.tactic==='string'?value.tactic.slice(0,40):'',campaignId:id(value.campaignId),message:typeof value.message==='string'?value.message.slice(0,1000):'',actorPlayerId:id(String(value.actorPlayerId||value.playerId||'')),returnPendingTroops:finite(value.returnPendingTroops)?Math.floor(value.returnPendingTroops):0,returnPendingSupplies:finite(value.returnPendingSupplies)?Math.floor(value.returnPendingSupplies):0,battle:value.battle?clone(value.battle):null,receipt:value.receipt&&typeof value.receipt==='object'?clone(value.receipt):null};
+ return{id:value.id,authority:value.authority==='local'?'local':'server',requestId:id(value.requestId||value.options?.requestId),kind:value.kind,status,phase,timeBasis,...(reward?{occupationReward:'totsuka'}:{}),travel,...travel,...(targetPlayerId?{targetPlayerId}:{}),...(targetBranchId?{targetBranchId}:{}),departedAtMs,arrivesAtMs,remainingMs:finite(value.remainingMs)?value.remainingMs:null,troops:finite(value.troops)?Math.floor(value.troops):0,tactic:typeof value.tactic==='string'?value.tactic.slice(0,40):'',campaignId:id(value.campaignId),message:typeof value.message==='string'?value.message.slice(0,1000):'',actorPlayerId:id(String(value.actorPlayerId||value.playerId||'')),returnPendingTroops:finite(value.returnPendingTroops)?Math.floor(value.returnPendingTroops):0,returnPendingSupplies:finite(value.returnPendingSupplies)?Math.floor(value.returnPendingSupplies):0,battle:value.battle?clone(value.battle):null,receipt:value.receipt&&typeof value.receipt==='object'?clone(value.receipt):null};
 }
 function acceptedMarch(result,requestId){
  if(result?.ok!==true||result.accepted!==true||result.marching!==true)return null;
@@ -37,6 +38,11 @@ function completedMarch(result,requestId){
  return march;
 }
 function commandMarch(result,requestId){return acceptedMarch(result,requestId)||completedMarch(result,requestId);}
+function arrivalMessage(march){
+ if(march.occupationReward==='totsuka')return march.message||'占領報酬の十束剣を入手しました。一般兵士の威力がゲーム内時間一周期のあいだ2倍になります。';
+ if(march.status==='cancelled')return march.message||'出陣を取り消しました。進軍状況から詳細を確認できます。';
+ return march.targetName+'への部隊が到着しました。「戦果を確認」から結果を確認できます。';
+}
 function formatDuration(ms){if(global.SengokuTravel?.formatDuration)return global.SengokuTravel.formatDuration(ms);const seconds=Math.max(0,Math.ceil((Number(ms)||0)/1000));return seconds>=60?Math.floor(seconds/60)+'分'+seconds%60+'秒':seconds+'秒';}
 function remainingMs(march,clock={}){
  if(march.status!=='marching')return 0;
@@ -148,11 +154,11 @@ function createStore(){
  };
 }
 const headlessStore=createStore();
-const api={cleanTravel,cleanMarch,acceptedMarch,completedMarch,commandMarch,formatDuration,remainingMs,targetStatus,arrivalDelay,countdown,countdownMarkup,preview,createStore,cleanFilters,filterMarches,progress,waitingLabel,summarize,mainArmyCapacity,boardMarkup,accept:(result,requestId)=>headlessStore.accept(result,requestId),record:value=>headlessStore.record(value),recordCompletions:result=>headlessStore.recordCompletions(result),ingest:(payload,options)=>headlessStore.ingest(payload?.marches||payload,options),snapshot:clock=>headlessStore.snapshot(clock),refresh(){},open(){},subscribe(listener){if(typeof listener==='function')listener(headlessStore.snapshot(),{});return()=>{};}};
+const api={cleanTravel,cleanMarch,acceptedMarch,completedMarch,commandMarch,arrivalMessage,formatDuration,remainingMs,targetStatus,arrivalDelay,countdown,countdownMarkup,preview,createStore,cleanFilters,filterMarches,progress,waitingLabel,summarize,mainArmyCapacity,boardMarkup,accept:(result,requestId)=>headlessStore.accept(result,requestId),record:value=>headlessStore.record(value),recordCompletions:result=>headlessStore.recordCompletions(result),ingest:(payload,options)=>headlessStore.ingest(payload?.marches||payload,options),snapshot:clock=>headlessStore.snapshot(clock),refresh(){},open(){},subscribe(listener){if(typeof listener==='function')listener(headlessStore.snapshot(),{});return()=>{};}};
 global.SengokuTravelUI=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(!global.document?.createElement)return;
 const doc=global.document,subscribers=new Set(),countdownNodes=new Set();
-let options={},store=createStore(),launcher=null,dialog=null,returnFocus=null,polling=false,pollAt=0,serverOffset=0,scope='',remoteGeneration=0,seen=new Set(),previousActive=new Set(),initialized=false,selectedReport=null;
+let options={},store=createStore(),launcher=null,dialog=null,returnFocus=null,polling=false,pollAt=0,serverOffset=0,scope='',remoteGeneration=0,seen=new Map(),previousActive=new Set(),initialized=false,selectedReport=null;
 let refreshTimer=null,countdownObserver=null,countdownTracking=false,renderedShape='',dialogCounters=[],dialogProgress=[],dialogWaits=[],filters=cleanFilters();
 function context(){return options.getContext?.()||{};}
 function clocks(){const clock=global.SengokuWorldClock?.snapshot?.()?.clock;return{elapsedMs:clock?.elapsedMs??options.getElapsedMs?.(),running:clock?.running,speed:clock?.speed,realNowMs:Date.now()+serverOffset};}
@@ -280,7 +286,19 @@ async function poll(force=false){
  }catch(_){/* Show the existing march until its authoritative result is known. */}finally{polling=false;}
 }
 function refresh(){
- const frame=capture();for(const row of frame.data.history){if(initialized&&!seen.has(row.id))options.onArrival?.(clone(row),previousActive.has(row.id));seen.add(row.id);}initialized=true;
+ const frame=capture(),rewardArrivals=[];
+ for(const row of frame.data.history){
+  const rewarded=row.occupationReward==='totsuka',previous=seen.get(row.id);
+  if(initialized&&(previous===undefined||rewarded&&!previous)){
+   if(rewarded)rewardArrivals.push(row);
+   else options.onArrival?.(clone(row),previousActive.has(row.id));
+  }
+  seen.set(row.id,rewarded||previous===true);
+ }
+ // All arriving units keep their reports. Leave the latest reward visible in
+ // the single notification slot, including when it arrives after a local result.
+ for(const row of rewardArrivals.reverse())options.onArrival?.(clone(row),previousActive.has(row.id));
+ initialized=true;
  // An initial server poll may include old reports. Sound only a march observed in flight.
  previousActive.clear();if(!doc.hidden)for(const row of frame.data.active)previousActive.add(row.id);
  paint(frame);scheduleRefresh();void poll();

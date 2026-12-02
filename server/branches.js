@@ -95,7 +95,7 @@ async function status(ctx,snapshot=null){
  const campaignId=snapshot.save.state.walking.campaignId,found=await branchStateGuard(db,user.id,campaignId);applyBranchProgress(snapshot.save,found.state,snapshot.clock);
  const shared=current.is_staff&&!current.is_admin?await h.staffBaseDto(db,current,snapshot.clock,now):null;
  const mapContext=await mapTroopRecallContext(db,user.id,campaignId,snapshot.save);
- const game=GameEngine.fromSave(snapshot.save,GAME_OFFICERS,{courtEstateProjection:snapshot.courtEstateProjection||null,isMilitaryOfficer:!!current.is_military_officer,isSecondaryOperator:!!current.is_secondary_operator,isSento:!!current.is_sento,isAdmin:!!current.is_admin,isDeputy:!!current.is_deputy,isStaff:!!current.is_staff,isCourtProtected:!!current.is_court_protected,staffBase:shared});
+ const game=GameEngine.fromSave(snapshot.save,GAME_OFFICERS,{courtEstateProjection:snapshot.courtEstateProjection||null,totsukaExpiresElapsedMs:current.totsuka_expires_ms,isMilitaryOfficer:!!current.is_military_officer,isSecondaryOperator:!!current.is_secondary_operator,isSento:!!current.is_sento,isAdmin:!!current.is_admin,isDeputy:!!current.is_deputy,isStaff:!!current.is_staff,isCourtProtected:!!current.is_court_protected,staffBase:shared});
  await h.requireAccountAccess(db,user);
  return{...snapshot,campaignId,sequence:found.sequence,troopTransferSequence:game.state.troopTransferSequence,troopTransfer:game.troopTransferStatus(),troopRecall:game.troopRecallQuote(),mapTroopRecall:await mapTroopRecallQuote(ctx,game,mapContext),branchResolvedElapsedMs:found.resolvedElapsedMs,branchState:{branches:clone(snapshot.save.state.branches),jobs:clone(snapshot.save.state.jobs.filter(job=>job.kind==='branch'))},parents:PARENTS.map(id=>game.branchStatus(id))};
 }
@@ -145,7 +145,7 @@ async function mutation(ctx,action){
  const maintenanceAuthority=protectMaintenance(found,await maintenanceContext(db,user.id,save,clock));
  if(maintenanceAuthority.hasMore||maintenanceAuthority.asOfElapsedMs>clock.elapsedMs)h.fail(409,'CLOCK_STALE','維持費の時間経過を同期しています。最新の保存へ同期してください。');
  const courtEstate=await h.courtEstateContext(db,user,save,clock,ctx.now);
- const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:courtEstate.projection,isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase:shared,maintenanceAuthority,branchAuthority:{resolvedElapsedMs:found.resolvedElapsedMs}});
+ const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:courtEstate.projection,totsukaExpiresElapsedMs:user.totsuka_expires_ms,isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase:shared,maintenanceAuthority,branchAuthority:{resolvedElapsedMs:found.resolvedElapsedMs}});
  if(body.domesticBaseId!==undefined){const selected=game.setDomesticBase(body.domesticBaseId);if(!selected.ok)h.fail(403,'DOMESTIC_BASE_UNAVAILABLE',selected.message);}
  const advanced=game.applyWorldClock(clock,{maxSeconds:60,...(mapContext?{deferCycleSettlement:true}:{})});
  if(!advanced.ok||advanced.pending||advanced.courtEstatePending||advanced.settlementRequired)h.fail(409,'CLOCK_STALE','京都御所の領有期間と共通時刻を同期してから操作してください。');

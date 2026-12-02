@@ -63,7 +63,9 @@ function sharedReferenceStatements(db,targetId,surrogateId,gateArgs){
   S(db,`UPDATE base_letter_threads SET user_a=MIN(CASE WHEN user_a=? THEN ? ELSE user_a END,CASE WHEN user_b=? THEN ? ELSE user_b END),user_b=MAX(CASE WHEN user_a=? THEN ? ELSE user_a END,CASE WHEN user_b=? THEN ? ELSE user_b END) WHERE kind='player' AND (user_a=? OR user_b=?) AND ${GATE}`,targetId,surrogateId,targetId,surrogateId,targetId,surrogateId,targetId,surrogateId,targetId,targetId,...gateArgs)
  ];
  for(const table of deletionSchema)for(const fk of table.fks){
-  if(fk.table!=='users')continue;
+  // The event has nullable ON DELETE SET NULL references. A deleted
+  // holder releases the sword and must never transfer it to the surrogate.
+  if(fk.table!=='users'||table.name==='totsuka_events')continue;
   for(const field of fk.from){
    if((OWN[table.name]||[]).includes(field)||table.name==='base_letter_threads'&&['user_a','user_b'].includes(field))continue;
    // Original role holders have already been cleared; provenance stays inert.

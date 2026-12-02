@@ -57,7 +57,7 @@ function mount(host,initialOptions){
   try{quality=global.localStorage.getItem('sengoku-hero-quality')||'auto';if(!['auto','low','high','ultra'].includes(quality))quality='auto';}catch(_){}
   try{const saved=global.localStorage.getItem('sengoku-hero-lighting');if(Object.hasOwn(lightingLabels,saved))lighting=saved;}catch(_){}
   host.classList.add('hero-room');
-  host.innerHTML='<div class="hero-room-grid"><section class="hero-stage-card" aria-label="キャラクターの姿と細部"><div class="hero-stage-heading"><span>人物の間<small>CHARACTER ATELIER</small></span><b data-hero-role></b></div><div class="hero-inspection-controls" role="group" aria-label="キャラクターの表示">'+Object.entries(inspectionViews).map(([view,label])=>'<button type="button" data-hero-action="inspect" data-hero-view="'+view+'" aria-pressed="'+(view===(artChoice==='art'?'art':'full'))+'">'+label+'</button>').join('')+'</div><div class="hero-stage" data-hero-stage data-hero-inspection="full" data-hero-lighting="'+lighting+'"><div class="hero-stage-halo" aria-hidden="true"></div><div class="hero-stage-model" data-hero-model></div><img class="hero-role-plate" data-hero-role-plate alt="" decoding="async" hidden></div><div class="hero-stage-name" data-hero-stage-name></div><div class="hero-lighting-controls" role="group" aria-label="人物を照らす光"><span>照明</span>'+Object.entries(lightingLabels).map(([value,label])=>'<button type="button" data-hero-action="lighting" data-hero-lighting="'+value+'" aria-pressed="'+(value===lighting)+'"><i aria-hidden="true"></i>'+label+'</button>').join('')+'</div><div class="hero-view-controls"><label>描画品質<select data-hero-quality aria-label="3Dの描画品質"><option value="auto">自動</option><option value="low">軽量</option><option value="high">高精細</option><option value="ultra">最高精細</option></select></label><button type="button" data-hero-action="rotate" aria-pressed="false">自動回転</button><button type="button" data-hero-action="reset-view">全身・正面に戻す</button></div><p class="hero-view-hint" data-hero-view-hint>左右にドラッグで回転。顔や装束を選ぶと、細部を拡大できます。</p><div class="hero-render-info" data-hero-render-info aria-live="polite"></div><div class="hero-overview" data-hero-overview></div></section><section class="hero-workshop" aria-label="キャラクターの育成と装備"><div data-hero-tabs></div><div data-hero-panel></div><p class="hero-feedback" data-hero-feedback role="status" aria-live="polite"></p></section></div>';
+  host.innerHTML='<div class="hero-room-grid"><section class="hero-stage-card" aria-label="キャラクターの姿と細部"><div class="hero-stage-heading"><span>人物の間<small>CHARACTER ATELIER</small></span><b data-hero-role></b></div><div class="hero-inspection-controls" role="group" aria-label="キャラクターの表示">'+Object.entries(inspectionViews).map(([view,label])=>'<button type="button" data-hero-action="inspect" data-hero-view="'+view+'" aria-pressed="'+(view===(artChoice==='art'?'art':'full'))+'">'+label+'</button>').join('')+'</div><div class="hero-stage" data-hero-stage data-hero-inspection="full" data-hero-lighting="'+lighting+'"><div class="hero-stage-halo" aria-hidden="true"></div><div class="hero-stage-model" data-hero-model></div><img class="hero-role-plate" data-hero-role-plate alt="" decoding="async" hidden></div><div class="hero-stage-name" data-hero-stage-name></div><div class="hero-lighting-controls" role="group" aria-label="人物を照らす光"><span>照明</span>'+Object.entries(lightingLabels).map(([value,label])=>'<button type="button" data-hero-action="lighting" data-hero-lighting="'+value+'" aria-pressed="'+(value===lighting)+'"><i aria-hidden="true"></i>'+label+'</button>').join('')+'</div><div class="hero-view-controls"><label>描画品質<select data-hero-quality aria-label="3Dの描画品質"><option value="auto">自動</option><option value="low">軽量</option><option value="high">高精細</option><option value="ultra">最高精細</option></select></label><button type="button" data-hero-action="rotate" aria-pressed="false">自動回転</button><button type="button" data-hero-action="reset-view">全身・正面に戻す</button></div><p class="hero-view-hint" data-hero-view-hint>左右にドラッグで回転。顔や装束を選ぶと、細部を拡大できます。</p><div class="hero-render-info" data-hero-render-info aria-live="polite"></div><div class="hero-overview" data-hero-overview></div></section><section class="hero-workshop" aria-label="キャラクターの育成と装備"><div data-hero-tabs></div><div data-hero-event-weapon></div><div data-hero-panel></div><p class="hero-feedback" data-hero-feedback role="status" aria-live="polite"></p></section></div>';
   const $=selector=>host.querySelector(selector),listen=[];
   function on(node,type,callback,capture=false){
     node.addEventListener(type,callback,capture);
@@ -104,6 +104,23 @@ function mount(host,initialOptions){
     if(global.SengokuStableDOM?.patch)global.SengokuStableDOM.patch(node,html,{key,preserveInputs:true});
     else node.innerHTML=html;
     node.__heroSource=html;
+  }
+  function paintEventWeapon(){
+    if(disposed)return;
+    const sword=global.SengokuSocial?.getTotsukaSword?.();
+    const calendar=global.SengokuWorldClock;
+    let card='';
+    if(sword&&calendar){
+      const end=calendar.calendar(sword.expiresElapsedMs);
+      const elapsed=calendar.snapshot().clock?.elapsedMs;
+      if(Number.isFinite(elapsed)&&elapsed<sword.expiresElapsedMs){
+        const months=Math.ceil((sword.expiresElapsedMs-elapsed)/(end.secondsPerMonth*1000));
+        const endLabel='第'+end.cycle+'周 '+end.year+'年'+end.month+'月';
+        const art=equipmentArt({slot:'weapon',weaponType:'sword',tier:8});
+        card='<article class="hero-equipment-slot hero-event-weapon" data-tier="8" aria-label="十束剣の保有状況"><div class="hero-item-art">'+art+'</div><div class="hero-equipment-copy"><span class="hero-slot-label">占領報酬 · 期間限定武器</span><h3>十束剣</h3><div class="hero-item-stats">所持中は一般兵士の威力が2倍</div><div class="hero-cost">失効予定 '+esc(endLabel)+'（残り約'+num(months)+'か月）</div></div></article>';
+      }
+    }
+    patch('[data-hero-event-weapon]',card);
   }
   function previewModel(){
     return {role:status.role,modelKind:global.SengokuHero.modelKind(status.role),quality,motion,lighting,onStats:updateRenderInfo};
@@ -265,6 +282,10 @@ function mount(host,initialOptions){
     if(!d){refresh(true);return;}status.deployment=d;paintPatrol(d);schedulePatrol();
   }
   on(global.document,'visibilitychange',()=>{if(global.document.hidden)schedulePatrol();else{if(status.deployment)tick();else schedulePatrol();}});
+  if(global.addEventListener)on(global,'sengoku:totsuka-sword',paintEventWeapon);
+  if(global.SengokuWorldClock?.subscribe)listen.push(global.SengokuWorldClock.subscribe(paintEventWeapon));
+  paintEventWeapon();
+  Promise.resolve(global.SengokuSocial?.refreshTotsukaSword?.()).then(paintEventWeapon).catch(()=>{});
   refresh(true);
   return{update(next){options={...options,...next};refresh();},dispose(){if(disposed)return;disposed=true;global.clearTimeout(timer);timer=0;for(const remove of listen)remove();closeModel();host.removeAttribute('aria-busy');}};
 }
