@@ -146,5 +146,19 @@ test('sign-out clears mounted self badges and old in-flight public responses sta
   h.court.update({id:A,name:'古い領主',courtOffice:chancellor},{requestSequence:old});
   assert.equal(h.court.text(A),'');assert.doesNotMatch(h.entries.render(),/public-court-title/);
 });
+test('composer hints follow the sender and update in place when the office changes',()=>{
+  const h=harness(),hint={textContent:''},select=h.scope.document.querySelectorAll;
+  h.scope.document.querySelectorAll=selector=>selector==='[data-self-speech-hint]'?[hint]:select(selector);
+  for(const [title,kind] of [['上皇','retired-emperor'],['法皇','cloistered-emperor']]){
+    h.connect(A,{title,kind});
+    assert.match(h.court.speechHint('social-chat-register'),/id="social-chat-register"[^>]*>送信時に、入力した言葉を古語に変換します。/);
+    assert.match(hint.textContent,/入力した言葉を古語に/);
+    h.court.update({id:B,courtOffice:{title,kind}});
+    h.court.update({id:A,courtOffice:null});
+    assert.match(hint.textContent,/上位の領主へは敬語/);
+  }
+  h.transport.setRecovery(true);
+  assert.match(hint.textContent,/上皇・法皇の言葉は送信時に古語/);
+});
 for(const {name,run} of tests){run();console.log('PASS '+name);}
 console.log(`PASS ${tests.length} own court office identity and presentation scenarios`);

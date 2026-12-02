@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {harness} from './test-support.mjs';
-import {fixture,post,appoint} from './test-court-support.mjs';
+import {fixture,post,appoint,nominateSuccessor,certifySuccessor} from './test-court-support.mjs';
 
 const casual='ここで待って',polite='ここで待っていただけますか';
 let checks=0,calls=0;
@@ -22,6 +22,59 @@ async function friends(h,a,b){
  await h.api('/friends/respond',post(b,{userId:a.user.id,accept:true}));
 }
 const count=(h,table)=>h.sql.prepare('SELECT COUNT(*) n FROM '+table).get().n;
+
+await scenario('retired and cloistered emperors send court speech, preserving recipients, quotes and literal links',async h=>{
+ const admin=await fixture(h,'皇位を認証する領主',{admin:true});
+ const former=await fixture(h,'退位する君主',{staff:true,score:35000}),successor=await fixture(h,'次代の君主',{staff:true});
+ const reader=await h.session('城主 ありがとう'),peer=await h.session('同位の使者');
+ await appoint(h,former);
+ const nomination=await nominateSuccessor(h,former,successor);
+ await certifySuccessor(h,admin,nomination.nomination);
+ const forged={courtOffice:{kind:'retired-emperor',title:'上皇'},isSecondaryOperator:true};
+ await friends(h,reader,peer);
+ assert.equal((await chat(h,reader,'friend',peer.user.id,'ありがとう',200,forged)).message.text,'ありがとう');
+ const quoted=(await chat(h,reader,'world',null,'ありがとう')).message;
+ assert.equal(quoted.text,'ありがとうございます');
+ const text='@城主 ありがとう 援軍を送ってください。 https://example.org/ありがとう',converted='@城主 ありがとう 援軍を送り給へ。 https://example.org/ありがとう';
+ const sent=(await chat(h,former,'world',null,text,200,{replyToId:quoted.id,mentionIds:[reader.user.id]})).message;
+ assert.equal(sent.text,converted);
+ assert.equal(sent.replyTo.id,quoted.id);assert.equal(sent.replyTo.text,quoted.text);
+ assert.equal(sent.mentions[0].userId,reader.user.id);assert.equal(sent.mentions[0].name,reader.user.name);
+ assert.equal(h.sql.prepare('SELECT body FROM messages WHERE id=?').get(sent.id).body,converted);
+ const status=(await h.api('/court/retirement',{token:former.token})).data.retirement;
+ await h.api('/court/retirement/ordain',post(former,{requestId:crypto.randomUUID(),expectedRevision:status.revision,successionId:status.successionId,confirmed:true}));
+ const written=await letter(h,former,successor,'ありがとう');
+ assert.equal(written.message.text,'かたじけなし');
+ assert.equal(h.sql.prepare('SELECT body FROM base_letter_messages WHERE id=?').get(written.message.id).body,written.message.text);
+ const hall=(await h.api('/court/chat',post(former,{requestId:crypto.randomUUID(),text:'援軍を送ってください'}))).data.message;
+ assert.equal(hall.text,'援軍を送り給へ');
+ assert.equal(h.sql.prepare('SELECT body FROM court_chat WHERE id=?').get(hall.id).body,hall.text);
+});
+
+await scenario('Muromachi speech honors field limits, current office at commit and original text on replay',async h=>{
+ const admin=await fixture(h,'任免する領主',{admin:true}),holder=await fixture(h,'室町殿の使者'),reader=await h.session('書状の受取人');
+ async function changeOffice(action){
+  const {revision}=(await h.api('/admin/secondary-operator',{token:admin.token})).data;
+  await h.api('/admin/secondary-operator',post(admin,{targetPlayerId:holder.user.id,requestId:crypto.randomUUID(),expectedRevision:revision,action}));
+ }
+ await changeOffice('appoint');
+ const request={requestId:crypto.randomUUID()},sent=await letter(h,holder,reader,'ありがとう',request);
+ assert.equal(sent.message.text,'かたじけなし');
+ const long='よろしく。'.repeat(60),before=count(h,'messages');
+ assert.equal((await chat(h,holder,'world',null,long,400)).error.code,'COURT_TEXT_TOO_LONG');
+ assert.equal(count(h,'messages'),before);
+ const exact='🏯'.repeat(300);
+ assert.equal((await chat(h,holder,'world',null,exact)).message.text,exact);
+ h.beforeStatement=async query=>{
+  if(!query.startsWith('INSERT INTO messages('))return;
+  h.beforeStatement=null;await changeOffice('dismiss');
+ };
+ assert.equal((await chat(h,holder,'world',null,'ありがとう',409)).error.code,'MESSAGE_AUDIENCE_CHANGED');
+ assert.equal(count(h,'messages'),before+1);
+ assert.equal((await letter(h,holder,reader,'ありがとう')).message.text,'ありがとう');
+ const replay=await letter(h,holder,reader,'ありがとう',request);
+ assert(replay.idempotent);assert.equal(replay.message.id,sent.message.id);assert.equal(replay.message.text,sent.message.text);
+});
 
 await scenario('upward, downward and equal-rank friend chat and letters use the actual recipient and preserve stored text on replay',async h=>{
  const senior=await fixture(h,'上位の領主',{score:35000}),junior=await h.session('新規の領主'),peer=await h.session('同位の領主');
