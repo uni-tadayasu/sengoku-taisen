@@ -7,8 +7,13 @@ const resourceNames={gold:'金銭',rice:'兵糧',wood:'木材',stone:'石材'};
 const paletteLabels={crimson:'紅蓮',indigo:'蒼藍',jade:'翡翠',ivory:'白金'};
 const slotNames={weapon:'武器',head:'頭',upper:'上半身',lower:'下半身',feet:'足'};
 const statNames={attack:'攻撃',defense:'防御',vitality:'体力',agility:'俊敏'};
-const inspectionViews={full:'全身',portrait:'顔・表情',armor:'装束・武具'};
-const rolePlatePaths={samurai:'assets/hero-portraits/samurai.webp',joko:'assets/hero-portraits/joko.webp',hoo:'assets/hero-portraits/hoo.webp'};
+const inspectionViews={art:'人物画',full:'全身',portrait:'顔・表情',armor:'装束・武具'};
+const faceLabels=['凛然','剛毅','雅麗','静謐'];
+function portraitPath(role,face,thumbnail=false){
+  const roleKey=role==='joko'||role==='hoo'?role:'samurai';
+  const faceIndex=Number.isInteger(face)&&faceLabels[face]?face:0;
+  return 'assets/hero-portraits/'+roleKey+'-'+faceIndex+(thumbnail?'-thumb':'')+'.webp';
+}
 const lightingLabels={studio:'標準',warm:'金灯',moon:'青月'};
 const iconPaths={weapon:'m5 19 3-3m-5-1 6 6m-1-8L19 2l3 3L11 16Z',head:'M4 15V9a8 8 0 0 1 16 0v6M3 15h18M6 15v5h12v-5M8 4l4 5 4-5',upper:'m8 3-6 5 4 6 3-2v9h6v-9l3 2 4-6-6-5-4 4Z',lower:'M6 3h12l2 18h-7l-1-10-1 10H4Zm0 4h12',feet:'M6 3h7v11l7 3v4H4V9h2Z',spark:'m12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3Z',heart:'M12 21S2 15 2 8a5 5 0 0 1 10-1A5 5 0 0 1 22 8c0 7-10 13-10 13Z',map:'m3 4 6-2 6 3 6-2v17l-6 2-6-3-6 2Zm6-2v17m6-14v17',home:'m3 11 9-8 9 8M6 10v11h12V10M10 21v-7h4v7',bag:'M5 7h14l2 14H3Zm3 0V5a4 4 0 0 1 8 0v2'};
 const icon=name=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(iconPaths[name]||iconPaths.spark)+'"/></svg>';
@@ -53,41 +58,62 @@ function costMarkup(cost){return Object.entries(cost||{}).filter(([,value])=>val
 function itemStats(item){return Object.keys(statNames).filter(key=>item?.[key]).map(key=>'<span>'+statNames[key]+' +'+num(item[key])+'</span>').join('');}
 function mount(host,initialOptions){
   let options=initialOptions,status=options.getStatus(),tab='training',filter='all',query='',ownedOnly=false,pending=false,disposed=false,renderer=null,timer=0,renderKey='',previewKey='',quality='auto',motion=false,lighting='studio',inspectionView='full',sortieSurface='map',sortieCastle='',renameDraft=null,composing=false,thumbnailFrame=0,thumbnailKey='';
-  let illustrationMode='portrait',plateState='idle',renderMode='';
+  let artChoice='art',plateState='idle',renderMode='';
   let draft={name:'',palette:status.role==='joko'?'ivory':status.role==='hoo'?'indigo':'crimson',face:0};
   try{quality=global.localStorage.getItem('sengoku-hero-quality')||'auto';if(!['auto','low','high','ultra'].includes(quality))quality='auto';}catch(_){}
   try{const saved=global.localStorage.getItem('sengoku-hero-lighting');if(Object.hasOwn(lightingLabels,saved))lighting=saved;}catch(_){}
+  try{if(global.localStorage.getItem('sengoku-hero-view-mode')==='model')artChoice='model';}catch(_){}
   host.classList.add('hero-room');
-  host.innerHTML='<div class="hero-room-grid"><section class="hero-stage-card" aria-label="キャラクターの姿と細部"><div class="hero-stage-heading"><span>人物の間<small>CHARACTER ATELIER</small></span><b data-hero-role></b></div><div class="hero-inspection-controls" role="group" aria-label="キャラクターの表示範囲">'+Object.entries(inspectionViews).map(([view,label])=>'<button type="button" data-hero-action="inspect" data-hero-view="'+view+'" aria-pressed="'+(view==='full')+'">'+label+'</button>').join('')+'</div><div class="hero-inspection-controls hero-plate-controls" role="group" aria-label="軽量表示の切り替え" hidden><button type="button" data-hero-action="plate" data-hero-plate="portrait" aria-pressed="true">役職の肖像</button><button type="button" data-hero-action="plate" data-hero-plate="palette" aria-pressed="false">装束の配色</button></div><div class="hero-stage" data-hero-stage data-hero-inspection="full" data-hero-lighting="'+lighting+'"><div class="hero-stage-halo" aria-hidden="true"></div><div class="hero-stage-model" data-hero-model></div><img class="hero-role-plate" data-hero-role-plate alt="" decoding="async" hidden></div><div class="hero-stage-name" data-hero-stage-name></div><div class="hero-lighting-controls" role="group" aria-label="人物を照らす光"><span>照明</span>'+Object.entries(lightingLabels).map(([value,label])=>'<button type="button" data-hero-action="lighting" data-hero-lighting="'+value+'" aria-pressed="'+(value===lighting)+'"><i aria-hidden="true"></i>'+label+'</button>').join('')+'</div><div class="hero-view-controls"><label>描画品質<select data-hero-quality aria-label="3Dの描画品質"><option value="auto">自動</option><option value="low">軽量</option><option value="high">高精細</option><option value="ultra">最高精細</option></select></label><button type="button" data-hero-action="rotate" aria-pressed="false">自動回転</button><button type="button" data-hero-action="reset-view">全身・正面に戻す</button></div><p class="hero-view-hint" data-hero-view-hint>左右にドラッグで回転。顔や装束を選ぶと、細部を拡大できます。</p><div class="hero-render-info" data-hero-render-info aria-live="polite"></div><div class="hero-overview" data-hero-overview></div></section><section class="hero-workshop" aria-label="キャラクターの育成と装備"><div data-hero-tabs></div><div data-hero-panel></div><p class="hero-feedback" data-hero-feedback role="status" aria-live="polite"></p></section></div>';
+  host.innerHTML='<div class="hero-room-grid"><section class="hero-stage-card" aria-label="キャラクターの姿と細部"><div class="hero-stage-heading"><span>人物の間<small>CHARACTER ATELIER</small></span><b data-hero-role></b></div><div class="hero-inspection-controls" role="group" aria-label="キャラクターの表示">'+Object.entries(inspectionViews).map(([view,label])=>'<button type="button" data-hero-action="inspect" data-hero-view="'+view+'" aria-pressed="'+(view===(artChoice==='art'?'art':'full'))+'">'+label+'</button>').join('')+'</div><div class="hero-stage" data-hero-stage data-hero-inspection="full" data-hero-lighting="'+lighting+'"><div class="hero-stage-halo" aria-hidden="true"></div><div class="hero-stage-model" data-hero-model></div><img class="hero-role-plate" data-hero-role-plate alt="" decoding="async" hidden></div><div class="hero-stage-name" data-hero-stage-name></div><div class="hero-lighting-controls" role="group" aria-label="人物を照らす光"><span>照明</span>'+Object.entries(lightingLabels).map(([value,label])=>'<button type="button" data-hero-action="lighting" data-hero-lighting="'+value+'" aria-pressed="'+(value===lighting)+'"><i aria-hidden="true"></i>'+label+'</button>').join('')+'</div><div class="hero-view-controls"><label>描画品質<select data-hero-quality aria-label="3Dの描画品質"><option value="auto">自動</option><option value="low">軽量</option><option value="high">高精細</option><option value="ultra">最高精細</option></select></label><button type="button" data-hero-action="rotate" aria-pressed="false">自動回転</button><button type="button" data-hero-action="reset-view">全身・正面に戻す</button></div><p class="hero-view-hint" data-hero-view-hint>左右にドラッグで回転。顔や装束を選ぶと、細部を拡大できます。</p><div class="hero-render-info" data-hero-render-info aria-live="polite"></div><div class="hero-overview" data-hero-overview></div></section><section class="hero-workshop" aria-label="キャラクターの育成と装備"><div data-hero-tabs></div><div data-hero-panel></div><p class="hero-feedback" data-hero-feedback role="status" aria-live="polite"></p></section></div>';
   const $=selector=>host.querySelector(selector),listen=[];
-  function on(node,type,callback){node.addEventListener(type,callback);listen.push(()=>node.removeEventListener(type,callback));}
-  const plate=$('[data-hero-role-plate]'),plateControls=$('.hero-plate-controls');
-  const portraitChoice=plateControls.querySelector('[data-hero-plate="portrait"]'),paletteChoice=plateControls.querySelector('[data-hero-plate="palette"]'),stageModel=$('[data-hero-model]');
-  let plateKey='';
-  function showPlate(){
-    const fallback=renderMode==='illustration'||renderMode==='fallback';
-    const src=rolePlatePaths[status.role]||rolePlatePaths.samurai;
-    if(fallback&&plate.getAttribute('src')!==src){
-      if(illustrationMode==='portrait'){
-        plateState='loading';plate.alt=status.roleLabel+'の装束を描いた肖像画';
-        plate.setAttribute('src',src);
-      }else if(plate.hasAttribute('src')){
-        plate.removeAttribute('src');plateState='idle';
-      }
-    }
-    const key=[fallback,src,illustrationMode,plateState].join('|');
-    if(key===plateKey)return;
-    plateKey=key;
-    const show=fallback&&illustrationMode==='portrait'&&plateState==='ready';
-    plate.hidden=!show;plateControls.hidden=!fallback;
-    stageModel.setAttribute('aria-hidden',String(show));
-    host.classList.toggle('hero-static-preview',fallback);
-    portraitChoice.disabled=fallback&&plateState==='error';
-    portraitChoice.setAttribute('aria-pressed',String(illustrationMode==='portrait'));
-    paletteChoice.setAttribute('aria-pressed',String(illustrationMode==='palette'));
+  function on(node,type,callback,capture=false){
+    node.addEventListener(type,callback,capture);
+    listen.push(()=>node.removeEventListener(type,callback,capture));
   }
-  on(plate,'load',()=>{plateState='ready';updateRenderInfo();});
-  on(plate,'error',()=>{plateState='error';illustrationMode='palette';updateRenderInfo();});
+  const stage=$('[data-hero-stage]'),stageModel=$('[data-hero-model]');
+  let plate=$('[data-hero-role-plate]');
+  function updatePlate(){
+    const hero=status.hero||draft,src=portraitPath(status.role,hero.face);
+    const requested=artChoice==='art';
+    if(requested&&(plate.getAttribute('src')!==src||plateState==='idle')){
+      // A separate element for each request prevents a late load/error from
+      // replacing the portrait of a newly selected role or face.
+      const next=global.document.createElement('img');
+      next.classList.add('hero-role-plate');
+      next.setAttribute('data-hero-role-plate','');
+      next.setAttribute('decoding','async');
+      next.setAttribute('alt',status.roleLabel+'・'+faceLabels[hero.face]+'の人物画');
+      next.hidden=true;
+      stage.insertBefore(next,plate);
+      plate.remove();
+      plate=next;
+      plateState='loading';
+      next.setAttribute('src',src);
+    }
+    const show=requested&&plateState==='ready';
+    plate.hidden=!show;
+    stageModel.setAttribute('aria-hidden',String(show));
+    host.classList.toggle('hero-static-preview',renderMode!=='webgl');
+    host.classList.toggle('hero-art-preview',requested);
+    return show;
+  }
+  on(stage,'load',event=>{
+    if(event.target!==plate)return;
+    plateState='ready';
+    updateRenderInfo();
+  },true);
+  on(stage,'error',event=>{
+    if(event.target!==plate)return;
+    plateState='error';
+    if(artChoice==='art')artChoice='model';
+    updateRenderInfo();
+  },true);
+  on(host,'error',event=>{
+    const thumb=event.target;
+    if(!thumb.matches?.('.hero-face-thumbnail'))return;
+    const hero={role:status.role,palette:draft.palette,face:Number(thumb.dataset.face)};
+    thumb.parentElement.innerHTML=global.SengokuHeroMap.badge(hero,{thumbnail:false});
+  },true);
   function message(text,error=false){const node=$('[data-hero-feedback]');node.textContent=text||'';node.classList.toggle('is-error',error);}
   function writable(){return !pending&&options.canMutate?.()!==false;}
   function disabled(ok=true){return !ok||!writable()?' disabled':'';}
@@ -110,39 +136,70 @@ function mount(host,initialOptions){
   }
   function refreshPreview(){
     const model=previewModel(),key=JSON.stringify([model.role,model.palette,model.hero.face,model.hero.name,model.equipment,quality,motion]);
+    if(!renderer&&artChoice==='art')updatePlate();
     if(key!==previewKey){previewKey=key;if(renderer)renderer.update(model);else renderer=global.SengokuHeroRenderer?.mount?.($('[data-hero-model]'),model);}
-    host.setAttribute('data-hero-role',status.role);patch('[data-hero-role]',esc(status.roleLabel));patch('[data-hero-stage-name]','<span>'+esc(status.roleLabel)+' · '+esc(paletteLabels[model.palette]||'紅蓮')+'の装束</span><h2>'+esc(status.hero?.name||draft.name||(status.role==='samurai'?'名もなき武人':'名もなき公家'))+'</h2>');updateRenderInfo();scheduleThumbnail();
+    host.setAttribute('data-hero-role',status.role);patch('[data-hero-role]',esc(status.roleLabel));
+    updateRenderInfo();scheduleThumbnail();
   }
   function updateRenderInfo(info=renderer?.stats?.()){
-    if(disposed||!info)return;const node=$('[data-hero-render-info]');if(!node)return;
-    renderMode=info.mode;showPlate();
-    const canInspect=info.mode==='webgl';
-    if(canInspect&&Object.prototype.hasOwnProperty.call(inspectionViews,info.view))inspectionView=info.view;
-    const shownView=canInspect?inspectionView:'full';
+    if(disposed||!info)return;
+    renderMode=info.mode;
+    const canInspect=renderMode==='webgl',showingArt=updatePlate(),requested=artChoice==='art';
+    if(canInspect&&info.view!=='art'&&Object.hasOwn(inspectionViews,info.view))inspectionView=info.view;
+    const shownView=requested?'art':canInspect?inspectionView:'full';
     if(canInspect&&Object.hasOwn(lightingLabels,info.lighting))lighting=info.lighting;
+    const modelControls=canInspect&&!requested;
     for(const button of host.querySelectorAll('[data-hero-action="lighting"]')){
-      button.disabled=!canInspect;button.setAttribute('aria-pressed',String(button.getAttribute('data-hero-lighting')===lighting));
+      button.disabled=!modelControls;button.setAttribute('aria-pressed',String(button.getAttribute('data-hero-lighting')===lighting));
     }
-    for(const control of host.querySelectorAll('[data-hero-action="rotate"],[data-hero-action="reset-view"],[data-hero-quality]'))control.disabled=!canInspect;
-    $('[data-hero-action="rotate"]').setAttribute('aria-pressed',String(canInspect&&motion));
+    for(const control of host.querySelectorAll('[data-hero-action="rotate"],[data-hero-action="reset-view"],[data-hero-quality]'))control.disabled=!modelControls;
+    $('[data-hero-action="rotate"]').setAttribute('aria-pressed',String(modelControls&&motion));
     for(const button of host.querySelectorAll('[data-hero-view]')){
-      const view=button.getAttribute('data-hero-view'),pressed=String(view===shownView),disabled=view!=='full'&&!canInspect;
-      if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
-      if(button.disabled!==disabled)button.disabled=disabled;
+      const view=button.getAttribute('data-hero-view');
+      const disabled=!canInspect&&(view==='armor'||view==='portrait');
+      button.hidden=disabled;
+      button.disabled=disabled;
+      button.setAttribute('aria-pressed',String(view===shownView));
     }
-    const stage=$('[data-hero-stage]');stage.setAttribute('data-hero-lighting',canInspect?lighting:'studio');if(stage.getAttribute('data-hero-inspection')!==shownView)stage.setAttribute('data-hero-inspection',shownView);
-    const hint=$('[data-hero-view-hint]'),hintText=canInspect?(shownView==='full'?'左右にドラッグで回転。顔や装束を選ぶと、細部を拡大できます。':'左右にドラッグで角度を変更。二本指、または画面を選んでホイールで拡大縮小。'):illustrationMode==='portrait'?'役職ごとの装束を描いた肖像画です。選んだ色と容貌は「装束の配色」で確認できます。':'選んだ色と容貌を全身図で確認できます。';
+    stage.setAttribute('data-hero-lighting',modelControls?lighting:'studio');
+    stage.setAttribute('data-hero-inspection',shownView);
+    const hero=status.hero||draft;
+    const caption=showingArt?faceLabels[hero.face]+'の人物画':(paletteLabels[hero.palette]||'紅蓮')+'の装束';
+    patch('[data-hero-stage-name]','<span>'+esc(status.roleLabel)+' · '+esc(caption)+'</span><h2>'+esc(hero.name||(status.role==='samurai'?'名もなき武人':'名もなき公家'))+'</h2>');
+    const hint=$('[data-hero-view-hint]');
+    let hintText;
+    if(requested)hintText=canInspect?'人物画は役職と容貌に合わせた装いです。現在の配色と装備は「全身」で確認できます。':'人物画は役職と容貌に合わせた装いです。選んだ配色は「全身」で確認できます。';
+    else if(!canInspect)hintText='選んだ配色と容貌を全身図で確認できます。';
+    else hintText=shownView==='full'?'左右にドラッグで回転。顔や装束を選ぶと、細部を拡大できます。':'左右にドラッグで角度を変更。二本指、または画面を選んでホイールで拡大縮小。';
     if(hint.textContent!==hintText)hint.textContent=hintText;
     const count=info.triangles??info.polygons??0,label=({'low':'軽量描画','high':'高精細','ultra':'最高精細'})[info.quality]||'自動品質';
-    const text=info.mode==='illustration'||info.mode==='fallback'?'軽量イラスト表示':info.mode==='unavailable'?'3D表示を開始できませんでした。':info.preparing?'3Dモデルを準備しています…':count?num(count)+'ポリゴン · '+(quality==='auto'?'自動（'+label+'）':label)+' · WebGL 3D':'';
+    let text;
+    if(requested)text=showingArt?'':'人物画を読み込んでいます…';
+    else if(plateState==='error'&&plate.getAttribute('src')===portraitPath(status.role,hero.face))text='人物画を読み込めませんでした。「人物画」で再試行できます。';
+    else if(!canInspect)text='軽量イラスト表示';
+    else text=info.preparing?'3Dモデルを準備しています…':count?num(count)+'ポリゴン · '+(quality==='auto'?'自動（'+label+'）':label)+' · WebGL 3D':'';
+    const node=$('[data-hero-render-info]');
     if(node.textContent!==text)node.textContent=text;
+  }
+  function selectInspection(view){
+    if(!Object.hasOwn(inspectionViews,view))return;
+    if(view==='art'){
+      artChoice='art';
+      if(plateState==='error')plateState='idle';
+      if(motion){motion=false;refreshPreview();}
+    }else{
+      artChoice='model';
+      if(renderMode==='webgl')renderer?.setView(view);
+    }
+    try{global.localStorage.setItem('sengoku-hero-view-mode',artChoice);}catch(_){}
+    updateRenderInfo();
   }
   function overview(){
     if(!status.created)return '<div class="hero-promise"><strong>プレイヤー専用のキャラクター</strong><p>名前・装束の色・容貌を選びます。作成できるのは1人。育てた分身と装備は保存され、同じアカウントで引き継がれます。</p></div>';
     const h=status.hero;return '<div class="hero-level-row"><div><span>CHARACTER LEVEL</span><strong><small>Lv.</small> '+status.level+' <em>/ '+status.maxLevel+'</em></strong></div><b>総合力 '+num(status.stats.power)+'</b></div><div class="hero-xp-label"><span>経験値</span><b>'+num(status.xpInLevel)+' / '+num(status.xpForLevel)+'</b></div><div class="hero-meter" role="progressbar" aria-label="次のレベルへの経験値" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.round(status.progress*100)+'"><i style="width:'+Math.round(status.progress*100)+'%"></i></div><div class="hero-vitals"><div><span>気力</span><b>'+h.stamina+'<small> / 100</small></b><i style="--hero-meter:'+h.stamina+'%;--hero-tone:#72dac0"></i></div><div><span>絆</span><b>'+h.bond+'<small> / 100</small></b><i style="--hero-meter:'+h.bond+'%;--hero-tone:#dbab7d"></i></div></div><div class="hero-stats">'+Object.entries(statNames).map(([key,label])=>'<div><span>'+label+'</span><b>'+num(status.stats[key])+'</b></div>').join('')+'</div>';
   }
   function tabs(){if(!status.created)return '<div class="hero-panel-heading"><span>CREATE YOUR CHARACTER</span><h2>一人の分身を生み出す</h2><p>武将の勇姿、公家の威儀。役職にふさわしい装いが、あなたのキャラクターに反映されます。</p></div>';return '<nav class="hero-tabs" aria-label="キャラクターのメニュー">'+[['training','spark','育成'],['equipment','upper','装備'],['shop','bag','商店 48'],['sortie','map','出陣']].map(([id,symbol,label])=>'<button type="button" data-hero-action="tab" data-tab="'+id+'"'+(id===tab?' aria-current="page" class="is-active"':'')+'>'+icon(symbol)+'<span>'+label+'</span></button>').join('')+'</nav>';}
-  function creation(){return '<form data-hero-create class="hero-create-form"><label class="hero-label" for="hero-name">キャラクター名 <span>1〜24文字</span></label><input id="hero-name" class="input" name="name" maxlength="48" autocomplete="off" required value="'+esc(draft.name)+'" placeholder="あなたの分身に名前を"><fieldset><legend>装束の色</legend><div class="hero-palette-options">'+Object.entries(paletteLabels).map(([value,label])=>'<label class="hero-palette-option" data-palette="'+value+'"><input type="radio" name="palette" value="'+value+'"'+(draft.palette===value?' checked':'')+'><i aria-hidden="true"></i><span>'+label+'</span></label>').join('')+'</div></fieldset><fieldset><legend>容貌</legend><div class="hero-face-options">'+[0,1,2,3].map(value=>'<label><input type="radio" name="face" value="'+value+'"'+(draft.face===value?' checked':'')+'>'+global.SengokuHeroMap.badge({role:status.role,palette:draft.palette,face:value},{thumbnail:false})+'<span>'+['凛然','剛毅','雅麗','静謐'][value]+'</span></label>').join('')+'</div></fieldset><div class="hero-role-note">'+icon(status.role==='samurai'?'upper':'spark')+'<div><strong>'+esc(status.roleLabel)+'のキャラクター</strong><p>'+(status.role==='joko'?'公家装束に身を包み、専用武器「草薙の剣」を授かります。':status.role==='hoo'?'冠と幾重もの衣をまとった、公家風の姿で誕生します。':'兜と鎧をまとい、戦国の山河を歩む武将として誕生します。')+'</p></div></div><button type="submit" class="button gold hero-primary"'+disabled()+'>このキャラクターで始める</button><p class="hero-fineprint">作成は無料。初期装備が付属します。名前は育成画面から変更できます。</p></form>';}
+  function creation(){return '<form data-hero-create class="hero-create-form"><label class="hero-label" for="hero-name">キャラクター名 <span>1〜24文字</span></label><input id="hero-name" class="input" name="name" maxlength="48" autocomplete="off" required value="'+esc(draft.name)+'" placeholder="あなたの分身に名前を"><fieldset><legend>装束の色</legend><div class="hero-palette-options">'+Object.entries(paletteLabels).map(([value,label])=>'<label class="hero-palette-option" data-palette="'+value+'"><input type="radio" name="palette" value="'+value+'"'+(draft.palette===value?' checked':'')+'><i aria-hidden="true"></i><span>'+label+'</span></label>').join('')+'</div></fieldset><fieldset><legend>容貌</legend><div class="hero-face-options">'+faceLabels.map((label,value)=>'<label><input type="radio" name="face" value="'+value+'"'+(draft.face===value?' checked':'')+'><span class="hero-face-sample" aria-hidden="true"><img class="hero-face-thumbnail" src="'+portraitPath(status.role,value,true)+'" data-face="'+value+'" alt="" decoding="async" loading="lazy" width="96" height="112"></span><span>'+label+'</span></label>').join('')+'</div></fieldset><div class="hero-role-note">'+icon(status.role==='samurai'?'upper':'spark')+'<div><strong>'+esc(status.roleLabel)+'のキャラクター</strong><p>'+(status.role==='joko'?'公家装束に身を包み、専用武器「草薙の剣」を授かります。':status.role==='hoo'?'冠と幾重もの衣をまとった、公家風の姿で誕生します。':'兜と鎧をまとい、戦国の山河を歩む武将として誕生します。')+'</p></div></div><button type="submit" class="button gold hero-primary"'+disabled()+'>このキャラクターで始める</button><p class="hero-fineprint">作成は無料。初期装備が付属します。名前は育成画面から変更できます。</p></form>';}
   function training(){const t=status.training,c=status.care,h=status.hero;return '<div class="hero-panel-heading"><span>GROW TOGETHER</span><h2>鍛え、慈しみ、ともに強く。</h2><p>気力を整え、鍛錬で経験値を獲得。絆が深まるほど能力も育ちます。</p></div>'+deploymentBanner()+'<div class="hero-training-cards"><article class="hero-action-card"><span class="hero-action-icon">'+icon('weapon')+'</span><div><h3>鍛錬</h3><p>経験値 <strong>+'+num(t.xp)+'</strong> · 気力 −'+t.staminaCost+'</p><div class="hero-cost">'+costMarkup(t.cost)+'</div></div><button type="button" class="button gold" data-hero-action="train"'+disabled(t.ok)+'>鍛錬する</button>'+(t.message?'<small class="hero-action-reason">'+esc(t.message)+'</small>':'')+'</article><article class="hero-action-card"><span class="hero-action-icon">'+icon('heart')+'</span><div><h3>手入れ・世話</h3><p>気力 <strong>+'+c.staminaGain+'</strong> · 絆 <strong>+'+c.bondGain+'</strong></p><div class="hero-cost">'+costMarkup(c.cost)+'</div></div><button type="button" class="button" data-hero-action="care"'+disabled(c.ok)+'>世話をする</button>'+(c.message?'<small class="hero-action-reason">'+esc(c.message)+'</small>':'')+'</article></div><div class="hero-history"><div><b>'+num(h.training)+'</b><span>鍛錬した回数</span></div><div><b>'+num(h.cared)+'</b><span>世話した回数</span></div><div><b>'+num(h.sorties)+'</b><span>出陣した回数</span></div></div><form data-hero-rename class="hero-rename"><label for="hero-rename">キャラクター名</label><div><input id="hero-rename" class="input" name="name" value="'+esc(renameDraft??h.name)+'" maxlength="48" aria-label="変更するキャラクター名"><button class="button" type="submit"'+disabled(!h.deployment)+'>名前を変更</button></div></form>';}
   function equipment(){return '<div class="hero-panel-heading"><span>ARMS & ARMOR</span><h2>五つの装備を、極める。</h2><p>各装備を最大＋'+status.maxUpgrade+'まで強化できます。強化値は装備ごとに保存されます。</p></div>'+deploymentBanner()+'<div class="hero-equipment-list">'+status.equipment.map(row=>'<article class="hero-equipment-slot" data-tier="'+row.item.tier+'"><div class="hero-item-art">'+equipmentArt(row.item)+'</div><div class="hero-equipment-copy"><span class="hero-slot-label">'+row.label+' · '+esc(row.item.rarity)+'</span><h3>'+esc(row.item.name)+' <b>＋'+row.upgrade+'</b></h3><div class="hero-item-stats">'+itemStats(row.item)+'</div><div class="hero-cost">'+costMarkup(row.upgradeQuote.cost)+'</div></div><div class="hero-equipment-actions"><button type="button" class="button gold small" data-hero-action="upgrade" data-slot="'+row.slot+'"'+disabled(row.upgradeQuote.ok)+'>＋'+row.upgradeQuote.nextUpgrade+'へ強化</button><button type="button" class="button small" data-hero-action="inventory" data-slot="'+row.slot+'">装備を選ぶ</button></div>'+(row.upgradeQuote.message?'<small class="hero-action-reason">'+esc(row.upgradeQuote.message)+'</small>':'')+'</article>').join('')+'</div><p class="hero-fineprint">装備欄の数値は装備の基礎能力です。強化・レベル・絆を反映した現在値は左の能力欄に表示します。</p>';}
   function shop(){const needle=query.normalize('NFKC').toLocaleLowerCase('ja-JP').trim(),items=status.shop.filter(item=>(filter==='all'||item.slot===filter)&&(!ownedOnly||item.owned)&&(!needle||[item.name,item.rarity,item.description,slotNames[item.slot]].some(text=>String(text||'').normalize('NFKC').toLocaleLowerCase('ja-JP').includes(needle))));return '<div class="hero-panel-heading"><span>THE ARMORY</span><h2>武具商店 <em>48種</em></h2><p>武器16種、頭・上半身・下半身・足の防具各8種。ゲーム内の金銭で購入できます。</p></div><div class="hero-shop-tools"><label class="hero-shop-search"><span>装備を探す</span><input type="search" class="input" data-hero-search placeholder="名前・種類で検索" value="'+esc(query)+'"></label><label class="hero-owned-filter"><input type="checkbox" data-hero-owned'+(ownedOnly?' checked':'')+'>所持品のみ</label></div><nav class="hero-slot-tabs" aria-label="装備の部位">'+[['all','すべて'],...Object.entries(slotNames)].map(([id,label])=>'<button type="button" data-hero-action="filter" data-slot="'+id+'" aria-pressed="'+(filter===id)+'">'+label+'</button>').join('')+'</nav><p class="hero-shop-count" role="status">'+items.length+' / 48種 · 所持 '+status.shop.filter(item=>item.owned).length+'種</p><div class="hero-shop-grid">'+items.map(item=>'<article data-stable-key="hero-item-'+esc(item.id)+'" class="hero-shop-item'+(item.equipped?' is-equipped':'')+'" data-tier="'+item.tier+'"><div class="hero-shop-item-top"><span>'+esc(item.rarity)+'</span><b>'+esc(slotNames[item.slot])+'</b></div><div class="hero-shop-icon">'+equipmentArt(item)+'</div><h3>'+esc(item.name)+(item.owned?' <small>＋'+item.upgrade+'</small>':'')+'</h3><div class="hero-item-stats">'+itemStats(item)+'</div><p>'+esc(item.description)+'</p><div class="hero-shop-price"><span>'+(item.exclusiveRole?'上皇専用':num(item.gold)+' 金銭')+'</span><small>Lv.'+item.unlockLevel+'</small></div><button type="button" class="button '+(item.equipped?'':'gold')+'" data-hero-action="'+(item.owned?'equip':'buy')+'" data-id="'+item.id+'"'+disabled(item.owned?!item.equipped&&!status.deployment:item.canBuy)+'>'+(item.equipped?'装備中':item.owned?'装備する':item.exclusiveRole?'上皇に自動授与':item.canBuy?'購入する':'購入条件を確認')+'</button>'+(!item.owned&&item.reason?'<small class="hero-shop-reason">'+esc(item.reason)+'</small>':'')+'</article>').join('')+(items.length?'':'<p class="hero-empty">条件に合う装備はありません。部位や検索を変更してください。</p>')+'</div>';}
@@ -167,7 +224,7 @@ function mount(host,initialOptions){
     catch(error){if(!disposed)message(error.message||'操作を完了できませんでした。',true);}
     finally{pending=false;if(!disposed){host.removeAttribute('aria-busy');refresh(true);}}
   }
-  on(host,'click',event=>{const button=event.target.closest('[data-hero-action]');if(!button||button.disabled||!host.contains(button))return;const action=button.dataset.heroAction;if(action==='plate'){illustrationMode=button.dataset.heroPlate==='palette'?'palette':'portrait';updateRenderInfo();}else if(action==='tab'){tab=button.dataset.tab;refresh();}else if(action==='filter'){filter=button.dataset.slot;refresh();}else if(action==='inventory'){tab='shop';filter=button.dataset.slot;ownedOnly=true;query='';refresh();}else if(action==='inspect'){const view=button.getAttribute('data-hero-view');if(Object.prototype.hasOwnProperty.call(inspectionViews,view)&&typeof renderer?.setView==='function'){inspectionView=view;renderer.setView(view);updateRenderInfo();}}else if(action==='lighting'){const value=button.getAttribute('data-hero-lighting');if(Object.hasOwn(lightingLabels,value)&&typeof renderer?.setLighting==='function'){lighting=value;renderer.setLighting(value);try{global.localStorage.setItem('sengoku-hero-lighting',lighting);}catch(_){}updateRenderInfo();}}else if(action==='reset-view'){inspectionView='full';renderer?.resetView();updateRenderInfo();}else if(action==='rotate'){motion=!motion;button.setAttribute('aria-pressed',String(motion));previewKey='';refreshPreview();}else if(action==='show-map')options.navigate?.(button.dataset.surface,status.deployment?.castleId);else if(action==='train'||action==='care'||action==='recall')void mutate(action);else if(action==='buy'||action==='equip')void mutate(action,{id:button.dataset.id});else if(action==='upgrade')void mutate(action,{slot:button.dataset.slot});});
+  on(host,'click',event=>{const button=event.target.closest('[data-hero-action]');if(!button||button.disabled||!host.contains(button))return;const action=button.dataset.heroAction;if(action==='tab'){tab=button.dataset.tab;refresh();}else if(action==='filter'){filter=button.dataset.slot;refresh();}else if(action==='inventory'){tab='shop';filter=button.dataset.slot;ownedOnly=true;query='';refresh();}else if(action==='inspect'){selectInspection(button.dataset.heroView);}else if(action==='lighting'){const value=button.getAttribute('data-hero-lighting');if(Object.hasOwn(lightingLabels,value)&&typeof renderer?.setLighting==='function'){lighting=value;renderer.setLighting(value);try{global.localStorage.setItem('sengoku-hero-lighting',lighting);}catch(_){}updateRenderInfo();}}else if(action==='reset-view'){inspectionView='full';renderer?.resetView();updateRenderInfo();}else if(action==='rotate'){motion=!motion;button.setAttribute('aria-pressed',String(motion));previewKey='';refreshPreview();}else if(action==='show-map')options.navigate?.(button.dataset.surface,status.deployment?.castleId);else if(action==='train'||action==='care'||action==='recall')void mutate(action);else if(action==='buy'||action==='equip')void mutate(action,{id:button.dataset.id});else if(action==='upgrade')void mutate(action,{slot:button.dataset.slot});});
   on(host,'submit',event=>{const form=event.target;if(!form.matches('[data-hero-create],[data-hero-rename],[data-hero-sortie]'))return;event.preventDefault();if(composing||event.isComposing)return;const data=new FormData(form);if(form.hasAttribute('data-hero-create')){draft={name:String(data.get('name')||'').trim(),palette:String(data.get('palette')||'crimson'),face:Number(data.get('face')||0)};void mutate('create',draft);}else if(form.hasAttribute('data-hero-rename'))void mutate('rename',{name:String(data.get('name')||'').trim()});else void mutate('deploy',{surface:String(data.get('surface')||'map'),castleId:String(data.get('castleId')||'')});});
   function readInput(node){
     if(node.matches('[data-hero-create] input[name="name"]')){draft.name=node.value;if(!composing)refreshPreview();}
@@ -177,7 +234,7 @@ function mount(host,initialOptions){
   on(host,'input',event=>{if(event.isComposing)composing=true;readInput(event.target);});
   on(host,'compositionstart',()=>{composing=true;});
   on(host,'compositionend',event=>{composing=false;readInput(event.target);refresh(true);});
-  on(host,'change',event=>{const node=event.target;if(node.disabled)return;if(node.matches('[data-hero-quality]')){quality=['auto','low','high','ultra'].includes(node.value)?node.value:'auto';try{global.localStorage.setItem('sengoku-hero-quality',quality);}catch(_){}renderer?.setQuality(quality);updateRenderInfo();}else if(node.matches('[data-hero-owned]')){ownedOnly=node.checked;refresh();}else if(node.matches('[data-hero-create] input[name="palette"]')){draft.palette=node.value;if(renderMode!=='webgl')illustrationMode='palette';previewKey='';refresh(true);}else if(node.matches('[data-hero-create] input[name="face"]')){draft.face=Number(node.value);if(renderMode!=='webgl')illustrationMode='palette';previewKey='';refreshPreview();}else if(node.matches('[data-hero-sortie] input[name="surface"]'))sortieSurface=node.value;else if(node.matches('#hero-destination'))sortieCastle=node.value;});
+  on(host,'change',event=>{const node=event.target;if(node.disabled)return;if(node.matches('[data-hero-quality]')){quality=['auto','low','high','ultra'].includes(node.value)?node.value:'auto';try{global.localStorage.setItem('sengoku-hero-quality',quality);}catch(_){}renderer?.setQuality(quality);updateRenderInfo();}else if(node.matches('[data-hero-owned]')){ownedOnly=node.checked;refresh();}else if(node.matches('[data-hero-create] input[name="palette"]')){draft.palette=node.value;artChoice='model';previewKey='';refresh(true);}else if(node.matches('[data-hero-create] input[name="face"]')){draft.face=Number(node.value);previewKey='';refreshPreview();}else if(node.matches('[data-hero-sortie] input[name="surface"]'))sortieSurface=node.value;else if(node.matches('#hero-destination'))sortieCastle=node.value;});
   function paintPatrol(d){
     if(!d)return;const max=d.maxPatrolSeconds||status.patrol?.maxPatrolSeconds||600;
     for(const node of host.querySelectorAll('[data-hero-patrol-xp]')){const text=num(d.xpReady);if(node.textContent!==text)node.textContent=text;}

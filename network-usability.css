@@ -11,21 +11,7 @@ html.sengoku-network #app.chronicle-shell .network-wayfinder[hidden] { display: 
 .network-location { display: grid; align-content: center; flex: 0 0 6rem; gap: 3px; min-width: 0; line-height: 1.4; }
 .network-location > span { color: var(--network-muted,#d9cdb8); font-size: .8125rem; }
 .network-location > strong { color: var(--network-gold,#e5be7e); font-size: .9375rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html.sengoku-network #app.chronicle-shell .network-search {
-  display: flex; align-items: center; justify-content: flex-start; gap: 9px;
-  flex: 0 0 auto; min-width: 0; min-height: 48px; width: auto; height: auto; padding: 8px 12px;
-  border: 1px solid #645943; border-radius: 5px;
-  background: #211e1a !important; color: #f2dfb7;
-  font: inherit; text-align: left; cursor: pointer; box-shadow: none;
-}
-.network-search::before,.network-search::after { content: none !important; }
-.network-search > .icon { flex: none; width: 20px; height: 20px; color: #ccb58e; }
-.network-search > span { display: grid; gap: 2px; min-width: 0; line-height: 1.4; white-space: nowrap; }
-.network-search b { font-size: .9375rem; overflow-wrap: anywhere; }
 .network-wayfinder .network-compact-label { display: none; }
-.network-search kbd { margin-left: auto; flex: none; color: var(--network-muted,#d9cdb8); font: inherit; font-size: .75rem; white-space: nowrap; }
-html.sengoku-network #app.chronicle-shell .network-search:hover:not(:disabled) { border-color: #e7dcca; }
-.network-search:disabled { cursor: default; opacity: .5; }
 html.sengoku-network #app.chronicle-shell .network-routes {
   display: flex; flex-wrap: nowrap; align-items: stretch; flex: 1 1 auto; min-width: 0; gap: 1px;
   overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: #796a50 #10161e;
@@ -43,18 +29,14 @@ html.sengoku-network #app.chronicle-shell .network-route {
 html.sengoku-network #app.chronicle-shell .network-route:hover:not(:disabled) { border-color: #c5ab7e; background: #1f2a39 !important; }
 html.sengoku-network #app.chronicle-shell .network-route[aria-current="page"] { background: linear-gradient(0deg,#3a3023,#231f1b) !important; color: #ffe1a2; box-shadow: inset 0 -3px #dfb46b; font-weight: 700; }
 html.sengoku-network #app.chronicle-shell .network-route:disabled { opacity: .5; cursor: default; }
-.network-search:focus-visible,.network-route:focus-visible { outline: 2px solid #ccb58e; outline-offset: -3px; }
+.network-route:focus-visible { outline: 2px solid #ccb58e; outline-offset: -3px; }
 html.sengoku-network:not(.sengoku-desktop-fit) #app.chronicle-shell .network-wayfinder {
   /* The flow shell flattens .workspace and orders header/rail/main 1/2/3.
      Keep this new surface after the rail and before the main content. */
   order: 2;
   padding: 8px var(--compact-gutter-right,12px) 8px var(--compact-gutter-left,12px);
 }
-/* The menu remains visible when the route group needs to scroll. */
-html.sengoku-network:not(.sengoku-desktop-fit) #app.chronicle-shell .network-search { min-height: 48px; }
-html.sengoku-network:not(.sengoku-desktop-fit) #app.chronicle-shell .network-search kbd { display: none; }
-/* The full menu is now prominent beside the current location on touch screens.
-   Retain its original fallback and the independent bottom menu. */
+/* The touch dock provides the full menu below the main content. */
 html.sengoku-network.sengoku-navigation-ready:not(.sengoku-desktop-fit) #app.chronicle-shell .sidebar .navigation-menu-trigger { display: none; }
 html.sengoku-network:is(.sengoku-tablet-portrait,.sengoku-tablet-landscape).sengoku-navigation-ready #app.chronicle-shell .sidebar {
   grid-template-columns: minmax(0,1fr);
@@ -69,9 +51,6 @@ html.sengoku-network.sengoku-navigation-ready:not(.sengoku-desktop-fit) #app.chr
   html.sengoku-network.sengoku-navigation-ready:not(.sengoku-desktop-fit) { --compact-dock-slot: calc((100% - var(--dock-gutter-left) - var(--dock-gutter-right) - 10px) / 6); }
   html.sengoku-network.sengoku-navigation-ready:not(.sengoku-desktop-fit) #app.chronicle-shell .sidebar-bottom { gap: 2px; }
 }
-@media (max-width: 1250px) {
-  .network-search kbd { display: none; }
-}
 @media (max-width: 880px) {
   .network-location { display: none; }
 }
@@ -79,16 +58,15 @@ html.sengoku-network.sengoku-navigation-ready:not(.sengoku-desktop-fit) #app.chr
   html.sengoku-network:not(.sengoku-desktop-fit) #app.chronicle-shell .network-wayfinder {
     gap: 2px; padding: 4px max(4px,env(safe-area-inset-right)) 4px max(4px,env(safe-area-inset-left));
   }
-  html.sengoku-network #app.chronicle-shell .network-wayfinder :is(.network-route,.network-search) {
+  html.sengoku-network #app.chronicle-shell .network-wayfinder .network-route {
     flex-direction: column; justify-content: center; gap: 3px; padding: 5px 1px;
     font-size: .875rem; line-height: 1.25; min-height: 48px;
   }
   html.sengoku-network #app.chronicle-shell .network-route { flex: 1 0 auto; min-width: max(44px,2.3em); }
   html.sengoku-network #app.chronicle-shell .network-routes { gap: 0; }
-  html.sengoku-network #app.chronicle-shell .network-search { min-width: max(44px,2.5em); }
   .network-wayfinder .network-full-label { display: none; }
   .network-wayfinder .network-compact-label { display: inline; }
-  .network-route .icon,.network-search > .icon { width: 17px; height: 17px; }
+  .network-route .icon { width: 17px; height: 17px; }
 }
 /* A 320px viewport with a non-overlay scrollbar can leave just 305px.
    Preserve finger-target height and let enlarged text set a wider minimum. */
@@ -96,12 +74,12 @@ html.sengoku-network.sengoku-navigation-ready:not(.sengoku-desktop-fit) #app.chr
   html.sengoku-network:not(.sengoku-desktop-fit) #app.chronicle-shell .network-wayfinder {
     gap: 1px; padding: 3px max(2px,env(safe-area-inset-right)) 3px max(2px,env(safe-area-inset-left));
   }
-  html.sengoku-network #app.chronicle-shell :is(.network-route,.network-search) { min-width: max(40px,2.5em); }
+  html.sengoku-network #app.chronicle-shell .network-route { min-width: max(40px,2.5em); }
   html.sengoku-network #app.chronicle-shell .network-route { flex: 1 0 0; }
 }
 @media (forced-colors: active) {
   html.sengoku-network #app.chronicle-shell .network-wayfinder { background: Canvas; border-color: CanvasText; }
-  html.sengoku-network #app.chronicle-shell :is(.network-search,.network-route) { background: ButtonFace !important; color: ButtonText; border-color: ButtonText; box-shadow: none; }
+  html.sengoku-network #app.chronicle-shell .network-route { background: ButtonFace !important; color: ButtonText; border-color: ButtonText; box-shadow: none; }
   html.sengoku-network #app.chronicle-shell .network-route[aria-current="page"] { background: Highlight !important; color: HighlightText; border-color: Highlight; box-shadow: none; }
-  .network-search > .icon,.network-search small,.network-search kbd,.network-location > span,.network-location > strong { color: CanvasText; }
+  .network-location > span,.network-location > strong { color: CanvasText; }
 }

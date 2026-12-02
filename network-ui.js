@@ -7,8 +7,7 @@
     if (!root || !doc.body) return null;
     const links = Array.from(root.querySelectorAll('.network-route'));
     const location = root.querySelector('[data-network-location]');
-    const search = root.querySelector('[data-network-search]');
-    let lastState = '', menu = null, disposed = false;
+    let lastState = '', disposed = false;
     const setAttr = (node, name, value) => {
       if (!node) return;
       if (value === null) { if (node.hasAttribute(name)) node.removeAttribute(name); }
@@ -18,9 +17,8 @@
     function refresh(catalog) {
       if (disposed) return;
       const nav = win.SengokuNavigation, view = doc.body.getAttribute('data-main-view');
-      const ready = typeof nav?.open === 'function' && doc.documentElement.classList.contains('sengoku-navigation-ready');
-      const open = ready && nav.isOpen?.() === true;
-      const state = [view, ready, open].join('|');
+      const ready = typeof nav?.activate === 'function' && doc.documentElement.classList.contains('sengoku-navigation-ready');
+      const state = [view, ready].join('|');
       // The navigation controller also supplies its fresh catalog when game
       // access changes in-place (for example, after losing the home castle).
       const supplied = Array.isArray(catalog);
@@ -28,7 +26,6 @@
       lastState = state;
       const hidden = view === 'start';
       if (root.hidden !== hidden) root.hidden = hidden;
-      if (search) { if (search.disabled === ready) search.disabled = !ready; setAttr(search, 'aria-expanded', open); }
       const entries = ready ? (supplied ? catalog : nav.getEntries?.() || []) : [];
       const current = entries.find(entry => entry.key === 'view:' + view);
       const label = current?.label || (view === 'start' ? '領主の支度' : '城下町');
@@ -40,19 +37,12 @@
         const disabled = ready && (!entry || entry.disabled);
         if (link.disabled !== disabled) link.disabled = disabled;
       }
-      const nextMenu = doc.getElementById('navigation-dialog');
-      if (nextMenu !== menu) {
-        menuObserver?.disconnect(); menu = nextMenu;
-        if (menu) menuObserver?.observe(menu, { attributes: true, attributeFilter: ['open'] });
-      }
     }
     function click(event) {
-      const button = event.target.closest?.('[data-network-search], .network-route');
+      const button = event.target.closest?.('.network-route');
       if (!button || !root.contains(button) || button.disabled) return;
       const nav = win.SengokuNavigation;
-      if (button.hasAttribute('data-network-search')) {
-        event.preventDefault(); nav?.open?.(button, { focusSearch: true }); refresh();
-      } else if (typeof nav?.activate === 'function') {
+      if (typeof nav?.activate === 'function') {
         // activate clicks the canonical control once and records its existing
         // recent history. Do not also let this duplicate reach app.js.
         event.preventDefault(); event.stopPropagation(); nav.activate(keyFor(button)); refresh();
@@ -61,8 +51,7 @@
     const Observer = win.MutationObserver;
     const viewObserver = typeof Observer === 'function' ? new Observer(() => refresh()) : null;
     const readyObserver = typeof Observer === 'function' ? new Observer(() => refresh()) : null;
-    const menuObserver = typeof Observer === 'function' ? new Observer(() => refresh()) : null;
-    function pause() { viewObserver?.disconnect(); readyObserver?.disconnect(); menuObserver?.disconnect(); menu = null; }
+    function pause() { viewObserver?.disconnect(); readyObserver?.disconnect(); }
     function resume() {
       if (disposed) return;
       viewObserver?.observe(doc.body, { attributes: true, attributeFilter: ['data-main-view'] });

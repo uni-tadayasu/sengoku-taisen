@@ -1,0 +1,242 @@
+[
+  {
+    "options": {
+      "role": "samurai",
+      "hero": {
+        "palette": "crimson",
+        "face": 2,
+        "equipment": {
+          "weapon": "kusanagi"
+        }
+      }
+    },
+    "quality": "low",
+    "triangles": 75836,
+    "vertices": 49461,
+    "bytes": 2829144,
+    "chunks": 1,
+    "sha256": "f739988bc7b2177359e41621ab0c2d38afc4439e7ced8eb301b62a74bfd47042",
+    "normalPrecision": 1e-7,
+    "canonicalSha256": "b6b5372874ba57680faf57c2413f184f3a747e9ec1ec1e6abd7e60c6dbb84ae4"
+  },
+  {
+    "options": {
+      "role": "samurai",
+      "hero": {
+        "palette": "crimson",
+        "face": 2,
+        "equipment": {
+          "weapon": "kusanagi"
+        }
+      }
+    },
+    "quality": "high",
+    "triangles": 309300,
+    "vertices": 175881,
+    "bytes": 10298088,
+    "chunks": 3,
+    "sha256": "99af2c7ece591cb27d463fedd75686e06994497ddbe3d4f2afcd09cad1508dab",
+    "normalPrecision": 1e-7,
+    "canonicalSha256": "8c163b49e8c10afd43c819f23cb9217b2d4f8d685aaf949eabf41d1011c168e9"
+  },
+  {
+    "options": {
+      "role": "samurai",
+      "hero": {
+        "palette": "crimson",
+        "face": 2,
+        "equipment": {
+          "weapon": "kusanagi"
+        }
+      }
+    },
+    "quality": "ultra",
+    "triangles": 777652,
+    "vertices": 419961,
+    "bytes": 24824040,
+    "chunks": 8,
+    "sha256": "94d667980dacd8f2110a80188248be388836f1d72a5f8ab765a88c5056845f54",
+    "normalPrecision": 1e-7,
+    "canonicalSha256": "1a35671940626276a93447a2ac1a3ad82343d136a63ae8c25499a41ce3adfef8"
+  },
+  {
+    "options": {
+      "role": "joko",
+      "hero": {
+        "palette": "ivory",
+        "face": 1
+      },
+      "equipment": {
+        "weapon": {
+          "id": "kusanagi",
+          "tier": 6
+        },
+        "head": {
+          "id": "gold-crown",
+          "tier": 5,
+          "upgrade": 12
+        },
+        "upper": {
+          "id": "court",
+          "tier": 6,
+          "upgrade": 30
+        },
+        "lower": {
+          "id": "silk",
+          "tier": 5,
+          "upgrade": 10
+        },
+        "feet": {
+          "id": "boots",
+          "tier": 4,
+          "upgrade": 15
+        }
+      }
+    },
+    "quality": "low",
+    "triangles": 58182,
+    "vertices": 36609,
+    "bytes": 2106324,
+    "chunks": 1,
+    "sha256": "3419a9d8d7547e88d2f082e71713fa81b73f050f7fb9c332204b13b59e9bc0af",
+    "normalPrecision": 1e-7,
+    "canonicalSha256": "043173a01cb44cc691d7df6d51f59df23643860b01e84bdead677ea30af8444e"
+  },
+  {
+    "options": {
+      "role": "joko",
+      "hero": {
+        "palette": "ivory",
+        "face": 1
+      },
+      "equipment": {
+        "weapon": {
+          "id": "kusanagi",
+          "tier": 6
+        },
+        "head": {
+          "id": "gold-crown",
+          "tier": 5,
+          "upgrade": 12
+        },
+        "upper": {
+          "id": "court",
+          "tier": 6,
+          "upgrade": 30
+        },
+        "lower": {
+          "id": "silk",
+          "tier": 5,
+          "upgrade": 10
+        },
+        "feet": {
+          "id": "boots",
+          "tier": 4,
+          "upgrade": 15
+        }
+      }
+    },
+    "quality": "high",
+    "triangles": 260512,
+    "vertices": 144757,
+    "bytes": 8511408,
+    "chunks": 3,
+    "sha256": "f238524d9a9cce6fa6cf130bd00e1f1de7211677a2695bde36ed447f51bae8ae",
+    "normalPrecision": 1e-7,
+    "canonicalSha256": "dfa90c6e43da935c8c518c77d1c1f69148277b85ae0226c5ead7c441ecf03c57"
+  },
+  {
+    "options": {
+      "role": "joko",
+      "hero": {
+        "palette": "ivory",
+        "face": 1
+      },
+      "equipment": {
+        "weapon": {
+          "id": "kusanagi",
+          "tier": 6
+        },
+        "head": {
+          "id": "gold-crown",
+          "tier": 5,
+          "upgrade": 12
+        },
+        "upper": {
+          "id": "court",
+          "tier": 6,
+          "upgrade": 30
+        },
+        "lower": {
+          "id": "silk",
+          "tier": 5,
+          "upgrade": 10
+        },
+        "feet": {
+          "id": "boots",
+          "tier": 4,
+          "upgrade": 15
+        }
+      }
+    },
+    "quality": "ultra",
+    "triangles": 652520,
+    "vertices": 346828,
+    "bytes": 20562864,
+    "chunks": 7,
+    "sha256": "6200086af2a2145d97cff599c0ece57526f6f137ca768306d495f1f2b4b2d314",
+    "normalPrecision": 1e-7,
+    "canonicalSha256": "90008ff58a3b07acd8c093a8d6c950c4b341709a62756fddbb971fff98480920"
+  },
+  {
+    "options": {
+      "role": "hoo",
+      "hero": {
+        "palette": "indigo",
+        "face": 3
+      }
+    },
+    "quality": "low",
+    "triangles": 55140,
+    "vertices": 34121,
+    "bytes": 1968648,
+    "chunks": 1,
+    "sha256": "cb5730052b7e8abeffb1c946ca835715c5eb0f1e1d01ce98d5be5652a5bf2c03",
+    "normalPrecision": 1e-7,
+    "canonicalSha256": "4d4fb103bf72ec6fb81ef85cd65a0f1f9c60da6dcc01bb56fcd0b00d1566c861"
+  },
+  {
+    "options": {
+      "role": "hoo",
+      "hero": {
+        "palette": "indigo",
+        "face": 3
+      }
+    },
+    "quality": "high",
+    "triangles": 265770,
+    "vertices": 146364,
+    "bytes": 8620092,
+    "chunks": 3,
+    "sha256": "40dc2dc34e2ebf62284c25625ed1ecfcd46ea589025a4fd062a638a97c02824e",
+    "normalPrecision": 1e-7,
+    "canonicalSha256": "74a983da8942be3799de6d3c5e0fb0d949f498d98e70aa9d77a1deab50fc965c"
+  },
+  {
+    "options": {
+      "role": "hoo",
+      "hero": {
+        "palette": "indigo",
+        "face": 3
+      }
+    },
+    "quality": "ultra",
+    "triangles": 697468,
+    "vertices": 369015,
+    "bytes": 21897528,
+    "chunks": 7,
+    "sha256": "8bb9c080fa5735fa13ba413697114c91a031fdbf51fa38e7d181b7f26d0a920d",
+    "normalPrecision": 1e-7,
+    "canonicalSha256": "92fd81ed50e388fc0bebb549b7ed5cebf46050877a890835b7d8efd7385121a5"
+  }
+]
