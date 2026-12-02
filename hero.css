@@ -149,6 +149,8 @@
 .hero-action-card h3 { margin: 0 0 7px; color: #eee4cf; font-size: 1.0625rem; font-weight: 600; }
 .hero-action-card p { margin: 0 0 9px; color: #c0c8c5; font-size: .875rem; }
 .hero-action-card p strong { color: #e8d09c; font-weight: 500; }
+.hero-action-card .hero-healing-rate { margin: 5px 0 0; font-size: .875rem; color: var(--hero-muted); }
+.hero-healing-card > .button { max-width: 14rem; white-space: normal; }
 .hero-cost { display: flex; gap: 4px 12px; flex-wrap: wrap; color: #acb7bd; font-size: .875rem; line-height: 1.7; }
 .hero-cost b { color: #d5d9d1; font-weight: 500; }
 .hero-action-reason { display: block; grid-column: 1/-1; color: #ddc39a; font-size: .875rem; line-height: 1.7; }

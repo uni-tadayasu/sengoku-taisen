@@ -503,7 +503,7 @@
   function destroyHeroRoom(){if(heroController){heroController.dispose();heroController=null;}}
   function renderHero(){return heading('育成キャラクター','CHARACTER ATELIER · あなたと歩む、一人の分身','名前と姿を選び、鍛錬・世話・装備強化で育てる。天下地図と共通フィールドへ、ともに出陣。')+'<div id="hero-room"><p class="notice" role="status">キャラクターの育成画面を開いています。</p></div>';}
   function heroWritable(){return saveEnabled&&!startPending&&!heroActionPending&&!maintenanceCatchupPending&&window.SENGOKU_AT_TITLE!==true&&canMutate();}
-  function heroOptions(){return{getStatus:()=>window.SengokuHero.status(state().hero,state(),window.SengokuHeroMap.localRole(game),data.castles),getDeployment:()=>window.SengokuHero.deploymentView(state().hero,state(),data.castles,window.SengokuHero.roleFor(game)),getCastles:()=>data.castles,getSelectedCastle:surface=>surface==='map'&&game.castle(selectedCastle)?selectedCastle:state().home,canMutate:heroWritable,mutate:applyHeroAction,navigate:(surface,castleId)=>go(surface,{castleId})};}
+  function heroOptions(){return{getStatus:heroRoomStatus,canRecoverHealing:heroHealingRecoverable,getDeployment:()=>window.SengokuHero.deploymentView(state().hero,state(),data.castles,window.SengokuHero.roleFor(game)),getCastles:()=>data.castles,getSelectedCastle:surface=>surface==='map'&&game.castle(selectedCastle)?selectedCastle:state().home,canMutate:heroWritable,mutate:applyHeroAction,navigate:(surface,castleId)=>go(surface,{castleId})};}
   function heroActionScope(){return JSON.stringify([String(window.SengokuSocial?.getUser?.()?.id||''),roleEpoch,state().walking?.campaignId||'',syncAccess.linked===true]);}
   function refreshHeroSortieControls(){
     const map=$('#hero-map-sortie'),field=$('#hero-field-sortie');
@@ -517,10 +517,77 @@
     if(currentView==='field'){fieldController?.update(fieldOptions());if(shared)Promise.resolve(fieldController?.refresh?.({background:true,force:true})).catch(()=>{});}
     refreshLiveControls({refreshHints:false});refreshJobTimers();
   }
+  function heroHealingKey(owner,campaignId){
+    return 'sengoku-hero-heal-v1:'+encodeURIComponent(owner)+':'+encodeURIComponent(campaignId);
+  }
+  function pendingHeroHealing(owner=window.SengokuSocial?.getUser?.()?.id,campaignId=state().walking?.campaignId){
+    if(!owner||!campaignId)return null;
+    try{
+      const row=JSON.parse(localStorage.getItem(heroHealingKey(owner,campaignId))||'null');
+      if(row?.playerId===String(owner)&&row.campaignId===campaignId&&typeof row.requestId==='string'&&/^[A-Za-z0-9_-]{8,120}$/.test(row.requestId)&&typeof row.deviceId==='string'&&/^[A-Za-z0-9_-]{1,150}$/.test(row.deviceId)&&Number.isSafeInteger(row.expectedRevision)&&row.expectedRevision>=0)return row;
+    }catch(_){}
+    return null;
+  }
+  function heroHealingRecoverable(){
+    return syncAccess.linked&&syncAccess.ready&&!syncAccess.rolePending&&!syncAccess.banned&&!startPending&&!heroActionPending&&!fieldActionPending&&!walkingActionPending&&!strategyActionPending&&!worldSettlementPending&&!maintenanceCatchupPending&&window.SENGOKU_AT_TITLE!==true&&!!pendingHeroHealing();
+  }
+  function heroRoomStatus(){
+    const view=window.SengokuHero.status(state().hero,state(),window.SengokuHeroMap.localRole(game),data.castles);
+    if(syncAccess.linked&&pendingHeroHealing())view.healing={...view.healing,ok:true,pending:true,message:'前回の回復の受付を確認してください。'};
+    return view;
+  }
+  async function requestHeroHealing(){
+    const social=window.SengokuSocial,sync=window.SengokuCloudSync,owner=String(social?.getUser?.()?.id||''),campaignId=state().walking?.campaignId,epoch=roleEpoch;
+    if(!owner||!campaignId||!social?.heroRequest||!sync?.getStatus?.().linked)throw Error('領主の接続と端末同期を確認してから回復してください。');
+    if(fieldActionPending)throw Error('実行中の操作結果を確認してから回復してください。');
+    const verify=()=>{if(String(social.getUser?.()?.id||'')!==owner||roleEpoch!==epoch||state().walking?.campaignId!==campaignId)throw Object.assign(Error('領主または物語が変わったため、以前の回復結果の反映を停止しました。'),{code:'STALE_IDENTITY'});};
+    const key=heroHealingKey(owner,campaignId);let operation=pendingHeroHealing(owner,campaignId),received=false,sent=false,resumePolling;
+    const recovering=!!operation;
+    const clear=()=>{try{if(pendingHeroHealing(owner,campaignId)?.requestId===operation?.requestId)localStorage.removeItem(key);}catch(_){};};
+    verify();
+    if(!recovering){
+      await (window.SengokuWorldClock?.ensureFresh?.({maxAgeMs:5000})??window.SengokuWorldClock?.refresh());verify();processWorldClock();
+      if(!requireWritable())throw Error('共通時刻と端末同期が整ってから回復してください。');
+      if(!save())throw Error('端末へ進行を保存できなかったため、回復を見送りました。');
+    }
+    fieldActionPending=true;refreshLiveControls();
+    try{
+      resumePolling=sync.pausePolling?.();
+      if(!recovering){
+        const flushed=await sync.flushConfirmed();verify();
+        if(!flushed?.ok||!sync.getStatus().writable)throw Error('最新の体力と兵糧を同期できませんでした。もう一度お試しください。');
+        const quote=window.SengokuHero.healingQuote(state().hero,state(),window.SengokuHero.roleFor(game));if(!quote.ok)throw Object.assign(Error(quote.message),{code:quote.code});
+        operation={playerId:owner,campaignId,requestId:crypto.randomUUID(),deviceId:sync.getDevice().id,expectedRevision:sync.getStatus().revision};
+        const stored=JSON.stringify(operation);localStorage.setItem(key,stored);
+        if(localStorage.getItem(key)!==stored)throw Error('回復の受付番号を保存できません。端末の保存設定を確認してください。');
+      }
+      verify();sent=true;
+      const response=await social.heroRequest('/hero/heal',{method:'POST',recovery:recovering,data:{requestId:operation.requestId,deviceId:operation.deviceId,expectedRevision:operation.expectedRevision}});verify();
+      const receipt=response?.healing;
+      if(response?.ok!==true||String(response.user?.id||'')!==owner||response.save?.state?.walking?.campaignId!==campaignId||!Number.isSafeInteger(response.revision)||response.revision<0||receipt?.requestId!==operation.requestId||typeof receipt.idempotent!=='boolean'||!['hpBefore','hpAfter','recoveredHp','riceCost'].every(name=>Number.isSafeInteger(receipt[name])&&receipt[name]>=0)||receipt.recoveredHp<=0||receipt.hpAfter-receipt.hpBefore!==receipt.recoveredHp||receipt.riceCost!==receipt.recoveredHp)throw Object.assign(Error('回復の受付内容を確認できませんでした。前回の回復結果を確認してください。'),{code:'HERO_HEAL_RECEIPT_INVALID'});
+      received=true;operation={...operation,committed:true};localStorage.setItem(key,JSON.stringify(operation));
+      if(response.clock)window.SengokuWorldClock?.accept(response.clock);
+      let adopted=await sync.acceptSnapshot(response,{reason:'hero-heal'});verify();
+      if(!adopted?.ok){const refreshed=await sync.refresh();verify();adopted={ok:refreshed?.ok===true&&Number.isSafeInteger(sync.getStatus().revision)&&sync.getStatus().revision>=response.revision};}
+      if(!adopted?.ok)throw Object.assign(Error('回復の結果を同期しています。前回の回復結果を確認してください。'),{code:'HERO_HEAL_RECONCILE_PENDING'});
+      clear();
+      return{ok:true,saved:'cloud',remotePending:false,healing:receipt,message:receipt.idempotent?'前回の体力回復と兵糧の消費を確認しました。':'体力を全回復しました。兵糧 '+num(receipt.riceCost)+' を消費しました。'};
+    }catch(error){
+      if(!received&&!operation?.committed&&['HERO_HP_FULL','HERO_HEAL_RICE_REQUIRED','HERO_DEPLOYED','HERO_REQUIRED','HERO_HOME_REQUIRED','HERO_HEAL_LIMIT','BASE_EXPELLED','HERO_HEAL_CHANGED','REVISION_CONFLICT','INVALID_INPUT','REQUEST_ID_REUSED'].includes(error.code))clear();
+      if(sent&&owner===String(social.getUser?.()?.id||'')&&roleEpoch===epoch&&campaignId===state().walking?.campaignId)try{await sync.refresh();}catch(_){}
+      throw error;
+    }finally{resumePolling?.();fieldActionPending=false;refreshLiveControls();queueWorldProgress();}
+  }
   async function applyHeroAction(action,payload={}){
-    const methods={create:'createHero',rename:'customizeHero',train:'trainHero',care:'careHero',buy:'buyHeroEquipment',equip:'equipHeroEquipment',upgrade:'upgradeHeroEquipment',formation:'setHeroTroops',deploy:'deployHero',recall:'recallHero'};
+    const methods={create:'createHero',rename:'customizeHero',train:'trainHero',care:'careHero',heal:'healHero',buy:'buyHeroEquipment',equip:'equipHeroEquipment',upgrade:'upgradeHeroEquipment',formation:'setHeroTroops',deploy:'deployHero',recall:'recallHero'};
     if(!Object.hasOwn(methods,action)||typeof game[methods[action]]!=='function')return{ok:false,message:'キャラクターの操作を確認できませんでした。'};
-    if(!heroWritable())return{ok:false,message:!saveEnabled?'保存領域を確認してからキャラクターを育成してください。':startPending?'本拠を選び、物語を開始してください。':heroActionPending?'キャラクターの進行を保存しています。':worldCatchingUp||maintenanceCatchupPending||!clockIsApplied()?'共通時刻までの進行を確認しています。':fieldActionPending||strategyActionPending||worldSettlementPending?'実行中の操作と同期が完了してからお試しください。':syncMessage()};
+    if(!heroWritable()&&!(action==='heal'&&heroHealingRecoverable()))return{ok:false,message:!saveEnabled?'保存領域を確認してからキャラクターを育成してください。':startPending?'本拠を選び、物語を開始してください。':heroActionPending?'キャラクターの進行を保存しています。':worldCatchingUp||maintenanceCatchupPending||!clockIsApplied()?'共通時刻までの進行を確認しています。':fieldActionPending||strategyActionPending||worldSettlementPending?'実行中の操作と同期が完了してからお試しください。':syncMessage()};
+    if(action==='heal'&&syncAccess.linked){
+      heroActionPending=true;let confirmed=false;
+      try{const result=await requestHeroHealing();confirmed=result?.ok===true;return result;}
+      catch(error){return{ok:false,remotePending:!!pendingHeroHealing(),message:error.message||'回復の結果を確認できませんでした。前回の回復結果を確認してください。'};}
+      finally{heroActionPending=false;refreshHeroSurfaces({shared:confirmed});}
+    }
     // Online soldiers move through the same authoritative receipt as other
     // troop transfers. Do not debit a local copy before the server commits.
     if(action==='formation'&&syncAccess.linked){
