@@ -137,6 +137,50 @@ await scenario('denied and impossible curses have no effect on either save',asyn
   await rejection(h,owner,target,owner,body(h,owner,target));
 });
 
+await scenario('training raises spendable HP and syncing cannot refund a curse or award a level twice',async h=>{
+  const {owner,target}=await actors(h);
+  await train(h,owner); // One training session leaves the character below level 2.
+  const first=await success(h,owner,body(h,owner,target));
+  const trained=GameEngine.fromSave(first.save,GAME_OFFICERS,{isAdmin:true});
+  const levelUp=trained.trainHero();
+  assert(levelUp.ok&&levelUp.levelUp);
+  const grownHp=first.muramasa.hpAfter+35;
+  assert.equal(trained.getHeroStatus().health.current,grownHp);
+  const oldClient=trained.exportSnapshot();
+  oldClient.state.hero.hp=first.muramasa.hpAfter;
+  const growth=await write(h,owner,first.revision,oldClient);
+  assert.equal(growth.response.status,200,growth.data.error?.message);
+  assert.equal(growth.data.save.state.hero.hp,grownHp);
+  const resubmitted=await write(h,owner,growth.data.revision,oldClient);
+  assert.equal(resubmitted.response.status,200,resubmitted.data.error?.message);
+  assert.equal(resubmitted.data.save.state.hero.hp,grownHp);
+  const oldTab=GameEngine.fromSave(oldClient,GAME_OFFICERS,{isAdmin:true});
+  const sameLevel=oldTab.trainHero();
+  assert(sameLevel.ok&&!sameLevel.levelUp);
+  const oldTabSave=oldTab.exportSnapshot();
+  assert.equal(oldTabSave.state.hero.hp,first.muramasa.hpAfter);
+  const continued=await write(h,owner,resubmitted.data.revision,oldTabSave);
+  assert.equal(continued.response.status,200,continued.data.error?.message);
+  assert.equal(continued.data.save.state.hero.hp,grownHp);
+
+  const request=body(h,owner,target),castAfterLevel=await success(h,owner,request);
+  assert.equal(castAfterLevel.muramasa.hpBefore,grownHp);
+  assert.equal(castAfterLevel.save.state.hero.hp,Math.floor(grownHp/2));
+  const cached=await write(h,owner,castAfterLevel.revision,continued.data.save);
+  assert.equal(cached.response.status,200,cached.data.error?.message);
+  assert.equal(cached.data.save.state.hero.hp,castAfterLevel.muramasa.hpAfter);
+  const replay=await success(h,owner,request);
+  assert(replay.muramasa.idempotent);
+  assert.equal(replay.save.state.hero.hp,castAfterLevel.muramasa.hpAfter);
+
+  const next=GameEngine.fromSave(replay.save,GAME_OFFICERS,{isAdmin:true});
+  assert(next.trainHero().levelUp);
+  const updated=await write(h,owner,replay.revision,next.exportSnapshot());
+  assert.equal(updated.response.status,200,updated.data.error?.message);
+  const latest=await read(h,owner);
+  assert.equal(latest.data.save.state.hero.hp,castAfterLevel.muramasa.hpAfter+35);
+});
+
 await scenario('overlapping attempts commit a single pair of changes for the reviewed actor revision',async h=>{
   const {owner,target}=await actors(h);
   await train(h,owner);

@@ -75,7 +75,7 @@ import {readMusicBroadcast,handleAdminMusic} from './admin-music.js';
 import {readCloisteredMusic} from './cloistered-music.js';
 import {lordSupportSql,guardLordSupport,ensureResidency,residencySnapshot,residencyDirectory,residencyStart,initialResidencyStatements,residencyTargetGuard,prepareResidencySuccession,prepareResidencyCpuLosses} from './residency.js';
 const API = '/api/v1';
-const API_VERSION = '5.76.1';
+const API_VERSION = '5.76.2';
 const API_FEATURES = Object.freeze({edoShitenno:true,edoMuramasaCurse:true,totsukaEvent:true,playerCharacters:true,characterEquipment:true,characterSorties:true,secondaryOperator:true,secondaryReward:true,muromachiDono:true,muromachiProductionSharing:true,muromachiRituals:true,muromachiMilitary:true,muromachiMilitaryRanks:true,retiredEmperorCrest:true,independentRetirementSeats:true,trades:true,moderation:true,playerExpulsion:true,permanentPlayerDeletion:true,playerDeletion:true,moderatedNameReuse:true,deputyOperator:true,deputyOperations:true,privateOperationsLabels:true,deputyOfficer:true,kagoshimaProtected:true,premium:true,timedEvents:true,troopTrades:true,roamingBattles:true,roamingDeployment:true,covertDispatch:true,privatePlayerRoles:true,guildIcons:true,court:true,kyotoGosho:true,branches:true,bulkTroopRecall:true,bulkMapTroopRecall:true,branchBattles:true,branchFacilities:true,audioCalls:true,progression:true,armyPresets:true,allianceStrategy:true,sharedConquest:true,newcomerProtection:true,recoveryProtectionRemoved:true,postBattleProtectionRemoved:true,webPush:true,messagePush:true,pushDeviceTest:true,battleAdviser:true,battleCatalog:true,eventBattleRewards:true,shogunate:true,shogunateGovernance:true,attackTravel:true,distanceIndependentAttacks:true,ownedTerritoryMarchOrigins:true,duplicateTargetMarchGuard:true,concurrentMarches:true,maxConcurrentMarches:3,castleResidency:true,retainerCastleStats:true,residencyRelocation:true,maintenanceUpkeep:true,strongholdDurability:true,chatReplies:true,chatMentions:true,covertReturnTravel:true,allianceUnitTravel:true,legacySaveRecovery:true,displayNameVariants:true,courtOffices:true,serverSummons:true,loginRewards:true,paidRerolls:true,supporterChoices:true,premiumGrowthMetrics:true,adminMusicBroadcast:true,rankRiceProduction:true,shogunateApproval:true,imperialSuccession:true,retiredEmperor:true,regency:true,courtEventRoom:true,imperialSuccessionApproval:true,courtEstate:true,fieldTerritories:true,fieldOwnerProjection:true,courtEstateField:true,courtMembership:true,fieldTerritoryAttacks:true,unifiedTerritoryOwners:true,regionalInheritance:true,regionalProtection:true,communityNotifications:true,manualChatRead:true,courtLineage:true,imperialHouse:true,fieldRelease:true,courtNegotiations:true,inseiNegotiations:true,courtNobles:true,imperialSuccessionEligibility:true,cloisteredEmperor:true,imperialRetirementSlots:true,retiredShogunateIndependence:true,sentoGosho:true,sentoFacilityUpgrades:true,sentoUnlimitedFacilities:true,imperialPalaceEnhancements:true,cloisteredReward:true,imperialSelfAccession:true,cloisteredEmperorCrest:true,insei:true,inseiTax:true,inseiOnmyoji:true,courtInterimAbdication:true,provisionalEmperorAI:true,regentMembershipRetention:true,cloisteredEmperorMusic:false,inseiDevelopment:true,inseiWorldRules:true,inseiFreeTextRules:true,inseiPlayerRules:true,sentoKugeDispatch:true,retainedKagoshimaDomestic:true,cloisteredEmperorAppointments:true,riceStockUpkeep:true,retiredReaccessionConsent:true,independentSentoBase:true,nobleTerritoryCapture:true,nobleUnifiedRegionCapture:true,fullArmyFieldAttacks:true});
 const MAX_BODY = 16 * 1024;
 const MAX_SAVE_BODY = 2 * 1024 * 1024;
@@ -3578,7 +3578,23 @@ async function route(request, env, now) {
     // A character belongs to the account across campaigns. A cached client that
     // predates this section must never delete the one existing companion.
     if(before?.state.hero&&save.state.hero===undefined){save.state.hero=copy(before.state.hero);if(before.state.walking.campaignId!==save.state.walking.campaignId)save.state.hero.deployment=null;}
-    if(before?.state.hero&&save.state.hero){const priorHero=before.state.hero,nextHero=save.state.hero;nextHero.hp=Math.min(nextHero.hp,priorHero.hp);nextHero.revision=Math.max(nextHero.revision,priorHero.revision);if(nextHero.xp<priorHero.xp||nextHero.bond<priorHero.bond||Object.entries(priorHero.inventory).some(([id,level])=>id!=='kusanagi'&&(!Object.hasOwn(nextHero.inventory,id)||nextHero.inventory[id]<level)))fail(409,'HERO_PROGRESS_REWIND','育成キャラクターの最新の進行を読み込んでから保存してください。');}
+    if(before?.state.hero&&save.state.hero){
+      const priorHero=before.state.hero,nextHero=save.state.hero,model=globalThis.SengokuHero;
+      if(nextHero.xp<priorHero.xp||nextHero.bond<priorHero.bond||Object.entries(priorHero.inventory).some(([id,level])=>id!=='kusanagi'&&(!Object.hasOwn(nextHero.inventory,id)||nextHero.inventory[id]<level)))fail(409,'HERO_PROGRESS_REWIND','育成キャラクターの最新の進行を読み込んでから保存してください。');
+      const growth=model.levelHealthGain(model.levelInfo(priorHero).level,model.levelInfo(nextHero).level);
+      // Older clients leave HP unchanged during training and patrol. Restrict the
+      // correction to progress-only actions so a temporary gear clamp still counts.
+      const sorties=nextHero.sorties-priorHero.sorties;
+      const returns=sorties+Number(!!priorHero.deployment)-Number(!!nextHero.deployment);
+      const progressActions=nextHero.training-priorHero.training+nextHero.cared-priorHero.cared+sorties+returns;
+      const progressOnly=progressActions>0&&progressActions===nextHero.revision-priorHero.revision&&model.slots.every(slot=>nextHero.equipment[slot]===priorHero.equipment[slot]);
+      const cached=nextHero.revision<=priorHero.revision&&nextHero.xp===priorHero.xp&&nextHero.revision<1000000000;
+      if(progressOnly||cached){
+        const role=model.roleFor({isAdmin:!!user.is_admin,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento});
+        nextHero.hp=Math.min(priorHero.hp+growth,model.stats(nextHero,role).vitality);
+      }else nextHero.hp=Math.min(nextHero.hp,priorHero.hp+growth);
+      nextHero.revision=Math.max(nextHero.revision,priorHero.revision);
+    }
     if(before?.state.sentoDevelopment&&before.state.walking.campaignId===save.state.walking.campaignId&&importedState.sentoDevelopment===undefined)fail(409,'SENTO_DEVELOPMENT_REFRESH_REQUIRED','仙洞御所の普請を引き継ぐため、最新版を開いて最新の保存を読み込んでください。');
     if(before?.state.muromachiDevelopment&&before.state.walking.campaignId===save.state.walking.campaignId&&importedState.muromachiDevelopment===undefined)fail(409,'MUROMACHI_DEVELOPMENT_REFRESH_REQUIRED','室町殿の普請を引き継ぐため、最新版を開いて最新の保存を読み込んでください。');
     // The private return address is a consequence of the server-side title

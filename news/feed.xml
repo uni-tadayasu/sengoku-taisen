@@ -9,6 +9,19 @@
     <ttl>60</ttl>
     <atom:link href="https://www.kasai-solutions-inc.com/news/feed.xml" rel="self" type="application/rss+xml"/>
     <item>
+      <title>Ver.5.76.2｜江戸城領主の通常武将を全ランク開放し、村正の呪いの体力計算を修正</title>
+      <link>https://www.kasai-solutions-inc.com/news/#v5-76-2</link>
+      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-76-2</guid>
+      <dc:date>2026-12-03</dc:date>
+      <description>江戸城領主は通常武将256名の全8ランクを所持します。村正の呪いは、育成キャラクターのレベル上昇分を含む現在体力を半減させます。
+
+発動後の現在体力：鍛錬や巡察でレベルが上がると、1レベルにつき現在体力が35増えます。呪いを使った後の残り体力は、育成画面と保存データに反映されます。
+
+通常武将の絵巻：新規・既存の江戸城領主に、D・C・B・A・S・SS・SSS・Uの計2,048種の絵巻が揃います。武将名鑑からランク別の絵巻を確認できます。
+
+出陣中の育成キャラクター：天下地図と共通フィールドには、出陣したキャラクターのモデルを頭から足先まで表示します。武士、公家・法皇、上皇、江戸城領主の姿に対応します。</description>
+    </item>
+    <item>
       <title>Ver.5.76.1｜江戸城の「德川四天王」と、江戸城・室町殿・仙洞御所の城郭レベル</title>
       <link>https://www.kasai-solutions-inc.com/news/#v5-76-1</link>
       <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-76-1</guid>
@@ -402,17 +415,6 @@
 背景更新の処理を軽減：交流・朝廷・共通フィールド・忍び衆・幕府などで、操作中の更新をまとめて反映します。同じ内容の描画と重複した操作欄・タイマーの更新を減らし、入力とスクロールを保ちます。
 
 室町殿から直接開始：通常の城をまだ選んでいなくても、室町殿の資格を得ると独立拠点「室町殿」で進行を開始します。通常城の領主・家臣の席を確保する必要はありません。開始画面も室町殿専用の案内へ改めました。</description>
-    </item>
-    <item>
-      <title>Ver.5.58.1｜上皇の藤紋を透過・金細工と紫の宝石で刷新</title>
-      <link>https://www.kasai-solutions-inc.com/news/#v5-58-1</link>
-      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-58-1</guid>
-      <dc:date>2026-12-01</dc:date>
-      <description>上皇専用の室町御紋を、藤の家紋を生かした豪華な意匠に更新しました。金細工の立体感と紫の宝石をあしらい、背景と紋の内側を透過させています。
-
-藤の形を生かした上皇の紋章：左右の藤の花と中央の絡み合う茎を生かし、金の彫金と宝飾で仕上げました。領主アイコンと領主名の間に表示します。
-
-透過画像を各画面へ反映：透過WebPを使い、交流・地図などの紋章表示へ反映します。画面ごとの表示寸法を保ち、静止した金属の光沢で豪華さを表現します。</description>
     </item>
   </channel>
 </rss>

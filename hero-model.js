@@ -6,6 +6,7 @@
   const palettes=Object.freeze(['crimson','indigo','jade','ivory']);
   const roleLabels=Object.freeze({samurai:'武士',tokugawa:'武士',court:'公家',joko:'上皇',hoo:'法皇'});
   const MAX_LEVEL=100,MAX_UPGRADE=30,MAX_XP=60*MAX_LEVEL*(MAX_LEVEL-1),MAX_PATROL_SECONDS=600;
+  const VITALITY_PER_LEVEL=35;
   const rarityNames=['初陣','良品','名品','業物','逸品','国宝','神宝','天極'];
   const catalog=[],byId=Object.create(null);
   function add(item,listed=true){const value=Object.freeze({...item,rarity:rarityNames[item.tier-1]});if(listed)catalog.push(value);byId[value.id]=value;}
@@ -111,7 +112,7 @@
   }
   function stats(hero,role='samurai'){
     if(!hero)return{attack:0,defense:0,vitality:0,agility:0,power:0};
-    const {level}=levelInfo(hero),out={attack:30+level*8,defense:25+level*7,vitality:180+level*35,agility:20+level*3};
+    const {level}=levelInfo(hero),out={attack:30+level*8,defense:25+level*7,vitality:180+level*VITALITY_PER_LEVEL,agility:20+level*3};
     for(const slot of slots){const item=getItem(hero.equipment[slot]);if(!item||item.exclusiveRole&&item.exclusiveRole!==role)continue;const scale=1+(hero.inventory[item.id]||0)*.08;for(const key of ['attack','defense','vitality','agility'])out[key]+=Math.floor(item[key]*scale);}
     for(const key of ['attack','defense','vitality','agility'])out[key]=Math.floor(out[key]*(1+hero.bond/1000));
     out.power=out.attack*4+out.defense*3+out.vitality+out.agility*2;return out;
@@ -119,6 +120,17 @@
   function health(hero,role){
     const max=stats(hero,role).vitality;
     return{current:Math.min(hero?.hp??max,max),max};
+  }
+  function levelHealthGain(previousLevel,level){
+    return Math.max(0,level-previousLevel)*VITALITY_PER_LEVEL;
+  }
+  function gainExperience(hero,amount,role){
+    const previousLevel=levelInfo(hero).level;
+    const previousHp=hero.hp??health(hero,role).current;
+    hero.xp=Math.min(MAX_XP,hero.xp+amount);
+    const level=levelInfo(hero).level,levelUp=level>previousLevel;
+    if(levelUp)hero.hp=Math.min(stats(hero,role).vitality,previousHp+levelHealthGain(previousLevel,level));
+    return{level,levelUp};
   }
   function spendMuramasaHealth(hero,role){
     if(role!=='tokugawa')return{ok:false,code:'EDO_LORD_REQUIRED',message:'江戸城の領主だけが村正の呪いを使えます。'};
@@ -165,6 +177,6 @@
     if(!hero)return null;const role=typeof roles==='string'?roles:roleFor(roles);let h;try{h=normalize(hero,{state,role});}catch{return null;}
     return{name:h.name,role:role==='tokugawa'?'samurai':role,...(role==='tokugawa'?{modelKind:'tokugawa'}:{}),palette:h.palette,face:h.face,level:levelInfo(h).level,equipment:{...h.equipment},upgrades:Object.fromEntries(slots.map(slot=>[slot,h.inventory[h.equipment[slot]]])),deployment:h.deployment?{surface:h.deployment.surface,castleId:h.deployment.castleId}:null};
   }
-  const api={catalog,items:catalog,slots,slotLabels,palettes,roleLabels,MAX_LEVEL,MAX_UPGRADE,MAX_XP,MAX_PATROL_SECONDS,getItem,roleFor,modelKind,cleanName,elapsed,levelInfo,applyRole,normalize,create,stats,health,spendMuramasaHealth,trainingQuote,careQuote,buyQuote,upgradeQuote,patrolRate,deploymentView,status,publicSummary};
+  const api={catalog,items:catalog,slots,slotLabels,palettes,roleLabels,MAX_LEVEL,MAX_UPGRADE,MAX_XP,MAX_PATROL_SECONDS,getItem,roleFor,modelKind,cleanName,elapsed,levelInfo,levelHealthGain,gainExperience,applyRole,normalize,create,stats,health,spendMuramasaHealth,trainingQuote,careQuote,buyQuote,upgradeQuote,patrolRate,deploymentView,status,publicSummary};
   root.SengokuHero=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

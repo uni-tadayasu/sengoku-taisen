@@ -40,14 +40,14 @@ test('public normalization bounds values, drops private fields, and rejects inva
   assert.equal(legacy.role,'samurai');
   const compatible=api.normalize(makeHero({role:'samurai',modelKind:'court'}));
   assert.equal(compatible.role,'court');
-  assert(api.badge(compatible).includes('/court-thumb.webp'));
+  assert(api.badge(compatible).includes('/court-sortie.webp'));
   assert.deepEqual(compatible,api.normalize(makeHero({role:'court'})));
   for(const role of ['joko','hoo'])assert.equal(api.normalize(makeHero({role,modelKind:'court'})).role,role);
   assert.equal(api.normalize(makeHero({role:'samurai',modelKind:'unknown'})).role,'samurai');
   const ordinary=api.normalize(makeHero({role:'samurai',modelKind:'retired-emperor'}));
-  assert(api.badge(ordinary).includes('/samurai-thumb.webp'),'A model hint cannot grant the retired emperor appearance');
+  assert(api.badge(ordinary).includes('/samurai-sortie.webp'),'A model hint cannot grant the retired emperor appearance');
   const tokugawa=api.normalize(makeHero({role:'samurai',modelKind:'tokugawa',equipment:{weapon:'muramasa'}}));
-  assert(api.badge(tokugawa).includes('/tokugawa-thumb.webp'));
+  assert(api.badge(tokugawa).includes('/tokugawa-sortie.webp'));
   assert.equal(tokugawa.equipment.weapon,'muramasa');
 });
 test('local map summaries derive the imperial role from authenticated runtime and keep private save data intact',()=>{
@@ -58,13 +58,31 @@ test('local map summaries derive the imperial role from authenticated runtime an
   game.isSecondaryOperator=false;assert.equal(api.fromGame(game,'field').role,'samurai');assert.notEqual(api.fromGame(game,'field').equipment.weapon,'kusanagi');assert.equal(JSON.stringify(state),before,'A public read cannot rewrite the save.');
   game.isSento=true;assert.equal(api.fromGame(game,'field').role,'hoo');
 });
-test('map miniatures select one local image per model and safely escape their surrounding attributes',()=>{
-  const api=load();
-  for(const [role,image] of Object.entries({samurai:'samurai',court:'court',joko:'retired-emperor',hoo:'court'})){
-    const html=api.badge(makeHero({role,thumbnail:'https://external.example/avatar',modelKind:'../other'}));
-    assert(html.includes('assets/heroes/models/'+image+'-thumb.webp'));
-    assert(!html.includes('external.example'));assert(!html.includes('../other'));assert(!html.includes('.glb'));
+test('campaign and shared-field markers select the full figure for each deployed model',()=>{
+  const models=[
+    ['samurai',undefined,'samurai'],['court',undefined,'court'],['hoo',undefined,'court'],
+    ['joko',undefined,'retired-emperor'],['tokugawa',undefined,'tokugawa'],
+    ['samurai','court','court'],['samurai','tokugawa','tokugawa']
+  ];
+  for(const surface of ['map','field']){
+    const f=fixture();
+    f.map.update({coordinates:{edo:[10,20]},heroes:models.map(([role,modelKind],index)=>
+      row('player-'+index,{role,modelKind,isSelf:index===0,deployment:{surface,castleId:'edo'}}))});
+    f.render();
+    models.forEach(([, ,model],index)=>{
+      const marker=f.buttons()[index];
+      assert(marker.htmlSource.includes('assets/heroes/models/'+model+'-sortie.webp'));
+      assert(marker.htmlSource.includes('width="128" height="192"'));
+      assert.equal(marker.fire('click'),1);
+      assert.equal(f.selection.at(-1).deployment.surface,surface);
+    });
+    f.map.destroy();
   }
+});
+test('sortie images use only local model artwork and safely escape their surrounding attributes',()=>{
+  const api=load();
+  const image=api.badge(makeHero({thumbnail:'https://external.example/avatar',modelKind:'../other'}));
+  assert(!image.includes('external.example'));assert(!image.includes('../other'));assert(!image.includes('.glb'));
   const html=api.badge(makeHero({role:'samurai" onmouseover="alert(1)'}),{className:'" onclick="alert(1)'});
   assert(!html.includes(' onclick="'));assert(!html.includes(' onmouseover="'));assert(html.includes('&quot;'));
 });
@@ -76,7 +94,7 @@ test('identical data and normalized browser markup preserve DOM, while only chan
   assert.deepEqual(f.metrics,before,'Identical array inputs perform no DOM writes or projections.');
   f.map.update({heroes:[{...heroes[0],level:4},heroes[1]],coordinates:coordinates.map(p=>({...p}))});f.render();assert.equal(a.htmlWrites,2);assert.equal(b.htmlWrites,1,'An unchanged marker is not rewritten after markup normalization.');assert.equal(f.metrics.projections,1);
   f.map.update({heroes:[{...heroes[0],level:4,role:'court'},heroes[1]],coordinates});f.render();
-  assert.equal(a.htmlWrites,3);assert.equal(b.htmlWrites,1);assert(a.htmlSource.includes('/court-thumb.webp'));
+  assert.equal(a.htmlWrites,3);assert.equal(b.htmlWrites,1);assert(a.htmlSource.includes('/court-sortie.webp'));
   f.map.destroy();
 });
 test('projection, panning, resizing and in-place coordinate changes keep correct bounded marker positions',()=>{
