@@ -14,7 +14,7 @@ function normalize(raw){
 }
 function badge(hero,{className=''}={}){
   const kind=hero?.role==='samurai'&&hero.modelKind==='tokugawa'?'tokugawa':global.SengokuHero.modelKind(hero?.role);
-  return '<span class="hero-miniature '+esc(className)+'" data-hero-role="'+esc(hero?.role||'samurai')+'"><img src="assets/heroes/models/'+kind+'-thumb.webp" alt="" decoding="async" width="96" height="96"></span>';
+  return '<span class="hero-miniature '+esc(className)+'" data-hero-role="'+esc(hero?.role||'samurai')+'"><img src="assets/heroes/models/'+kind+'-sortie.webp" alt="" decoding="async" width="128" height="192"></span>';
 }
 function localRole(game){
   const social=global.SengokuSocial,identity=social?.getUser?.();

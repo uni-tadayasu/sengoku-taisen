@@ -47,11 +47,11 @@ function readModel(role) {
   for (let i = 0; i < indices.count; i++) {
     assert(binary.readUInt16LE(offset + i * 2) < position.count, 'Every index resolves to a vertex');
   }
-  for (const suffix of ['.webp', '-thumb.webp']) {
+  for (const suffix of ['.webp', '-thumb.webp', '-sortie.webp']) {
     const image = fs.readFileSync(path.join(dir, role + suffix));
     assert.equal(image.toString('ascii', 0, 4), 'RIFF');
     assert.equal(image.toString('ascii', 8, 12), 'WEBP');
-    if (suffix === '-thumb.webp') assert(image.length < 32000, 'Field markers use small thumbnails');
+    if (suffix === '-sortie.webp') assert(image.length < 32000, 'Map markers use lightweight full-body artwork');
   }
   return bytes;
 }
