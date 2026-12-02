@@ -45,16 +45,16 @@ function uiFixture(){
  const {doc,host}=setup();host.id='main';let now=5000,calls=0,lastStatus='';
  const markup='<section data-hint-entry><strong data-hint-title></strong><p data-hint-reason></p></section><button data-action="train">訓練</button>';
  const scope={game:make(),document:doc,window:{},currentView:'town',startPending:false,saveEnabled:true,saveWarning:'',activeModal:'',evaluationOwnerId:'lord-one',lastRealtime:0,saveCounter:0,courtManagementRequested:false,
-  syncAccess:{linked:true,ready:true,writable:true,banned:false,rolePending:false,reason:'writer',message:''},mutationActions:new Set(['train']),courtController:null,fieldController:null,roamingController:null,covertController:null,
+  syncAccess:{linked:true,ready:true,writable:true,banned:false,rolePending:false,reason:'writer',message:''},mutationActions:new Set(['train']),courtController:null,fieldController:null,heroController:null,roamingController:null,covertController:null,
   $:selector=>doc.querySelector(selector),num:String,performance:{now:()=>now},Date,Promise,
   state:()=>scope.game.state,canMutate:()=>scope.syncAccess.ready&&scope.syncAccess.writable&&!scope.syncAccess.banned&&!scope.syncAccess.rolePending,hasResources:cost=>D.resources.every(key=>scope.game.state.resources[key]>=(cost?.[key]||0)),
   refreshTouchHeaderStatus(){},refreshBranchDeploymentPanels(){},refreshEvaluationUI(){},renderHeader(){},nav(){},refreshJobTimers(){},syncWorldMap(){},destroyWorldMap(){},queueWorldProgress(){},
   replaceMainContents:html=>{host.innerHTML=html;},patchHTML:(node,html)=>{node.innerHTML=html;},fieldOptions:()=>({})
  };
- for(const name of ['Town','Facilities','Map','Field','Roaming','Covert','Court','Officers','Army','Research','Council','Crests','StartSelection'])scope['render'+name]=()=>markup;
+ for(const name of ['Town','Facilities','Map','Field','Hero','Roaming','Covert','Court','Officers','Army','Research','Council','Crests','StartSelection'])scope['render'+name]=()=>markup;
  const ui=createUI({document:doc,now:()=>now,viewport(){},bridge:()=>({getHints(){calls++;lastStatus=scope.canMutate()?'ready':'blocked';return{scope:'lord-one',status:lastStatus,title:lastStatus,summary:lastStatus,items:[]};}})});
  scope.window={SengokuHintsUI:ui,SengokuSocial:{getUser:()=>({id:'lord-one'})},SengokuBridge:{primeProgress(){}},SengokuDesktopFit:{refresh(){}},SengokuStrategy:{refreshAccess(){}}};
- scope.syncDomesticResidence=()=>scope.game.domesticBaseId?.()||scope.game.state.home;vm.createContext(scope);vm.runInContext(['render','refreshLiveControls','setSyncAccess'].map(appFunction).join('\n'),scope);
+ scope.syncDomesticResidence=()=>scope.game.domesticBaseId?.()||scope.game.state.home;vm.createContext(scope);vm.runInContext(['destroyHeroRoom','refreshHeroSortieControls','render','refreshLiveControls','setSyncAccess'].map(appFunction).join('\n'),scope);
  return{scope,doc,host,markup,calls:()=>calls,status:()=>lastStatus,advance:()=>{now+=2100;}};
 }
 test('a screen render evaluates fresh hints once, including after the throttle interval',()=>{

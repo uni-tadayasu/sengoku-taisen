@@ -105,7 +105,8 @@
     "network-shell.css",
     "network-usability.css",
     "facility-radar.css",
-    "entry-loader.css"
+    "entry-loader.css",
+    "hero-map.css"
   ],
   "game-preferences.bundle.js": [
     "viewport-lock.js",
@@ -121,6 +122,7 @@
     "input-list.js",
     "officers-data.js",
     "travel.js",
+    "hero-model.js",
     "engine.js",
     "travel-ui.js",
     "battle-catalog.js",
@@ -137,6 +139,7 @@
     "artwork.js",
     "kamon.js",
     "field-marches.js",
+    "hero-map.js",
     "world-map.js",
     "command-center.js",
     "defense-ledger.js",
@@ -172,6 +175,7 @@
     "music-broadcast.js"
   ],
   "game-interface.bundle.js": [
+    "hero-loader.js",
     "live-dom.js",
     "deputy-officer.js",
     "facility-radar.js",

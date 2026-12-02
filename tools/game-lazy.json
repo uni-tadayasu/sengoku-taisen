@@ -10,5 +10,8 @@
   "moderation.js",
   "premium-admin.js",
   "promotion-admin.js",
-  "court-event-room.js"
+  "court-event-room.js",
+  "hero-ui.js",
+  "hero-renderer.js",
+  "hero.css"
 ]

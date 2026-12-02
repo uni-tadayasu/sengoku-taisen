@@ -185,6 +185,11 @@ export async function residencyStart(ctx,body){
  const restoredName=requestedName??user.name;
  if(expelled)await requireAvailablePlayerName(db,user.id,restoredName,h.fail);
  const clock=await h.getWorldClock(db,now),game=expelled?GameEngine.fromSave(h.normalizeGameSave(JSON.parse(expelled.source_save_json),user,now,{reading:true,clock}),GAME_OFFICERS,{isMilitaryOfficer:!!user.is_military_officer,isCourtProtected:!!user.is_court_protected}):new GameEngine({officers:GAME_OFFICERS,clan:body.clan,difficulty:body.difficulty,startCastle:body.castleId,isMilitaryOfficer:!!user.is_military_officer,isCourtProtected:!!user.is_court_protected});
+ // The personal character belongs to the account, even when its campaign is
+ // restarted. Only carry the committed hero and reconcile its exclusive gear
+ // with the current authenticated role; admission fields never supply a hero.
+ if(!expelled&&row.save_json){const previous=JSON.parse(row.save_json).state;if(previous?.hero!==undefined)game.state.hero=GameEngine.normalizeHero(previous.hero,previous,{isAdmin:!!user.is_admin,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento});}
+ if(game.state.hero)game.state.hero.deployment=null;
  const courtEstate=await h.courtEstateContext(db,user,JSON.parse(game.exportSave()),clock,now);
  const estateApplied=game.setCourtEstateProjection(courtEstate.projection);if(!estateApplied.ok)h.fail(409,'COURT_ESTATE_REFRESH_REQUIRED',estateApplied.message);
  if(expelled){const moved=game.relocateResidence(body.castleId,{role:body.mode,worldClock:clock,residencyCastleId:''});if(!moved.ok)h.fail(409,moved.code,moved.message);}

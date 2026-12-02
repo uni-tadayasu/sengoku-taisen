@@ -19,6 +19,30 @@ function commonKeys(values) {
   return values.every(value => JSON.stringify(Object.keys(value)) === shape) ? keys : null;
 }
 
+function packStringColumns(columns) {
+  return '[' + columns.map(values => {
+    const literal = JSON.stringify(values);
+    // Store only delimiter-safe string columns this way. Empty entries and
+    // Unicode remain exact; numeric and nested values retain their JSON form.
+    if (!Array.isArray(values) || !values.length ||
+        !values.every(value => typeof value === 'string' && !value.includes('|'))) return literal;
+    let packed = JSON.stringify(values.join('|')) + '.split("|")';
+    let prefix = values[0];
+    for (const value of values) {
+      let length = 0;
+      while (length < prefix.length && prefix[length] === value[length]) length++;
+      prefix = prefix.slice(0, length);
+      if (!prefix) break;
+    }
+    if (prefix) {
+      const prefixed = JSON.stringify(values.map(value => value.slice(prefix.length)).join('|')) +
+        '.split("|").map(value=>' + JSON.stringify(prefix) + '+value)';
+      if (Buffer.byteLength(prefixed) < Buffer.byteLength(packed)) packed = prefixed;
+    }
+    return Buffer.byteLength(packed) < Buffer.byteLength(literal) ? packed : literal;
+  }).join(',') + ']';
+}
+
 function packRows(rows) {
   const keys = commonKeys(rows);
   // A small exceptional record is cheaper as a literal, and must not make the
@@ -66,8 +90,8 @@ function packRows(rows) {
     fields.push(JSON.stringify(key) + ':' + access);
   }
   const each = columns.length ? 'columns[0].map(' : 'Array.from({length:' + rows.length + '},';
-  const packed = '(function(){const dictionaries=' + JSON.stringify(dictionaries) +
-    ',columns=' + JSON.stringify(columns) + ';return ' + each + '(value,i)=>({' +
+  const packed = '(function(){const dictionaries=' + packStringColumns(dictionaries) +
+    ',columns=' + packStringColumns(columns) + ';return ' + each + '(value,i)=>({' +
     fields.join(',') + '}));})()';
   return Buffer.byteLength(packed) < byteCount(rows) ? packed : JSON.stringify(rows);
 }
