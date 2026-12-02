@@ -1,3 +1,4 @@
+import {totsukaExpirySql} from './totsuka.js';
 // Alliance planning, membership rules and troop escrow. All valuable mutations
 // share a receipt gate with the player save; a replay never repeats a transfer.
 import {GameEngine,GAME_OFFICERS} from './game-runtime.js';
@@ -267,7 +268,7 @@ async function unitsAction(ctx,b,action){
  if(unit.state!=='returning'||unit.travel_phase&&unit.travel_phase!=='arrived')h.fail(409,'UNIT_NOT_RETURNED','部隊の帰還が完了してから受け取れます。');
  const s=await saved(ctx,b),shared=user.is_staff&&!user.is_admin&&h.staffBaseDto?await h.staffBaseDto(db,user,s.clock,ctx.now):null;
  const courtEstate=await h.courtEstateContext(db,user,s.save,s.clock,ctx.now);
- const game=GameEngine.fromSave(s.save,GAME_OFFICERS,{courtEstateProjection:courtEstate.projection,isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase:shared});
+ const game=GameEngine.fromSave(s.save,GAME_OFFICERS,{courtEstateProjection:courtEstate.projection,totsukaExpiresElapsedMs:user.totsuka_expires_ms,isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase:shared});
  const room=Math.max(0,Math.min(ASSET_LIMIT,game.availableTroopCapacity?game.availableTroopCapacity():game.troopCapacity())-s.save.state.troops),amount=Math.min(unit.troops,room);
  if(unit.troops>0&&amount<=0)h.fail(409,'TROOP_CAPACITY','本隊の収容力が不足しています。兵舎を増築するか本隊に空きを作ってください。残りの兵は保管されます。');
  s.save.state.troops+=amount;
@@ -301,10 +302,10 @@ async function withdrawAction(ctx,b,action){
 // uses the original target/branch/protection/court rules, then adds force to its
 // calculation; the frozen guard and statements join the same battle receipt.
 function militaryRosterGuard(units){
- const roster=[...new Map(units.map(unit=>[unit.owner_id,{id:unit.owner_id,revision:Number(unit.military_revision||0)}])).values()];
- return{sql:"NOT EXISTS(SELECT 1 FROM json_each(?) mr WHERE COALESCE((SELECT revision FROM muromachi_military_officers mm WHERE mm.user_id=json_extract(mr.value,'$.id')),0)<>json_extract(mr.value,'$.revision'))",args:[JSON.stringify(roster)]};
+ const roster=[...new Map(units.map(unit=>[unit.owner_id,{id:unit.owner_id,revision:Number(unit.military_revision||0),swordExpiry:Number(unit.totsuka_expires_ms||0)}])).values()];
+ return{sql:"NOT EXISTS(SELECT 1 FROM json_each(?) mr WHERE COALESCE((SELECT revision FROM muromachi_military_officers mm WHERE mm.user_id=json_extract(mr.value,'$.id')),0)<>json_extract(mr.value,'$.revision') OR COALESCE("+totsukaExpirySql("json_extract(mr.value,'$.id')")+",0)<>json_extract(mr.value,'$.swordExpiry'))",args:[JSON.stringify(roster)]};
 }
-const MILITARY_UNIT_COLUMNS="u.*,COALESCE((SELECT mm.active FROM muromachi_military_officers mm WHERE mm.user_id=u.owner_id),0) AS military_active,COALESCE((SELECT mm.revision FROM muromachi_military_officers mm WHERE mm.user_id=u.owner_id),0) AS military_revision";
+const MILITARY_UNIT_COLUMNS="u.*,"+totsukaExpirySql('u.owner_id')+" AS totsuka_expires_ms,COALESCE((SELECT mm.active FROM muromachi_military_officers mm WHERE mm.user_id=u.owner_id),0) AS military_active,COALESCE((SELECT mm.revision FROM muromachi_military_officers mm WHERE mm.user_id=u.owner_id),0) AS military_revision";
 export async function prepareRallyAttack(db,user,operationId,now,h,frozen=null){
  const ctx={db,user,now,helpers:h},clock=await settleUnits(db,now);const m=await requireMember(ctx),o=await getOperation(ctx,{operationId});
  if(o.kind!=='attack'||o.status!=='planned'||(frozen?o.march_id!==frozen.marchId:o.march_id||o.starts_at>now||o.expires_at<=now))h.fail(409,'RALLY_NOT_READY','作戦の開始時刻から終了時刻までに出陣してください。');
@@ -323,7 +324,7 @@ export async function prepareRallyAttack(db,user,operationId,now,h,frozen=null){
  const roll=new DataView(rollBytes).getUint32(0)/4294967296;
  const returnTrips=units.filter(u=>u.home_castle_id).map(u=>({id:u.id,travel:globalThis.SengokuTravel.plan({sourceCastleId:o.castle_id,targetCastleId:u.home_castle_id,...(o.branch_id?{localOffsetKm:2}:{})})}));
  let allocation=null;
- return{stagingCastleId,returnTrips,maintenanceOwnerIds:[...new Set(units.map(u=>u.owner_id))],operationId:o.id,snapshot:{operationId:o.id,stagingCastleId,units:units.map(u=>({id:u.id,troops:u.troops,revision:u.revision}))},troops,militaryStrengthMultiplier:units.reduce((n,u)=>n+u.troops*(u.military_active?1.5:1),0)/troops,roll,targetPlayerId:o.target_player_id,targetCastleId:o.castle_id,targetBranchId:o.branch_id||undefined,tactic:o.tactic,guard:and(organizer,opGuard(o),exact,frozen?frozenRoster:rosterGuard(units,now),clockGuard(clock),stagingGuard,militaryRosterGuard(units)),
+ return{stagingCastleId,returnTrips,maintenanceOwnerIds:[...new Set(units.map(u=>u.owner_id))],operationId:o.id,snapshot:{operationId:o.id,stagingCastleId,units:units.map(u=>({id:u.id,troops:u.troops,revision:u.revision}))},troops,militaryStrengthMultiplier:units.reduce((n,u)=>n+u.troops*(u.military_active?1.5:1)*GameEngine.totsukaTroopMultiplier(u.totsuka_expires_ms,clock.elapsedMs),0)/troops,roll,targetPlayerId:o.target_player_id,targetCastleId:o.castle_id,targetBranchId:o.branch_id||undefined,tactic:o.tactic,guard:and(organizer,opGuard(o),exact,frozen?frozenRoster:rosterGuard(units,now),clockGuard(clock),stagingGuard,militaryRosterGuard(units)),
   applyResult(battle,attackerState){
    const spent=Math.min(troops,Number(battle.attackerLost||0)+Number(battle.capture?.garrison||0)),returned=troops-spent;
    // Existing capture logic subtracts its new garrison too. Removing the
@@ -352,7 +353,7 @@ export async function getAllianceDefense(db,target,castleId,now){
  const units=rows(await stmt(db,"SELECT "+MILITARY_UNIT_COLUMNS+" FROM alliance_units u WHERE u.kind='aid' AND u.target_id=? AND u.castle_id=? AND "+unitLiveSql('u')+' AND u.target_epoch=? ORDER BY u.id LIMIT 201',target.id,castleId,now,m.epoch).all());
  const troops=units.reduce((n,u)=>n+u.troops,0),exact={sql:"(SELECT COUNT(*) FROM alliance_units WHERE target_id=? AND castle_id=? AND kind='aid' AND state='stationed' AND (travel_phase IS NULL OR travel_phase='stationed') AND expires_at>?)=? AND (SELECT COALESCE(SUM(troops),0) FROM alliance_units WHERE target_id=? AND castle_id=? AND kind='aid' AND state='stationed' AND (travel_phase IS NULL OR travel_phase='stationed') AND expires_at>?)=?",args:[target.id,castleId,now,units.length,target.id,castleId,now,troops]};
  const guard=and(memberGuard(m),exact,rosterGuard(units,now),clockGuard(clock),militaryRosterGuard(units));
- return{maintenanceOwnerIds:[...new Set(units.map(u=>u.owner_id))],troops,militaryStrengthTroops:units.reduce((n,u)=>n+u.troops*(u.military_active?1.5:1),0),guard,statements:(battle,gate,args)=>units.flatMap(u=>{
+ return{maintenanceOwnerIds:[...new Set(units.map(u=>u.owner_id))],troops,militaryStrengthTroops:units.reduce((n,u)=>n+u.troops*(u.military_active?1.5:1)*GameEngine.totsukaTroopMultiplier(u.totsuka_expires_ms,clock.elapsedMs),0),guard,statements:(battle,gate,args)=>units.flatMap(u=>{
   const loss=battle.battleMode==='reward'||battle.battleMode==='branch'?0:Math.min(u.troops,Math.floor(u.troops*(battle.won?.1:.03))),survivors=u.troops-loss;
   return[stmt(db,'UPDATE alliance_units SET troops=?,state=?,'+(survivors&&battle.capture?.captured?returnAssignments(clock)+',':'')+'revision=revision+1 WHERE id=? AND '+gate,survivors,survivors?(battle.capture?.captured?'returning':'stationed'):'claimed',u.id,...args),contribution(db,'defense:'+battle.id+':'+u.id,u.guild_id,u.owner_id,'defense',u.troops,battle.castleName+'を援軍で防衛・兵損'+loss,now,gate,args)];
  })};

@@ -57,7 +57,7 @@ async function change(ctx){
   // home; an appointment cannot claim past Muromachi income or lose paid buffs.
   const journey=firstCampaign?{game:initialGame,save:JSON.parse(initialGame.exportSave()),branches:await h.branchStateGuard(db,targetId,initialGame.state.walking.campaignId),resolvedElapsedMs:clock.elapsedMs}:await advanceReservedMarch({...ctx,user:target},row,clock),normalized=journey.save;
   const cpuLosses=await prepareResidencyCpuLosses(db,{userId:targetId,events:journey.game.takeHomeDefenseLosses?.()||[],now,state:normalized.state});
-  const engine=GameEngine.fromSave(normalized,GAME_OFFICERS,{isMilitaryOfficer:!!target.is_military_officer,isSento:!!target.is_sento,isSecondaryOperator:appoint,secondaryReturnHome:originalHome});
+  const engine=GameEngine.fromSave(normalized,GAME_OFFICERS,{totsukaExpiresElapsedMs:target.totsuka_expires_ms,isMilitaryOfficer:!!target.is_military_officer,isSento:!!target.is_sento,isSecondaryOperator:appoint,secondaryReturnHome:originalHome});
   if(!appoint&&backup){const old=JSON.parse(backup.save_json).state.castles[engine.state.home],home=engine.state.castles[engine.state.home];if(old)for(const key of ['wall','level'])home[key]=Math.min(key==='level'?engine.castleLevelLimit(engine.state.home):32,Math.max(home[key],old[key]));}
   const save=h.normalizeGameSave(JSON.parse(engine.exportSave()),future,now,{reading:true,clock});save.savedAt=iso(now);save.state.realtime.running=clock.running&&!save.state.gameOver;
   // The grant is committed with the appointment receipt and personal save.

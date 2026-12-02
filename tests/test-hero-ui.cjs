@@ -5,7 +5,7 @@ const stable=require('../stable-dom.js'),Hero=require('../hero-model.js'),HeroMa
 const source=fs.readFileSync(require.resolve('../hero-ui.js'),'utf8'),tests=[];
 const test=(name,run)=>tests.push([name,run]);
 async function settle(){for(let i=0;i<8;i++)await Promise.resolve();}
-function fixture({created=true,role='samurai',mutate,mode='webgl',lightingPreference=null,viewPreference=null}={}){
+function fixture({created=true,role='samurai',mutate,mode='webgl',lightingPreference=null,viewPreference=null,eventServices={}}={}){
   const {doc,host}=setup(),events=new Map(),timers=new Map(),frames=new Map();let seq=0,writable=true;
   doc.hidden=false;doc.addEventListener=(type,fn)=>{if(!events.has(type))events.set(type,new Set());events.get(type).add(fn);};doc.removeEventListener=(type,fn)=>events.get(type)?.delete(fn);
   const hero=created?Hero.create({name:'天翔',palette:role==='joko'?'ivory':'crimson',face:2},role).hero:null;
@@ -29,6 +29,7 @@ function fixture({created=true,role='samurai',mutate,mode='webgl',lightingPrefer
     requestAnimationFrame(fn){frames.set(++seq,fn);return seq;},cancelAnimationFrame:id=>frames.delete(id),setTimeout(fn,ms){timers.set(++seq,{fn,ms});return seq;},clearTimeout:id=>timers.delete(id),
     SengokuHeroRenderer:{mount(container,model){calls.mount++;calls.models.push(model);lighting=model.lighting;model.onStats?.(renderInfo());return{update(next){calls.update++;calls.models.push(next);},setQuality(value){quality=value==='auto'?'high':value;calls.qualities.push(value);model.onStats?.(renderInfo());},setView(value){view=value;calls.views.push(value);model.onStats?.(renderInfo());},resetView(){view='full';calls.resets++;model.onStats?.(renderInfo());},setLighting(value){lighting=value;calls.lights.push(value);model.onStats?.(renderInfo());return true;},stats:renderInfo,thumbnail(){calls.thumbnail++;return 'data:image/webp;base64,dGVzdA==';},dispose(){calls.dispose++;}};}}
   };
+  Object.assign(win,eventServices);
   vm.runInNewContext(source,{window:win,FormData:FormDataFixture,console});
   const ui=win.SengokuHeroUI.mount(host,options);
   function event(node,type,extra={}){return node.dispatchEvent({type,target:node,...extra});}
@@ -133,6 +134,35 @@ test('catalog specimens distinguish ceremonial and martial weapons while preserv
     const card=f.get('[data-stable-key="hero-item-'+id+'"]');assert(card.querySelector('[data-craft-kind="'+kind+'"]'));assert(card.querySelector('[data-id="'+id+'"]'));
   }
   f.click('[data-hero-action="filter"][data-slot="weapon"]');assert.equal(f.host.querySelectorAll('.hero-shop-item').length,16);f.ui.dispose();
+});
+
+test('temporary occupation weapon follows the holder and shared calendar without overwriting any equipment',()=>{
+  const {calendar,CALENDAR}=require('../world-clock.js');
+  const acquiredElapsedMs=235000,expiresElapsedMs=acquiredElapsedMs+CALENDAR.monthsPerCycle*CALENDAR.secondsPerMonth*1000;
+  for(const created of [true,false]){
+    let held=null,elapsedMs=acquiredElapsedMs,onSword,onClock;
+    const services={
+      addEventListener(type,fn){if(type==='sengoku:totsuka-sword')onSword=fn;},
+      removeEventListener(type){if(type==='sengoku:totsuka-sword')onSword=null;},
+      SengokuWorldClock:{calendar,snapshot:()=>({clock:{elapsedMs}}),subscribe(fn){onClock=fn;return ()=>{onClock=null;};}},
+      SengokuSocial:{getTotsukaSword:()=>held,refreshTotsukaSword:()=>Promise.resolve(held)}
+    };
+    const f=fixture({created,role:'joko',eventServices:services}),save=JSON.stringify(f.state.hero);
+    assert.equal(f.get('.hero-event-weapon'),null);
+    held={acquiredElapsedMs,expiresElapsedMs};onSword();
+    assert.match(f.get('.hero-event-weapon').textContent,/十束剣.*一般兵士の威力が2倍.*第2周 1560年4月/);
+    if(created){
+      f.click('[data-hero-action="tab"][data-tab="equipment"]');
+      assert(f.get('[data-craft-kind="kusanagi"]'));
+      f.click('[data-hero-action="tab"][data-tab="shop"]');
+      assert.equal(f.host.querySelectorAll('.hero-shop-item').length,48);
+    }
+    held=null;onSword();assert.equal(f.get('.hero-event-weapon'),null);
+    held={acquiredElapsedMs,expiresElapsedMs};onSword();
+    elapsedMs=expiresElapsedMs-1;onClock();assert(f.get('.hero-event-weapon'));
+    elapsedMs=expiresElapsedMs;onClock();assert.equal(f.get('.hero-event-weapon'),null);
+    assert.equal(JSON.stringify(f.state.hero),save);f.ui.dispose();assert.equal(onClock,null);assert.equal(onSword,null);
+  }
 });
 
 test('pending actions run once, keep save state visible, and unlock after completion',async()=>{

@@ -92,6 +92,20 @@ let checks=0;async function test(name,run){await run();checks++;console.log('PAS
   f.context.scope='other';f.rows([done('other')]);f.ui.refresh();
   assert.deepEqual(events,[['old',false],['live',true],['away',false]]);
  });
+ await test('the winning private march keeps its occupation reward notice after concurrent and delayed arrivals',()=>{
+  const f=fixture({rows:[]}),notices=[];
+  f.ui.configure({onArrival:row=>notices.push(f.ui.arrivalMessage(row))});
+  const done=id=>march(id,{authority:'server',status:'resolved',battle:{won:true}});
+  const reward={...done('winner'),occupationReward:'totsuka',message:'十束剣を入手しました。'};
+  f.rows([done('winner')]);f.ui.refresh();notices.length=0;
+  f.rows([reward,done('ordinary')]);f.ui.refresh();f.ui.refresh();
+  assert.equal(notices.length,2);assert.match(notices[0],/到着しました/);assert.equal(notices[1],reward.message);
+  for(const change of [{authority:'local'},{status:'cancelled'},{battle:{won:false}},{occupationReward:'other'}]){
+   assert.equal(f.ui.cleanMarch({...reward,...change}).occupationReward,undefined);
+  }
+  f.ui.open();const report=f.doc.querySelector('[data-travel-report="winner"]');
+  report.dispatchEvent({type:'click'});assert.match(f.doc.querySelector('dialog').textContent,/十束剣/);
+ });
  await test('hidden tabs cancel the fallback and resume immediately without synthesizing an arrival',()=>{
   const f=fixture();f.ui.open();const dialog=f.doc.querySelector('dialog'),counter=dialog.querySelector('[data-travel-countdown]'),before=counter.textContent;f.reset();
   f.visibility(true);assert.equal(f.timers.size,0);assert.equal(f.counts.localReads,0);

@@ -441,7 +441,7 @@ function create(options={}){
  function setRole(snapshot){
   let user=snapshot?.user;if(!user||String(user.id)!==String(session?.id))throw Error('同期する領主を確認できませんでした。');
   user=bridge()?.resolveMilitaryProfile?.(user,{source:'cloud',playerId:String(session.id)})||user;snapshot.user=user;
-  roleAccess(user,false,snapshot.entitlements);session.onUser?.(user);applyCourtProtection(snapshot,generation);
+  roleAccess(user,false,snapshot.entitlements);session.onUser?.(user,snapshot);applyCourtProtection(snapshot,generation);
  }
  function observeResidency(result){if(Number.isSafeInteger(result?.residencyRevision))global.SengokuResidency?.observe?.(result,{playerId:String(session?.id||''),revision:result.residencyRevision});}
  function lease(snapshot){

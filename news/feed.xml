@@ -9,6 +9,15 @@
     <ttl>60</ttl>
     <atom:link href="https://www.kasai-solutions-inc.com/news/feed.xml" rel="self" type="application/rss+xml"/>
     <item>
+      <title>Ver.5.71.0｜占領報酬に育成武器「十束剣」が登場</title>
+      <link>https://www.kasai-solutions-inc.com/news/#v5-71-0</link>
+      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-71-0</guid>
+      <dc:date>2026-12-02</dc:date>
+      <description>イベント開催中は、いずれかの拠点に十束剣が隠されています。その拠点を最初に占領した領主が剣を獲得します。
+
+所持中は一般兵士の威力が2倍：十束剣の効果は獲得した時点からゲーム内時間で一周期続きます。期限に達すると剣は消え、次のイベントを開催できるようになります。</description>
+    </item>
+    <item>
       <title>Ver.5.70.1｜上皇の育成キャラクターに専用モデルを追加</title>
       <link>https://www.kasai-solutions-inc.com/news/#v5-70-1</link>
       <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-70-1</guid>
@@ -424,21 +433,6 @@ BAN済みアカウントの完全削除：管理者がBAN済みアカウント�
 武将検索と画面更新の無駄を削減：武将名・勢力・地方・特技の検索用文字列と日本語の並び替え処理を再利用します。閉じた募兵画面の計算や、レイアウト編集を閉じた状態でのスクロール連動処理も止めます。
 
 同時通信と背景処理を整理：アカウント・公開設定・楽曲情報の同時読み取りを一つの通信にまとめます。操作・画面・接続状態が変わった後の読み取りは新しく取得し、非表示・オフライン中の購入外観の更新タイマーも停止します。</description>
-    </item>
-    <item>
-      <title>Ver.5.53.0｜地図上の自分の全軍を一括帰還</title>
-      <link>https://www.kasai-solutions-inc.com/news/#v5-53-0</link>
-      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-53-0</guid>
-      <dc:date>2026-11-30</dc:date>
-      <description>天下地図・共通フィールドから、進軍中の部隊、各地の駐留兵、派遣部隊を一度に帰還させられるようにしました。対象人数と帰還先を確認してから実行できます。
-
-地図から全軍をまとめて帰還：天下地図と共通フィールドの「全軍を帰還」から操作できます。自領の城・支拠点、空城への駐留、進軍中・帰還中の部隊、同盟へ預けた自分の兵を本拠の本隊へ集めます。
-
-派遣部隊も元の待機部隊へ：忍者・足軽・公家の駐留と移動中の派遣部隊も対象です。専用の兵は派遣元の待機部隊へ戻し、通常兵と混ぜずに保有します。
-
-一度の確認と指令1回で実行：対象の内訳・人数・帰還先を確認し、指令1回で即時に帰還します。自動出陣中の軍師AIは停止します。中止する進軍の出陣費用は返還せず、合戦の勝利報酬も発生しません。同盟の集結から自分の兵を引き揚げると、対象の集結が中止になる場合があります。
-
-兵数と操作結果を保全：全員を収容できない場合は配置を保持します。本拠・部隊・操作権の変更を確定時に照合し、通信の再送や同時操作で兵や指令を重ねて動かしません。従来の全領土撤収も引き続き利用できます。</description>
     </item>
   </channel>
 </rss>

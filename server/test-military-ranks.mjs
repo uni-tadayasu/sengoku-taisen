@@ -42,6 +42,11 @@ try{
   for(let i=0;i<after.length;i++){const {rank_id,...unchanged}=after[i];assert.deepEqual(unchanged,{...before[i]});assert.equal(rank_id,after[i].active?'konoe_shoso':null);}
   assert.equal(h.sql.prepare('SELECT result_json FROM muromachi_military_requests').get().result_json,receipt);
   assert.throws(()=>h.sql.prepare('UPDATE muromachi_military_officers SET rank_id=?').run('forged-rank'),/CHECK/);
+  await h.api('/health',{expected:503});
+  const journal=JSON.parse(readFileSync(new URL('./drizzle/meta/_journal.json',import.meta.url),'utf8'));
+  for(const {tag} of journal.entries.filter(entry=>entry.idx>85)){
+    h.sql.exec(readFileSync(new URL('./drizzle/'+tag+'.sql',import.meta.url),'utf8'));
+  }
   assert.equal((await h.api('/health')).data.features.muromachiMilitaryRanks,true);
  },{throughMigration:84});
  await scope('all five ranks can be appointed, promoted and demoted without changing strength, court identity or saves',async h=>{
