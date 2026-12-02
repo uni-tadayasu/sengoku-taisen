@@ -127,11 +127,12 @@
  const militaryText=player=>{const value=militaryProfile(player);return value.isMilitaryOfficer?'武官・'+value.militaryRankName:'';};
  const officeMilitaryRank=value=>value?.kind==='military'?militaryRank(value.militaryRank)||DEFAULT_MILITARY_RANK:'';
  function refresh(){
-  for(const node of global.document?.querySelectorAll?.('[data-affiliation-player]')||[]){
+  const nodes=selector=>global.SengokuLiveDOM?.nodes?.(selector)||global.document?.querySelectorAll?.(selector)||[];
+  for(const node of nodes('[data-affiliation-player]')){
    const text=affiliationText({id:node.dataset.affiliationPlayer,clan:node.dataset.affiliationClan});
    if(node.textContent!==text)node.textContent=text;
   }
-  for(const node of global.document?.querySelectorAll?.('[data-court-player]')||[]){
+  for(const node of nodes('[data-court-player]')){
    const id=node.dataset.courtPlayer,current=node.dataset.courtSelf==='true'?selfOffice(id):office(id);
    // Keep the mounted artwork and its fallback state on unchanged polls.
    const appointed=node.dataset.courtSelf!=='true'||global.SengokuSocial?.getPublicCourtIdentity?.()===id?militaryOffice(id):null,visible=[...offices(current),...(appointed?[appointed]:[])];

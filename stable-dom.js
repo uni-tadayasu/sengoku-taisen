@@ -78,12 +78,14 @@
    for(const [attribute,property]of [['data-art-x','--item-x'],['data-art-y','--item-y']]){const coordinate=image.getAttribute(attribute);if(coordinate!==null&&node.style.getPropertyValue(property)!==coordinate+'%'){node.style.setProperty(property,coordinate+'%');stats.attributes++;}}
   }
  }
- function patchRecord(previous,fresh,options,stats){
+ function patchRecord(previous,fresh,options,stats,next,sourceKey,sourceShape){
   const live=previous.node;
   if(previous.type===TEXT||previous.type===COMMENT){if(previous.text!==fresh.nodeValue&&live.nodeValue!==fresh.nodeValue){live.nodeValue=fresh.nodeValue;stats.text++;}previous.text=fresh.nodeValue;return false;}
   if(!element(live))return false;
   if(matchesIsland(live,fresh,options.selectors))return false;
-  const next=attrs(fresh),styles=names(fresh),input=retainInput(live,options.preserveInputs),sourceInput=retainInput(fresh,true),wasOpen=tag(live)==='details'?live.open:null;
+  // Sibling matching already read this source node's attributes and identity.
+  // Reuse that snapshot instead of enumerating every attribute a second time.
+  const styles=names(fresh),input=retainInput(live,options.preserveInputs),sourceInput=retainInput(fresh,true),wasOpen=tag(live)==='details'?live.open:null;
   const assetChanged=next.has('data-art-url')&&['data-art-url','data-art-native','data-art-small'].some(name=>previous.attrs.get(name)!==next.get(name)),tileChanged=assetChanged||['data-art-x','data-art-y'].some(name=>previous.attrs.get(name)!==next.get(name));
   for(const name of new Set([...previous.attrs.keys(),...next.keys()])){
    const before=previous.attrs.get(name)??null,after=next.get(name)??null;if(before===after)continue;
@@ -97,7 +99,7 @@
   const childState=states.get(live),childHTML=childState?fresh.innerHTML:null;
   const childChanged=patchChildren(live,childState?.records||previous.children,Array.from(fresh.childNodes||[]),options,stats);
   if(childState)states.set(live,{...childState,html:childHTML,records:childChanged.records,dirty:false});
-  previous.children=childChanged.records;previous.attrs=next;previous.styles=styles;previous.key=keyOf(fresh,next);previous.shape=shape(fresh,next);
+  previous.children=childChanged.records;previous.attrs=next;previous.styles=styles;previous.key=sourceKey;previous.shape=sourceShape;
   if(input)restoreInput(live,input);else if(options.preserveInputs===false&&sourceInput)stats.attributes+=restoreAuthoritativeInput(live,sourceInput);
   if(wasOpen!==null&&live.open!==wasOpen)live.open=wasOpen;
   if(assetChanged)invalidatePaint(live,stats);
@@ -137,7 +139,7 @@
    if(index){const bucket=index.get(matchKey(fresh.nodeType,source?tag(fresh):null,fresh.namespaceURI,key,s));if(bucket)previous=bucket.records[bucket.next++];}
    else if(key!==null)previous=oldRecords.find(r=>available.has(r)&&r.node.parentNode===parent&&r.key===key&&compatible(r,fresh));
    else previous=oldRecords.find(r=>available.has(r)&&r.node.parentNode===parent&&r.key===null&&r.shape===s&&compatible(r,fresh));
-   if(previous){available.delete(previous);artwork=patchRecord(previous,fresh,options,stats)||artwork;nextRecords.push(previous);}
+   if(previous){available.delete(previous);artwork=patchRecord(previous,fresh,options,stats,source,key,s)||artwork;nextRecords.push(previous);}
    else {const added=record(fresh);nextRecords.push(added);stats.added++;if(element(fresh)&&(fresh.hasAttribute('data-art-url')||fresh.querySelector?.('[data-art-url]')))artwork=true;}
   }
   for(const obsolete of available)if(obsolete.node.parentNode===parent){obsolete.node.remove();stats.removed++;}

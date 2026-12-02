@@ -1,0 +1,50 @@
+{
+  "scenario": {
+    "unit": "milliseconds/quarter-second clock tick",
+    "trials": 9,
+    "ticksPerTrial": 600,
+    "batchesPerTrial": 5,
+    "ticksPerBatch": 120,
+    "elapsedSecondsPerBatch": 30,
+    "comparison": "same state; alternating samples; median local Node time; damaged holdings; no live players or network; month boundaries verified separately; setup excluded; forecast counts cover one 30-second batch",
+    "baseline": "8c4b0157dcf391e9f16d4050e05dbdf5cea27a65 (v5.64.1)"
+  },
+  "correctness": {
+    "identicalStateAndFullIncome": [
+      "ordinary",
+      "administrator",
+      "deputy",
+      "staff",
+      "sento",
+      "dualResidence",
+      "muromachi"
+    ],
+    "checks": "fractional progress, monthly boundaries, construction, deficits, scarce repair materials and role revocation"
+  },
+  "measurements": {
+    "ordinaryDamagedHome": {
+      "castles": 1,
+      "officers": 4,
+      "variants": 4,
+      "beforeMs": 0.0720300899999999,
+      "afterMs": 0.05882527833333332,
+      "reductionPercent": 18.332354807090468,
+      "repairForecastCalls": {
+        "before": 120,
+        "after": 0
+      }
+    },
+    "developedDamagedEmpire": {
+      "castles": 100,
+      "officers": 256,
+      "variants": 2047,
+      "beforeMs": 0.68242826,
+      "afterMs": 0.5048127850000007,
+      "reductionPercent": 26.026981209717093,
+      "repairForecastCalls": {
+        "before": 120,
+        "after": 0
+      }
+    }
+  }
+}

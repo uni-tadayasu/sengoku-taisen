@@ -1,0 +1,41 @@
+{
+  "scenario": {
+    "baselineVersion": "5.64.1",
+    "baselineCommit": "8c4b0157dcf391e9f16d4050e05dbdf5cea27a65",
+    "comparison": "same 66 KB synthetic campaign; actual local cloud coordinator; seven alternating paired trials",
+    "command": "node tools/benchmark-sync-repeated-work.cjs /absolute/path/to/baseline",
+    "saveBytes": 66305,
+    "externalRequests": 0,
+    "unit": "milliseconds per operation; Node VM CPU, not device or server latency"
+  },
+  "measurements": {
+    "poll": {
+      "before": {
+        "msPerRead": 0.49667363000000025,
+        "requests": 200,
+        "authorityChecks": 200,
+        "canonicalizations": 200
+      },
+      "after": {
+        "msPerRead": 0.24115572000000157,
+        "requests": 200,
+        "authorityChecks": 200,
+        "canonicalizations": 0
+      },
+      "cpuReductionPercent": 51.445837782851186
+    },
+    "checkpoint": {
+      "before": {
+        "msPerAction": 4.124108280000001,
+        "canonicalizations": 100,
+        "checksums": 100
+      },
+      "after": {
+        "msPerAction": 3.338245419999994,
+        "canonicalizations": 100,
+        "checksums": 51
+      },
+      "cpuReductionPercent": 19.05534012797565
+    }
+  }
+}

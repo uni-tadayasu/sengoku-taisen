@@ -40,24 +40,45 @@
     return nav.connection?.saveData||width<700||(nav.deviceMemory&&nav.deviceMemory<=4)||(nav.hardwareConcurrency&&nav.hardwareConcurrency<=4)?'low':'high';
   }
   class MeshBuilder {
-    constructor(detail){this.detail=detail;this.chunks=[];this.vertices=[];this.indices=[];this.triangles=0;}
-    flush(){if(!this.vertices.length)return;this.chunks.push({vertices:new Float32Array(this.vertices),indices:new Uint16Array(this.indices)});this.vertices=[];this.indices=[];}
+    constructor(detail){this.detail=detail;this.chunks=[];this.vertices=new Float32Array(0);this.indices=new Uint16Array(0);this.vertexCount=0;this.indexCount=0;this.triangles=0;}
+    flush(){
+      if(!this.vertexCount)return;
+      // Write GPU-ready attributes once. Large meshes previously retained a
+      // surface array, a growing JS-number array and the final typed copy.
+      const size=this.vertexCount*12;
+      this.chunks.push({vertices:this.vertices.length===size?this.vertices:this.vertices.slice(0,size),indices:this.indices.length===this.indexCount?this.indices:this.indices.slice(0,this.indexCount)});
+      this.vertices=new Float32Array(0);this.indices=new Uint16Array(0);this.vertexCount=0;this.indexCount=0;
+    }
+    reserve(vertices,indices){
+      if(this.vertices.length<vertices*12){const next=new Float32Array(Math.min(60000,Math.max(vertices,this.vertices.length/6,1024))*12);next.set(this.vertices);this.vertices=next;}
+      if(this.indices.length<indices){const next=new Uint16Array(Math.min(360000,Math.max(indices,this.indices.length*2,6144)));next.set(this.indices);this.indices=next;}
+    }
     segments(n,min=6,max=192){return clamp(Math.round(n*this.detail),min,max);}
     surface(nu,nv,point,mat){
       nu=Math.max(2,Math.floor(nu));nv=Math.max(2,Math.floor(nv));
       const count=(nu+1)*(nv+1);if(count>60000)throw Error('Character surface exceeds its vertex budget.');
-      if(this.vertices.length/12+count>60000)this.flush();
-      const base=this.vertices.length/12,local=[];
+      if(this.vertexCount+count>60000)this.flush();
+      const base=this.vertexCount,row=Math.floor(nv/2)*(nu+1)+Math.floor(nu/2);
+      this.reserve(base+count,this.indexCount+nu*nv*6);
+      let offset=base*12,localIndex=0,a,b,c,n;
       for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){
-        const p=point(i/nu,j/nv),n=unit(p.slice(3,6));
+        const p=point(i/nu,j/nv),length=Math.hypot(p[3],p[4],p[5])||1,nx=p[3]/length,ny=p[4]/length,nz=p[5]/length;
         const tint=p[6]===undefined?1:p[6];
-        local.push(p[0],p[1],p[2],n[0],n[1],n[2],mat.color[0]*tint,mat.color[1]*tint,mat.color[2]*tint,mat.metal,mat.rough,mat.glow);
+        // Winding is decided from the original double-precision values, so
+        // early Float32 storage cannot change a nearly flat surface's facing.
+        if(localIndex===row){a=p.slice(0,3);n=[nx,ny,nz];}else if(localIndex===row+1)b=p.slice(0,3);else if(localIndex===row+nu+1)c=p.slice(0,3);
+        localIndex++;
+        this.vertices[offset++]=p[0];this.vertices[offset++]=p[1];this.vertices[offset++]=p[2];
+        this.vertices[offset++]=nx;this.vertices[offset++]=ny;this.vertices[offset++]=nz;
+        this.vertices[offset++]=mat.color[0]*tint;this.vertices[offset++]=mat.color[1]*tint;this.vertices[offset++]=mat.color[2]*tint;
+        this.vertices[offset++]=mat.metal;this.vertices[offset++]=mat.rough;this.vertices[offset++]=mat.glow;
       }
-      const row=Math.floor(nv/2)*(nu+1)+Math.floor(nu/2),a=local.slice(row*12,row*12+3),b=local.slice((row+1)*12,(row+1)*12+3),c=local.slice((row+nu+1)*12,(row+nu+1)*12+3),n=local.slice(row*12+3,row*12+6),face=cross(sub(b,a),sub(c,a)),flip=face.reduce((sum,v,i)=>sum+v*n[i],0)<0;
-      for(const v of local)this.vertices.push(v);
+      const face=cross(sub(b,a),sub(c,a)),flip=face.reduce((sum,v,i)=>sum+v*n[i],0)<0;
+      this.vertexCount+=count;
       for(let j=0;j<nv;j++)for(let i=0;i<nu;i++){
         const a=base+j*(nu+1)+i,b=a+1,c=a+nu+1,d=c+1;
-        if(flip)this.indices.push(a,c,b,b,c,d);else this.indices.push(a,b,c,b,d,c);
+        this.indices[this.indexCount++]=a;this.indices[this.indexCount++]=flip?c:b;this.indices[this.indexCount++]=flip?b:c;
+        this.indices[this.indexCount++]=b;this.indices[this.indexCount++]=flip?c:d;this.indices[this.indexCount++]=flip?d:c;
       }
       this.triangles+=nu*nv*2;
     }
@@ -70,9 +91,12 @@
     }
     tube(points,radii,mat,segments=10){
       const radial=this.segments(segments,5,48),p=points;
+      // A tube's frame depends on its path point, never on the radial vertex.
+      const frames=p.map((position,j)=>{const t=unit(sub(p[Math.min(p.length-1,j+1)],p[Math.max(0,j-1)])),ref=Math.abs(t[1])>.9?[1,0,0]:[0,1,0],a=unit(cross(t,ref));return{position,a,b:cross(t,a),r:typeof radii==='number'?radii:radii[j]};});
+      const angles=Array.from({length:radial+1},(_,i)=>{const th=i/radial*TAU;return[Math.cos(th),Math.sin(th)];});
       this.surface(radial,p.length-1,(u,v)=>{
-        const j=Math.min(p.length-1,Math.round(v*(p.length-1))),t=unit(sub(p[Math.min(p.length-1,j+1)],p[Math.max(0,j-1)])),ref=Math.abs(t[1])>.9?[1,0,0]:[0,1,0],a=unit(cross(t,ref)),b=cross(t,a),th=u*TAU,n=a.map((x,i)=>x*Math.cos(th)+b[i]*Math.sin(th)),r=typeof radii==='number'?radii:radii[j];
-        return [...p[j].map((x,i)=>x+n[i]*r),...n];
+        const {position,a,b,r}=frames[Math.min(p.length-1,Math.round(v*(p.length-1)))],[co,si]=angles[Math.round(u*radial)],nx=a[0]*co+b[0]*si,ny=a[1]*co+b[1]*si,nz=a[2]*co+b[2]*si;
+        return[position[0]+nx*r,position[1]+ny*r,position[2]+nz*r,nx,ny,nz];
       },mat);
     }
     rod(a,b,r,mat,segments=12){this.tube([a,b],[r,r],mat,segments);this.ellipsoid(a,[r,r,r],mat,segments,6);this.ellipsoid(b,[r,r,r],mat,segments,6);}
@@ -332,7 +356,7 @@
   function illustration(options={}){const html=fallbackMarkup(options);return html.slice(html.indexOf('<svg'),html.lastIndexOf('</svg>')+6);}
   function mount(container,initial={}){
     if(!container||!root.document)return {update(){},setQuality(){},resetView(){},dispose(){},stats:()=>({mode:'unavailable',triangles:0})};
-    const document=root.document;let sourceOptions={...initial},model=normalizeModel(sourceOptions),quality=resolveQuality(initial.quality),disposed=false,visible=true,contextLost=false,fallbackReason='',fallbackDetail='',yaw=-.18,elevation=.12,distance=5.7,frame=0,geometry=null,buffers=[],gl=null,p=null,loc=null,drag=null,pinch=null,lastFrame=0;
+    const document=root.document;let sourceOptions={...initial},model=normalizeModel(sourceOptions),quality=resolveQuality(initial.quality),disposed=false,visible=true,contextLost=false,fallbackReason='',fallbackDetail='',yaw=-.18,elevation=.12,distance=5.7,frame=0,geometry=null,buffers=[],gl=null,p=null,loc=null,drag=null,pinch=null,lastFrame=0,sizeDirty=true,stageWidth=320,stageHeight=460;
     const canvas=document.createElement('canvas');canvas.className='hero-renderer-canvas';canvas.setAttribute('aria-label','3Dキャラクター。左右キーまたはドラッグで回転、上下キーで拡大縮小。Homeキーで正面に戻ります。');canvas.setAttribute('role','img');canvas.tabIndex=0;canvas.style.cssText='display:block;width:100%;height:100%;min-height:inherit;touch-action:pan-y;outline-offset:-5px;';
     const previous=container.querySelector?.('.hero-renderer-canvas,.hero-renderer-fallback');previous?.remove();container.appendChild(canvas);
     const media=root.matchMedia?.('(prefers-reduced-motion: reduce)'),listeners=[];
@@ -359,7 +383,10 @@
     }
     function draw(timestamp=0){
       frame=0;if(!active()||!gl||!p)return;
-      const rect=container.getBoundingClientRect(),width=Math.max(1,rect.width||320),height=Math.max(1,rect.height||460),dpr=Math.min(QUALITY[quality].dpr,root.devicePixelRatio||1),w=Math.round(width*dpr),h=Math.round(height*dpr);
+      // Rotation does not change the stage's box. Observe size changes rather
+      // than asking the layout engine for the same geometry on every frame.
+      if(sizeDirty||!resize){const rect=container.getBoundingClientRect();stageWidth=Math.max(1,rect.width||320);stageHeight=Math.max(1,rect.height||460);sizeDirty=false;}
+      const width=stageWidth,height=stageHeight,dpr=Math.min(QUALITY[quality].dpr,root.devicePixelRatio||1),w=Math.round(width*dpr),h=Math.round(height*dpr);
       if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(p);
       if(model.motion&&!media?.matches&&!drag&&lastFrame)yaw+=Math.min(80,timestamp-lastFrame)*.000055;lastFrame=timestamp;
       const eye=[0,1.43+elevation*distance,distance],zoom=width/height<.68?1.12:1;
@@ -379,10 +406,11 @@
     listen(canvas,'touchmove',event=>{if(event.touches.length!==2||!pinch)return;const d=Math.hypot(event.touches[1].clientX-event.touches[0].clientX,event.touches[1].clientY-event.touches[0].clientY);event.preventDefault();distance=clamp(distance*pinch/Math.max(1,d),3.8,8);pinch=d;schedule();},{passive:false});
     listen(canvas,'webglcontextlost',event=>{event.preventDefault();contextLost=true;stop();buffers=[];fallback('webgl-context-lost');});
     listen(canvas,'webglcontextrestored',()=>{if(!disposed)initialize();});
-    listen(document,'visibilitychange',()=>{if(document.hidden)stop();else schedule();});
+    const resizeStage=()=>{sizeDirty=true;schedule();};
+    listen(document,'visibilitychange',()=>{if(document.hidden)stop();else resizeStage();});
     listen(media,'change',()=>{stop();schedule();});
-    const resize=root.ResizeObserver?new root.ResizeObserver(()=>schedule()):null;resize?.observe(container);if(!resize)listen(root,'resize',schedule);
-    const intersection=root.IntersectionObserver?new root.IntersectionObserver(entries=>{visible=entries.some(entry=>entry.isIntersecting);if(visible)schedule();else stop();},{threshold:.01}):null;intersection?.observe(container);
+    const resize=root.ResizeObserver?new root.ResizeObserver(resizeStage):null;resize?.observe(container);listen(root,'resize',resizeStage);
+    const intersection=root.IntersectionObserver?new root.IntersectionObserver(entries=>{visible=entries.some(entry=>entry.isIntersecting);if(visible)resizeStage();else stop();},{threshold:.01}):null;intersection?.observe(container);
     canvas.style.cursor='grab';initialize();
     return {
       update(options={}){if(disposed)return;const before=JSON.stringify({role:model.role,palette:model.palette,face:model.face,equipment:model.equipment});sourceOptions={...sourceOptions,...options};model=normalizeModel(sourceOptions);const after=JSON.stringify({role:model.role,palette:model.palette,face:model.face,equipment:model.equipment});if(contextLost){fallback();return;}if(before!==after)upload();else schedule();},

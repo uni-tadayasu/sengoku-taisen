@@ -25,7 +25,7 @@ test('60 unchanged ticks and changing clock text never rescan the document',()=>
   const removed=[...clock.childNodes];clock.textContent=String(60-tick)+'秒';f.children(clock,[...clock.childNodes],removed);
   for(const selector of selectors)assert.equal(f.registry.nodes(selector).length,1);
  }
- assert.equal(initial,3);assert.equal(f.queries(),initial,'Text-only updates do not invalidate live control membership');
+ assert.equal(initial,1);assert.equal(f.queries(),initial,'Text-only updates do not invalidate live control membership');
 });
 test('new views, moved nodes, detached trees and same-task refresh retain the right controls',()=>{
  const f=fixture('<section id="old"><button data-action="train">元の訓練</button></section><section id="next"></section>');
@@ -128,10 +128,10 @@ test('economic meters reuse the index across ticks and see inserted panels in th
  const start=source.indexOf('  function refreshEconomyPanels('),end=source.indexOf('\n  function ',start+1);
  const c={document:f.doc,window:{SengokuLiveDOM:f.registry},num:String,economyNumber:String};vm.createContext(c);vm.runInContext(source.slice(start,end),c);
  for(let tick=0;tick<60;tick++)c.refreshEconomyPanels({rankRiceBonus:{percent:tick},gross:{gold:tick}});
- assert.equal(f.queries(),2,'one initial lookup per selector, not two document scans per tick');
+ assert.equal(f.queries(),1,'one shared initial lookup, not two document scans per tick');
  assert.equal(f.host.firstElementChild.textContent,'+59%');assert.equal(f.host.querySelector('[data-economy-rate]').textContent,'59');
  const panel=f.doc.createElement('section');panel.setAttribute('data-economy-panel','');panel.innerHTML='<span data-economy-rate="gross" data-economy-resource="gold"></span>';f.host.appendChild(panel);f.children(f.host,[panel]);
- c.refreshEconomyPanels({rankRiceBonus:{percent:60},gross:{gold:60}});assert.equal(panel.firstElementChild.textContent,'60');assert.equal(f.queries(),2);
+ c.refreshEconomyPanels({rankRiceBonus:{percent:60},gross:{gold:60}});assert.equal(panel.firstElementChild.textContent,'60');assert.equal(f.queries(),1);
 });
 test('retained hidden recruitment forms do no economy work and catch up immediately on reopening',()=>{
  for(const kind of ['hidden','inert','dialog']){
@@ -150,4 +150,4 @@ test('retained hidden recruitment forms do no economy work and catch up immediat
   c.refreshLiveControls();assert.deepEqual([incomes,budgets,previews],[1,1,1]);
  }
 });
-console.log(`${checks} live DOM and recruitment checks passed. 60 unchanged ticks: 0 document rescans after the initial three selector reads.`);
+console.log(`${checks} live DOM and recruitment checks passed. 60 unchanged ticks: 0 document rescans after one shared selector read.`);

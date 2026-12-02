@@ -306,12 +306,27 @@ function create(options={}){
  const later=options.setTimeout||global.setTimeout.bind(global),cancel=options.clearTimeout||global.clearTimeout.bind(global);
  const listeners=new Set(),pollHolds=new Set(),productionCredits=new Set();let session=null,generation=0,queue=Promise.resolve(),initialized=false,applying=false,dirty=false,ack='',revision=0,leaseDeadline=0,lastLeaseAt=0,refreshPending=null,attempt=null,banned=false,banMessage='',accessRefreshPending=false,pollSequence=0;
  let pollTimer=null,saveTimer=null,presenceTimer=null,expiryTimer=null,branchAuthoritySnapshot=null,branchCorrectionPending=null,maintenanceAuthoritySnapshot=null,courtEstateProjectionSnapshot=null,expulsion=null;
+ let remoteSource=null,remoteKey='',ackHashSource=null,ackHashValue='';
  let status={linked:false,ready:true,writable:true,banned:false,reason:'local',message:'',revision:0,updatedAt:null,leaseExpiresAt:null,writerDeviceName:null,deviceName:device.name};
  const valid=g=>Boolean(session&&g===generation);
  const rolePending=()=>bridge()?.getRoleAccess?.().pending===true;
  const local=()=>{const currentBridge=bridge(),save=currentBridge?.getSave?.();if(save===null&&currentBridge?.hasStarted?.()===false)return null;if(!save||typeof save!=='object'||!save.state||typeof save.state!=='object')throw Error('ゲームの保存データを確認できませんでした。');return save;};
  const localSnapshot=()=>{const save=local();return{save,key:fingerprint(save)};};
  const stored=fallback=>{const currentBridge=bridge();return currentBridge?.getStoredSave?currentBridge.getStoredSave():fallback===undefined?local():fallback;};
+ function remoteFingerprint(save){
+  if(!save||typeof save!=='object'||!save.state||typeof save.state!=='object')return'';
+  // Transport snapshots contain JSON data. An exact state encoding is a safe
+  // shortcut for an unchanged poll, including when the caller reuses/mutates
+  // its DTO. Keep only one response; never cache mutable local game snapshots.
+  // Account, lease, revision and entitlement checks still run on every reply.
+  const source=JSON.stringify(save.state);if(source===remoteSource)return remoteKey;
+  const key=fingerprint(save);remoteSource=source;remoteKey=key;return key;
+ }
+ function acknowledgedHash(){
+  // The acknowledged string is immutable between successful reconciliations.
+  // Pending local/durable states are always fingerprinted and hashed afresh.
+  if(ackHashSource!==ack){ackHashValue=hash(ack);ackHashSource=ack;}return ackHashValue;
+ }
  function checkpoint(current){
   if(!session||!initialized||rolePending())return;
   // A clock tick can advance the runtime after the primary local save. Keep the
@@ -320,7 +335,7 @@ function create(options={}){
   // Reuse a snapshot only within the synchronous operation that captured it.
   // Every response/authority application takes a new snapshot, so actions made
   // during a request still survive without repeatedly exporting the same save.
-  try{if(dirty){const {save,key}=current||localSnapshot(),durable=stored(save),durableKey=durable===save?key:fingerprint(durable);if(!save||!durableKey)return;const localHash=hash(key),durableHash=durableKey===key?localHash:hash(durableKey);storage?.setItem(PENDING_KEY,JSON.stringify({id:String(session.id),revision,ack:hash(ack),local:localHash,durable:durableHash,snapshot:save,attempt,...(branchCorrectionPending?{branchCorrectionPending:true}:{})}));}else{const old=JSON.parse(storage?.getItem(PENDING_KEY)||'null');if(old?.id===String(session.id))storage?.removeItem(PENDING_KEY);}}catch(_){}
+  try{if(dirty){const {save,key}=current||localSnapshot(),durable=stored(save),durableKey=durable===save?key:fingerprint(durable);if(!save||!durableKey)return;const localHash=hash(key),durableHash=durableKey===key?localHash:hash(durableKey);storage?.setItem(PENDING_KEY,JSON.stringify({id:String(session.id),revision,ack:acknowledgedHash(),local:localHash,durable:durableHash,snapshot:save,attempt,...(branchCorrectionPending?{branchCorrectionPending:true}:{})}));}else{const old=JSON.parse(storage?.getItem(PENDING_KEY)||'null');if(old?.id===String(session.id))storage?.removeItem(PENDING_KEY);}}catch(_){}
  }
  function canResume(remoteKey,remoteRevision){
   try{const pending=JSON.parse(storage?.getItem(PENDING_KEY)||'null');if(pending?.id!==String(session.id)||pending.branchCorrectionPending===true)return null;
@@ -476,7 +491,7 @@ function create(options={}){
   if(olderBranchSnapshot(result))throw Error('支拠点の新しい更新を確認しています。最新の保存へ同期します。');
   if(banned){banned=false;banMessage='';status.banned=false;initialized=false;}
   const estateReplay=courtEstateReplayRequired(result);if(estateReplay){force=true;reason='court-estate-authority';}
-  setRole(result);const remote=result.save,remoteKey=remote?fingerprint(remote):'';
+  setRole(result);const remote=result.save,remoteKey=remote?remoteFingerprint(remote):'';
   if(result.expulsion?.pending===true){
    const value=result.expulsion;
    if(remote!==null||!Number.isSafeInteger(value.revision)||value.revision<1||typeof value.castleId!=='string')throw Error('追放後の拠点状態を確認できませんでした。再接続してください。');
@@ -643,6 +658,7 @@ function create(options={}){
  }
  function stop({pending=false}={}){
   checkpoint();const previous=banned?null:session;generation++;pollHolds.clear();productionCredits.clear();session=null;clearTimers();queue=Promise.resolve();refreshPending=null;initialized=false;applying=false;dirty=false;ack='';revision=0;leaseDeadline=0;banned=false;banMessage='';accessRefreshPending=false;branchAuthoritySnapshot=null;branchCorrectionPending=null;maintenanceAuthoritySnapshot=null;courtEstateProjectionSnapshot=null;
+  remoteSource=ackHashSource=null;remoteKey=ackHashValue='';
   expulsion=null;emit({linked:pending,ready:!pending,writable:!pending,reason:pending?'initializing':'local',message:pending?'領主と最新の保存を確認しています…':'',revision:0,updatedAt:null,leaseExpiresAt:null,writerDeviceName:null});roleAccess({},pending);
   if(previous){for(const [route,data]of [['/presence',{deviceId:device.id,deviceName:device.name,online:false}],['/sync/release',{deviceId:device.id}]]){try{Promise.resolve(previous.request(route,{method:'POST',data,background:true,keepalive:true})).catch(()=>{});}catch(_){}}}
  }
