@@ -486,6 +486,7 @@
     function refresh() {
       frame = 0; if (!initialized) return;
       entries = collect();
+      win.SengokuNetworkUI?.refresh(entries);
       renderFavoritesRail();
       renderCurrentLocation();
       const resolved = resolvedDock();
@@ -506,7 +507,7 @@
       finishNavigation();
     }
     function schedule() { if (initialized && !frame) frame = raf(refresh); }
-    function open(from) {
+    function open(from, { focusSearch = false } = {}) {
       if (!initialized || unavailable()) return false;
       if (dialog.open) return true;
       entries = collect(); returnFocus = from || doc.activeElement; restoreFocus = true;
@@ -514,7 +515,7 @@
       const scroll = rememberedScroll;
       signature = ''; renderResults(); renderDockEditor();
       dialog.showModal(); expanded(true); results.scrollTop = scroll;
-      (touch() ? dialog.querySelector('[data-navigation-close]') : search).focus({ preventScroll: true });
+      (focusSearch || !touch() ? search : dialog.querySelector('[data-navigation-close]')).focus({ preventScroll: true });
       return true;
     }
     function activate(key) {
@@ -542,7 +543,7 @@
       const target = event.target;
       if (target?.isContentEditable || target?.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable=""]') || unavailable()) return;
       event.preventDefault();
-      if (!dialog.open && open(target)) global.SengokuUISounds?.shortcut?.(event, 'open');
+      if (!dialog.open && open(target, { focusSearch: true })) global.SengokuUISounds?.shortcut?.(event, 'open');
     }
     function destroy() {
       close(false); initialized = false; pendingNavigation = null; if (frame) caf?.(frame); frame = 0;

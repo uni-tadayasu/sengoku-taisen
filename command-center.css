@@ -108,9 +108,7 @@
   background: linear-gradient(110deg,#35453e,#20343d);
   border-bottom: 1px solid #bda37545;
 }
-.domain-briefing-kicker { display: block; color: #d2bd96; font: 600 .65rem/1.4 Georgia,serif; letter-spacing: .15em; }
 #app #main .domain-briefing h2 { margin: 4px 0 0; color: #f9e5bd; font-size: 1.24rem; line-height: 1.4; letter-spacing: .06em; }
-.domain-briefing-caption { color: #d1dbd4; font-size: .72rem; line-height: 1.5; }
 .domain-briefing-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1px; background: #92a2932c; }
 #app #main .domain-briefing-tile {
   container-type: inline-size;
@@ -215,7 +213,6 @@
   .economy-details-intro p { font-size: .8rem; }
 }
 @media (max-width:360px) {
-  .domain-briefing-caption { width: 100%; }
   #app #main .domain-briefing-tile { padding: 10px; }
   .domain-briefing-tile > strong { font-size: 1.5rem; }
   .domain-briefing-ledger-open { font-size: .67rem; }
@@ -351,12 +348,6 @@ dialog.command-activity-dialog[open] { display: flex; flex-direction: column; }
 }
 
 /* A resource plan is separate from execution; it stays readable while values tick. */
-#app #main .domain-budget-entry { display:flex; align-items:center; gap:11px; width:100%; min-height:62px; padding:12px 14px; border:0; border-top:1px solid #bda37545; border-radius:0; background:#253a3b; background-image:none !important; color:#f1d6a0; text-align:left; font:inherit; cursor:pointer; }
-.domain-budget-entry > .icon { width:20px; height:20px; flex:none; }
-.domain-budget-entry > span { display:grid; flex:1; min-width:0; gap:4px; }
-.domain-budget-entry b { font-size:.94rem; }
-.domain-budget-entry small { color:#c4d1cd; font-size:.8rem; line-height:1.5; }
-#app #main .domain-budget-entry:focus-visible { outline:3px solid #f3ce8a; outline-offset:-3px; }
 .resource-plan-scroll { min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; padding:20px 22px; }
 .resource-plan-picker { display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:center; gap:12px; color:#d6dfd7; font-size:.875rem; }
 .resource-plan-picker .select { width:100%; min-width:0; min-height:46px; font-size:1rem; }

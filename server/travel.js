@@ -13,7 +13,37 @@ function plan(options={}){
  const distanceKm=Math.round((distance(source,destination)+localOffsetKm)*1000)/1000,durationMs=Math.max(15000,Math.ceil((15000+distanceKm*500)/1000)*1000);
  return{sourceCastleId,targetCastleId,sourceName:source.name,targetName:target.name,distanceKm,durationMs,...(branchDirection?{branchDirection}:{}),...(localOffsetKm?{localOffsetKm}:{})};
 }
-function nearest(sourceCastleIds,targetCastleId,options={}){return [...new Set(sourceCastleIds||[])].map(sourceCastleId=>plan({...options,sourceCastleId,targetCastleId})).filter(Boolean).sort((a,b)=>a.distanceKm-b.distanceKm||a.sourceCastleId.localeCompare(b.sourceCastleId))[0]||null;}
+// Only geographic distances between immutable catalog points survive a call.
+const distancesByTarget=new Map();
+function nearest(sourceCastleIds,targetCastleId,options={}){
+ if(!Object.hasOwn(coordinates,targetCastleId))return null;
+ const plainRoute=options.branchDirection===undefined&&(options.localOffsetKm??0)===0;
+ let distances;
+ if(plainRoute){
+  distances=distancesByTarget.get(targetCastleId);
+  if(!distances){distances=new Map();distancesByTarget.set(targetCastleId,distances);}
+ }
+ let bestId,bestDistance=Infinity;
+ for(const sourceCastleId of sourceCastleIds||[]){
+  if(!Object.hasOwn(coordinates,sourceCastleId))continue;
+  let distanceKm;
+  if(plainRoute){
+   distanceKm=distances.get(sourceCastleId);
+   if(distanceKm===undefined){
+    distanceKm=Math.round(distance(coordinates[sourceCastleId],coordinates[targetCastleId])*1000)/1000;
+    distances.set(sourceCastleId,distanceKm);
+   }
+  }else{
+   const route=plan({...options,sourceCastleId,targetCastleId});
+   if(!route)continue;
+   distanceKm=route.distanceKm;
+  }
+  if(distanceKm<bestDistance||distanceKm===bestDistance&&sourceCastleId.localeCompare(bestId)<0){
+   bestId=sourceCastleId;bestDistance=distanceKm;
+  }
+ }
+ return bestId===undefined?null:plan({...options,sourceCastleId:bestId,targetCastleId});
+}
 function formatDuration(ms){const seconds=Math.max(0,Math.ceil((Number(ms)||0)/1000)),hours=Math.floor(seconds/3600),minutes=Math.floor(seconds%3600/60),rest=seconds%60;return(hours?hours+'時間':'')+(minutes?minutes+'分':'')+(rest||!hours&&!minutes?rest+'秒':'');}
 const api=Object.freeze({version:1,coordinates,plan,nearest,distance,formatDuration});root.SengokuTravel=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

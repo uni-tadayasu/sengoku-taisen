@@ -43,6 +43,16 @@
 .hero-stage-halo { position: absolute; top: 11%; left: 50%; width: 53%; aspect-ratio: 1; transform: translateX(-50%); border: 1px solid #d7bd8226; border-radius: 50%; box-shadow: 0 0 0 7px #ba9e5c06; pointer-events: none; z-index: -1; }
 .hero-stage-model { position: absolute; inset: 0; min-width: 0; min-height: 0; }
 .hero-stage-model canvas, .hero-stage-model > svg { display: block; width: 100%; height: 100%; outline-offset: -5px; }
+.hero-role-plate {
+  position: absolute; inset-block: 0; left: 50%; transform: translateX(-50%);
+  width: auto; max-width: 100%; height: 100%; object-fit: contain; pointer-events: none;
+  mask-image: linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);
+}
+.hero-room .hero-role-plate[hidden], .hero-room .hero-plate-controls[hidden],
+.hero-room.hero-static-preview .hero-inspection-controls:not(.hero-plate-controls),
+.hero-room.hero-static-preview :is(.hero-lighting-controls,.hero-view-controls) { display: none; }
+.hero-room .hero-plate-controls { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.hero-static-preview .hero-stage-model[aria-hidden=true] { visibility: hidden; }
 .hero-stage-model .hero-renderer-fallback { width: 100%; height: 100%; }
 .hero-stage[data-hero-inspection=portrait]::before, .hero-stage[data-hero-inspection=portrait]::after,
 .hero-stage[data-hero-inspection=armor]::after, .hero-stage[data-hero-inspection=portrait] .hero-stage-halo,

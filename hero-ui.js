@@ -8,6 +8,7 @@ const paletteLabels={crimson:'紅蓮',indigo:'蒼藍',jade:'翡翠',ivory:'白�
 const slotNames={weapon:'武器',head:'頭',upper:'上半身',lower:'下半身',feet:'足'};
 const statNames={attack:'攻撃',defense:'防御',vitality:'体力',agility:'俊敏'};
 const inspectionViews={full:'全身',portrait:'顔・表情',armor:'装束・武具'};
+const rolePlatePaths={samurai:'assets/hero-portraits/samurai.webp',joko:'assets/hero-portraits/joko.webp',hoo:'assets/hero-portraits/hoo.webp'};
 const lightingLabels={studio:'標準',warm:'金灯',moon:'青月'};
 const iconPaths={weapon:'m5 19 3-3m-5-1 6 6m-1-8L19 2l3 3L11 16Z',head:'M4 15V9a8 8 0 0 1 16 0v6M3 15h18M6 15v5h12v-5M8 4l4 5 4-5',upper:'m8 3-6 5 4 6 3-2v9h6v-9l3 2 4-6-6-5-4 4Z',lower:'M6 3h12l2 18h-7l-1-10-1 10H4Zm0 4h12',feet:'M6 3h7v11l7 3v4H4V9h2Z',spark:'m12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3Z',heart:'M12 21S2 15 2 8a5 5 0 0 1 10-1A5 5 0 0 1 22 8c0 7-10 13-10 13Z',map:'m3 4 6-2 6 3 6-2v17l-6 2-6-3-6 2Zm6-2v17m6-14v17',home:'m3 11 9-8 9 8M6 10v11h12V10M10 21v-7h4v7',bag:'M5 7h14l2 14H3Zm3 0V5a4 4 0 0 1 8 0v2'};
 const icon=name=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(iconPaths[name]||iconPaths.spark)+'"/></svg>';
@@ -52,13 +53,41 @@ function costMarkup(cost){return Object.entries(cost||{}).filter(([,value])=>val
 function itemStats(item){return Object.keys(statNames).filter(key=>item?.[key]).map(key=>'<span>'+statNames[key]+' +'+num(item[key])+'</span>').join('');}
 function mount(host,initialOptions){
   let options=initialOptions,status=options.getStatus(),tab='training',filter='all',query='',ownedOnly=false,pending=false,disposed=false,renderer=null,timer=0,renderKey='',previewKey='',quality='auto',motion=false,lighting='studio',inspectionView='full',sortieSurface='map',sortieCastle='',renameDraft=null,composing=false,thumbnailFrame=0,thumbnailKey='';
+  let illustrationMode='portrait',plateState='idle',renderMode='';
   let draft={name:'',palette:status.role==='joko'?'ivory':status.role==='hoo'?'indigo':'crimson',face:0};
   try{quality=global.localStorage.getItem('sengoku-hero-quality')||'auto';if(!['auto','low','high','ultra'].includes(quality))quality='auto';}catch(_){}
   try{const saved=global.localStorage.getItem('sengoku-hero-lighting');if(Object.hasOwn(lightingLabels,saved))lighting=saved;}catch(_){}
   host.classList.add('hero-room');
-  host.innerHTML='<div class="hero-room-grid"><section class="hero-stage-card" aria-label="キャラクターの姿と細部"><div class="hero-stage-heading"><span>人物の間<small>CHARACTER ATELIER</small></span><b data-hero-role></b></div><div class="hero-inspection-controls" role="group" aria-label="キャラクターの表示範囲">'+Object.entries(inspectionViews).map(([view,label])=>'<button type="button" data-hero-action="inspect" data-hero-view="'+view+'" aria-pressed="'+(view==='full')+'">'+label+'</button>').join('')+'</div><div class="hero-stage" data-hero-stage data-hero-inspection="full" data-hero-lighting="'+lighting+'"><div class="hero-stage-halo" aria-hidden="true"></div><div class="hero-stage-model" data-hero-model></div></div><div class="hero-stage-name" data-hero-stage-name></div><div class="hero-lighting-controls" role="group" aria-label="人物を照らす光"><span>照明</span>'+Object.entries(lightingLabels).map(([value,label])=>'<button type="button" data-hero-action="lighting" data-hero-lighting="'+value+'" aria-pressed="'+(value===lighting)+'"><i aria-hidden="true"></i>'+label+'</button>').join('')+'</div><div class="hero-view-controls"><label>描画品質<select data-hero-quality aria-label="3Dの描画品質"><option value="auto">自動</option><option value="low">軽量</option><option value="high">高精細</option><option value="ultra">最高精細</option></select></label><button type="button" data-hero-action="rotate" aria-pressed="false">自動回転</button><button type="button" data-hero-action="reset-view">全身・正面に戻す</button></div><p class="hero-view-hint" data-hero-view-hint>左右にドラッグで回転。顔や装束を選ぶと、細部を拡大できます。</p><div class="hero-render-info" data-hero-render-info aria-live="polite"></div><div class="hero-overview" data-hero-overview></div></section><section class="hero-workshop" aria-label="キャラクターの育成と装備"><div data-hero-tabs></div><div data-hero-panel></div><p class="hero-feedback" data-hero-feedback role="status" aria-live="polite"></p></section></div>';
+  host.innerHTML='<div class="hero-room-grid"><section class="hero-stage-card" aria-label="キャラクターの姿と細部"><div class="hero-stage-heading"><span>人物の間<small>CHARACTER ATELIER</small></span><b data-hero-role></b></div><div class="hero-inspection-controls" role="group" aria-label="キャラクターの表示範囲">'+Object.entries(inspectionViews).map(([view,label])=>'<button type="button" data-hero-action="inspect" data-hero-view="'+view+'" aria-pressed="'+(view==='full')+'">'+label+'</button>').join('')+'</div><div class="hero-inspection-controls hero-plate-controls" role="group" aria-label="軽量表示の切り替え" hidden><button type="button" data-hero-action="plate" data-hero-plate="portrait" aria-pressed="true">役職の肖像</button><button type="button" data-hero-action="plate" data-hero-plate="palette" aria-pressed="false">装束の配色</button></div><div class="hero-stage" data-hero-stage data-hero-inspection="full" data-hero-lighting="'+lighting+'"><div class="hero-stage-halo" aria-hidden="true"></div><div class="hero-stage-model" data-hero-model></div><img class="hero-role-plate" data-hero-role-plate alt="" decoding="async" hidden></div><div class="hero-stage-name" data-hero-stage-name></div><div class="hero-lighting-controls" role="group" aria-label="人物を照らす光"><span>照明</span>'+Object.entries(lightingLabels).map(([value,label])=>'<button type="button" data-hero-action="lighting" data-hero-lighting="'+value+'" aria-pressed="'+(value===lighting)+'"><i aria-hidden="true"></i>'+label+'</button>').join('')+'</div><div class="hero-view-controls"><label>描画品質<select data-hero-quality aria-label="3Dの描画品質"><option value="auto">自動</option><option value="low">軽量</option><option value="high">高精細</option><option value="ultra">最高精細</option></select></label><button type="button" data-hero-action="rotate" aria-pressed="false">自動回転</button><button type="button" data-hero-action="reset-view">全身・正面に戻す</button></div><p class="hero-view-hint" data-hero-view-hint>左右にドラッグで回転。顔や装束を選ぶと、細部を拡大できます。</p><div class="hero-render-info" data-hero-render-info aria-live="polite"></div><div class="hero-overview" data-hero-overview></div></section><section class="hero-workshop" aria-label="キャラクターの育成と装備"><div data-hero-tabs></div><div data-hero-panel></div><p class="hero-feedback" data-hero-feedback role="status" aria-live="polite"></p></section></div>';
   const $=selector=>host.querySelector(selector),listen=[];
   function on(node,type,callback){node.addEventListener(type,callback);listen.push(()=>node.removeEventListener(type,callback));}
+  const plate=$('[data-hero-role-plate]'),plateControls=$('.hero-plate-controls');
+  const portraitChoice=plateControls.querySelector('[data-hero-plate="portrait"]'),paletteChoice=plateControls.querySelector('[data-hero-plate="palette"]'),stageModel=$('[data-hero-model]');
+  let plateKey='';
+  function showPlate(){
+    const fallback=renderMode==='illustration'||renderMode==='fallback';
+    const src=rolePlatePaths[status.role]||rolePlatePaths.samurai;
+    if(fallback&&plate.getAttribute('src')!==src){
+      if(illustrationMode==='portrait'){
+        plateState='loading';plate.alt=status.roleLabel+'の装束を描いた肖像画';
+        plate.setAttribute('src',src);
+      }else if(plate.hasAttribute('src')){
+        plate.removeAttribute('src');plateState='idle';
+      }
+    }
+    const key=[fallback,src,illustrationMode,plateState].join('|');
+    if(key===plateKey)return;
+    plateKey=key;
+    const show=fallback&&illustrationMode==='portrait'&&plateState==='ready';
+    plate.hidden=!show;plateControls.hidden=!fallback;
+    stageModel.setAttribute('aria-hidden',String(show));
+    host.classList.toggle('hero-static-preview',fallback);
+    portraitChoice.disabled=fallback&&plateState==='error';
+    portraitChoice.setAttribute('aria-pressed',String(illustrationMode==='portrait'));
+    paletteChoice.setAttribute('aria-pressed',String(illustrationMode==='palette'));
+  }
+  on(plate,'load',()=>{plateState='ready';updateRenderInfo();});
+  on(plate,'error',()=>{plateState='error';illustrationMode='palette';updateRenderInfo();});
   function message(text,error=false){const node=$('[data-hero-feedback]');node.textContent=text||'';node.classList.toggle('is-error',error);}
   function writable(){return !pending&&options.canMutate?.()!==false;}
   function disabled(ok=true){return !ok||!writable()?' disabled':'';}
@@ -73,10 +102,10 @@ function mount(host,initialOptions){
   }
   function previewModel(){const hero=status.hero||{...draft,equipment:{},inventory:{}};return{hero,role:status.role,palette:hero.palette,equipment:Object.fromEntries((status.equipment||[]).filter(row=>row.item).map(row=>[row.slot,{...row.item,upgrade:row.upgrade}])),quality,motion,lighting,onStats:info=>{updateRenderInfo(info);scheduleThumbnail();}};}
   function scheduleThumbnail(){
-    if(disposed||thumbnailFrame||!renderer||!status.created||global.document.hidden)return;
+    if(disposed||renderMode!=='webgl'||thumbnailFrame||!renderer||!status.created||global.document.hidden)return;
     const summary=global.SengokuHero?.publicSummary?.(status.hero,status.role),key=summary&&global.SengokuHeroMap?.visualKey?.(summary);
     if(!key||key===thumbnailKey||typeof renderer.thumbnail!=='function')return;
-    const run=()=>{thumbnailFrame=0;if(disposed||!renderer||global.document.hidden)return;const current=global.SengokuHero?.publicSummary?.(status.hero,status.role);if(!current||global.SengokuHeroMap.visualKey(current)!==key){scheduleThumbnail();return;}const url=renderer.thumbnail(160);if(url){global.SengokuHeroMap.rememberThumbnail(summary,url);thumbnailKey=key;}};
+    const run=()=>{thumbnailFrame=0;if(disposed||renderMode!=='webgl'||!renderer||global.document.hidden)return;const current=global.SengokuHero?.publicSummary?.(status.hero,status.role);if(!current||global.SengokuHeroMap.visualKey(current)!==key){scheduleThumbnail();return;}const url=renderer.thumbnail(160);if(url){global.SengokuHeroMap.rememberThumbnail(summary,url);thumbnailKey=key;}};
     thumbnailFrame=global.requestAnimationFrame?global.requestAnimationFrame(run):global.setTimeout(run,16);
   }
   function refreshPreview(){
@@ -86,6 +115,7 @@ function mount(host,initialOptions){
   }
   function updateRenderInfo(info=renderer?.stats?.()){
     if(disposed||!info)return;const node=$('[data-hero-render-info]');if(!node)return;
+    renderMode=info.mode;showPlate();
     const canInspect=info.mode==='webgl';
     if(canInspect&&Object.prototype.hasOwnProperty.call(inspectionViews,info.view))inspectionView=info.view;
     const shownView=canInspect?inspectionView:'full';
@@ -101,10 +131,10 @@ function mount(host,initialOptions){
       if(button.disabled!==disabled)button.disabled=disabled;
     }
     const stage=$('[data-hero-stage]');stage.setAttribute('data-hero-lighting',canInspect?lighting:'studio');if(stage.getAttribute('data-hero-inspection')!==shownView)stage.setAttribute('data-hero-inspection',shownView);
-    const hint=$('[data-hero-view-hint]'),hintText=canInspect?(shownView==='full'?'左右にドラッグで回転。顔や装束を選ぶと、細部を拡大できます。':'左右にドラッグで角度を変更。二本指、または画面を選んでホイールで拡大縮小。'):'この端末では全身の軽量イラストを表示しています。';
+    const hint=$('[data-hero-view-hint]'),hintText=canInspect?(shownView==='full'?'左右にドラッグで回転。顔や装束を選ぶと、細部を拡大できます。':'左右にドラッグで角度を変更。二本指、または画面を選んでホイールで拡大縮小。'):illustrationMode==='portrait'?'役職ごとの装束を描いた肖像画です。選んだ色と容貌は「装束の配色」で確認できます。':'選んだ色と容貌を全身図で確認できます。';
     if(hint.textContent!==hintText)hint.textContent=hintText;
     const count=info.triangles??info.polygons??0,label=({'low':'軽量描画','high':'高精細','ultra':'最高精細'})[info.quality]||'自動品質';
-    const text=info.mode==='illustration'||info.mode==='fallback'?'この端末では軽量イラスト表示を使用しています。':info.mode==='unavailable'?'3D表示を開始できませんでした。':count?num(count)+'ポリゴン · '+(quality==='auto'?'自動（'+label+'）':label)+' · WebGL 3D':'';
+    const text=info.mode==='illustration'||info.mode==='fallback'?'軽量イラスト表示':info.mode==='unavailable'?'3D表示を開始できませんでした。':info.preparing?'3Dモデルを準備しています…':count?num(count)+'ポリゴン · '+(quality==='auto'?'自動（'+label+'）':label)+' · WebGL 3D':'';
     if(node.textContent!==text)node.textContent=text;
   }
   function overview(){
@@ -137,7 +167,7 @@ function mount(host,initialOptions){
     catch(error){if(!disposed)message(error.message||'操作を完了できませんでした。',true);}
     finally{pending=false;if(!disposed){host.removeAttribute('aria-busy');refresh(true);}}
   }
-  on(host,'click',event=>{const button=event.target.closest('[data-hero-action]');if(!button||button.disabled||!host.contains(button))return;const action=button.dataset.heroAction;if(action==='tab'){tab=button.dataset.tab;refresh();}else if(action==='filter'){filter=button.dataset.slot;refresh();}else if(action==='inventory'){tab='shop';filter=button.dataset.slot;ownedOnly=true;query='';refresh();}else if(action==='inspect'){const view=button.getAttribute('data-hero-view');if(Object.prototype.hasOwnProperty.call(inspectionViews,view)&&typeof renderer?.setView==='function'){inspectionView=view;renderer.setView(view);updateRenderInfo();}}else if(action==='lighting'){const value=button.getAttribute('data-hero-lighting');if(Object.hasOwn(lightingLabels,value)&&typeof renderer?.setLighting==='function'){lighting=value;renderer.setLighting(value);try{global.localStorage.setItem('sengoku-hero-lighting',lighting);}catch(_){}updateRenderInfo();}}else if(action==='reset-view'){inspectionView='full';renderer?.resetView();updateRenderInfo();}else if(action==='rotate'){motion=!motion;button.setAttribute('aria-pressed',String(motion));previewKey='';refreshPreview();}else if(action==='show-map')options.navigate?.(button.dataset.surface,status.deployment?.castleId);else if(action==='train'||action==='care'||action==='recall')void mutate(action);else if(action==='buy'||action==='equip')void mutate(action,{id:button.dataset.id});else if(action==='upgrade')void mutate(action,{slot:button.dataset.slot});});
+  on(host,'click',event=>{const button=event.target.closest('[data-hero-action]');if(!button||button.disabled||!host.contains(button))return;const action=button.dataset.heroAction;if(action==='plate'){illustrationMode=button.dataset.heroPlate==='palette'?'palette':'portrait';updateRenderInfo();}else if(action==='tab'){tab=button.dataset.tab;refresh();}else if(action==='filter'){filter=button.dataset.slot;refresh();}else if(action==='inventory'){tab='shop';filter=button.dataset.slot;ownedOnly=true;query='';refresh();}else if(action==='inspect'){const view=button.getAttribute('data-hero-view');if(Object.prototype.hasOwnProperty.call(inspectionViews,view)&&typeof renderer?.setView==='function'){inspectionView=view;renderer.setView(view);updateRenderInfo();}}else if(action==='lighting'){const value=button.getAttribute('data-hero-lighting');if(Object.hasOwn(lightingLabels,value)&&typeof renderer?.setLighting==='function'){lighting=value;renderer.setLighting(value);try{global.localStorage.setItem('sengoku-hero-lighting',lighting);}catch(_){}updateRenderInfo();}}else if(action==='reset-view'){inspectionView='full';renderer?.resetView();updateRenderInfo();}else if(action==='rotate'){motion=!motion;button.setAttribute('aria-pressed',String(motion));previewKey='';refreshPreview();}else if(action==='show-map')options.navigate?.(button.dataset.surface,status.deployment?.castleId);else if(action==='train'||action==='care'||action==='recall')void mutate(action);else if(action==='buy'||action==='equip')void mutate(action,{id:button.dataset.id});else if(action==='upgrade')void mutate(action,{slot:button.dataset.slot});});
   on(host,'submit',event=>{const form=event.target;if(!form.matches('[data-hero-create],[data-hero-rename],[data-hero-sortie]'))return;event.preventDefault();if(composing||event.isComposing)return;const data=new FormData(form);if(form.hasAttribute('data-hero-create')){draft={name:String(data.get('name')||'').trim(),palette:String(data.get('palette')||'crimson'),face:Number(data.get('face')||0)};void mutate('create',draft);}else if(form.hasAttribute('data-hero-rename'))void mutate('rename',{name:String(data.get('name')||'').trim()});else void mutate('deploy',{surface:String(data.get('surface')||'map'),castleId:String(data.get('castleId')||'')});});
   function readInput(node){
     if(node.matches('[data-hero-create] input[name="name"]')){draft.name=node.value;if(!composing)refreshPreview();}
@@ -147,7 +177,7 @@ function mount(host,initialOptions){
   on(host,'input',event=>{if(event.isComposing)composing=true;readInput(event.target);});
   on(host,'compositionstart',()=>{composing=true;});
   on(host,'compositionend',event=>{composing=false;readInput(event.target);refresh(true);});
-  on(host,'change',event=>{const node=event.target;if(node.disabled)return;if(node.matches('[data-hero-quality]')){quality=['auto','low','high','ultra'].includes(node.value)?node.value:'auto';try{global.localStorage.setItem('sengoku-hero-quality',quality);}catch(_){}renderer?.setQuality(quality);updateRenderInfo();}else if(node.matches('[data-hero-owned]')){ownedOnly=node.checked;refresh();}else if(node.matches('[data-hero-create] input[name="palette"]')){draft.palette=node.value;previewKey='';refresh(true);}else if(node.matches('[data-hero-create] input[name="face"]')){draft.face=Number(node.value);previewKey='';refreshPreview();}else if(node.matches('[data-hero-sortie] input[name="surface"]'))sortieSurface=node.value;else if(node.matches('#hero-destination'))sortieCastle=node.value;});
+  on(host,'change',event=>{const node=event.target;if(node.disabled)return;if(node.matches('[data-hero-quality]')){quality=['auto','low','high','ultra'].includes(node.value)?node.value:'auto';try{global.localStorage.setItem('sengoku-hero-quality',quality);}catch(_){}renderer?.setQuality(quality);updateRenderInfo();}else if(node.matches('[data-hero-owned]')){ownedOnly=node.checked;refresh();}else if(node.matches('[data-hero-create] input[name="palette"]')){draft.palette=node.value;if(renderMode!=='webgl')illustrationMode='palette';previewKey='';refresh(true);}else if(node.matches('[data-hero-create] input[name="face"]')){draft.face=Number(node.value);if(renderMode!=='webgl')illustrationMode='palette';previewKey='';refreshPreview();}else if(node.matches('[data-hero-sortie] input[name="surface"]'))sortieSurface=node.value;else if(node.matches('#hero-destination'))sortieCastle=node.value;});
   function paintPatrol(d){
     if(!d)return;const max=d.maxPatrolSeconds||status.patrol?.maxPatrolSeconds||600;
     for(const node of host.querySelectorAll('[data-hero-patrol-xp]')){const text=num(d.xpReady);if(node.textContent!==text)node.textContent=text;}

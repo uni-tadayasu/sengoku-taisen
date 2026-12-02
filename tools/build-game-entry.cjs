@@ -11,7 +11,7 @@ const {packGameCatalog} = require('./pack-game-catalogs.cjs');
 const {gzipSync} = require('node:zlib');
 const {compactCss} = require('./compact-css.cjs');
 const {indexCssSelectors} = require('./index-css-selectors.cjs');
-const {extractTitleCss} = require('./extract-title-css.cjs');
+const {extractTitleCss, compactTitleFontRanges} = require('./extract-title-css.cjs');
 const groups = require('./game-entry.json');
 const root = path.join(__dirname, '..');
 const check = process.argv.includes('--check');
@@ -60,6 +60,9 @@ for (const [name, sources] of Object.entries(groups)) {
   setRevision(name, data);
   if (name === 'game-layout.bundle.css') titleCss = extractTitleCss(code, html);
 }
+const launchScripts = [...groups['game-preferences.bundle.js'], ...groups['game-entry.bundle.js']];
+const titleText = html.slice(0, html.indexOf('<div id="app"')) + launchScripts.map(file => fs.readFileSync(path.join(root, file), 'utf8')).join('\n');
+titleCss = compactTitleFontRanges(titleCss, titleText);
 const titleData = '/* Generated title cascade; the complete game stylesheet loads on demand. */\n' + titleCss;
 writeIfChanged('game-title.bundle.css', titleData);
 setRevision('game-title.bundle.css', titleData);

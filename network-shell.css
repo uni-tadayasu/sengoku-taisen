@@ -336,10 +336,31 @@ html.sengoku-network #launch-screen .title-music-controls::before { content: non
 html.sengoku-network #launch-screen .title-music-toggle { background: #1a232f; border-color: #3c516a; border-radius: 5px; }
 html.sengoku-network #launch-screen .launch-guide-nav a:hover { border-color: #ccb58e; background: #1f2a39; }
 
-html.sengoku-network #app.chronicle-shell #main :is(.domain-briefing-label,.domain-briefing-detail,.domain-briefing-caption,.domain-briefing-note,.domain-briefing-ledger-title,.domain-briefing-ledger-values,.domain-briefing-ledger-open) {
+html.sengoku-network #app.chronicle-shell #main :is(.domain-briefing-label,.domain-briefing-detail,.domain-briefing-note,.domain-briefing-ledger-title,.domain-briefing-ledger-values,.domain-briefing-ledger-open) {
   font-size: .875rem; line-height: 1.55;
 }
-html.sengoku-network #app.chronicle-shell #main .domain-briefing > header { gap: 5px; padding: 14px 16px; }
+html.sengoku-network #app.chronicle-shell #main .domain-briefing > header {
+  align-items: center; gap: 4px 12px; padding: 6px 14px;
+}
+html.sengoku-network #app.chronicle-shell #main .domain-briefing h2 { margin: 0; }
+html.sengoku-network #app.chronicle-shell #main .domain-plan-shortcut {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px;
+  padding: 6px 10px; border: 1px solid #75654d; border-radius: 4px; background: #211f1a;
+  color: #f5d9a2; cursor: pointer; font: inherit; font-size: .875rem;
+}
+html.sengoku-network #app.chronicle-shell #main .domain-plan-shortcut > .icon { flex: none; width: 17px; height: 17px; }
+html.sengoku-network #app.chronicle-shell #main .domain-activity-entry {
+  padding: 14px; border-inline-start: 3px solid #b39c73; background: #1b252d;
+}
+html.sengoku-network #app.chronicle-shell #main .domain-activity-next > strong { font-size: .9375rem; }
+html.sengoku-network #app.chronicle-shell #main .domain-activity-next > small { font-size: .875rem; }
+html.sengoku-network #app.chronicle-shell #main .town-scene-legend > summary {
+  display: list-item; min-height: 44px; padding: 11px 12px; cursor: pointer; color: #eedbb7;
+  background: #18212b; border: 1px solid #514c40; border-radius: 4px; font-weight: 650; line-height: 1.5;
+}
+html.sengoku-network #app.chronicle-shell #main .town-scene-legend > summary small {
+  margin-inline-start: .6em; color: #c1c6c8; font: 400 .875rem/1.5 var(--network-sans);
+}
 html.sengoku-network #app.chronicle-shell #main .domain-briefing-tile { min-height: 104px; padding: 13px; gap: 8px; }
 html.sengoku-network #app.chronicle-shell #main .domain-briefing-tile strong small { font-size: .875rem; }
 html.sengoku-network #app.chronicle-shell #main .town-overview .town-castle-heading { padding: 16px; }
