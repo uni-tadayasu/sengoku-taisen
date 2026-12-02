@@ -125,4 +125,28 @@ function extractTitleCss(css, html) {
   return visit(css);
 }
 
-module.exports = {extractTitleCss, vocabulary, possible};
+// The launch screen displays only shipped text until the complete stylesheet
+// is installed. Keep the matching portions of our locally generated font
+// descriptors. Font files, family order and the gameplay cascade stay intact.
+function compactTitleFontRanges(css, titleText) {
+  const source = css + titleText;
+  const glyphs = new Set(Array.from(source, ch => ch.codePointAt(0)));
+  for (const match of source.matchAll(/&#(\d+);|&#x([0-9a-f]+);|\\u\{([0-9a-f]+)\}|\\u([0-9a-f]{4})|\\([0-9a-f]{1,6})/gi)) {
+    glyphs.add(match[1] ? Number(match[1]) : parseInt(match.slice(2).find(Boolean), 16));
+  }
+  const points = [...glyphs].sort((a, b) => a - b);
+  return css.replace(/@font-face\{[^{}]*\}/gi, face => {
+    if (!face.includes('assets/fonts/soft-brush/')) return face;
+    const ranges = /unicode-range:([^;}]+)/i.exec(face);
+    if (!ranges) return face;
+    const kept = ranges[1].split(',').filter(range => {
+      const bounds = /^U\+([0-9a-f]+)(?:-([0-9a-f]+))?$/i.exec(range.trim());
+      if (!bounds) return true;
+      const first = parseInt(bounds[1], 16), last = parseInt(bounds[2] || bounds[1], 16);
+      return points.some(point => point >= first && point <= last);
+    });
+    return kept.length ? face.replace(ranges[0], 'unicode-range:' + kept.join(',')) : '';
+  });
+}
+
+module.exports = {extractTitleCss, vocabulary, possible, compactTitleFontRanges};

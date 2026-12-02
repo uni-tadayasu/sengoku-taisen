@@ -15,18 +15,21 @@
       else if (node.getAttribute(name) !== String(value)) node.setAttribute(name, String(value));
     };
     const keyFor = node => node.getAttribute('data-view') ? 'view:' + node.getAttribute('data-view') : 'action:' + node.getAttribute('data-action');
-    function refresh() {
+    function refresh(catalog) {
       if (disposed) return;
       const nav = win.SengokuNavigation, view = doc.body.getAttribute('data-main-view');
       const ready = typeof nav?.open === 'function' && doc.documentElement.classList.contains('sengoku-navigation-ready');
       const open = ready && nav.isOpen?.() === true;
       const state = [view, ready, open].join('|');
-      if (state === lastState) return;
+      // The navigation controller also supplies its fresh catalog when game
+      // access changes in-place (for example, after losing the home castle).
+      const supplied = Array.isArray(catalog);
+      if (!supplied && state === lastState) return;
       lastState = state;
       const hidden = view === 'start';
       if (root.hidden !== hidden) root.hidden = hidden;
       if (search) { if (search.disabled === ready) search.disabled = !ready; setAttr(search, 'aria-expanded', open); }
-      const entries = ready ? nav.getEntries?.() || [] : [];
+      const entries = ready ? (supplied ? catalog : nav.getEntries?.() || []) : [];
       const current = entries.find(entry => entry.key === 'view:' + view);
       const label = current?.label || (view === 'start' ? '領主の支度' : '城下町');
       if (location && location.textContent !== label) location.textContent = label;
@@ -48,7 +51,7 @@
       if (!button || !root.contains(button) || button.disabled) return;
       const nav = win.SengokuNavigation;
       if (button.hasAttribute('data-network-search')) {
-        event.preventDefault(); nav?.open?.(button); refresh();
+        event.preventDefault(); nav?.open?.(button, { focusSearch: true }); refresh();
       } else if (typeof nav?.activate === 'function') {
         // activate clicks the canonical control once and records its existing
         // recent history. Do not also let this duplicate reach app.js.
@@ -56,9 +59,9 @@
       }
     }
     const Observer = win.MutationObserver;
-    const viewObserver = typeof Observer === 'function' ? new Observer(refresh) : null;
-    const readyObserver = typeof Observer === 'function' ? new Observer(refresh) : null;
-    const menuObserver = typeof Observer === 'function' ? new Observer(refresh) : null;
+    const viewObserver = typeof Observer === 'function' ? new Observer(() => refresh()) : null;
+    const readyObserver = typeof Observer === 'function' ? new Observer(() => refresh()) : null;
+    const menuObserver = typeof Observer === 'function' ? new Observer(() => refresh()) : null;
     function pause() { viewObserver?.disconnect(); readyObserver?.disconnect(); menuObserver?.disconnect(); menu = null; }
     function resume() {
       if (disposed) return;

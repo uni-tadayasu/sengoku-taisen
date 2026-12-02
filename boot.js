@@ -123,11 +123,12 @@ function renderUpdateSettings(){
  if(updateController){updateController.render(panel);return;}
  panel.querySelector('#settings-release-status').textContent=registrationMessage;
 }
-global.SengokuUpdates={renderSettings:renderUpdateSettings};
+global.SengokuUpdates={renderSettings:renderUpdateSettings,refreshReadiness:()=>updateController?.refreshReadiness()};
 async function registerOfflineEntry(){
  const registration=await global.navigator.serviceWorker.register('./sw.js');
  const action=byId('game-update-action'),button=byId('game-update-open'),status=byId('game-update-status');
  if(!action||!button||!status||!global.MessageChannel)return;
+ action.hidden=true;
  const release=currentRelease();
  const interval=60000,manualCooldown=10000,checkButtons=[];
  function element(tag,id,text=''){
@@ -160,29 +161,79 @@ async function registerOfflineEntry(){
   stopTimer();
   if(canCheck()&&!inFlight)timer=setTimeout(()=>{timer=null;void checkForUpdates();},Math.max(1,nextCheck-Date.now()));
  }
- let settingsMessage='';
+ let settingsMessage='',readyScope=null,probe=null,probeTimer=null,nextProbe=0,probeEpoch=0;
+ const saveScope=()=>global.SengokuBridge?.releaseSaveScope?.();
+ function newerVersion(version){
+  const format=/^(\d+)\.(\d+)\.(\d+)-(\d{8})$/,current=format.exec(release),candidate=format.exec(version);
+  if(!current||!candidate)return false;
+  for(let i=1;i<current.length;i++)if(Number(current[i])!==Number(candidate[i]))return Number(candidate[i])>Number(current[i]);
+  return false;
+ }
+ function setReady(scope){
+  if(readyScope===scope)return;
+  readyScope=scope;action.hidden=notice.hidden=!scope;
+  noticeLabel.textContent=scope?'新版あり':'';noticeStatus.textContent='';settingsMessage='';checkStatus.textContent='';status.textContent='';
+  renderUpdateSettings();
+ }
+ function clearProbeTimer(){clearTimeout(probeTimer);probeTimer=null;}
+ function refreshReadiness(){
+  if(!target||switching||returningHome)return;
+  if(registration.waiting!==targetWorker){setReady(null);return;}
+  const scope=saveScope();
+  if(!pageActive||document.visibilityState!=='visible'||!scope||!global.SengokuBridge?.releaseSaveAvailable?.()){
+   if(readyScope)setReady(null);
+   return;
+  }
+  if(readyScope===scope)return;
+  setReady(null);
+  if(probe||probeTimer!==null)return;
+  if(Date.now()<nextProbe){probeTimer=setTimeout(()=>{probeTimer=null;refreshReadiness();},nextProbe-Date.now());return;}
+  const worker=targetWorker,version=target,epoch=probeEpoch;
+  const current=()=>targetWorker===worker&&registration.waiting===worker&&epoch===probeEpoch&&pageActive&&document.visibilityState==='visible'&&scope===saveScope()&&global.SengokuBridge?.releaseSaveAvailable?.();
+  // Do not block input or navigate during discovery. Only offer the action
+  // after the staged document and a real durable save have both been verified.
+  probe=Promise.resolve().then(async()=>{
+   if(!await releaseReady(version)||!current())return;
+   const receipt=await global.SengokuBridge.prepareReleaseSwitch({preview:true});
+   if(receipt?.ok&&current())setReady(scope);
+  }).catch(()=>{}).finally(()=>{
+   probe=null;nextProbe=Date.now()+5000;refreshReadiness();
+  });
+ }
+ function invalidateReadiness(){
+  if(!target||switching)return;
+  probeEpoch++;setReady(null);refreshReadiness();
+ }
+
  function setChecking(value){for(const control of checkButtons){control.disabled=value;control.setAttribute('aria-busy',String(value));}renderUpdateSettings();}
 
  function showCheckResult(result){
-  const message=target?'新版の準備ができています。区切りのよいときに開けます。':
+  const message=readyScope?'新版の準備ができています。区切りのよいときに開けます。':
    result==='offline'?'オフラインです。通信が戻ると自動で確認します。':
    result==='error'?'更新を確認できませんでした。通信状況を確認して、もう一度お試しください。':
-   registration.installing?'新版を準備中です。準備ができるとお知らせします。':
+   target||registration.installing?'更新データと進行の保存状態を確認しています。':
    result==='recent'?'直前に確認しました。約1分ごとに自動で確認します。':'現在、新しい更新はありません。';
   checkStatus.textContent=message;settingsMessage=message;renderUpdateSettings();
   if(global.SENGOKU_AT_TITLE===false&&!byId('settings-release-update')?.closest('dialog')?.open)global.SengokuBridge?.toast?.(message);
  }
  async function inspect(){
   const worker=registration.waiting;
+  if(worker!==targetWorker)setReady(null);
   if(inspecting&&inspectedWorker===worker)return inspecting;
   const turn=++checking;inspectedWorker=worker;
   const task=Promise.resolve().then(async()=>{
    const version=worker&&await reportedRelease(worker);
    if(turn!==checking)return;
    const previous=target;
-   target=worker&&registration.waiting===worker&&version!==release&&/^\d+\.\d+\.\d+-\d{8}$/.test(version)?version:null;
-   targetWorker=target?worker:null;action.hidden=!target;notice.hidden=!target;
-   if(previous!==target){noticeLabel.textContent=target?'新版あり':'';noticeStatus.textContent='';settingsMessage='';renderUpdateSettings();}
+   target=worker&&registration.waiting===worker&&newerVersion(version)?version:null;
+   if(previous!==target||targetWorker!==worker){probeEpoch++;clearProbeTimer();nextProbe=0;setReady(null);}
+   targetWorker=target?worker:null;
+   if(readyScope&&target){
+    const cached=await releaseReady(target).catch(()=>false);
+    if(turn!==checking)return;
+    if(!cached)setReady(null);
+   }
+   refreshReadiness();
   });
   inspecting=task;
   try{await task;}finally{if(inspecting===task)inspecting=null;}
@@ -209,6 +260,7 @@ async function registerOfflineEntry(){
   if(manual)showCheckResult(result);
  }
  function resume(online=false){
+  refreshReadiness();
   if(!canCheck()){stopTimer();return;}
   if(online)nextCheck=Math.min(nextCheck,Math.max(Date.now(),lastRequest+manualCooldown));
   void inspect();void checkForUpdates();schedule();
@@ -220,11 +272,13 @@ async function registerOfflineEntry(){
  document.addEventListener('visibilitychange',()=>resume());
  global.addEventListener('focus',()=>resume());
  global.addEventListener('online',()=>resume(true));
- global.addEventListener('offline',stopTimer);
- global.addEventListener('pagehide',()=>{pageActive=false;stopTimer();});
+ global.addEventListener('offline',()=>{stopTimer();refreshReadiness();});
+ global.addEventListener('storage',event=>{if(event.key==='sengoku-tento-save-v2'||event.key===null)invalidateReadiness();});
+ global.addEventListener('sengoku:game-saved',()=>{if(readyScope)invalidateReadiness();});
+ global.addEventListener('pagehide',()=>{pageActive=false;stopTimer();clearProbeTimer();invalidateReadiness();});
  global.addEventListener('pageshow',()=>{pageActive=true;resume();});
  for(const control of checkButtons)control.addEventListener('click',()=>checkForUpdates(true));
- function setSwitching(value){switching=value;button.disabled=value;returnButton.disabled=value;renderUpdateSettings();}
+ function setSwitching(value){switching=value;button.disabled=value;returnButton.disabled=value;renderUpdateSettings();if(!value)refreshReadiness();}
  async function releaseReady(selected){
   const name='sengoku-taisen-v'+selected;
   return await global.caches.has(name)&&!!await (await global.caches.open(name)).match(new URL('index.html',registration.scope).href);
@@ -232,37 +286,55 @@ async function registerOfflineEntry(){
  // Every gameplay shortcut first saves and returns to the title. Only a
  // subsequent explicit title action loads the staged version. Saving/returning
  // remains usable even if that staged cache was evicted or replaced meanwhile.
+ async function saveForUpdate(scope,stillHere){
+  for(let attempt=0;;attempt++){
+   if(!stillHere()||saveScope()!==scope)return {ok:false,message:'領主または画面が変わりました。'};
+   const receipt=await global.SengokuBridge?.prepareReleaseSwitch?.();
+   if(receipt?.ok||!receipt?.retryable||attempt>=2||!stillHere())return receipt;
+   await new Promise(resolve=>setTimeout(resolve,attempt?1200:400));
+   if(!stillHere()||saveScope()!==scope)return {ok:false,message:'領主または画面が変わりました。'};
+   const sync=global.SengokuCloudSync;
+   if(global.navigator.onLine!==false&&['lease-expired','error'].includes(sync?.getStatus?.().reason))await sync.refresh();
+  }
+ }
  async function openRelease(panel=null,returnToTitle=false){
   const dialog=panel?.closest('dialog');
   const inGame=!!panel||returnToTitle;
-  if(switching||returningHome||!target||inGame!==(global.SENGOKU_AT_TITLE===false)||(panel&&!dialog?.open))return;
+  if(switching||returningHome||!readyScope||!target||inGame!==(global.SENGOKU_AT_TITLE===false)||(panel&&!dialog?.open))return;
   let cancelled=false,prepared,loading;
   const cancel=()=>{cancelled=true;};
   const stillHere=()=>!cancelled&&(!panel||dialog.open&&panel===byId('settings-release-update'));
   const report=message=>{
    if(panel){settingsMessage=message;renderUpdateSettings();}
-   else (returnToTitle?noticeStatus:status).textContent=message;
+   else if(returnToTitle)noticeStatus.textContent=message;
+   else{status.textContent=message;if(action.hidden)checkStatus.textContent=message;}
   };
   dialog?.addEventListener('close',cancel);
   setSwitching(true);report('進行を保存しています…');
   try{
-   const selected=target,worker=targetWorker,fromScreen=screenEpoch;
-   if(!inGame&&!await releaseReady(selected)){report('新版の準備を確認できませんでした。通信状況をご確認ください。');return;}
+   const selected=target,worker=targetWorker,fromScreen=screenEpoch,scope=readyScope;
+   if(!inGame&&!await releaseReady(selected)){setReady(null);report('新版の準備を確認できませんでした。通信状況をご確認ください。');return;}
    loading=begin('進行を保存しています…');
-   prepared=await global.SengokuBridge?.prepareReleaseSwitch?.();
+   prepared=await saveForUpdate(scope,()=>fromScreen===screenEpoch&&stillHere());
    if(fromScreen!==screenEpoch||!stillHere()){report('');return;}
-   if(!prepared?.ok){report(prepared?.message||'保存状態を確認できませんでした。');return;}
+   if(!prepared?.ok||scope!==saveScope()){
+    setReady(null);const message=prepared?.message||'保存の準備が整うまで、ゲーム画面を保持します。';
+    report(message);if(returnToTitle)global.SengokuBridge?.toast?.(message,true);return;
+   }
    if(inGame){
     await end(loading);loading=undefined;
-    if(fromScreen!==screenEpoch||!stillHere()){report('');return;}
+    if(fromScreen!==screenEpoch||!stillHere()||scope!==saveScope()){report('');return;}
     report('');dialog?.close();global.SengokuTitle.home();
-    status.textContent='端末とクラウドの保存を確認しました。新版を開く準備ができています。';
-    if(!global.SengokuCloudSync?.getStatus?.().linked)status.textContent='この端末への保存を確認しました。新版を開く準備ができています。';
-    setSwitching(false);button.focus({preventScroll:true});return;
+    setSwitching(false);
+    const saved=global.SengokuCloudSync?.getStatus?.().linked?'端末とクラウドへの保存を確認しました。':'この端末への保存を確認しました。';
+    if(readyScope){status.textContent=saved;button.focus({preventScroll:true});}
+    else checkStatus.textContent=saved;
+    return;
    }
    if(registration.waiting!==worker||selected!==target){report('');await inspect();return;}
-   if(!await releaseReady(selected)){report('新版の準備を確認できませんでした。通信状況をご確認ください。');return;}
-   if(fromScreen!==screenEpoch||!stillHere()){report('');return;}
+   if(!await releaseReady(selected)){setReady(null);report('新版の準備を確認できませんでした。通信状況をご確認ください。');return;}
+   if(fromScreen!==screenEpoch||!stillHere()||scope!==saveScope()){report('');return;}
+   if(registration.waiting!==worker||selected!==target){report('');await inspect();return;}
    const url=new URL(global.location.href);url.searchParams.set('sengoku-version',selected);
    global.location.replace(url.href);
   }catch{if(stillHere())report(inGame?'保存状態を確認できませんでした。もう一度お試しください。':'新版を開けませんでした。もう一度お試しください。');}
@@ -270,13 +342,13 @@ async function registerOfflineEntry(){
  }
  returnButton.addEventListener('click',()=>openRelease(null,true));
  button.addEventListener('click',()=>openRelease());
- updateController={render(panel){
+ updateController={refreshReadiness,render(panel){
   const check=panel.querySelector('#settings-release-check'),open=panel.querySelector('#settings-release-open');
   check.disabled=checkButton.disabled||switching;
   check.setAttribute('aria-busy',String(checkButton.disabled));
   check.onclick=()=>checkForUpdates(true);
-  open.hidden=!target;open.disabled=switching;open.textContent='保存してタイトルへ';open.onclick=()=>openRelease(panel);
-  panel.querySelector('#settings-release-status').textContent=settingsMessage||(target?'新版 '+target.split('-')[0]+' を利用できます。保存を確認してタイトルへ戻り、そこから新版を開けます。':'');
+  open.hidden=!readyScope;open.disabled=switching;open.textContent='保存してタイトルへ';open.onclick=()=>openRelease(panel);
+  panel.querySelector('#settings-release-status').textContent=settingsMessage||(readyScope?'新版 '+target.split('-')[0]+' を利用できます。保存を確認してタイトルへ戻り、そこから新版を開けます。':'');
  }};
  renderUpdateSettings();
 }

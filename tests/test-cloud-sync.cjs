@@ -71,12 +71,15 @@
  // retained while the first PUT is still in flight.
  {
   const clock=new Clock(),svc=server(clock),writer=client(clock,svc,'navigation');await writer.start();
+  const checkpoint=writer.bridge.getSave();
   check(writer.sync.isSaveConfirmed(),'the initial authoritative state is acknowledged');
   writer.mutate(s=>{s.resources.gold=111;});check(!writer.sync.isSaveConfirmed(),'unsent changes invalidate the saved-state proof');
+  check(writer.sync.isCheckpointConfirmed(checkpoint)&&!writer.sync.isCheckpointConfirmed(writer.bridge.getSave()),'update discovery verifies the durable checkpoint against the exact remote acknowledgement');
   let release,held=false;const gate=new Promise(resolve=>{release=resolve;});
   svc.intercept(async call=>{const result=await call.process();if(call.opts?.method==='PUT'&&!held){held=true;await gate;}return result;});
   const before=svc.puts().length,flight=writer.sync.flushConfirmed();await settle();writer.mutate(s=>{s.resources.gold=119;s.army=['later-order'];});release();
   const saved=await flight;check(saved.ok&&saved.confirmed&&writer.sync.isSaveConfirmed(),'navigation waits until retained late edits are acknowledged');
+  check(!writer.sync.isCheckpointConfirmed(checkpoint)&&writer.sync.isCheckpointConfirmed(writer.bridge.getSave()),'a newer acknowledgement supersedes the old checkpoint');
   check(svc.puts().length===before+2&&svc.get('navigation').save.state.resources.gold===119&&svc.get('navigation').save.state.army[0]==='later-order','the final navigation receipt covers the later order, not only the first PUT');
   check(writer.storage.getItem('sengoku-sync-pending-v1')===null,'confirmed navigation clears its pending checkpoint');writer.sync.stop();
  }

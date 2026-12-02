@@ -116,6 +116,43 @@ try{
   oldHost.rect={width:510,height:620};flush();
   assert.equal(oldHost.children[0].width,510);assert.equal(oldHost.children[0].height,620,'Browsers without ResizeObserver retain live stage measurements.');
   oldView.dispose();global.ResizeObserver=observerType;
+  // Both roles use the actual lazy renderer asset. Exercise the worker entry
+  // and lifecycle with deterministic delivery order and real typed meshes.
+  const fs=require('node:fs'),vm=require('node:vm'),source=fs.readFileSync(require.resolve('../hero-renderer.js'),'utf8');
+  const workerURL='https://game.example/hero-renderer.js?h=content-hash',workers=[];
+  class WorkerStub{
+    constructor(url){assert.equal(url,workerURL);workers.push(this);}
+    postMessage(message){this.message=structuredClone(message);}
+    terminate(){this.terminated=true;}
+  }
+  doc.currentScript={src:workerURL};
+  const globals={document:doc,Worker:WorkerStub,CustomEvent:global.CustomEvent,ResizeObserver:global.ResizeObserver,IntersectionObserver:global.IntersectionObserver,matchMedia:global.matchMedia,requestAnimationFrame:global.requestAnimationFrame,cancelAnimationFrame:global.cancelAnimationFrame};
+  vm.runInNewContext(source,{window:globals});
+  const asyncHost=new Node(),asyncView=globals.SengokuHeroRenderer.mount(asyncHost,{...model,quality:'low'});
+  assert(asyncView.stats().preparing);
+  assert.equal(asyncView.stats().geometryBytes,0,'Mount returns before the worker supplies the mesh');
+  assert.equal(asyncView.thumbnail(),null,'Pending geometry cannot be saved as a field thumbnail');
+  const stale=workers.at(-1);
+  asyncView.update({role:'joko'});
+  const fresh=workers.at(-1);assert.notEqual(stale,fresh);assert(stale.terminated);
+  stale.onmessage({data:null});assert(asyncView.stats().preparing,'Late replies from replaced workers are ignored');
+  class DedicatedWorkerGlobalScope{}
+  const scope=new DedicatedWorkerGlobalScope();let mesh,transfers;
+  scope.postMessage=(data,transfer)=>{mesh=data;transfers=transfer;};
+  vm.runInNewContext(source,{window:scope,DedicatedWorkerGlobalScope});
+  scope.onmessage({data:fresh.message});
+  assert.equal(mesh.role,'joko');
+  assert.equal(transfers.length,mesh.chunks.length*2,'Vertex and index buffers transfer without copies');
+  assert(mesh.chunks.every(chunk=>transfers.includes(chunk.vertices.buffer)&&transfers.includes(chunk.indices.buffer)));
+  fresh.onmessage({data:mesh});flush();
+  assert(fresh.terminated);assert(!asyncView.stats().preparing);assert.equal(asyncView.stats().geometryBytes,mesh.bytes);
+  asyncView.update({role:'hoo'});const denied=workers.at(-1);denied.onerror({preventDefault(){}});
+  assert(denied.terminated);assert(!asyncView.stats().preparing);
+  assert(asyncView.stats().geometryBytes>0,'An unavailable worker falls back to local mesh preparation');
+  asyncView.dispose();
+  const abandoned=globals.SengokuHeroRenderer.mount(new Node(),{...model,quality:'low'}),activeWorker=workers.at(-1);
+  abandoned.dispose();assert(activeWorker.terminated);activeWorker.onmessage({data:null});
+  delete doc.currentScript;
   class FallbackNode extends Node{
     constructor(tag){super();this.tag=tag;this.context=null;}
     getContext(){return this.context;}

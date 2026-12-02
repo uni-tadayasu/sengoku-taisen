@@ -25,6 +25,23 @@ test('all 131 map coordinates are shared; near routes take less time and remote 
   assert.equal(Travel.plan({sourceCastleId:'edo',targetCastleId:'kiyosu',localOffsetKm:NaN}),null);
 });
 
+test('nearest route matches full geographic ranking across holdings, offsets and branch directions',()=>{
+  const ids=Object.keys(Travel.coordinates);
+  const sources=['unknown','__proto__',...ids.filter((_,i)=>i%5===0),ids[0]];
+  for(const targetCastleId of ids){
+    for(const options of [{},{branchDirection:'north'},{localOffsetKm:1.5},{branchDirection:'east',localOffsetKm:3}]){
+      const ranked=sources.map(sourceCastleId=>Travel.plan({...options,sourceCastleId,targetCastleId})).filter(Boolean)
+        .sort((a,b)=>a.distanceKm-b.distanceKm||a.sourceCastleId.localeCompare(b.sourceCastleId));
+      const actual=Travel.nearest(sources,targetCastleId,options);
+      assert.deepEqual(actual,ranked[0]);
+      actual.durationMs++;assert.deepEqual(Travel.nearest(sources,targetCastleId,options),ranked[0]);
+    }
+  }
+  assert.equal(Travel.nearest([],ids[0]),null);
+  assert.equal(Travel.nearest(ids,'unknown'),null);
+  assert.equal(Travel.nearest(ids,ids[0],{localOffsetKm:NaN}),null);
+});
+
 test('departure escrows every soldier and cost without battle, capture, reward or progress',()=>{
   const g=game(),id=weakTarget(g),before=snapshot(g.state),beforeUpkeep=g.income().upkeep,preview=g.previewBattle(id,'balanced',1500),untouched=stableSave(g);
   assert(preview.travel);assert.equal(stableSave(g),untouched);const r=g.departAttack(id,'balanced',1500);assert(r.accepted);assert.equal(r.battle,undefined);

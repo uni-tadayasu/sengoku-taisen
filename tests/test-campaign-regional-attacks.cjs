@@ -54,7 +54,7 @@ function fixture() {
     state, isAdmin:false, isStaff:false, isSento:false,
     castle(id) { const row = castles.find(castle => castle.id === id); return row ? {...row, ...state.castles[id]} : null; },
     adjacentTargets() { return castles.filter(row => adjacent.has(row.id)).map(row => this.castle(row.id)); },
-    attackTargets() { return castles.map(row => this.castle(row.id)).filter(row => row.owner !== state.clan && !restricted.has(row.id)); },
+    attackTargetIds() { return castles.filter(row => state.castles[row.id].owner !== state.clan && !restricted.has(row.id)).map(row => row.id); },
     activeBranches(id) { return state.branches.filter(row => row.parentCastleId === id && row.level > 0 && !row.fallen && !row.retreating); },
     branchDefense(id) { return {force:state.branches.find(row => row.id === id)?.troops || 0}; },
     canOwnCastle:id => !restricted.has(id),
@@ -63,7 +63,7 @@ function fixture() {
     departAttack() { assert.fail('Choosing a target must not launch a march'); },
     assignArmy() { assert.fail('Choosing a target must not select a formation'); },
     previewBattle() { assert.fail('The target list must not use army/resource readiness to remove destinations'); },
-    ownedCastles() { return castles.map(row => this.castle(row.id)).filter(row => row.owner === state.clan && !restricted.has(row.id)); },
+    ownedCastleIds() { return castles.filter(row => state.castles[row.id].owner === state.clan && !restricted.has(row.id)).map(row => row.id); },
     getMarchStatuses:() => marches
   };
   let armyFocus = null, scrolls = 0;

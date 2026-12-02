@@ -48,7 +48,7 @@ function fixture({rows = [march()], identity = {id:'me'}, clock = {elapsedMs:100
     courtController:null, fieldController:null, heroController:null, roamingController:null, covertController:null,
     data:{castles:Object.keys(state.castles).map(id => ({id, name:Travel.coordinates[id].name}))},
     state:() => state, $:selector => doc.querySelector(selector),
-    game:{attackTargets:() => [{id:'odawara'}]},
+    game:{attackTargetIds:() => ['odawara']},
     courtEstateHolding:() => null, courtEstateCastle:value => value, campaignCastleOwnership:value => value,
     campaignCastleAppearance() {}, campaignCastleTooltip() {},
     preserveInteraction(_node, render) { render(); },

@@ -82,24 +82,30 @@
    }
    return hasVariant(run);
   }
-  function refreshElement(node){
+  function refreshElement(node,insideScannedParent=false){
    if(node?.nodeType!==1)return false;
-   const owner=fieldOwner(node);
+   // A recursive visit only descends through ordinary, unexcluded elements.
+   // Resolve ancestors once at the subtree boundary. On the inside only the
+   // current element can start an editor, native field or skipped branch.
+   const name=tag(node);
+   const owner=insideScannedParent
+    ? (FIELD.has(name)||name==='OPTGROUP'||editable(node)?node:null)
+    : fieldOwner(node);
    if(owner){field(owner);return false;}
    mark(node,FIELD_MARK,false);
-   const skip=excluded(node),svg=node.namespaceURI===SVG;
+   const skip=insideScannedParent?(SKIP.has(name)||node.hasAttribute('data-sengoku-variant-skip')):excluded(node),svg=node.namespaceURI===SVG;
    // Source-aware rendering keeps references to text nodes. Never wrap, split,
    // move or replace them: a font attribute on the smallest text parent keeps
    // later name changes, event handlers, selections and SVG labels intact.
    mark(node,MARK,!skip&&(!svg||['text','tspan','textpath'].includes(String(node.localName).toLowerCase()))&&directVariant(node));
    return !skip;
   }
-  function refresh(node=doc.body){
+  function refresh(node=doc.body,insideScannedParent=false){
    if(disposed||!node)return;
    if(node.nodeType===3){refreshElement(node.parentElement);return;}
    if(node.nodeType!==1&&node.nodeType!==11&&node.nodeType!==9)return;
-   if(node.nodeType===1&&!refreshElement(node))return;
-   for(const child of node.childNodes||[])if(child.nodeType!==3)refresh(child);
+   if(node.nodeType===1&&!refreshElement(node,insideScannedParent))return;
+   for(const child of node.childNodes||[])if(child.nodeType!==3)refresh(child,node.nodeType===1);
   }
   function flush(){
    ticket=null;if(disposed)return;const batch=new Map(pending);pending.clear();

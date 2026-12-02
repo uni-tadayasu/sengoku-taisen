@@ -102,6 +102,7 @@ test('command strip reuses search, restores its launcher, records routes once an
   const bar = createNetworkUI(s.win), search = root.querySelector('[data-network-search]'), route = root.querySelector('[data-view="army"]');
   assert.equal(search.disabled, false); assert.equal(root.querySelector('[data-network-location]').textContent, '城下町');
   search.focus(); root.dispatch('click', search); assert(s.api.isOpen()); assert.equal(search.getAttribute('aria-expanded'), 'true'); assert.deepEqual(s.calls, []);
+  assert.equal(s.doc.activeElement, s.get('#navigation-query'), 'Tapping search on a phone focuses the text field in the same user gesture');
   s.api.close(); bar.refresh(); assert.equal(s.doc.activeElement, search); assert.equal(search.getAttribute('aria-expanded'), 'false');
   const event = root.dispatch('click', route); s.drain(); assert(event.stopped); assert.deepEqual(s.calls, ['view:army']); assert.deepEqual(s.api.getPreferences().recent, ['view:army']);
   s.doc.body.setAttribute('data-main-view', 'army'); bar.refresh(); assert.equal(root.querySelector('[data-network-location]').textContent, '軍団編成'); assert.equal(route.getAttribute('aria-current'), 'page');
@@ -110,6 +111,19 @@ test('command strip reuses search, restores its launcher, records routes once an
   s.doc.body.classList.add('is-loading'); root.dispatch('click', route); assert.deepEqual(s.calls, ['view:army']);
   s.doc.body.setAttribute('data-main-view', 'start'); bar.refresh(); assert(root.hidden);
   bar.destroy(); root.dispatch('click', search); assert.equal(s.api.isOpen(), false);
+});
+
+test('route availability follows the canonical menu even when the current view stays put', () => {
+  const s = fixture({ touch: true }), root = s.doc.createElement('nav'); root.className = 'network-wayfinder';
+  root.innerHTML = '<button class="network-route" data-view="army">編成</button>';
+  s.app.append(root); s.doc.body.setAttribute('data-main-view', 'town'); s.win.SengokuNavigation = s.api;
+  const bar = s.win.SengokuNetworkUI = createNetworkUI(s.win), shortcut = root.querySelector('button');
+  const source = s.nav.querySelector('[data-view="army"]');
+  s.api.getEntries = () => { throw Error('A canonical refresh must reuse its existing catalog'); };
+  source.disabled = true; s.api.refresh(); assert.equal(shortcut.disabled, true);
+  source.disabled = false; s.api.refresh(); assert.equal(shortcut.disabled, false);
+  source.remove(); s.api.refresh(); assert.equal(shortcut.disabled, true);
+  assert.deepEqual(s.calls, []); bar.destroy(); s.api.destroy();
 });
 
 test('the real app sidebar and top shortcut keep the character room accessible after defeat', () => {

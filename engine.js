@@ -894,7 +894,13 @@
   function cloneReadValue(value){
     if(!value||typeof value!=='object')return value;
     if(Array.isArray(value))return value.map(cloneReadValue);
-    return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,cloneReadValue(item)]));
+    // Copy the plain view once. Scalar fields such as prices, flags and labels
+    // already belong to the caller; only nested views need another copy.
+    const result={...value};
+    for(const key of Object.keys(result)){
+      if(result[key]&&typeof result[key]==='object')result[key]=cloneReadValue(result[key]);
+    }
+    return result;
   }
   // Keep the gold equation shared by the complete ledger and the automatic
   // appointment budget. Candidate pruning does not need rice, title, repairs,
@@ -1613,7 +1619,12 @@
       return targets.sort((a,b)=>(a.kind+':'+a.id)<(b.kind+':'+b.id)?-1:1);
     }
     repairQuote({elapsedMs=(this.state.turn+1)*60000,resources=this.state.resources}={}){
-      const at=Math.max(0,Math.round(Number(elapsedMs)||0)),repair=this.state.repair,targets=this._repairTargets(at),requestedHP=targets.reduce((sum,row)=>sum+row.requestedHP,0);
+      const at=Math.max(0,Math.round(Number(elapsedMs)||0)),repair=this.state.repair,targets=this._repairTargets(at);
+      if(!targets.length){
+        const cost={gold:0,rice:0,wood:0,stone:0};
+        return {elapsedMs:at,requestedHP:0,repairedHP:0,limited:false,cost,requiredCost:{...cost},credit:{wood:repair.credit.wood,stone:repair.credit.stone},allocations:[]};
+      }
+      const requestedHP=targets.reduce((sum,row)=>sum+row.requestedHP,0);
       const affordableHP=Math.min(...['wood','stone'].map(key=>Math.floor((clamp(Math.floor(Number(resources[key])||0),0,ASSET_CAP)*100+repair.credit[key])/DURABILITY_RULES.repairCostPer100[key]))),repairedHP=Math.min(requestedHP,affordableHP);
       const costFor=hp=>Object.fromEntries(RESOURCES.map(key=>[key,key==='wood'||key==='stone'?Math.max(0,Math.ceil((hp*DURABILITY_RULES.repairCostPer100[key]-repair.credit[key])/100)):0]));
       const allocations=targets.map(row=>({...row,repairedHP:requestedHP?Math.floor(row.requestedHP*repairedHP/requestedHP):0}));
@@ -1951,7 +1962,12 @@
     upgradeCostMultiplier(){return upgradeCostMultiplier(this.upgradeCastleCount());}
     scaleUpgradeCost(cost,kind='construction',pricing){const scaled=scaleUpgradeCost(cost,pricing?.castleCount??this.upgradeCastleCount());if(scaled===null)return null;const effects=pricing?.effects??this.getWorldRuleEffects(),percent=kind==='research'?(effects.researchCostPercent??effects.constructionCostPercent):effects.constructionCostPercent;if(percent)for(const key of RESOURCES)if(Object.hasOwn(scaled,key))scaled[key]=Math.ceil(scaled[key]*(100+percent)/100);return scaled;}
     adjacentTargets(){const ids=new Set();for(const ownId of this.ownedCastleIds())for(const id of CASTLE_BY_ID[ownId].neighbors)if((this.canOwnCastle(id)||id===DEPUTY_BASE_ID)&&this.state.castles[id].owner!==this.state.clan)ids.add(id);return [...ids].map(id=>this.castle(id));}
-    attackTargets(){return this.ownedCastleIds().length?CASTLES.filter(c=>(this.canOwnCastle(c.id)||c.id===DEPUTY_BASE_ID)&&this.state.castles[c.id].owner!==this.state.clan).map(c=>this.castle(c.id)):[];}
+    attackTargetIds(){
+      const {castles,clan}=this.state;
+      if(!CASTLES.some(c=>castles[c.id].owner===clan&&this.canOwnCastle(c.id)))return [];
+      return CASTLES.filter(c=>castles[c.id].owner!==clan&&(this.canOwnCastle(c.id)||c.id===DEPUTY_BASE_ID)).map(c=>c.id);
+    }
+    attackTargets(){return this.attackTargetIds().map(id=>this.castle(id));}
     canManageRetainedDomestic(){return Boolean(this.isSento&&this.isDeputy&&this.state.home===RETIRED_BASE_ID&&[RETIRED_BASE_ID,DEPUTY_BASE_ID].every(id=>this.state.castles[id]?.owner===this.state.clan));}
     domesticBaseId(){
       const selected=DOMESTIC_BASE.get(this),home=this.isSento?RETIRED_BASE_ID:this.state.home;

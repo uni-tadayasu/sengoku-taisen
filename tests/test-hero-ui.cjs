@@ -36,7 +36,7 @@ function fixture({created=true,role='samurai',mutate,mode='webgl',lightingPrefer
   function frame(){const pending=[...frames.values()];frames.clear();for(const fn of pending)fn();}
   function timer(){const [id,row]=timers.entries().next().value||[];if(row){timers.delete(id);row.fn();}}
   function visibility(hidden){doc.hidden=hidden;for(const fn of events.get('visibilitychange')||[])fn();}
-  return{ui,doc,host,state,calls,options,win,click,event,frame,timer,timers,frames,visibility,setWritable(value){writable=value;ui.update({});},get:selector=>host.querySelector(selector)};
+  return{ui,doc,host,state,calls,options,win,click,event,frame,timer,timers,frames,visibility,setWritable(value){writable=value;ui.update({});},setMode(next){mode=next;calls.models.at(-1).onStats(renderInfo());},get:selector=>host.querySelector(selector)};
 }
 
 test('an authenticated emperor preview receives Kusanagi and records a WebP miniature once',()=>{
@@ -55,6 +55,28 @@ test('context-loss illustrations are labeled accurately even if old triangle met
   const quality=f.get('[data-hero-quality]');assert.equal(quality.disabled,true);quality.value='ultra';f.event(quality,'change');assert.deepEqual(f.calls.qualities,[]);
   for(const selector of ['[data-hero-action="rotate"]','[data-hero-action="reset-view"]','[data-hero-lighting="warm"]']){assert.equal(f.get(selector).disabled,true);f.click(selector);}
   assert.equal(f.calls.resets,0);assert.equal(f.calls.lights.length,0);assert.equal(f.calls.update,0);f.ui.dispose();
+});
+
+test('role plates use the fallback only, recover on loss or load failure, and keep the custom appearance accessible',()=>{
+  for(const role of ['samurai','joko','hoo']){
+    const f=fixture({created:false,role}),plate=f.get('[data-hero-role-plate]'),model=f.get('[data-hero-model]');
+    assert.equal(plate.hasAttribute('src'),false,'Opening a 3D model downloads no role portrait');
+    f.setMode('illustration');
+    assert.equal(plate.getAttribute('src'),'assets/hero-portraits/'+role+'.webp');
+    assert.equal(plate.hidden,true,'The custom silhouette remains available while the role painting loads');
+    f.event(plate,'load');assert.equal(plate.hidden,false);assert.equal(model.getAttribute('aria-hidden'),'true');
+    f.click('[data-hero-plate="palette"]');assert.equal(plate.hidden,true);assert.equal(model.getAttribute('aria-hidden'),'false');
+    f.click('[data-hero-plate="portrait"]');assert.equal(plate.hidden,false);
+    const color=f.get('input[name="palette"][value="jade"]');f.event(color,'change');
+    assert.equal(plate.hidden,true);assert.equal(f.calls.models.at(-1).palette,'jade');
+    f.click('[data-hero-plate="portrait"]');f.setMode('webgl');assert.equal(plate.hidden,true);
+    assert.equal(model.getAttribute('aria-hidden'),'false');assert.equal(f.get('.hero-plate-controls').hidden,true);
+    f.setMode('illustration');f.event(plate,'error');assert.equal(plate.hidden,true);
+    assert.equal(f.get('[data-hero-plate="portrait"]').disabled,true);assert.equal(model.getAttribute('aria-hidden'),'false');
+    assert.equal(f.calls.mutations.length,0);f.ui.dispose();
+  }
+  const f=fixture({mode:'illustration'});f.frame();assert.equal(f.calls.thumbnail,0);f.ui.update({});f.frame();
+  assert.equal(f.calls.thumbnail,0,'An illustration never retries map thumbnail capture on idle refreshes');f.ui.dispose();
 });
 
 test('detail cameras preserve workshop inputs and remain read-only through background updates',()=>{

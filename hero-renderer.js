@@ -3,6 +3,7 @@
  */
 (function (root) {
   'use strict';
+  const rendererURL=root.document?.currentScript?.src;
   const QUALITY = Object.freeze({low:{detail:.8,dpr:1.25},high:{detail:2,dpr:1.75},ultra:{detail:3.5,dpr:2}});
   const VIEW_PRESETS=Object.freeze({
     full:Object.freeze({target:1.55,distance:6.35,elevation:.06,min:4.9,max:8.5}),
@@ -33,7 +34,10 @@
   // proportions; the local head scaling also keeps every crown fitted.
   const ramp=(y,start,width)=>{const t=(y-start)/width;return t<=0?0:t>=1?y-start-width/2:width*(t*t*t-.5*t*t*t*t);};
   function humanPoint(p){
-    const [x,y,z,nx,ny,nz]=p,wy=smooth((y-1.93)/.18),ax=Math.abs(x),wx=1-smooth((ax-.42)/.16);
+    const [x,y,z,nx,ny,nz]=p;
+    if(y<=1.25)return [x,1.35*y,z,nx,ny/1.35,nz,p[6]];
+    if(y<=1.93)return [x,1.35*y-.25*ramp(y,1.25,.16),z,nx,ny/(1.35-.25*smooth((y-1.25)/.16)),nz,p[6]];
+    const wy=smooth((y-1.93)/.18),ax=Math.abs(x),wx=1-smooth((ax-.42)/.16);
     const ty=clamp((y-1.93)/.18,0,1),tx=clamp((ax-.42)/.16,0,1);
     const scale=1-.27*wy*wx,sx=.27*wy*6*tx*(1-tx)/.16*Math.sign(x),sy=-.27*wx*6*ty*(1-ty)/.18;
     const height=1.35*y-.25*ramp(y,1.25,.16)-.39*ramp(y,1.96,.14),dy=1.35-.25*smooth((y-1.25)/.16)-.39*smooth((y-1.96)/.14);
@@ -113,11 +117,27 @@
         return [p[0],p[1],p[2],n[0],n[1],n[2],p[3]];
       },mat);
     }
+    sculptGrid(nu,nv,point,mat){
+      // Adjacent samples supply the tangent planes. Reuse each expensive
+      // skin relief evaluation across its four neighbours and patch winding.
+      nu=this.segments(nu);nv=this.segments(nv,5,96);
+      const rows=Array.from({length:nv+1},(_,j)=>Array.from({length:nu+1},(_,i)=>point(i/nu,j/nv)));
+      this.surface(nu,nv,(u,v)=>{
+        const i=Math.round(nu*u),j=Math.round(nv*v),row=rows[j],p=row[i];
+        const left=row[Math.max(0,i-1)],right=row[Math.min(nu,i+1)],top=rows[Math.min(nv,j+1)][i],bottom=rows[Math.max(0,j-1)][i];
+        const dx=right[0]-left[0],dy=right[1]-left[1],dz=right[2]-left[2],ex=top[0]-bottom[0],ey=top[1]-bottom[1],ez=top[2]-bottom[2];
+        const nx=dy*ez-dz*ey,ny=dz*ex-dx*ez,nz=dx*ey-dy*ex;
+        return [p[0],p[1],p[2],nx,ny,Math.abs(nx)+Math.abs(ny)+Math.abs(nz)<1e-12?1:nz,p[3]];
+      },mat);
+    }
     ellipsoid(center,radius,mat,segments=20,rings=12,shape){
-      this.surface(this.segments(segments),this.segments(rings,5,96),(u,v)=>{
-        const th=u*TAU,ph=v*Math.PI,s=Math.sin(ph),local=[Math.sin(th)*s,Math.cos(ph),Math.cos(th)*s];
-        const adjusted=shape?shape(local,v):local;
-        return [...adjusted.map((n,i)=>center[i]+n*radius[i]),...local.map((n,i)=>n/radius[i])];
+      const nu=this.segments(segments),nv=this.segments(rings,5,96);
+      const angles=Array.from({length:nu+1},(_,i)=>[Math.sin(i/nu*TAU),Math.cos(i/nu*TAU)]);
+      const bands=Array.from({length:nv+1},(_,j)=>[Math.sin(j/nv*Math.PI),Math.cos(j/nv*Math.PI)]);
+      this.surface(nu,nv,(u,v)=>{
+        const [si,co]=angles[Math.round(nu*u)],[s,y]=bands[Math.round(nv*v)],x=si*s,z=co*s;
+        const local=shape?shape([x,y,z],v):[x,y,z];
+        return [center[0]+local[0]*radius[0],center[1]+local[1]*radius[1],center[2]+local[2]*radius[2],x/radius[0],y/radius[1],z/radius[2]];
       },mat);
     }
     tube(points,radii,mat,segments=10){
@@ -139,8 +159,13 @@
     lathe(profile,mat,{steps=36,rings=16,start=0,end=TAU,folds=0,foldDepth=0}={}){
       const low=profile[0][0],high=profile[profile.length-1][0];
       const sample=y=>{let i=0;while(i<profile.length-2&&profile[i+1][0]<y)i++;const a=profile[i],b=profile[i+1],t=clamp((y-a[0])/(b[0]-a[0]),0,1),s=t*t*(3-2*t);return [mix(a[1],b[1],s),mix(a[2]??a[1],b[2]??b[1],s)];};
-      this.surface(this.segments(steps),this.segments(rings),(u,v)=>{
-        const y=mix(low,high,v),th=mix(start,end,u),r=sample(y),next=sample(Math.min(high,y+.002)),prev=sample(Math.max(low,y-.002)),phase=th*folds+.18*Math.sin(v*5),wr=1+Math.sin(phase)*foldDepth,dy=(next[0]-prev[0])/(Math.min(high,y+.002)-Math.max(low,y-.002)||.004),dz=(next[1]-prev[1])/(Math.min(high,y+.002)-Math.max(low,y-.002)||.004);
+      const ringCount=this.segments(rings),ringProfile=Array.from({length:ringCount+1},(_,j)=>{
+        const v=j/ringCount,y=mix(low,high,v),r=sample(y),next=sample(Math.min(high,y+.002)),prev=sample(Math.max(low,y-.002));
+        const height=Math.min(high,y+.002)-Math.max(low,y-.002)||.004;
+        return {y,r,dy:(next[0]-prev[0])/height,dz:(next[1]-prev[1])/height};
+      });
+      this.surface(this.segments(steps),ringCount,(u,v)=>{
+        const {y,r,dy,dz}=ringProfile[Math.round(v*ringCount)],th=mix(start,end,u),phase=th*folds+.18*Math.sin(v*5),wr=1+Math.sin(phase)*foldDepth;
         const si=Math.sin(th),co=Math.cos(th),wt=folds*Math.cos(phase)*foldDepth,wy=.9*Math.cos(v*5)*Math.cos(phase)*foldDepth/(high-low),xt=r[0]*(co*wr+si*wt),zt=r[1]*(-si*wr+co*wt),xy=si*(dy*wr+r[0]*wy),zy=co*(dz*wr+r[1]*wy);
         // The light follows the folded fabric, including the angular slope.
         return [si*r[0]*wr,y,co*r[1]*wr,-zt,zt*xy-xt*zy,xt,1+.015*Math.sin(phase)];
@@ -174,12 +199,40 @@
   }
   function face(b,m,skin){
     const f=m.face,width=[1,.96,1.035,.975][f],jaw=[1,.93,1.09,.96][f];
-    const profile=[[1.995,.042,.061,.038],[2.018,.083,.096,.025],[2.062,.132,.127,.002],[2.119,.160,.147,-.009],[2.188,.181,.167,-.011],[2.275,.183,.178,-.015],[2.345,.181,.180,-.020],[2.415,.161,.166,-.025],[2.488,.114,.121,-.029],[2.531,.002,.003,-.029]];
-    const profileSample=smoothProfile(profile),sample=y=>{const [rx,rz,cz]=profileSample(y);return [rx*width*mix(jaw,1,smooth((y-2.10)/.12)),rz,cz];};
+    const profile=[[1.995,.033,.058,.044],[2.018,.070,.093,.034],[2.062,.120,.128,.010],[2.119,.152,.149,-.006],[2.188,.181,.167,-.011],[2.275,.183,.178,-.015],[2.345,.181,.180,-.020],[2.415,.161,.166,-.025],[2.488,.114,.121,-.029],[2.531,.002,.003,-.029]];
+    const profileSample=smoothProfile(profile),rowSamples=new Map();
+    function sample(y){
+      if(!rowSamples.has(y)){
+        const [rx,rz,cz]=profileSample(y);
+        rowSamples.set(y,[rx*width*mix(jaw,1,smooth((y-2.10)/.12)),rz,cz]);
+      }
+      return rowSamples.get(y);
+    }
     const bump=(x,y,cx,cy,rx,ry)=>Math.exp(-(((x-cx)/rx)**2+((y-cy)/ry)**2));
-    const relief=(x,y)=>.017*(bump(x,y,.109,2.211,.052,.039)+bump(x,y,-.109,2.211,.052,.039))-.016*(bump(x,y,.077,2.292,.044,.029)+bump(x,y,-.077,2.292,.044,.029))-.007*(bump(x,y,.123,2.151,.039,.045)+bump(x,y,-.123,2.151,.039,.045))+.010*bump(x,y,0,2.055,.070,.030)+.008*bump(x,y,0,2.335,.11,.030);
-    const front=(x,y)=>{const [rx,rz,cz]=sample(y),co=Math.sqrt(Math.max(0,1-(x/rx)**2));return cz+rz*Math.pow(co,.48)+relief(x,y)*co**5;};
-    b.sculpt(48,36,(u,v)=>{const y=mix(1.995,2.531,v),th=u*TAU,[rx,rz,cz]=sample(y),x=Math.sin(th)*rx,co=Math.cos(th),forward=Math.max(0,co),orbital=bump(x,y,.078,2.282,.048,.031)+bump(x,y,-.078,2.282,.048,.031),cheek=bump(x,y,.13,2.16,.045,.042)+bump(x,y,-.13,2.16,.045,.042);return [x,y,cz+rz*(co>0?Math.pow(co,.48):co)+relief(x,y)*forward**5,1-(.10*orbital+.036*cheek)*forward**3];},skin);
+    const browSlope=[.010,-.002,.014,.004][f],eyeHeight=[.023,.019,.022,.025][f];
+    const noseWidth=[1,1.12,.94,.88][f],mouthWidth=[.061,.065,.059,.057][f],mouthY=2.146;
+    const seamY=x=>mouthY-.0025*Math.exp(-((x/.009)**2))+.003*(x/mouthWidth)**2;
+    function relief(x,y){
+      const ax=Math.abs(x);
+      const cheek=.021*bump(ax,y,.106,2.218,.063,.045)-.009*bump(ax,y,.137,2.142,.042,.053);
+      const orbit=-.014*bump(ax,y,.078,2.291,.046,.025)+.014*bump(ax,y,.069,2.325,.056,.021);
+      const nose=.036*bump(x,y,0,2.278,.022*noseWidth,.066)+.043*bump(x,y,0,2.229,.026*noseWidth,.028)
+        +.021*bump(ax,y,.025*noseWidth,2.219,.014*noseWidth,.014);
+      const muzzle=.010*bump(x,y,0,2.15,.080,.045)+.003*bump(ax,y,.009,2.177,.005,.018)
+        -.004*bump(x,y,0,2.113,.028,.009)+.009*bump(x,y,0,2.070,.062,.032);
+      return cheek+orbit+nose+muzzle;
+    }
+    const depth=(x,y,rz,cz,co)=>cz+rz*(co>0?Math.pow(co,.50):co)+(co>0?relief(x,y)*co**4:0);
+    const front=(x,y)=>{const [rx,rz,cz]=sample(y);return depth(x,y,rz,cz,Math.sqrt(Math.max(0,1-(x/rx)**2)));};
+    // Put the nose, eyelid sockets and muzzle directly in the skin. Cluster
+    // angular samples around the facial midline to preserve the nostril wings
+    // even at phone quality and avoid the seam of a second applied nose mesh.
+    b.sculptGrid(64,47,(u,v)=>{
+      const axis=(u-.5)*TAU,th=axis-.67*Math.sin(axis),y=mix(1.995,2.531,v);
+      const [rx,rz,cz]=sample(y),x=Math.sin(th)*rx,co=Math.cos(th),ax=Math.abs(x);
+      const tint=1-Math.max(0,co)**3*(.115*bump(ax,y,.08,2.286,.045,.020)+.035*bump(ax,y,.13,2.155,.045,.042));
+      return [x,y,depth(x,y,rz,cz,co),tint];
+    },skin);
     // Neck cylinders taper into the jaw and clavicle; paired tendons remain
     // subtle under the collar instead of turning the head into a loose ball.
     b.lathe([[1.88,.103,.090],[1.97,.088,.084],[2.038,.078,.084]],skin,{steps:24,rings:13});
@@ -191,37 +244,62 @@
       path(b,t=>{const a=t*TAU;return [earX+sign*(.007+.022*Math.sin(a)),2.248+.046*Math.cos(a),.023+.003*Math.sin(a)];},t=>.0045+.001*Math.sin(t*Math.PI),skin,22,6);
       path(b,t=>[earX+sign*(.006+.006*Math.sin(t*Math.PI)),2.225+.042*t,.027],.004,skin,12,5);
       b.ellipsoid([earX+sign*.012,2.197,.008],[.018,.016,.016],skin,12,9);
-      const cx=sign*.077,cy=2.292,eyePoint=(u,v)=>{const xx=mix(-.036,.036,u),arc=Math.sin(clamp(u,0,1)*Math.PI),x=cx+xx,y=cy+(v-.46)*.0245*Math.pow(Math.max(0,arc),.72)+sign*xx*.022;return [x,y,front(x,y)+.006+.009*Math.sqrt(Math.max(0,arc))*(1-.22*(v-.5)**2)];};
-      b.sculpt(24,12,(u,v)=>eyePoint(clamp(u,0,1),v),material('#bdb7a7',0,.33));
-      const irisZ=eyePoint(.5,.46)[2]+.002;
-      b.ellipsoid([cx-sign*.001,cy,irisZ],[.0105,.0098,.0032],material(f===1?'#4b4031':'#372c22',0,.27),18,12);
-      b.ellipsoid([cx-sign*.001,cy,irisZ+.0027],[.0044,.0047,.0015],material('#11120f',0,.20),12,8);
-      b.ellipsoid([cx-.0028,cy+.0037,irisZ+.0042],[.0015,.0013,.0010],material('#fff6df',0,.22),8,6);
-      for(const upper of [false,true])path(b,t=>{const v=upper?1:0,p=eyePoint(t,v);return [p[0],p[1],p[2]+.001];},t=>.0025+.0023*Math.sin(t*Math.PI),skin,20,6);
-      path(b,t=>{const p=eyePoint(t,1);return [p[0],p[1]-.0008,p[2]+.002];},t=>.0010+.0007*Math.sin(t*Math.PI),HAIR,18,5);
-      path(b,t=>{const x=cx+mix(-.036,.037,t),y=cy+.020+.005*Math.sin(t*Math.PI);return [x,y,front(x,y)+.001];},.0009,material('#b68c75',0,.77,-1),18,5);
-      const browPoint=t=>{const x=sign*mix(.029,.128,t),y=2.326+.006*Math.sin(t*Math.PI)-.007*t;return [x,y,front(x,y)+.003];};
-      path(b,browPoint,t=>.0011+.0031*Math.sin(t*Math.PI),HAIR,18,6);
-      for(let j=0;j<16;j++){const t=.05+j*.055,p=browPoint(t);path(b,u=>[p[0]+sign*u*.006,p[1]+u*.003*(1-t),p[2]+.001],.00065,HAIR,3,5);}
-      // Fine lower orbital contour, with skin-coloured geometry and no drawn
-      // black outline, keeps expression human at close inspection.
-      path(b,t=>{const x=cx+mix(-.033,.035,t),y=cy-.017-.003*Math.sin(t*Math.PI);return [x,y,front(x,y)+.0007];},.0007,material('#bd957d',0,.75,-1),16,5);
+      const cx=sign*.077,cy=2.290,half=.0405;
+      function lids(x){
+        const t=clamp(.5+(x-cx)/(2*half),0,1),arc=Math.sin(t*Math.PI)**.79;
+        const center=cy+sign*(x-cx)*.10;
+        return [center-eyeHeight*.38*arc,center+eyeHeight*.62*arc];
+      }
+      const cornea=(x,y)=>front(x,y)+.0022+.0063*Math.max(0,1-((x-cx)/half)**2-((y-cy)/.042)**2);
+      const eyePoint=(u,v)=>{const x=cx+half*(2*clamp(u,0,1)-1),[lower,upper]=lids(x),y=mix(lower,upper,v);return [x,y,cornea(x,y),.92+.08*Math.sin(u*Math.PI)-.08*v];};
+      b.sculptGrid(26,9,eyePoint,material('#cbbdb0',0,.47));
+      // The lids cover the round iris. Every visible ring conforms to the
+      // same curved tear film rather than protruding as a separate eyeball.
+      const irisX=cx-sign*.0015,irisY=cy+.0015;
+      function iris(radius,offset,mat){
+        b.sculptGrid(22,9,(u,v)=>{
+          const dx=radius*(2*clamp(u,0,1)-1),x=irisX+dx,dy=Math.sqrt(Math.max(0,radius*radius-dx*dx));
+          const [lower,upper]=lids(x),y=mix(Math.max(lower,irisY-dy),Math.min(upper,irisY+dy),v);
+          return [x,y,cornea(x,y)+offset,.93+.07*(1-v)];
+        },mat);
+      }
+      iris(.0165,.00045,material('#382a24',0,.33));
+      iris(.0144,.00085,material(f===1?'#604939':'#523d2e',0,.30));
+      iris(.0067,.00125,material('#211d1b',0,.25));
+      const highlightX=irisX-.004,highlightY=irisY+.004;
+      b.ellipsoid([highlightX,highlightY,cornea(highlightX,highlightY)+.0018],[.0016,.0016,.0009],material('#ddd9c9',0,.24),8,6);
+      for(const upper of [false,true]){
+        // Blend the lids out into the brow and cheek. Their thickness fades
+        // at each corner of the eye instead of outlining the whites.
+        b.sculptGrid(24,8,(u,v)=>{
+          if(!upper)v=1-v;
+          const p=eyePoint(u,upper?1:0),span=Math.sin(clamp(u,0,1)*Math.PI);
+          const y=p[1]+(upper?1:-1)*span*(upper?.019:.011)*v;
+          const z=mix(p[2]+.0015,front(p[0],y)+.0009,smooth(v))+.0022*span*Math.sin(v*Math.PI);
+          return [p[0],y,z,1-(upper?.11:.04)*(1-v)*span];
+        },skin);
+      }
+      path(b,t=>{const p=eyePoint(t,1);return [p[0],p[1]-.0005,p[2]+.0018];},t=>.0003+.0015*Math.sin(t*Math.PI),material('#4a332b',0,.79),22,5);
+      const browPoint=t=>{const x=sign*mix(.026,.133,t),y=2.320+browSlope*t+.010*Math.sin(t*Math.PI);return [x,y,front(x,y)+.0018];};
+      b.sculptGrid(20,6,(u,v)=>{const t=clamp(sign>0?u:1-u,0,1),p=browPoint(t),span=Math.sin(t*Math.PI)**.58,y=p[1]+(v-.48)*.010*span;return [p[0],y,front(p[0],y)+.0019+.0015*span*Math.sin(v*Math.PI),.82+.19*v+.08*t];},material('#503f34',0,.78));
     }
-    const nose=(x,y)=>.038*bump(x,y,0,2.273,.017,.064)+.039*bump(x,y,0,2.228,.025,.023)+.014*(bump(x,y,.024,2.217,.013,.013)+bump(x,y,-.024,2.217,.013,.013));
-    b.sculpt(30,28,(u,v)=>{const y=mix(2.193,2.348,v),x=mix(-.055,.055,u),edge=smooth(v/.09)*smooth((1-v)/.09)*smooth(u/.08)*smooth((1-u)/.08);return [x,y,front(x,y)+.0012+nose(x,y)*edge];},skin);
     for(const sign of [-1,1]){
-      const nx=sign*.017,ny=2.211;
-      b.ellipsoid([nx,ny,front(nx,ny)+nose(nx,ny)+.0015],[.006,.0026,.0022],material('#815c49',0,.9,-1),12,8);
-      path(b,t=>{const x=sign*(.013+.003*Math.sin(t*Math.PI)),y=mix(2.181,2.151,t);return [x,y,front(x,y)+.004];},.002,skin,12,5);
+      const nx=sign*.017*noseWidth,ny=2.213;
+      b.ellipsoid([nx,ny,front(nx,ny)+.0009],[.0055,.0023,.0023],material('#87624d',0,.86,-1),12,8);
     }
-    const lip=material(['#a97768','#a37361','#916454','#b38271'][f],0,.65,-1),mouthY=2.137;
-    for(const upper of [false,true])b.sculpt(24,8,(u,v)=>{u=clamp(u,0,1);const x=mix(-.049,.049,u),span=Math.sin(u*Math.PI),seam=mouthY+.0008*Math.cos(u*TAU)-.0012*u,height=upper?.007+.003*Math.sin(u*TAU)**2:.011,y=seam+(upper?v:v-1)*height*span;return [x,y,front(x,y)+.002+span*(.003+.006*Math.sin(v*Math.PI))];},lip);
-    path(b,t=>{const x=mix(-.049,.049,t);return [x,mouthY+.0008*Math.cos(t*TAU)-.0012*t,front(x,mouthY)+.0035*Math.sin(t*Math.PI)];},t=>.0007+.0005*Math.sin(t*Math.PI),material('#795549',0,.8,-1),22,5);
-    path(b,t=>{const x=mix(-.027,.027,t),y=2.102-.002*Math.sin(t*Math.PI);return [x,y,front(x,y)+.0005];},.0012,material('#ae826b',0,.83,-1),14,5);
+    const lip=material(['#ae8072','#a57b68','#986e5e','#bd907f'][f],0,.64,-1);
+    for(const upper of [false,true])b.sculptGrid(28,9,(u,v)=>{
+      u=clamp(u,0,1);const x=mouthWidth*(2*u-1),span=Math.sin(u*Math.PI)**.80;
+      const upperHeight=.009+.005*Math.exp(-(((Math.abs(x)-.013)/.009)**2));
+      const y=seamY(x)+(upper?v:v-1)*(upper?upperHeight:.013)*span;
+      const z=front(x,y)+.0007+span*(.0035*(upper?1-v:v)+.005*Math.sin(v*Math.PI));
+      return [x,y,z,upper?.94:1];
+    },lip);
+    path(b,t=>{const x=mouthWidth*(2*t-1),span=Math.sin(t*Math.PI)**.80,y=seamY(x);return [x,y,front(x,y)+.0010+.0035*span];},t=>.00025+.00075*Math.sin(t*Math.PI),material('#765347',0,.84,-1),24,5);
     // A fitted scalp with a receding temple line and fine directional strands.
     const hairline=a=>2.225+.172*Math.max(0,Math.cos(a))+.020*Math.sin(a*2)**2;
     const hairPoint=(u,v)=>{const a=u*TAU,y=mix(hairline(a),2.54,v),[rx,rz,cz]=sample(Math.min(y,2.53)),co=Math.cos(a);return [Math.sin(a)*(rx+.007)*(1-.5*Math.max(0,(v-.95)/.05)),y,cz+(rz+.007)*(co>0?Math.pow(co,.5):co)];};
-    b.sculpt(40,18,hairPoint,HAIR);
+    b.sculptGrid(40,18,hairPoint,HAIR);
     for(let j=0;j<32;j++){const a=j/32;path(b,t=>{const p=hairPoint(a+.014*Math.sin(t*Math.PI),t*.94);return [p[0]*1.005,p[1],p[2]+.001*Math.cos(a*TAU)];},.0008,material(j%3?'#25221d':'#393026',0,.72),18,5);}
     if(f===2){
       for(const sign of [-1,1])for(let j=0;j<10;j++)path(b,t=>{const x=sign*(.008+j*.003+t*.015),y=2.165-j*.0004-.009*t;return [x,y,front(x,y)+.005];},.0010,HAIR,7,5);
@@ -498,7 +576,7 @@
       lit+=studioLight(N,V,fill,fillColor,base,metal,rough);
       lit+=studioLight(N,V,rim,rimColor,base,metal,rough);
       // A restrained bounce preserves cheek, eye-socket and jaw modelling.
-      lit+=skin*studioLight(N,V,normalize(vec3(0.0,-1.7,3.5)),vec3(.64,.56,.48),base,0.0,.85);
+      lit+=skin*studioLight(N,V,normalize(vec3(0.0,-1.7,3.5)),vec3(.85,.73,.63),base,0.0,.85);
       float NoV=max(dot(N,V),0.0),facing=pow(1.0-NoV,4.0),wrap=pow(clamp((dot(N,key)+.4)/1.4,0.0,1.0),1.8);
       lit+=skin*base*vec3(.12,.050,.024)*wrap;
       // Analytic broad studio panels supply moving environment reflections.
@@ -542,24 +620,54 @@
   function mount(container,initial={}){
     if(!container||!root.document)return {update(){},setQuality(){},setLighting(){return false;},setView(){return false;},resetView(){},dispose(){},stats:()=>({mode:'unavailable',view:'full',lighting:'studio',triangles:0})};
     const document=root.document;let sourceOptions={...initial},model=normalizeModel(sourceOptions),quality=resolveQuality(initial.quality),lighting=LIGHTINGS.includes(initial.lighting)?initial.lighting:'studio',disposed=false,visible=true,contextLost=false,fallbackReason='',fallbackDetail='',view='full',yaw=-.12,elevation=VIEW_PRESETS.full.elevation,distance=VIEW_PRESETS.full.distance,frame=0,geometry=null,buffers=[],gl=null,p=null,loc=null,drag=null,pinch=null,lastFrame=0,sizeDirty=true,stageWidth=320,stageHeight=460;
+    let meshWorker=null,workerDisabled=false;
     const canvas=document.createElement('canvas');canvas.className='hero-renderer-canvas';canvas.setAttribute('aria-label','3Dキャラクター。左右キーまたはドラッグで回転、上下キーで拡大縮小。Homeキーで全身・正面に戻ります。');canvas.setAttribute('role','img');canvas.tabIndex=0;canvas.style.cssText='display:block;width:100%;height:100%;min-height:inherit;touch-action:pan-y;outline-offset:-5px;';
     const previous=container.querySelector?.('.hero-renderer-canvas,.hero-renderer-fallback');previous?.remove();container.appendChild(canvas);
     const media=root.matchMedia?.('(prefers-reduced-motion: reduce)'),listeners=[];
     const listen=(node,event,fn,options)=>{node?.addEventListener?.(event,fn,options);listeners.push(()=>node?.removeEventListener?.(event,fn,options));};
     const active=()=>!disposed&&!contextLost&&visible&&!document.hidden;
     const notify=()=>{const info=stats();if(typeof model.onStats==='function')model.onStats(info);container.dispatchEvent?.(new root.CustomEvent('sengoku:hero-renderer-ready',{detail:info}));};
-    function stats(){return {mode:gl&&!contextLost?'webgl':'illustration',quality,lighting,view:contextLost?'full':view,triangles:geometry?.triangles||0,vertices:geometry?.vertices||0,geometryBytes:geometry?.bytes||0,drawCalls:buffers.length,animated:!!(model.motion&&!media?.matches&&active()),visible:active(),error:fallbackReason||null,errorDetail:fallbackDetail||null};}
+    function stats(){return {mode:gl&&!contextLost?'webgl':'illustration',preparing:!!meshWorker,quality,lighting,view:contextLost?'full':view,triangles:geometry?.triangles||0,vertices:geometry?.vertices||0,geometryBytes:geometry?.bytes||0,drawCalls:buffers.length,animated:!!(model.motion&&!media?.matches&&active()),visible:active(),error:fallbackReason||null,errorDetail:fallbackDetail||null};}
     function selectView(value){if(disposed||!Object.hasOwn(VIEW_PRESETS,value))return false;view=value;const preset=VIEW_PRESETS[view];yaw=-.12;elevation=preset.elevation;distance=preset.distance;notify();schedule();return true;}
     function selectLighting(value){if(disposed||!LIGHTINGS.includes(value))return false;if(value===lighting)return true;lighting=value;sourceOptions.lighting=value;model.lighting=value;notify();schedule();return true;}
     function zoomTo(value){const preset=VIEW_PRESETS[view];distance=clamp(value,preset.min,preset.max);schedule();}
     function clearBuffers(){if(gl)for(const buf of buffers){gl.deleteBuffer(buf.vertices);gl.deleteBuffer(buf.indices);}buffers=[];}
     function fallback(reason=fallbackReason||'webgl-unavailable',detail=fallbackDetail){contextLost=true;fallbackReason=reason;fallbackDetail=String(detail||'').slice(0,1000);container.setAttribute('data-hero-renderer-fallback',reason);if(frame){root.cancelAnimationFrame(frame);frame=0;}canvas.hidden=true;canvas.style.display='none';let node=container.querySelector('.hero-renderer-fallback');if(node)node.remove();const temp=document.createElement('div');temp.innerHTML=fallbackMarkup(model);node=temp.firstElementChild;if(node){node.style.cssText='height:100%;min-height:inherit;position:relative;';node.querySelector('svg').style.cssText='display:block;width:100%;height:100%;min-height:inherit;';const label=node.querySelector('p');label.style.cssText='position:absolute;bottom:.4rem;left:0;right:0;text-align:center;font-size:12px;opacity:.7;margin:0;';container.appendChild(node);}notify();}
-    function upload(){
-      if(!gl||contextLost)return;
-      const next=buildGeometry(model,quality);clearBuffers();geometry=next;
-      for(const chunk of geometry.chunks){const vertices=gl.createBuffer(),indices=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vertices);gl.bufferData(gl.ARRAY_BUFFER,chunk.vertices,gl.STATIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,indices);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,chunk.indices,gl.STATIC_DRAW);buffers.push({vertices,indices,count:chunk.indices.length});}
+    function stopMeshWorker(){
+      if(meshWorker){meshWorker.terminate();meshWorker=null;}
+    }
+    function installGeometry(next){
+      clearBuffers();
+      for(const chunk of next.chunks){const vertices=gl.createBuffer(),indices=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vertices);gl.bufferData(gl.ARRAY_BUFFER,chunk.vertices,gl.STATIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,indices);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,chunk.indices,gl.STATIC_DRAW);buffers.push({vertices,indices,count:chunk.indices.length});}
       // Keep only metadata; GPU buffers own the mesh until the next appearance change.
       geometry={triangles:next.triangles,vertices:next.vertices,bytes:next.bytes};notify();schedule();
+    }
+    function upload(){
+      if(!gl||contextLost||disposed)return;
+      stopMeshWorker();
+      if(rendererURL&&root.Worker&&!workerDisabled){
+        try{
+          // Use the exact content-addressed URL loaded by hero-loader. A
+          // dedicated worker owns tessellation and transfers its GPU arrays.
+          const worker=new root.Worker(rendererURL);meshWorker=worker;
+          worker.onmessage=({data})=>{
+            if(meshWorker!==worker||disposed||contextLost)return;
+            stopMeshWorker();
+            try{installGeometry(data);}
+            catch(error){fallback('webgl-geometry-upload',error.message);}
+          };
+          worker.onerror=event=>{
+            if(meshWorker!==worker)return;
+            event.preventDefault?.();workerDisabled=true;stopMeshWorker();upload();
+          };
+          const equipment=Object.fromEntries(Object.entries(model.equipment).map(([slot,item])=>[slot,{item,upgrade:item.upgrade}]));
+          worker.postMessage({role:model.role,palette:model.palette,hero:{face:model.face},equipment,quality});
+          notify();return;
+        }catch(_){workerDisabled=true;stopMeshWorker();}
+      }
+      // Local files and browsers without worker permission keep the 3D path.
+      try{installGeometry(buildGeometry(model,quality));}
+      catch(error){fallback('webgl-geometry-build',error.message);}
     }
     function initialize(){
       try{
@@ -595,7 +703,7 @@
     listen(canvas,'keydown',event=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home'].includes(event.key)){event.preventDefault();if(event.key==='Home'){selectView('full');}else if(event.key==='ArrowLeft')yaw-=.15;else if(event.key==='ArrowRight')yaw+=.15;else zoomTo(distance*(event.key==='ArrowUp'?.94:1.06));schedule();}});
     listen(canvas,'touchstart',event=>{if(event.touches.length===2){pinch=Math.hypot(event.touches[1].clientX-event.touches[0].clientX,event.touches[1].clientY-event.touches[0].clientY);drag=null;}},{passive:true});
     listen(canvas,'touchmove',event=>{if(event.touches.length!==2||!pinch)return;const d=Math.hypot(event.touches[1].clientX-event.touches[0].clientX,event.touches[1].clientY-event.touches[0].clientY);event.preventDefault();zoomTo(distance*pinch/Math.max(1,d));pinch=d;},{passive:false});
-    listen(canvas,'webglcontextlost',event=>{event.preventDefault();contextLost=true;stop();buffers=[];fallback('webgl-context-lost');});
+    listen(canvas,'webglcontextlost',event=>{event.preventDefault();contextLost=true;stopMeshWorker();stop();buffers=[];geometry=null;fallback('webgl-context-lost');});
     listen(canvas,'webglcontextrestored',()=>{if(!disposed)initialize();});
     const resizeStage=()=>{sizeDirty=true;schedule();};
     listen(document,'visibilitychange',()=>{if(document.hidden)stop();else resizeStage();});
@@ -609,10 +717,18 @@
       setLighting:selectLighting,
       setView:selectView,
       resetView(){selectView('full');},
-      thumbnail(size=160){if(disposed||contextLost||!gl||!active())return null;const timestamp=root.performance?.now?.()||0;try{stop();draw(timestamp,'full');const target=document.createElement('canvas'),limit=clamp(Number(size)||160,64,256);target.width=Math.round(limit*canvas.width/canvas.height);target.height=limit;const context=target.getContext('2d');if(!context)return null;context.drawImage(canvas,0,0,target.width,target.height);return target.toDataURL('image/webp',.78);}catch(_){return null;}finally{draw(timestamp);}},
-      dispose(){if(disposed)return;disposed=true;stop();resize?.disconnect();intersection?.disconnect();for(const off of listeners)off();clearBuffers();if(gl&&p)gl.deleteProgram(p);gl?.getExtension?.('WEBGL_lose_context')?.loseContext();gl=null;p=null;canvas.remove();container.querySelector('.hero-renderer-fallback')?.remove();geometry=null;},
+      thumbnail(size=160){if(disposed||contextLost||meshWorker||!geometry||!gl||!active())return null;const timestamp=root.performance?.now?.()||0;try{stop();draw(timestamp,'full');const target=document.createElement('canvas'),limit=clamp(Number(size)||160,64,256);target.width=Math.round(limit*canvas.width/canvas.height);target.height=limit;const context=target.getContext('2d');if(!context)return null;context.drawImage(canvas,0,0,target.width,target.height);return target.toDataURL('image/webp',.78);}catch(_){return null;}finally{draw(timestamp);}},
+      dispose(){if(disposed)return;disposed=true;stopMeshWorker();stop();resize?.disconnect();intersection?.disconnect();for(const off of listeners)off();clearBuffers();if(gl&&p)gl.deleteProgram(p);gl?.getExtension?.('WEBGL_lose_context')?.loseContext();gl=null;p=null;canvas.remove();container.querySelector('.hero-renderer-fallback')?.remove();geometry=null;},
       stats
     };
+  }
+  if(typeof DedicatedWorkerGlobalScope!=='undefined'&&root instanceof DedicatedWorkerGlobalScope){
+    root.onmessage=({data})=>{
+      const mesh=buildGeometry(data,data.quality);
+      const buffers=mesh.chunks.flatMap(chunk=>[chunk.vertices.buffer,chunk.indices.buffer]);
+      root.postMessage(mesh,buffers);
+    };
+    return;
   }
   const api={mount,buildGeometry,resolveQuality,fallbackMarkup,illustration,qualities:Object.keys(QUALITY),lightings:LIGHTINGS,views:VIEW_PRESETS,shaders:{vertex:VERTEX,fragment:FRAGMENT}};
   root.SengokuHeroRenderer=api;

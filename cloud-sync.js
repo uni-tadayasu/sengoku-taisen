@@ -623,8 +623,11 @@ function create(options={}){
   refreshPending=task;task.finally(()=>{if(valid(g)){if(refreshPending===task)refreshPending=null;schedulePoll();}});return task;
  }
  function flush(){if(saveTimer!==null)cancel(saveTimer);saveTimer=null;return enqueue(async g=>{try{return await flushCore(g);}catch(e){fail(e,g);return{ok:false,message:e.message};}});}
+ function isCheckpointConfirmed(save){
+  return Boolean(session&&!banned&&initialized&&!rolePending()&&online()&&!hidden()&&ack&&!branchCorrectionPending&&fingerprint(save)===ack);
+ }
  function isSaveConfirmed(){
-  try{const current=localSnapshot();return Boolean(session&&!banned&&initialized&&!rolePending()&&online()&&!hidden()&&current.save&&current.key===ack&&!branchCorrectionPending);}catch{return false;}
+  try{return isCheckpointConfirmed(local());}catch{return false;}
  }
  function flushConfirmed(){
   if(saveTimer!==null)cancel(saveTimer);saveTimer=null;
@@ -643,7 +646,7 @@ function create(options={}){
     }
     const current=localSnapshot();
     return valid(g)&&!banned&&initialized&&!rolePending()&&online()&&!hidden()&&current.save&&current.key===ack&&!branchCorrectionPending?{ok:true,confirmed:true,revision}:{ok:false,pending:true,message:'最新の進行を保存しています。画面を開いたまま、もう一度お試しください。'};
-   }catch(error){fail(error,g);return{ok:false,message:error.message};}
+   }catch(error){fail(error,g);return{ok:false,retryable:!error.code&&(!error.status||error.status>=500)&&valid(g),message:error.message};}
   });
  }
  async function presence(value,{keepalive=false}={}){
@@ -699,7 +702,7 @@ function create(options={}){
   // timestamp. Let the normal reader verify/renew authority in that case.
   if(commandSnapshot&&leaseDeadline<=now())return{ok:false,leaseExpired:true};
   const ok=await snapshot(result,g,{force:true,reason});if(ok)schedulePoll();return{ok};});}
- return{start,stop,refresh,pausePolling,acceptSnapshot,observeBranchSnapshot,suspendAccount,invalidateAccountAccess,takeOver:()=>refresh({takeOver:true}),flush,flushConfirmed,isSaveConfirmed,notifySave,visibilityChanged,connectionChanged,pageHidden,setDeviceName,getStatus:()=>({...status}),getDevice:()=>({...device}),subscribe:fn=>{listeners.add(fn);fn({...status});return()=>listeners.delete(fn);}};
+ return{start,stop,refresh,pausePolling,acceptSnapshot,observeBranchSnapshot,suspendAccount,invalidateAccountAccess,takeOver:()=>refresh({takeOver:true}),flush,flushConfirmed,isSaveConfirmed,isCheckpointConfirmed,notifySave,visibilityChanged,connectionChanged,pageHidden,setDeviceName,getStatus:()=>({...status}),getDevice:()=>({...device}),subscribe:fn=>{listeners.add(fn);fn({...status});return()=>listeners.delete(fn);}};
 }
 const sync=create();sync.create=create;sync.fingerprint=fingerprint;global.SengokuCloudSync=sync;
 global.addEventListener?.('sengoku:game-saved',()=>sync.notifySave());
