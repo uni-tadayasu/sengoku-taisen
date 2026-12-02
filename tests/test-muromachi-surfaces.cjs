@@ -32,17 +32,17 @@ let count=0;async function test(name,run){await run();count++;console.log('PASS 
    for(const width of [400,720,1080,1536])assert(fs.existsSync(path.join(root,'assets/responsive/muromachi-town-'+phase+'-'+width+'.webp')));
    assert(fs.existsSync(path.join(root,scene.src.split('?')[0])));
   }
-  const growth=Art.castleGrowthInfo(id,{castleLevel:501,keepLevel:600,home:true});assert.equal(growth.castleLevel,501);assert.equal(growth.keepLevel,200);assert.equal(growth.level,501);
-  const tile=Art.tileInfo('castle',id,600);assert.equal(tile.level,600);assert.equal(tile.artLevel,32);assert(tile.finalStage);
+  const growth=Art.castleGrowthInfo(id,{castleLevel:501,keepLevel:600,home:true});assert.equal(growth.castleLevel,200);assert.equal(growth.keepLevel,200);assert.equal(growth.level,200);
+  const tile=Art.tileInfo('castle',id,600);assert.equal(tile.level,200);assert.equal(tile.artLevel,32);assert(tile.finalStage);
  });
  await test('public Muromachi is an independent, non-capturable base with court troops and no branches',()=>{
   const [player]=Field.normalizePlayers([holder({branches:[{id:id+'_north',parentCastleId:id,direction:'north',level:1,attackable:true}]})]);
-  assert.equal(player.level,400);assert.equal(player.keepLevel,200);assert.equal(player.branches.length,0);assert.equal(Field.battlePolicy(player,rules).mode,'reward');
+  assert.equal(player.level,200);assert.equal(player.keepLevel,200);assert.equal(player.branches.length,0);assert.equal(Field.battlePolicy(player,rules).mode,'reward');
   for(const altered of [{capturable:true},{battleMode:'capture',capturable:true},{battleMode:'raid'}])assert.equal(Field.battlePolicy({...player,...altered},rules).mode,'protected');
   assert.equal(Field.battlePolicy(player,{}).mode,'protected');
   assert.equal(Field.holdingLabel(player),'上皇専用拠点');assert.equal(Field.ownershipFor(player,{identity:{id:player.playerId}}).relation,'self');
   const visitor=Field.ownershipFor(player,{identity:{id:'visitor'}});assert.equal(visitor.relation,'other');assert.match(visitor.title,/室町殿/);assert.doesNotMatch(visitor.detail,/共同/);
-  const markup=Field.publicRow(player,{rules});assert.match(markup,/公家 1,500人/);assert.match(markup,/城郭 Lv.400/);assert.match(markup,/天守 Lv.200/);assert.doesNotMatch(markup,/サブサブ運営/);
+  const markup=Field.publicRow(player,{rules});assert.match(markup,/公家 1,500人/);assert.match(markup,/城郭 Lv.200/);assert.match(markup,/天守 Lv.200/);assert.doesNotMatch(markup,/サブサブ運営/);
   const readOnly=Field.publicRow({...player,displayOnly:true},{rules});assert.match(readOnly,/上皇専用拠点/);assert.doesNotMatch(readOnly,/占領領地/);
   assert.doesNotMatch(Field.publicRow({...player,unitType:'ninja'},{rules}),/公家 1,500人/);
  });

@@ -95,14 +95,14 @@ test('a validated replacement save refreshes castle art while retaining the map 
   assert.equal(h.c.selectedCastle,selection);assert.deepEqual(h.controller.camera,camera);assert.equal(h.counts.mounts,1);assert.equal(h.counts.updates,1);
 });
 
-test('all 32 cells and the actual 48/64/128 levels use the canonical artwork cap without modifying marker input',()=>{
+test('all 32 cells and metropolitan and palace levels use the canonical artwork cap without modifying marker input',()=>{
   const h=harness(),cells=new Set();h.c.game.state.buildings.keep=1;
   for(let level=1;level<=32;level++){
     const marker=Object.freeze({id:'kiyosu',name:'清洲城',owner:'織田家',level}),before=JSON.stringify(marker),result=h.c.campaignCastleAppearance(marker);
     cells.add(tilePosition(result.html).join(','));assert(result.html.includes(`data-castle-level="${level}"`));assert.equal(JSON.stringify(marker),before);
   }
   assert.equal(cells.size,32);
-  for(const [id,limit]of [['nijo',48],['osaka',48],['nagoya',48],['edo',64],['kyoto_gosho',128]]){
+  for(const [id,limit]of [['nijo',48],['osaka',48],['nagoya',48],['edo',256],['kyoto_gosho',128],['sento_gosho',200],['muromachi_dono',200]]){
     for(const level of [33,limit]){
       const marker=Object.freeze({id,name:id,level}),result=h.c.campaignCastleAppearance(marker),last=art.tileInfo('castle',id,32);
       assert(result.html.includes(`data-castle-level="${level}"`));assert(result.html.includes(`>城郭${level}</span>`));assert(result.html.includes('data-castle-expanded="true"'));
@@ -144,7 +144,7 @@ test('other owned castles, foreign castles and a lost former home never borrow t
 });
 
 test('a stronger completed castle never reverts to the initial artwork when its home keep is lower',()=>{
-  for(const [id,level,options]of [['kiyosu',32,{}],['edo',64,{isAdmin:true}]]){
+  for(const [id,level,options]of [['kiyosu',32,{}],['edo',256,{isAdmin:true}]]){
     const game=new E({officers:roster,clan:'織田家',seed:17,...options});game.state.buildings.keep=1;game.state.castles[id].level=level;
     const h=harness(game);h.sync();const home=h.appearance(id),last=art.tileInfo('castle',id,32);
     assert(home.html.includes(`data-appearance-level="${level}"`));assert(home.html.includes(`>城郭${level}</span>`));
@@ -166,7 +166,7 @@ test('shared growth presentation normalizes malformed inputs and never promotes 
   }
   assert.equal(art.castleGrowthInfo('kiyosu',{castleLevel:-8,keepLevel:24,home:true}).level,24);
   assert.equal(art.castleGrowthInfo('kiyosu',{castleLevel:2,keepLevel:24}).level,2,'A foreign/outpost castle cannot inherit a home keep');
-  assert.equal(art.castleGrowthInfo('edo',{castleLevel:999,keepLevel:'24',home:true}).level,64);
+  assert.equal(art.castleGrowthInfo('edo',{castleLevel:999,keepLevel:'24',home:true}).level,256);
   assert.equal(art.castleGrowthInfo('kyoto_gosho',{castleLevel:Infinity,keepLevel:32,home:true}).level,32);
   const sento=art.castleGrowthInfo('sento_gosho',{castleLevel:128,keepLevel:150,home:true});
   assert.equal(sento.keepLevel,150);assert.equal(sento.castleLevel,128);assert.equal(sento.level,150);assert(sento.summary.includes('天守 Lv.150'));

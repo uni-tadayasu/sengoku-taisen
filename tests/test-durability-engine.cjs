@@ -13,6 +13,14 @@ test('every ordinary/major/protected castle starts full and reads are pure',()=>
  for(const c of D.castles){const view=g.castle(c.id).durability;assert(view.max>0);assert.equal(view.current,view.max);assert.equal(view.ratio,1);assert.equal(view.fortificationFactor,1);}
  assert.equal(E.durabilityMax({castleId:'kiyosu'}),10000);assert.equal(E.durabilityMax({castleId:'nijo'}),20000);assert.equal(E.durabilityMax({castleId:'edo'}),30000);assert.equal(E.durabilityMax({castleId:'kyoto_gosho'}),40000);assert.deepEqual(g.state,before);
 });
+test('fortifications use the full castle level for each special residence',()=>{
+ for(const [id,max] of [['edo',256],['sento_gosho',200],['muromachi_dono',200]]){
+  const lower=E.durabilityMax({castleId:id,level:128,wall:12});
+  const full=E.durabilityMax({castleId:id,level:max,wall:12});
+  assert.equal(full-lower,(max-128)*2000);
+  assert.equal(E.durabilityMax({castleId:id,level:max+1,wall:12}),full);
+ }
+});
 test('legacy import initializes views at full and explicit damage survives save and reload',()=>{
  const g=fresh(),old=JSON.parse(g.exportSave());for(const row of Object.values(old.state.castles))delete row.durability;
  const a=E.fromSave(old,roster);assert.equal(a.castle(a.state.home).durability.ratio,1);damage(a,a.state.home,.3);

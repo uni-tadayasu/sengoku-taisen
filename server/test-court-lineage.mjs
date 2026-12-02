@@ -131,7 +131,7 @@ try{
   assert.equal(h.sql.prepare('SELECT COUNT(*) AS n FROM staff_members WHERE user_id=?').get(p.user.id).n,0);
  });
  await scope('retained-base membership is a family-selection proof without Kyoto service or imperial-creation power',async h=>{
-  const p=await fixture(h,'本拠を保持する太政大臣',{admin:true,score:35000}),before=save(h,p),body=await membership(h,p,'kujo');
+  const p=await fixture(h,'本拠を保持する太政大臣',{admin:true}),before=save(h,p),body=await membership(h,p,'kujo');
   const joined=(await h.api('/court/membership',post(p,body))).data;
   assert.equal(joined.admission.joinMode,'retained-base');assert.equal(joined.save.state.home,'edo');assert.equal(joined.user.isAdmin,true);assert.equal(joined.user.isStaff,false);assert.equal(joined.user.courtLineage.houseId,'kujo');assert.equal(joined.user.courtLineage.originalClan,before.state.clan);
   merit(h,p,2000);let current=await status(h,p);assert.equal(current.termId,joined.admission.termId);assert.equal(current.class,'kuge');assert.equal(current.canCreateImperialHouse,false);

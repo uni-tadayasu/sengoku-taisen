@@ -610,6 +610,13 @@
       "when": 1799280000038,
       "tag": "0086_totsuka_events",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "6",
+      "when": 1799280000039,
+      "tag": "0087_edo_shitenno",
+      "breakpoints": true
     }
   ]
 }

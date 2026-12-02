@@ -33,7 +33,8 @@ test('eight facility upgrades exceed former level limits and survive save/reload
  const g=fresh(role);g.state.muromachiDevelopment.buildings.keep=64;g.state.muromachiDevelopment.buildings.farm=64;g.state.command=3;
  const personal=copy(g.state.buildings),cost=g.costs('farm'),before=copy(g.state.resources);assert(g.upgrade('farm').ok);for(const key of D.resources)assert.equal(g.state.resources[key],before[key]-(cost[key]||0));
  const loaded=restore(g);assert.equal(loaded.state.muromachiDevelopment.jobs[0].targetLevel,65);loaded._advanceRealtime(180);assert.equal(loaded.buildingLevel('farm'),65);assert.deepEqual(loaded.state.buildings,personal);assert.equal(restore(loaded).buildingLevel('farm'),65);
- loaded.state.castles.muromachi_dono.level=128;loaded.state.command=3;assert(loaded.upgradeCastle('muromachi_dono').ok);loaded._advanceRealtime(180);assert.equal(restore(loaded).state.castles.muromachi_dono.level,129);
+ const legacy=JSON.parse(loaded.exportSave());legacy.state.castles.muromachi_dono.level=501;
+ const current=E.fromSave(legacy,officers,role);assert.equal(current.state.castles.muromachi_dono.level,200);assert.equal(current.upgradeCastle('muromachi_dono').ok,false);assert.equal(current.buildingLevel('farm'),65);
 });
 test('old private and new residence work finish independently, including a saved dismissal',()=>{
  const g=fresh();assert(g.upgrade('farm').ok);const previous=g.state.buildings.farm;assert(g.setRoleAccess(role).ok);assert(g.upgrade('farm').ok);g._advanceRealtime(30);assert(g.setRoleAccess({}).ok);

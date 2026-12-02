@@ -65,7 +65,8 @@ test('construction, monthly deficits and material-limited repairs match fraction
  for(const role of roles){
   const source=new E({clan:'武田家',officers,seed:75,...role,productionEvidence:false});source._cpuTurn=()=>[];
   source.state.resources={gold:1000000,rice:1000000,wood:1000000,stone:1000000};
-  const work=role.isAdmin?source.upgradeCastle('edo'):source.upgrade('farm');
+  if(role.isAdmin)source.state.castles.nijo.owner=source.state.clan;
+  const work=role.isAdmin?source.upgradeCastle('nijo'):source.upgrade('farm');
   assert(work.ok);damage(source);source.state.resources.wood=0;source.state.resources.stone=0;
   // A Lv256 town can support the smaller army used by the other residences.
   const initialTroops=role.isAdmin?10000000:1000000;

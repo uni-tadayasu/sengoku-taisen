@@ -9,6 +9,19 @@
     <ttl>60</ttl>
     <atom:link href="https://www.kasai-solutions-inc.com/news/feed.xml" rel="self" type="application/rss+xml"/>
     <item>
+      <title>Ver.5.76.1｜江戸城の「德川四天王」と、江戸城・室町殿・仙洞御所の城郭レベル</title>
+      <link>https://www.kasai-solutions-inc.com/news/#v5-76-1</link>
+      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-76-1</guid>
+      <dc:date>2026-12-02</dc:date>
+      <description>江戸城領主は、城下町でほかの領主を最大4人まで德川四天王に任命し、贈り物を届けられます。
+
+城郭レベル：江戸城の城郭はLv.256（MAX）、上皇の室町殿と法皇の仙洞御所の城郭はLv.200（MAX）になります。
+
+四天王の任命と解雇：江戸城下町の「德川四天王」で任命中の領主を確認できます。解雇すると、その枠に別の領主を任命できます。
+
+任命した領主への贈り物：金銭・兵糧・木材・石材・勾玉の数量を指定し、四天王の1人または任命中の全員に贈れます。受け取る領主は「郵便」から贈り物を受け取れます。</description>
+    </item>
+    <item>
       <title>Ver.5.75.0｜城下町の施設レベルを更新、江戸城に「村正の呪い」を追加</title>
       <link>https://www.kasai-solutions-inc.com/news/#v5-75-0</link>
       <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-75-0</guid>
@@ -400,21 +413,6 @@
 藤の形を生かした上皇の紋章：左右の藤の花と中央の絡み合う茎を生かし、金の彫金と宝飾で仕上げました。領主アイコンと領主名の間に表示します。
 
 透過画像を各画面へ反映：透過WebPを使い、交流・地図などの紋章表示へ反映します。画面ごとの表示寸法を保ち、静止した金属の光沢で豪華さを表現します。</description>
-    </item>
-    <item>
-      <title>Ver.5.58.0｜上皇の豪華紋章・室町殿の専用城下町と後鳥羽上皇を追加</title>
-      <link>https://www.kasai-solutions-inc.com/news/#v5-58-0</link>
-      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-58-0</guid>
-      <dc:date>2026-12-01</dc:date>
-      <description>室町殿の上皇の紋章を、金・白金の重層宝輪と瑠璃の宝飾を備えた意匠に刷新しました。室町殿の上皇の家柄を九条家とし、特別武将「後鳥羽上皇」Uを追加します。
-
-上皇専用の豪華紋章：大きな白金の三日月を中心に、八方の瑠璃宝石、ダイヤ状の宝飾、真珠、透かし唐草を重ねました。領主アイコンと領主名の間に表示し、小画面でも形が分かるようにしました。
-
-室町殿専用の新しい城下町：上皇の御殿、回廊、池泉庭園、門前の町並みを描いた新イラストを追加しました。朝・昼・夜それぞれの景観を、画面サイズに合わせて表示します。
-
-九条家と特別武将：室町殿の上皇は在任中の家柄が九条家になります。現在の在任者にも反映し、統率・武勇・知略・政治がすべて100の特別武将「後鳥羽上皇」Uを所持します。
-
-軽い表示と最新画像への更新：紋章は静止した光沢と彫金で豪華さを表現し、画面ごとの表示寸法を保ちます。以前の画像が残らないよう配信する画像の版も更新しました。</description>
     </item>
   </channel>
 </rss>

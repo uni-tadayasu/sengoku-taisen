@@ -429,7 +429,7 @@ test('maxed technology and academy gates suppress starts; unavailable funds prod
 
 test('home-castle recommendations stop at the real ordinary, metropolitan and operator level caps', () => {
   for (const [game, id, maximum] of [[developed(), 'kiyosu', 32],
-    [developed(), 'nijo', 48], [developed(make({isAdmin: true})), 'edo', 64]]) {
+    [developed(), 'nijo', 48]]) {
     game.state.home = id;
     game.state.cycle.home = id;
     game.state.castles[id].owner = game.state.clan;
@@ -442,6 +442,13 @@ test('home-castle recommendations stop at the real ordinary, metropolitan and op
     game.state.castles[id].level = maximum;
     assert.equal(has(build(game), 'castle:' + id), false, id);
   }
+});
+
+test('fully developed Edo Castle has no expansion recommendation', () => {
+  const game=make({isAdmin:true});
+  assert.equal(game.castleLevelLimit('edo'),256);
+  assert.equal(game.castle('edo').level,256);
+  assert.equal(has(build(game),'castle:edo'),false);
 });
 
 test('staff Kyoto Gosho guidance counts shared construction slots separately and caps its castle at 128', () => {

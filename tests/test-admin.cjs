@@ -118,7 +118,7 @@ test('operator authentication fixes Edo while retaining both castle progress and
   const result=g.setAdminAccess(true);
   assert(result.ok&&result.changed);
   assert.equal(g.state.home,'edo');
-  assert.deepEqual(g.state.castles.edo,{owner:g.state.clan,level:19,wall:256,troops:6543});
+  assert.deepEqual(g.state.castles.edo,{owner:g.state.clan,level:256,wall:256,troops:6543});
   assert.deepEqual(g.state.castles[home],{...original.castles[home],owner:'德川家'});
   assert(Object.values(g.state.buildings).every(level=>level===256));
   assert.deepEqual(g.state.jobs,original.jobs.filter(job=>job.kind!=='building'));
@@ -146,7 +146,7 @@ test('operator authentication fixes Edo while retaining both castle progress and
   assert.equal(g.state.castles.edo.troops,37);
 });
 
-test('legacy operator loads migrate to Edo and retain valid in-progress castle work',()=>{
+test('legacy operator loads complete Edo and clear its obsolete castle work',()=>{
   for(const oldLevel of [19,32,64]){
     const g=create({isAdmin:true}),home=oldLevel===64?'nijo':'kiyosu';
     g.state.home=home;
@@ -156,19 +156,16 @@ test('legacy operator loads migrate to Edo and retain valid in-progress castle w
     g.state.resources.gold=999999;g.state.resources.wood=999999;g.state.resources.stone=999999;
     assert(g.upgradeCastle('edo').ok);
     assert(g.upgrade('farm').ok);
-    const raw=JSON.parse(g.exportSave()),original=structuredClone(raw),oldJob=raw.state.jobs.find(j=>j.kind==='castle');
+    const raw=JSON.parse(g.exportSave()),original=structuredClone(raw);
     const loaded=E.fromSave(raw,roster,{isAdmin:true});
     assert.deepEqual(raw,original,'Load must not edit caller input');
     assert.equal(loaded.state.home,'edo');
-    // Legacy Nijo Lv.64 normalizes to the documented metropolitan cap of 48
-    // before its progress moves to Edo; the remaining Edo job then targets 49.
     const expectedLevel=oldLevel===64?48:oldLevel;
-    assert.deepEqual(loaded.state.castles.edo,{owner:g.state.clan,level:expectedLevel,wall:256,troops:8765});
+    assert.deepEqual(loaded.state.castles.edo,{owner:g.state.clan,level:256,wall:256,troops:8765});
     assert.deepEqual(loaded.state.castles[home],{...original.state.castles[home],level:expectedLevel});
     assert.deepEqual(loaded.state.resources,g.state.resources);
     assert.equal(loaded.state.jobs.some(j=>j.kind==='building'),false);
-    const job=loaded.state.jobs.find(j=>j.kind==='castle'&&j.id==='edo');
-    assert.deepEqual(job,{...oldJob,targetLevel:expectedLevel+1});
+    assert.equal(loaded.state.jobs.some(j=>j.kind==='castle'&&j.id==='edo'),false);
     assert.deepEqual(E.fromSave(loaded.exportSave(),roster,{isAdmin:true}).state,loaded.state,'Migrated jobs must remain saveable');
   }
 });
@@ -349,15 +346,17 @@ test('all 64 Edo facilities start complete and supply level 256 production and e
   }
   assert.deepEqual(g.state,before);
   assert.equal(g.state.castles.edo.wall,256);
-  assert.equal(g.castleLevelLimit('edo'),64);
+  assert.equal(g.castleLevelLimit('edo'),256);
+  assert.equal(g.state.castles.edo.level,256);
+  assert.equal(g.upgradeCastle('edo').ok,false);
   assert.equal(g.commandMax(),35);
   assert.equal(g.constructionSlots(),34);
   const income=g.income(),extra=category=>catalog.filter(b=>!b.core&&b.category===category).reduce((sum,b)=>sum+256*b.effect,0);
   assert.equal(income.facilityLevels.townLevels,64*256);
-  assert.equal(income.gross.gold,180+256*(50+180)+extra('gold')+100);
-  assert.equal(income.rankRiceBonus.baseRice,256*450+extra('rice')+170);
-  assert.equal(income.gross.wood,256*170+extra('wood')+40);
-  assert.equal(income.gross.stone,256*130+extra('stone')+30);
+  assert.equal(income.gross.gold,180+256*(50+180)+extra('gold')+100+255*15);
+  assert.equal(income.rankRiceBonus.baseRice,256*450+extra('rice')+170+255*20);
+  assert.equal(income.gross.wood,256*170+extra('wood')+40+255*5);
+  assert.equal(income.gross.stone,256*130+extra('stone')+30+255*5);
   const militaryCapacity=catalog.filter(b=>!b.core&&b.category==='military').reduce((sum,b)=>sum+256*b.capacity,0);
   assert.equal(g.troopCapacity(),1500+256*2500+militaryCapacity);
   assert.deepEqual(g.facilityUpkeep('wall'),{gold:512,rice:256,wood:256,stone:256});

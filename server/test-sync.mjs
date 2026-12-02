@@ -138,7 +138,7 @@ try {
   const opSave=(await api('/sync',write(operator.token,'operatorA',0,fresh()))).data;
   assert.equal(opSave.user.isAdmin,true);assert.equal(opSave.save.state.home,'edo');
   assert.equal(opSave.user.clan,'德川家');assert.equal(opSave.save.state.clan,'德川家');
-  assert.equal(opSave.save.state.castles.edo.owner,'德川家');assert.equal(opSave.save.state.castles[base.state.home].owner,'德川家');
+  assert.equal(opSave.save.state.castles.edo.level,256);assert.equal(opSave.save.state.castles.edo.owner,'德川家');assert.equal(opSave.save.state.castles[base.state.home].owner,'德川家');
   assert.deepEqual(opSave.save.state.resources,base.state.resources);assert.equal(Object.keys(opSave.save.state.buildings).length,64);assert(Object.values(opSave.save.state.buildings).every(level=>level===256));
   assert.equal(opSave.save.state.officers.filter(id=>id===ieyasu).length,1);
   assert.equal(opSave.save.state.officerVariants.filter(id=>id===ieyasu+':U').length,1);
@@ -152,6 +152,8 @@ try {
   assert.equal(selectedEdo.save.state.castles.edo.wall,256);assert(!selectedEdo.save.state.jobs.some(job=>job.kind==='building'));
   const oldStored=structuredClone(opEdo);
   oldStored.state.buildings.keep=320;oldStored.state.command=43;
+  oldStored.state.castles.edo.level=62;
+  oldStored.state.jobs.push({kind:'castle',id:'edo',targetLevel:63,remaining:1,total:3,remainingSeconds:47,totalSeconds:180});
   const ordinaryIds=Object.keys(oldStored.state.castles).filter(id=>!['edo','kyoto_gosho','kagoshima','sento_gosho','muromachi_dono'].includes(id));
   for(const id of ordinaryIds.slice(0,37))oldStored.state.castles[id].owner=oldStored.state.clan;
   for(const id of ordinaryIds.slice(0,36))oldStored.state.jobs.push({kind:'castle',id,targetLevel:oldStored.state.castles[id].level+1,remaining:1,total:1,remainingSeconds:60,totalSeconds:60});
@@ -159,13 +161,15 @@ try {
   const refreshed=(await api('/sync?deviceId=operatorA',{token:operator.token})).data;
   assert.equal(refreshed.revision,3);assert.equal(refreshed.save.state.command,35);
   assert(Object.values(refreshed.save.state.buildings).every(level=>level===256));
-  assert.equal(refreshed.save.state.castles.edo.wall,256);assert(!refreshed.save.state.jobs.some(job=>job.kind==='building'));
+  assert.equal(refreshed.save.state.castles.edo.level,256);assert.equal(refreshed.save.state.castles.edo.wall,256);assert(!refreshed.save.state.jobs.some(job=>job.kind==='building'));
   assert.equal(refreshed.save.state.jobs.filter(job=>job.kind==='castle').length,36);
   const extra=structuredClone(refreshed.save);
   extra.state.jobs.push({...extra.state.jobs.at(-1),id:ordinaryIds[36],targetLevel:extra.state.castles[ordinaryIds[36]].level+1});
   assert.equal((await api('/sync',write(operator.token,'operatorA',3,extra,400))).data.error.code,'INVALID_SAVE');
   const above=structuredClone(refreshed.save);above.state.buildings.market=257;
   assert.equal((await api('/sync',write(operator.token,'operatorA',3,above,400))).data.error.code,'INVALID_SAVE');
+  const excessiveCastle=structuredClone(refreshed.save);excessiveCastle.state.castles.edo.level=257;
+  assert.equal((await api('/sync',write(operator.token,'operatorA',3,excessiveCastle,400))).data.error.code,'INVALID_SAVE');
   const queued=structuredClone(refreshed.save);queued.state.jobs.push({...opEdo.state.jobs.at(-1),targetLevel:257});
   assert.equal((await api('/sync',write(operator.token,'operatorA',3,queued,400))).data.error.code,'INVALID_SAVE');
 

@@ -167,9 +167,15 @@ try {
   database.prepare("UPDATE staff_base SET state_json=? WHERE id='kyoto_gosho'").run(JSON.stringify(sharedBase));
   await developBase(admin,32,64);
   const operatorPublic=await publicBase(admin),operatorSelf=(await me(admin)).self;
-  for(const projection of [operatorPublic,operatorSelf]){assert.equal(projection.homeCastleId,'edo');assert.equal(projection.keepLevel,256);assert.equal(projection.level,64);}
+  for(const projection of [operatorPublic,operatorSelf]){
+    assert.equal(projection.homeCastleId,'edo');assert.equal(projection.keepLevel,256);assert.equal(projection.level,256);
+    const fortification=projection.durability.fortificationFactor;
+    const wall=1+256*.11*fortification,castle=1+(256-1)*.04*fortification;
+    const discipline=1+dbSave(admin).state.tech.discipline*.06;
+    assert.equal(projection.defensePower,Math.round((projection.defenseTroops+200)*wall*discipline*castle*projection.armySummary.rankPower));
+  }
   database.prepare("UPDATE settings SET value=? WHERE key='adminUserId'").run(staffKeeper.user.id);
-  const promoted=await publicBase(staffKeeper);assert.equal(Object.hasOwn(promoted,'isAdmin'),false);assert.equal(Object.hasOwn(promoted,'isStaff'),false);assert.equal(promoted.keepLevel,256,'the Edo keep follows the current operator role even before the next save');
+  const promoted=await publicBase(staffKeeper);assert.equal(Object.hasOwn(promoted,'isAdmin'),false);assert.equal(Object.hasOwn(promoted,'isStaff'),false);assert.equal(promoted.level,256);assert.equal(promoted.keepLevel,256,'the Edo keep follows the current operator role even before the next save');
   database.prepare("UPDATE settings SET value=? WHERE key='adminUserId'").run(admin.user.id);
   await api('/admin/staff',post(admin.token,{targetPlayerId:staffKeeper.user.id,action:'dismiss',requestId:crypto.randomUUID()}));
   assert.equal((await publicBase(staffKeeper)).keepLevel,23,'dismissal immediately returns the public keep to individual development');

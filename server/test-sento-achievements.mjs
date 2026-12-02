@@ -39,7 +39,8 @@ try{
   next.state.sentoDevelopment.jobs.push({kind:'building',id:'farm',targetLevel:2});assert.deepEqual(sentoSaveAchievements(original,next),[]);
   original.state.sentoDevelopment.buildings.farm=20;next.state.sentoDevelopment.buildings.farm=21;
   original.state.sentoDevelopment.buildings.market=63;next.state.sentoDevelopment.buildings.market=64;
-  next.state.castles.sento_gosho.level=2;
+  // Historical earned fortification levels remain valid in saved achievement deltas.
+  original.state.castles.sento_gosho.level=1;next.state.castles.sento_gosho.level=2;
   const events=sentoSaveAchievements(original,next);assert.equal(events.length,3);assert.deepEqual(events.map(event=>event.value),[21,64,2]);assert(events.every(event=>event.title.includes('仙洞御所')));assert.equal(new Set(events.map(event=>event.key)).size,3);
   const restart=clone(next);restart.state.walking.campaignId=crypto.randomUUID();assert.deepEqual(sentoSaveAchievements(original,restart),[]);
   assert.deepEqual(sentoSaveAchievements(next,clone(next)),[]);
@@ -66,13 +67,13 @@ try{
   assert.equal(visible.length,cases.length);assert(visible.every(event=>event.playerId===holder.user.id&&event.title.includes('仙洞御所')));assert(visible.some(event=>event.title.includes('停止')));assert(visible.some(event=>event.title.includes('2回')));assert(visible.some(event=>event.kind==='insei-decree'&&event.detail===INSEI_DECREES[0].text));
   const before=records(h);await feed(h);await feed(h);await h.api('/insei',{token:holder.token});await h.api('/insei/rules',{token:holder.token});assert.deepEqual(records(h),before);
  });
- await scope('facility and castle completions enter the feed at accepted sync, while queues and retries remain quiet',async h=>{
-  const {holder,snapshot}=await setup(h,{paused:false}),game=load(snapshot);assert(game.upgrade('farm').ok);assert(game.upgradeCastle('sento_gosho').ok);
+ await scope('facility completions enter the feed without reporting a fixed castle as new construction',async h=>{
+  const {holder,snapshot}=await setup(h,{paused:false}),game=load(snapshot);assert(game.upgrade('farm').ok);assert.equal(game.upgradeCastle('sento_gosho').ok,false);
   const seconds=Math.max(...game.state.sentoDevelopment.jobs.map(job=>job.remainingSeconds),...game.state.jobs.map(job=>job.remainingSeconds));
   const queued=(await write(h,holder,snapshot,JSON.parse(game.exportSave()))).data;assert.equal(sentoRecords(h).length,0);
   h.now+=seconds*1000+1000;const current=await lease(h,holder),advanced=load(current);assert(advanced.applyWorldClock(current.clock).ok);
-  const finished=(await write(h,holder,current,JSON.parse(advanced.exportSave()))).data;assert.equal(finished.save.state.sentoDevelopment.buildings.farm,2);assert.equal(finished.save.state.castles.sento_gosho.level,2);
-  const events=sentoRecords(h);assert.equal(events.filter(event=>event.kind==='sento-building').length,1);assert.equal(events.filter(event=>event.kind==='sento-castle').length,1);
+  const finished=(await write(h,holder,current,JSON.parse(advanced.exportSave()))).data;assert.equal(finished.save.state.sentoDevelopment.buildings.farm,2);assert.equal(finished.save.state.castles.sento_gosho.level,200);
+  const events=sentoRecords(h);assert.equal(events.filter(event=>event.kind==='sento-building').length,1);assert.equal(events.filter(event=>event.kind==='sento-castle').length,0);
   await write(h,holder,finished,finished.save);await lease(h,holder);await feed(h);assert.deepEqual(sentoRecords(h),events);
   assert.notEqual(queued.revision,finished.revision);
  });

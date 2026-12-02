@@ -100,3 +100,16 @@
 
 /* The same rule summary is available beside every resource ledger. */
 .economy-world-rules{display:block;overflow-wrap:anywhere}.economy-world-rules p{margin:.4rem 0;font-size:.8rem;line-height:1.6}.economy-world-rules .text-link{min-height:44px;text-align:left}
+
+#edo-shitenno-room {display:grid;gap:1rem}
+#edo-shitenno-room fieldset {min-width:0;margin:0;padding:.85rem;border:1px solid #7e7456;border-radius:.5rem}
+#edo-shitenno-room legend {padding-inline:.35rem;font-weight:700}
+#edo-shitenno-room label {display:block;margin:.35rem 0;color:inherit}
+#edo-shitenno-room :is(.input,.select) {width:100%;min-width:0;max-width:100%}
+#shitenno-roster {list-style:none;margin:.5rem 0 0;padding:0}
+#shitenno-roster li {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.6rem;min-height:2.75rem;padding:.25rem .2rem;border-bottom:1px solid #82775766}
+#shitenno-roster li strong,#shitenno-summary {overflow-wrap:anywhere}
+.shitenno-search,.shitenno-actions {display:flex;gap:.5rem;align-items:center}
+.shitenno-actions {flex-wrap:wrap;margin-top:.6rem}
+.shitenno-amounts {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr));gap:.5rem;margin:.4rem 0 .65rem}
+#edo-shitenno-room [hidden],#shitenno-status:empty {display:none}
