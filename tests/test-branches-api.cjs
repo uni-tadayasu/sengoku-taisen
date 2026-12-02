@@ -83,4 +83,13 @@ test('map-wide recall uses the same authenticated writer contract and rejects al
  for(const[path,method]of [[route,'GET'],[route+'?playerId=other','POST'],[route+'/edo','POST']])await assert.rejects(h.api.branchRequest(path,{method,data:payload}),error=>error.status===400);
  h.status.writable=false;await assert.rejects(h.api.branchRequest(route,{method:'POST',data:payload}),error=>error.code==='BRANCH_SYNC_REQUIRED');assert.equal(h.calls.length,1);
 });
+
+test('dismissal transport authenticates fresh requests and permits exact receipt recovery without writer authority',async()=>{
+ const h=harness(),payload={requestId:'dismiss-order',deviceId:body.deviceId,expectedRevision:7,campaignId:body.campaignId,sequence:3,troops:1000,confirmationKey:'reviewed-refund'},route='/branches/dismiss-troops';
+ await h.api.branchRequest(route,{method:'POST',data:payload,auth:false});assert.equal(h.calls.length,1);assert.deepEqual(h.calls[0].body,payload);assert.equal(h.calls[0].headers.Authorization,'Bearer '+TOKEN);
+ h.status.writable=false;await assert.rejects(h.api.branchRequest(route,{method:'POST',data:payload}),e=>e.code==='BRANCH_SYNC_REQUIRED');assert.equal(h.calls.length,1);
+ await h.api.branchRequest(route,{method:'POST',data:payload,recovery:true});assert.equal(h.calls.length,2);assert.deepEqual(h.calls[1].body,payload);
+ await assert.rejects(h.api.branchRequest('/branches/transfer-troops',{method:'POST',data:payload,recovery:true}),e=>e.code==='BRANCH_SYNC_REQUIRED');assert.equal(h.calls.length,2);
+ for(const[path,method]of [[route,'GET'],[route+'?playerId=other','POST'],[route+'/all','POST']])await assert.rejects(h.api.branchRequest(path,{method,data:payload}),e=>e.status===400);
+});
 (async()=>{for(const[name,run]of tests){await run();console.log('PASS '+name);}console.log(tests.length+' real branch transport checks passed. No live requests.');})().catch(error=>{console.error(error);process.exitCode=1;});

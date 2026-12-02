@@ -73,7 +73,7 @@ function setup(options={}) {
   };
   Object.assign(context,{syncDomesticResidence:()=>context.game.domesticBaseId?.()||context.game.state.home});
   vm.createContext(context);
-  vm.runInContext(['confirmedWorldClock','clockIsApplied','canMutate','syncMessage','requireWritable','changedLocalCampaign','save','backupCurrentSave','trustedBranchAuthority','applyBranchAuthority','trustedMaintenanceAuthority','applyMaintenanceAuthority','trustedCourtProtection','trustedSentoAccess','applyCourtProtection','trustedCourtEstateProjection','courtEstateHolding','applyCloudSave','applyDurableGift','restoreAdminAssets','processWorldClock','requestField','requestBranches'].map(fn).join('\n'),context);
+  vm.runInContext(['confirmedWorldClock','clockIsApplied','canMutate','syncMessage','requireWritable','changedLocalCampaign','save','backupCurrentSave','trustedBranchAuthority','applyBranchAuthority','trustedMaintenanceAuthority','applyMaintenanceAuthority','trustedCourtProtection','trustedSentoAccess','applyCourtProtection','trustedCourtEstateProjection','courtEstateHolding','applyCloudSave','applyDurableGift','restoreAdminAssets','processWorldClock','pendingTroopDismissal','requestField','requestBranches'].map(fn).join('\n'),context);
   return {c:context,control,stored,trace,posts,gets,events,clockAccepts};
 }
 
@@ -340,6 +340,26 @@ test('linked placement with an unconfirmed save revision retains the receipt and
  h.c.governorAssignmentResult=value=>results.push(value);h.c.playNote=()=>{};h.c.toast=(message,error)=>toasts.push({message,error});vm.runInContext(fn('autoAssignGovernors'),h.c);
  h.control.onPost=async()=>({ok:true,revision:10,result});await h.c.autoAssignGovernors();
  assert.equal(h.posts.length,1);assert.equal(h.posts[0].route,'/branches/auto-assign-officers');assert.equal(branchPending(h).committedRevision,10);assert.equal(results.length,0);assert(toasts.some(row=>row.error));assert.equal(h.c.branchBookingPending,false);assert.deepEqual(clone(h.c.game.state),before);
+});
+
+test('local dismissal saves exact refunds once and rolls back troops, resources and command on failed storage',async()=>{
+ const h=setup();h.c.syncAccess.linked=false;h.c.game.state.troops=4000;h.c.game.state.command=3;h.c.game.state.resources.gold=1000;h.c.game.state.resources.rice=1000;
+ const before=clone(h.c.game.state),q=h.c.game.troopDismissalQuote(1000);assert(q.ok,q.message);
+ const result=await h.c.requestBranches('/branches/dismiss-troops',{method:'POST',data:{troops:q.troops,confirmationKey:q.confirmationKey}});
+ assert(result.ok,result.message);assert.equal(h.c.game.state.troops,3000);assert.equal(h.c.game.state.resources.gold,before.resources.gold+q.refund.gold);assert.equal(h.c.game.state.resources.rice,before.resources.rice+q.refund.rice);assert.equal(h.c.game.state.command,before.command-1);assert.equal(h.posts.length,0);
+ const failed=setup();failed.c.syncAccess.linked=false;failed.c.game.state.troops=4000;failed.c.game.state.command=3;failed.c.game.state.resources.gold=1000;failed.c.game.state.resources.rice=1000;const old=failed.c.game,oldSave=old.exportSave(),quote=old.troopDismissalQuote(1000);failed.control.storageError=true;
+ await assert.rejects(failed.c.requestBranches('/branches/dismiss-troops',{method:'POST',data:{troops:1000,confirmationKey:quote.confirmationKey}}),/解雇を取り消し/);assert.equal(failed.c.game,old);assert.deepEqual(JSON.parse(failed.c.game.exportSave()).state,JSON.parse(oldSave).state);
+});
+test('lost dismissal receipts recover before saving stale progress, even after losing the writer lease',async()=>{
+ const h=setup();h.c.game.state.troops=4000;h.c.game.state.command=3;h.c.game.state.resources.gold=1000;h.c.game.state.resources.rice=1000;const q=h.c.game.troopDismissalQuote(1000),payload={troops:1000,confirmationKey:q.confirmationKey};
+ h.control.onPost=async()=>{throw Error('dismissal reply lost');};await assert.rejects(h.c.requestBranches('/branches/dismiss-troops',{method:'POST',data:payload}),/reply lost/);
+ const first=clone(h.posts[0].options.data),flushes=h.control.flushes,gets=h.gets.length;assert(h.c.pendingTroopDismissal());h.control.status.writable=false;h.c.syncAccess.writable=false;
+ h.control.onPost=async()=>({ok:true,idempotent:true,revision:h.control.status.revision,result:{ok:true,troops:1000,refund:q.refund}});
+ const r=await h.c.requestBranches('/branches/dismiss-troops',{method:'POST',data:payload});assert(r.ok);assert.equal(h.control.flushes,flushes,'receipt recovery must not upload the old troop balance');assert.equal(h.gets.length,gets,'recover the reviewed sequence without a fresh metadata GET');assert.equal(h.posts[1].options.recovery,true);assert.equal(h.posts[1].options.data.requestId,first.requestId);assert.equal(h.posts[1].options.data.confirmationKey,first.confirmationKey);assert.equal(h.c.pendingTroopDismissal(),null);
+});
+test('a changed dismissal amount cannot replace an unresolved receipt',async()=>{
+ const h=setup();h.c.game.state.troops=4000;h.c.game.state.command=3;h.c.game.state.resources.gold=1000;h.c.game.state.resources.rice=1000;const q=h.c.game.troopDismissalQuote(1000);h.control.onPost=async()=>{throw Error('lost');};await assert.rejects(h.c.requestBranches('/branches/dismiss-troops',{method:'POST',data:{troops:1000,confirmationKey:q.confirmationKey}}));
+ const other=h.c.game.troopDismissalQuote(2000);await assert.rejects(h.c.requestBranches('/branches/dismiss-troops',{method:'POST',data:{troops:2000,confirmationKey:other.confirmationKey}}),/前回の解雇結果/);assert.equal(h.posts.length,1);assert.equal(h.c.pendingTroopDismissal().payload.troops,1000);
 });
 (async()=>{for(const[name,run]of tests){await run();console.log('PASS '+name);}console.log(tests.length+' branch transaction bridge checks passed. No live writes.');})().catch(error=>{console.error(error);process.exitCode=1;});
 

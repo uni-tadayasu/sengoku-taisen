@@ -10,7 +10,7 @@ import {branchDurability,durabilityRecord} from './durability.js';
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const GATE='EXISTS(SELECT 1 FROM branch_requests WHERE actor_id=? AND request_id=? AND commit_token=?)';
 const DEPLOYMENT_GATE='EXISTS(SELECT 1 FROM branch_deployment_requests WHERE actor_id=? AND request_id=? AND commit_token=?)';
-const DEPLOYMENTS=['transfer-troops','recall-all-troops','recall-all-map-troops','assign-commander','remove-commander','auto-assign-commanders','auto-assign-officers'];
+const DEPLOYMENTS=['transfer-troops','dismiss-troops','recall-all-troops','recall-all-map-troops','assign-commander','remove-commander','auto-assign-commanders','auto-assign-officers'];
 const PARENTS=['edo','nijo','osaka','nagoya'];
 const DIRECTIONS=['north','east','south','west'];
 const EMPTY='{"branches":[],"jobs":[]}';
@@ -109,7 +109,7 @@ async function response(ctx,record,deviceId,idempotent){
  return{...await status(ctx,snapshot),result:JSON.parse(record.result_json),idempotent};
 }
 function input(raw,action,h){
- const common=['requestId','deviceId','expectedRevision','campaignId','sequence'],facility=action==='build-facility'||action==='upgrade-facility',commander=action==='assign-commander'||action==='remove-commander',extra=action==='transfer-troops'?['from','to','troops','expectedHeroTroops']:['recall-all-troops','recall-all-map-troops'].includes(action)?['homeCastleId','confirmationKey']:commander?['branchId','officerId']:action==='build'?['parentCastleId','direction']:facility?['branchId','facilityId']:action==='auto-assign-officers'?['branchId','domesticBaseId']:['branchId'];
+ const common=['requestId','deviceId','expectedRevision','campaignId','sequence'],facility=action==='build-facility'||action==='upgrade-facility',commander=action==='assign-commander'||action==='remove-commander',extra=action==='transfer-troops'?['from','to','troops','expectedHeroTroops']:action==='dismiss-troops'?['troops','confirmationKey']:['recall-all-troops','recall-all-map-troops'].includes(action)?['homeCastleId','confirmationKey']:commander?['branchId','officerId']:action==='build'?['parentCastleId','direction']:facility?['branchId','facilityId']:action==='auto-assign-officers'?['branchId','domesticBaseId']:['branchId'];
  if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(key=>!common.includes(key)&&!extra.includes(key)))h.fail(400,'INVALID_INPUT','支拠点操作の送信項目を確認してください。');
  const body={};for(const key of ['requestId','deviceId','campaignId']){body[key]=h.idField(raw[key],key);if(body[key].length>90)h.fail(400,'INVALID_INPUT','操作番号が長すぎます。');}
  for(const key of ['sequence','expectedRevision']){if(!Number.isSafeInteger(raw[key])||raw[key]<0||raw[key]>1000000000)h.fail(400,'INVALID_INPUT','更新番号が正しくありません。');body[key]=raw[key];}
@@ -120,6 +120,10 @@ function input(raw,action,h){
    if(![body.from,body.to].includes('hero')||!Number.isSafeInteger(raw.expectedHeroTroops)||raw.expectedHeroTroops<0||raw.expectedHeroTroops>GameEngine.ASSET_CAP)h.fail(400,'INVALID_HERO_FORMATION','確認した育成キャラクターの編成兵数を指定してください。');
    body.expectedHeroTroops=raw.expectedHeroTroops;
   }
+ }else if(action==='dismiss-troops'){
+  if(!Number.isSafeInteger(raw.troops)||raw.troops<1||raw.troops>GameEngine.ASSET_CAP)h.fail(400,'INVALID_TROOP_AMOUNT','解雇する兵数を1人以上の整数で指定してください。');
+  if(typeof raw.confirmationKey!=='string'||!raw.confirmationKey.length||raw.confirmationKey.length>2000)h.fail(400,'INVALID_TROOP_DISMISSAL_CONFIRMATION','確認した解雇人数と返還資源を送信してください。');
+  body.troops=raw.troops;body.confirmationKey=raw.confirmationKey;
  }else if(['recall-all-troops','recall-all-map-troops'].includes(action)){
   if(typeof raw.homeCastleId!=='string'||!/^[a-z][a-z0-9_]{0,80}$/.test(raw.homeCastleId))h.fail(400,'INVALID_TROOP_HOME','兵を撤収する本拠を確認してください。');
   if(typeof raw.confirmationKey!=='string'||!raw.confirmationKey.length||raw.confirmationKey.length>16000)h.fail(400,'INVALID_TROOP_RECALL_CONFIRMATION','確認した兵の配置を送信してください。');
@@ -154,7 +158,7 @@ async function mutation(ctx,action){
  const advanced=game.applyWorldClock(clock,{maxSeconds:60,...(mapContext?{deferCycleSettlement:true}:{})});
  if(!advanced.ok||advanced.pending||advanced.courtEstatePending||advanced.settlementRequired)h.fail(409,'CLOCK_STALE','京都御所の領有期間と共通時刻を同期してから操作してください。');
  if(body.expectedHeroTroops!==undefined&&(game.state.hero?.troops||0)!==body.expectedHeroTroops)h.fail(409,'HERO_FORMATION_CHANGED','育成キャラクターの兵数が変わりました。最新の編成を確認してから、もう一度操作してください。');
- const result=action==='recall-all-map-troops'?await recallAllMapTroops(ctx,game,mapContext,body):action==='transfer-troops'?game.transferTroops(body.from,body.to,body.troops):action==='recall-all-troops'?game.recallAllTroops({homeCastleId:body.homeCastleId,confirmationKey:body.confirmationKey}):action==='auto-assign-officers'?game.autoAssignGovernors():action==='auto-assign-commanders'?game.autoAssignBranchCommanders(body.branchId):action==='assign-commander'?game.assignBranchCommander(body.branchId,body.officerId):action==='remove-commander'?game.removeBranchCommander(body.branchId,body.officerId):action==='build'?game.buildBranch(body.parentCastleId,body.direction):action==='upgrade'?game.upgradeBranch(body.branchId):action==='repair'?game.repairBranch(body.branchId):action==='build-facility'?game.buildBranchFacility(body.branchId,body.facilityId):game.upgradeBranchFacility(body.branchId,body.facilityId);
+ const result=action==='recall-all-map-troops'?await recallAllMapTroops(ctx,game,mapContext,body):action==='dismiss-troops'?game.dismissTroops(body.troops,{confirmationKey:body.confirmationKey}):action==='transfer-troops'?game.transferTroops(body.from,body.to,body.troops):action==='recall-all-troops'?game.recallAllTroops({homeCastleId:body.homeCastleId,confirmationKey:body.confirmationKey}):action==='auto-assign-officers'?game.autoAssignGovernors():action==='auto-assign-commanders'?game.autoAssignBranchCommanders(body.branchId):action==='assign-commander'?game.assignBranchCommander(body.branchId,body.officerId):action==='remove-commander'?game.removeBranchCommander(body.branchId,body.officerId):action==='build'?game.buildBranch(body.parentCastleId,body.direction):action==='upgrade'?game.upgradeBranch(body.branchId):action==='repair'?game.repairBranch(body.branchId):action==='build-facility'?game.buildBranchFacility(body.branchId,body.facilityId):game.upgradeBranchFacility(body.branchId,body.facilityId);
  if(!result.ok)h.fail(409,result.code||'BRANCH_UNAVAILABLE',result.message);
  // Only the new tail may acquire a deadline. Earlier reservations remain
  // tied to their original authoritative completion, including across retries.
@@ -168,9 +172,9 @@ async function mutation(ctx,action){
  await h.budget(db,'branches:'+user.id,60,60000,ctx.now);
  const now=Date.now(),next=h.normalizeGameSave(JSON.parse(game.exportSave()),user,now,{clock}),nonce=crypto.randomUUID(),role=withCourtEstateGuard(guardLordSupport(h.roleCommitGuard(user),user),courtEstate),gateArgs=[user.id,body.requestId,nonce];
  // The immutable receipt table records build/upgrade/repair categories. The
- // exact facility/automatic assignment/recall operation and target are bound by the request hash and
+ // exact facility/automatic assignment/recall/dismissal operation and target are bound by the request hash and
  // retained in result_json; reusing an ID across either scope still conflicts.
- const ledgerAction=action==='build-facility'?'build':action==='upgrade-facility'?'upgrade':action==='auto-assign-commanders'||action==='auto-assign-officers'?'assign-commander':['recall-all-troops','recall-all-map-troops'].includes(action)?'transfer-troops':action;
+ const ledgerAction=action==='build-facility'?'build':action==='upgrade-facility'?'upgrade':action==='auto-assign-commanders'||action==='auto-assign-officers'?'assign-commander':['dismiss-troops','recall-all-troops','recall-all-map-troops'].includes(action)?'transfer-troops':action;
  const cpuLosses=await prepareResidencyCpuLosses(db,{userId:user.id,events:game.takeHomeDefenseLosses(),now,state:next.state});
  const sharedGuard=shared?{sql:"EXISTS(SELECT 1 FROM staff_base WHERE id='kyoto_gosho' AND revision=?)",args:[shared.revision]}:{sql:'1=1',args:[]};
  const statements=[stmt(db,`INSERT INTO ${deployment?'branch_deployment_requests':'branch_requests'}(actor_id,request_id,campaign_id,sequence,action,request_hash,commit_token,result_json,created_at)
@@ -181,7 +185,7 @@ async function mutation(ctx,action){
   ...branchProgressStatements(db,user.id,next,now,gate,gateArgs,{resolvedElapsedMs:clock.elapsedMs}),
   ...(h.covertIncidentStatements?h.covertIncidentStatements(db,user.id,next,now,gate,gateArgs):[])
  ];
- if(['transfer-troops','recall-all-troops','recall-all-map-troops'].includes(action))statements.push(stmt(db,`INSERT INTO troop_transfer_states(actor_id,campaign_id,sequence,updated_at)
+ if(['transfer-troops','dismiss-troops','recall-all-troops','recall-all-map-troops'].includes(action))statements.push(stmt(db,`INSERT INTO troop_transfer_states(actor_id,campaign_id,sequence,updated_at)
   SELECT ?,?,?,? WHERE ${gate} ON CONFLICT(actor_id,campaign_id) DO UPDATE SET sequence=excluded.sequence,updated_at=excluded.updated_at`,user.id,body.campaignId,next.state.troopTransferSequence,now,...gateArgs));
  statements.push(...cpuLosses.statements(gate,gateArgs));
  // Time advancement can reduce the personal garrison for upkeep even when

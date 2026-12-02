@@ -28,7 +28,7 @@ function fixture(storage=memory()){
   facilityGovernorLabel:id=>game.state.governors[id]?'<small>奉行任命済み</small>':'<small>奉行未任命</small>',
   currentJob:(kind,id)=>game.constructionJobs().find(job=>job.kind===kind&&job.id===id),
   jobKey:job=>`${job.kind}:${job.id}:${job.targetLevel}`,jobClockText:()=> '30秒',sharedJobAttribution:()=>'',
-  refreshLiveControls(){},refreshJobTimers(){},updateBranchTroopDraft:()=>false,
+  refreshLiveControls(){},refreshJobTimers(){},updateBranchTroopDraft:()=>false,updateEdoSalvoInput:()=>false,
   mutationActions:new Set(),requireWritable:()=>true,preserveInteraction:(_host,draw)=>draw(),
   render:()=>c.patchHTML(host,facilityMarkup()),go(){},activeModal:''
  };
