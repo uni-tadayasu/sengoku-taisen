@@ -111,3 +111,40 @@ for(const id of ['himeji','kyoto_gosho','kagoshima','muromachi_dono']){
 }
 console.log('PASS 16:9 town geometry preserves all eight facility hit areas and keeps labels clear or uses the existing adjacent list');
 
+
+for(const [roles,eligible] of [[{isAdmin:true},true],[{},false],[{isStaff:true},false],[{isDeputy:true},false],[{isSecondaryOperator:true},false],[{isSento:true},false]]){
+  context.game=new SengokuEngine({seed:77,...roles});
+  host.innerHTML=context.renderTown();
+  const entry=$('[data-action="edo-contribution"]');
+  assert.equal(Boolean(entry),eligible);
+  if(entry)assert.doesNotMatch(entry.textContent,/運営|管理者/);
+}
+console.log('PASS the Edo contribution opens only in its own castle town and uses a neutral label');
+
+async function contributionForm(){
+  const start=source.indexOf('  function edoContributionKey('),end=source.indexOf('  function townPanelAttributes(',start);
+  assert(start>=0&&end>start);vm.runInContext(source.slice(start,end),context);
+  context.game=new SengokuEngine({isAdmin:true});
+  const game=context.game;
+  Object.assign(context,{resNames:{gold:'金銭',rice:'兵糧',wood:'木材',stone:'石材'},saveEnabled:true,canMutate:()=>true,edoContributionBusy:false,
+    renderHeader(){},save:()=>true,modal(_title,_subtitle,body,_footer,kind,scope){host.innerHTML=body;context.activeModal=kind;context.activeModalContext=scope;},
+    closeModal(){host.innerHTML='';context.activeModal='';context.activeModalContext=null;}});
+  context.openEdoContribution();
+  const resource=$('#edo-contribution-resource'),amount=$('#edo-contribution-amount'),button=$('#edo-contribution-submit');
+  assert.deepEqual(resource.querySelectorAll('option').map(option=>option.getAttribute('value')).sort(),['gold','magatama','rice','stone','wood']);
+  assert.doesNotMatch(host.textContent,/運営|管理者/);
+  Object.defineProperty(amount,'valueAsNumber',{get(){return this.value===''?NaN:Number(this.value);}});
+  game.state.magatama=data.assetCap-4;resource.value='magatama';
+  for(const value of ['','0','-1','2.5','5']){
+    amount.value=value;context.refreshEdoContribution();assert(button.disabled,'Invalid amount '+value);
+  }
+  amount.value='4';context.refreshEdoContribution();assert(!button.disabled);
+  await context.submitEdoContribution();
+  assert.equal(game.state.magatama,data.assetCap);assert(button.disabled);assert.match($('#edo-contribution-result').textContent,/勾玉/);
+  resource.value='wood';amount.value='7';context.refreshEdoContribution();assert(!button.disabled);
+  const before=JSON.stringify(game.state);context.save=()=>false;await context.submitEdoContribution();
+  assert.equal(JSON.stringify(game.state),before);assert.match($('#edo-contribution-result').textContent,/保存/);
+  context.game=new SengokuEngine({isDeputy:true});context.refreshEdoContribution();assert.equal($('#edo-contribution-form'),null);
+  console.log('PASS contribution form choices, exact quantities, full balance, failed-save rollback and loss of eligibility');
+}
+contributionForm().catch(error=>{console.error(error);process.exitCode=1;});

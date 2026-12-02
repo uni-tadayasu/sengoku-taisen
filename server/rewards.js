@@ -58,10 +58,14 @@ function acquire(game,candidates,cost){
   return {ok:true,message,cost,refund:credited,newCount,newOfficerCount,upgradedCount,results,balance:s.magatama};
 }
 function bodyFor(raw,kind,h){
-  const allowed=['deviceId','expectedRevision','requestId',...(kind==='draw'?['count']:kind==='reroll'?['drawId']:kind==='choose'?['drawId','choice']:[])];
+  const allowed=['deviceId','expectedRevision','requestId',...(kind==='edo_contribution'?['resource','amount','campaignId']:kind==='draw'?['count']:kind==='reroll'?['drawId']:kind==='choose'?['drawId','choice']:[])];
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(key=>!allowed.includes(key)))h.fail(400,'INVALID_INPUT','招集・報酬の送信項目を確認してください。');
   const body={deviceId:h.idField(raw.deviceId,'端末識別子'),requestId:h.idField(raw.requestId,'操作番号'),expectedRevision:raw.expectedRevision};
   if(!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision<0)h.fail(400,'INVALID_INPUT','保存の更新番号を指定してください。');
+  if(kind==='edo_contribution'){
+    if(!data().resources.includes(raw.resource)&&raw.resource!=='magatama'||!Number.isSafeInteger(raw.amount)||raw.amount<1||raw.amount>data().assetCap)h.fail(400,'INVALID_INPUT','受け取る資産と1〜1億の整数を指定してください。');
+    body.resource=raw.resource;body.amount=raw.amount;body.campaignId=h.idField(raw.campaignId,'戦役識別子');
+  }
   if(kind==='draw'){if(![1,10].includes(raw.count))h.fail(400,'INVALID_INPUT','招集は1回または10回で選んでください。');body.count=raw.count;}
   if(kind==='reroll'||kind==='choose')body.drawId=h.idField(raw.drawId,'招集番号');
   if(kind==='choose'){if(!['original','rerolled'].includes(raw.choice))h.fail(400,'INVALID_INPUT','元の絵巻または引き直した絵巻を選んでください。');body.choice=raw.choice;}
@@ -73,16 +77,32 @@ async function findRequest(db,userId,requestId,digest,h){
 }
 async function result(ctx,record,deviceId,idempotent){
   const {db,user,helpers:h}=ctx,now=Date.now();await h.requireAccountAccess(db,user);
-  const snapshot=await h.syncSnapshot(db,await h.getSyncRow(db,user.id),await h.getUser(db,user.id),deviceId,now);
+  const current=await h.getUser(db,user.id);
+  if(record.kind==='edo_contribution'&&!current?.is_admin)h.fail(403,'EDO_RESIDENCE_REQUIRED','江戸城の城下町で受け取れます。');
+  const snapshot=await h.syncSnapshot(db,await h.getSyncRow(db,user.id),current,deviceId,now);
+  if(record.kind==='edo_contribution'){
+    if(snapshot.save?.state.walking.campaignId!==record.campaign_id)h.fail(409,'CAMPAIGN_CHANGED','戦役が更新されました。最新の江戸城下町を開いてください。');
+    return {...snapshot,receipt:JSON.parse(record.result_json),idempotent};
+  }
   return {...snapshot,rewards:await rewardsSnapshot(db,user.id,now),receipt:JSON.parse(record.result_json),idempotent};
 }
 async function mutate(ctx,kind){
   const {db,user,now,request,helpers:h}=ctx,body=bodyFor(await h.readBody(request),kind,h);
   // A retry is bound to the operation, not an obsolete writer revision/device.
-  const digest=await h.hash(JSON.stringify([kind,body.count??null,body.drawId??null,body.choice??null]));
+  const contribution=kind==='edo_contribution';
+  if(contribution&&!user.is_admin)h.fail(403,'EDO_RESIDENCE_REQUIRED','江戸城の城下町で受け取れます。');
+  const digest=await h.hash(JSON.stringify(contribution?[kind,body.campaignId,body.resource,body.amount]:[kind,body.count??null,body.drawId??null,body.choice??null]));
   const old=await findRequest(db,user.id,body.requestId,digest,h);if(old)return result(ctx,old,body.deviceId,true);
-  await h.budget(db,'rewards:'+user.id,90,60000,now);
-  const saved=await h.settleWriterCycle(db,user,body.deviceId,body.expectedRevision,now),clock=await h.getWorldClock(db,now);
+  if(!contribution)await h.budget(db,'rewards:'+user.id,90,60000,now);
+  let saved;
+  try{saved=await h.settleWriterCycle(db,user,body.deviceId,body.expectedRevision,now);}
+  catch(error){
+    if(contribution&&['REVISION_CONFLICT','LEASE_REQUIRED'].includes(error.code)){
+      const committed=await findRequest(db,user.id,body.requestId,digest,h);if(committed)return result(ctx,committed,body.deviceId,true);
+    }
+    throw error;
+  }
+  const clock=await h.getWorldClock(db,now);
   const save=h.normalizeGameSave(JSON.parse(saved.save_json),user,now,{reading:true,clock}),campaignId=save.state.walking.campaignId;
   const shared=user.is_staff&&!user.is_admin?await h.staffBaseDto(db,user,clock,now):null;
   const courtEstate=await h.courtEstateContext(db,user,save,clock,now);
@@ -90,7 +110,15 @@ async function mutate(ctx,kind){
   const s=game.state,nonce=crypto.randomUUID(),args=[user.id,body.requestId,nonce],calendar=rewardCalendar(now),pending=await pendingRow(db,user.id);
   const role=withCourtEstateGuard(h.roleCommitGuard(user),courtEstate),conditions=[role.sql],conditionArgs=[...role.args],after=[];
   let receipt;
-  if(kind==='draw'){
+  if(contribution){
+    if(body.campaignId!==campaignId)h.fail(409,'CAMPAIGN_CHANGED','戦役が更新されました。最新の江戸城下町を開いてください。');
+    const received=game.receiveEdoContribution(body.resource,body.amount);
+    if(!received.ok)h.fail(received.code==='EDO_RESIDENCE_REQUIRED'?403:received.code==='INVALID_INPUT'?400:409,received.code,received.message);
+    const {resource,amount,balance,remaining}=received;
+    receipt={kind,requestId:body.requestId,resource,amount,balance,remaining};
+    conditions.push("EXISTS(SELECT 1 FROM player_saves WHERE user_id=? AND json_extract(save_json,'$.state.home')='edo' AND json_extract(save_json,'$.state.castles.edo.owner')=json_extract(save_json,'$.state.clan') AND json_extract(save_json,'$.state.walking.campaignId')=?)");
+    conditionArgs.push(user.id,body.campaignId);
+  }else if(kind==='draw'){
     if(pending)h.fail(409,'GACHA_PENDING','保留中の招集結果を選んでから、次の招集へ進んでください。');
     const availability=game.canDrawOfficers(body.count);if(!availability.ok)h.fail(409,'GACHA_UNAVAILABLE',availability.reason);
     const pass=await rerollPassSnapshot(db,user.id,now),hold=body.count===1&&pass.active&&pass.remainingToday>0,drawId='gd_'+crypto.randomUUID().replaceAll('-','');
@@ -133,11 +161,13 @@ async function mutate(ctx,kind){
     after.push(stmt(db,`INSERT INTO login_bonus_claims(user_id,day,window,amount,created_at) SELECT ?,?,?,?,? WHERE ${gate}`,user.id,calendar.day,calendar.window,amount,now,...args));
     receipt={kind:'login',day:calendar.day,window:calendar.window,amount,balance:s.magatama};
   }
-  const next=h.normalizeGameSave(JSON.parse(game.exportSave()),user,now,{clock});
+  const next=h.normalizeGameSave(JSON.parse(game.exportSave()),user,now,{clock}),serialized=JSON.stringify(next);
+  if(contribution&&new TextEncoder().encode(serialized).byteLength>h.maxSaveBytes)h.fail(413,'BODY_TOO_LARGE','保存データが上限を超えています。');
   const statements=[stmt(db,`INSERT INTO reward_requests(actor_id,request_id,request_hash,kind,campaign_id,result_json,commit_token,created_at)
     SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM player_saves WHERE user_id=? AND revision=? AND writer_device_id=? AND lease_expires_at>?) AND ${conditions.join(' AND ')} ON CONFLICT(actor_id,request_id) DO NOTHING RETURNING request_id`,user.id,body.requestId,digest,kind,campaignId,JSON.stringify(receipt),nonce,now,user.id,body.expectedRevision,body.deviceId,now,...conditionArgs),
-    stmt(db,`UPDATE player_saves SET save_json=?,revision=revision+1,updated_at=?,lease_expires_at=? WHERE user_id=? AND ${gate}`,JSON.stringify(next),now,now+h.syncLease,user.id,...args),
-    stmt(db,`INSERT INTO reward_accounts(user_id,started_at) SELECT ?,? WHERE ${gate} ON CONFLICT(user_id) DO NOTHING`,user.id,now,...args),...after];
+    stmt(db,`UPDATE player_saves SET save_json=?,revision=revision+1,updated_at=?,lease_expires_at=? WHERE user_id=? AND ${gate}`,serialized,now,now+h.syncLease,user.id,...args),
+    ...after];
+  if(!contribution)statements.push(stmt(db,`INSERT INTO reward_accounts(user_id,started_at) SELECT ?,? WHERE ${gate} ON CONFLICT(user_id) DO NOTHING`,user.id,now,...args));
   const committed=await db.batch(statements),record=await findRequest(db,user.id,body.requestId,digest,h);
   if(!record){await h.requireAccountAccess(db,user);h.fieldWriter(await h.getSyncRow(db,user.id),body.deviceId,body.expectedRevision,now);h.fail(409,'REWARDS_STATE_CHANGED','招集・購入権・受取状況が更新されました。最新の状態に同期してからお試しください。');}
   return result(ctx,record,body.deviceId,!rows(committed[0]).length);
@@ -194,7 +224,7 @@ export function rewardArchiveStatements(db,userId,archive,now,commitGate,commitA
 }
 export async function handleRewards(ctx){
   if(ctx.path==='/rewards'&&ctx.method==='GET')return {ok:true,...await rewardsSnapshot(ctx.db,ctx.user.id,ctx.now)};
-  const kind={'/gacha/draw':'draw','/gacha/reroll':'reroll','/gacha/choose':'choose','/rewards/login':'login'}[ctx.path];
+  const kind={'/edo/contributions':'edo_contribution','/gacha/draw':'draw','/gacha/reroll':'reroll','/gacha/choose':'choose','/rewards/login':'login'}[ctx.path];
   if(kind&&ctx.method==='POST')return mutate(ctx,kind);
   ctx.helpers.fail(404,'NOT_FOUND','その招集・報酬機能は見つかりませんでした。');
 }
