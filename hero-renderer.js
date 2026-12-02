@@ -33,8 +33,22 @@
   // height mapping lengthens the legs/torso and brings the head to adult
   // proportions; the local head scaling also keeps every crown fitted.
   const ramp=(y,start,width)=>{const t=(y-start)/width;return t<=0?0:t>=1?y-start-width/2:width*(t*t*t-.5*t*t*t*t);};
-  function humanPoint(p){
-    const [x,y,z,nx,ny,nz]=p;
+  function humanPoint(p,posed){
+    let [x,y,z,nx,ny,nz]=p;
+    if(posed){
+      // Shift weight onto the back foot and bring the sword hand forward.
+      // Hand and weapon use one rigid offset beyond the elbow. Applying
+      // the inverse-transpose also keeps cloth and armour highlights fitted.
+      const sign=Math.sign(x),ax=Math.abs(x),arm=clamp((ax-.33)/.29,0,1),leg=clamp((.94-y)/.51,0,1);
+      const reach=smooth(arm),step=smooth(leg),reachSlope=sign*6*arm*(1-arm)/.29,stepSlope=-6*leg*(1-leg)/.51;
+      const lift=x>0?.035:-.018,forward=x>0?.155:-.030;
+      const dzdx=forward*reachSlope+.34*step*(1-reach-x*reachSlope);
+      const dzdy=.34*x*stepSlope*(1-reach);
+      ny-=dzdy*nz;
+      nx-=lift*reachSlope*ny+dzdx*nz;
+      y+=lift*reach;
+      z+=forward*reach+.34*x*step*(1-reach);
+    }
     if(y<=1.25)return [x,1.35*y,z,nx,ny/1.35,nz,p[6]];
     if(y<=1.93)return [x,1.35*y-.25*ramp(y,1.25,.16),z,nx,ny/(1.35-.25*smooth((y-1.25)/.16)),nz,p[6]];
     const wy=smooth((y-1.93)/.18),ax=Math.abs(x),wx=1-smooth((ax-.42)/.16);
@@ -88,7 +102,7 @@
       this.reserve(base+count,this.indexCount+nu*nv*6);
       let offset=base*12,localIndex=0,a,b,c,n;
       for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){
-        const p=humanPoint(point(i/nu,j/nv)),length=Math.hypot(p[3],p[4],p[5])||1,nx=p[3]/length,ny=p[4]/length,nz=p[5]/length;
+        const p=humanPoint(point(i/nu,j/nv),this.posed),length=Math.hypot(p[3],p[4],p[5])||1,nx=p[3]/length,ny=p[4]/length,nz=p[5]/length;
         const tint=p[6]===undefined?1:p[6];
         // Winding is decided from the original double-precision values, so
         // early Float32 storage cannot change a nearly flat surface's facing.
@@ -177,15 +191,25 @@
   function stitch(b,point,mat=GOLD,radius=.0017,steps=18){
     // Embroidery remains below a pixel in the full-body view. Its path shape
     // matters, while multiplying its radial subdivisions would only add work.
-    const detail=b.detail;b.detail=Math.min(detail,1);path(b,point,radius,mat,detail<1?Math.max(6,Math.round(steps*.7)):steps,5);b.detail=detail;
+    const detail=b.detail;b.detail=Math.min(detail,1);path(b,point,radius,mat,detail<1?Math.max(3,Math.ceil(steps*.36)):steps,5);b.detail=detail;
   }
   function crest(b,x,y,z,size,mat=GOLD){
     // Tiny tier ornaments never occupy enough pixels to justify ultra-detail
     // petals. Bound them independently so fully upgraded outfits keep the
     // same mobile-safe 16-bit batches and maximum GPU allocation budget.
-    const detail=b.detail;if(size<.045)b.detail=Math.min(detail,1);
-    b.ellipsoid([x,y,z],[size*.36,size*.36,size*.12],mat,12,7);
-    for(let i=0;i<12;i++){const a=i*TAU/12;b.ellipsoid([x+Math.sin(a)*size*.62,y+Math.cos(a)*size*.62,z],[size*.14,size*.20,size*.07],mat,8,5);}
+    const detail=b.detail;
+    b.detail=Math.min(detail,size<.045?1:1.35);
+    b.ellipsoid([x,y,z+size*.07],[size*.22,size*.22,size*.14],mat,12,7);
+    // Each petal tapers into the centre, with its ridge aligned radially.
+    for(let i=0;i<16;i++){
+      const angle=i*TAU/16,si=Math.sin(angle),co=Math.cos(angle);
+      b.surface(detail<1?4:6,detail<1?4:7,(u,v)=>{
+        const t=u*TAU,r=size*(.12+.80*v),span=size*(.015+.13*Math.sin(Math.PI*v));
+        const side=Math.cos(t)*span,top=Math.sin(t)*span*.65;
+        return [x+r*si+side*co,y+r*co-side*si,z+size*.045+top,
+          co*Math.cos(t),-si*Math.cos(t),Math.sin(t)];
+      },mat);
+    }
     b.detail=detail;
   }
   function smoothProfile(rows){
@@ -199,7 +223,12 @@
   }
   function face(b,m,skin){
     const f=m.face,width=[1,.96,1.035,.975][f],jaw=[1,.93,1.09,.96][f];
-    const profile=[[1.995,.033,.058,.044],[2.018,.070,.093,.034],[2.062,.120,.128,.010],[2.119,.152,.149,-.006],[2.188,.181,.167,-.011],[2.275,.183,.178,-.015],[2.345,.181,.180,-.020],[2.415,.161,.166,-.025],[2.488,.114,.121,-.029],[2.531,.002,.003,-.029]];
+    // The ramus below the ear, mandibular angle and chin form separate planes.
+    // Keep the back of the skull fitted to the existing headwear.
+    const chinY=2.011,profile=[[chinY,.029,.063,.012],[2.039,.083,.104,.026],
+      [2.070,.132,.138,.004],[2.103,.154,.155,-.010],[2.145,.165,.160,-.016],
+      [2.209,.180,.172,-.016],[2.275,.181,.180,-.016],[2.345,.177,.183,-.020],
+      [2.415,.161,.168,-.025],[2.488,.114,.121,-.029],[2.531,.002,.003,-.029]];
     const profileSample=smoothProfile(profile),rowSamples=new Map();
     function sample(y){
       if(!rowSamples.has(y)){
@@ -209,28 +238,41 @@
       return rowSamples.get(y);
     }
     const bump=(x,y,cx,cy,rx,ry)=>Math.exp(-(((x-cx)/rx)**2+((y-cy)/ry)**2));
-    const browSlope=[.010,-.002,.014,.004][f],eyeHeight=[.023,.019,.022,.025][f];
-    const noseWidth=[1,1.12,.94,.88][f],mouthWidth=[.061,.065,.059,.057][f],mouthY=2.146;
-    const seamY=x=>mouthY-.0025*Math.exp(-((x/.009)**2))+.003*(x/mouthWidth)**2;
+    const browSlope=[.005,-.003,.009,.001][f],eyeHeight=[.0195,.018,.019,.021][f];
+    const noseWidth=[1,1.09,.96,.91][f],mouthWidth=[.068,.066,.069,.065][f];
+    const mouthY=2.138,age=m.role==='hoo'?.75:m.role==='joko'?.42:.17;
+    const seamY=x=>{
+      const t=x/mouthWidth;
+      return mouthY+.0016*Math.exp(-((t/.32)**2))+.001*t-.0037*t*t;
+    };
     function relief(x,y){
       const ax=Math.abs(x);
-      const cheek=.021*bump(ax,y,.106,2.218,.063,.045)-.009*bump(ax,y,.137,2.142,.042,.053);
-      const orbit=-.014*bump(ax,y,.078,2.291,.046,.025)+.014*bump(ax,y,.069,2.325,.056,.021);
-      const nose=.036*bump(x,y,0,2.278,.022*noseWidth,.066)+.043*bump(x,y,0,2.229,.026*noseWidth,.028)
-        +.021*bump(ax,y,.025*noseWidth,2.219,.014*noseWidth,.014);
-      const muzzle=.010*bump(x,y,0,2.15,.080,.045)+.003*bump(ax,y,.009,2.177,.005,.018)
-        -.004*bump(x,y,0,2.113,.028,.009)+.009*bump(x,y,0,2.070,.062,.032);
-      return cheek+orbit+nose+muzzle;
+      const cheek=.026*bump(ax,y,.100,2.229,.066,.045)-.010*bump(ax,y,.137,2.158,.053,.055);
+      const brow=.020*bump(ax,y,.073,2.323,.055,.024)+.011*bump(ax,y,.019,2.319,.027,.035);
+      const orbit=-.021*bump(ax,y,.078,2.289,.045,.023)+.009*bump(ax,y,.080,2.261,.044,.015);
+      const nose=.039*bump(x,y,0,2.268,.026*noseWidth,.074)+.045*bump(x,y,0,2.215,.027*noseWidth,.028)
+        +.024*bump(ax,y,.025*noseWidth,2.207,.015*noseWidth,.018)-.004*bump(ax,y,.035*noseWidth,2.226,.009,.018);
+      // Run the nasolabial furrow obliquely, from the ala toward the corner of
+      // the mouth. Its depth and the lower orbital hollow vary with maturity.
+      const foldX=.044+.48*(2.204-y);
+      const fold=-(.003+.004*age)*bump(ax,y,foldX,2.173,.011,.043);
+      const muzzle=.014*bump(x,y,0,2.15,.082,.046)+.005*bump(ax,y,.009,2.173,.006,.019)
+        -.007*bump(x,y,0,2.114,.041,.010)+.018*bump(x,y,0,2.080,.057,.030);
+      const lowerLidY=2.266+.28*(ax-.08)**2/.06;
+      const lowerLid=-.0038*age*bump(ax,y,.084,lowerLidY,.040,.005);
+      return cheek+brow+orbit+nose+fold+muzzle+lowerLid;
     }
-    const depth=(x,y,rz,cz,co)=>cz+rz*(co>0?Math.pow(co,.50):co)+(co>0?relief(x,y)*co**4:0);
+    const depth=(x,y,rz,cz,co)=>cz+rz*(co>0?Math.pow(co,.70):co)+(co>0?relief(x,y)*co**3:0);
     const front=(x,y)=>{const [rx,rz,cz]=sample(y);return depth(x,y,rz,cz,Math.sqrt(Math.max(0,1-(x/rx)**2)));};
     // Put the nose, eyelid sockets and muzzle directly in the skin. Cluster
     // angular samples around the facial midline to preserve the nostril wings
     // even at phone quality and avoid the seam of a second applied nose mesh.
     b.sculptGrid(64,47,(u,v)=>{
-      const axis=(u-.5)*TAU,th=axis-.67*Math.sin(axis),y=mix(1.995,2.531,v);
+      const axis=(u-.5)*TAU,th=axis-.67*Math.sin(axis),y=mix(chinY,2.531,v);
       const [rx,rz,cz]=sample(y),x=Math.sin(th)*rx,co=Math.cos(th),ax=Math.abs(x);
-      const tint=1-Math.max(0,co)**3*(.115*bump(ax,y,.08,2.286,.045,.020)+.035*bump(ax,y,.13,2.155,.045,.042));
+      const socket=.13*bump(ax,y,.078,2.285,.049,.023);
+      const jawShade=.068*bump(ax,y,.083,2.095,.095,.053),temple=.045*bump(ax,y,.155,2.314,.040,.057);
+      const tint=1-Math.max(0,co)**2*(socket+jawShade+temple);
       return [x,y,depth(x,y,rz,cz,co),tint];
     },skin);
     // Neck cylinders taper into the jaw and clavicle; paired tendons remain
@@ -244,65 +286,81 @@
       path(b,t=>{const a=t*TAU;return [earX+sign*(.007+.022*Math.sin(a)),2.248+.046*Math.cos(a),.023+.003*Math.sin(a)];},t=>.0045+.001*Math.sin(t*Math.PI),skin,22,6);
       path(b,t=>[earX+sign*(.006+.006*Math.sin(t*Math.PI)),2.225+.042*t,.027],.004,skin,12,5);
       b.ellipsoid([earX+sign*.012,2.197,.008],[.018,.016,.016],skin,12,9);
-      const cx=sign*.077,cy=2.290,half=.0405;
+      const cx=sign*(.077+(width-1)*.08),cy=2.290+.0009*sign,half=.041;
       function lids(x){
-        const t=clamp(.5+(x-cx)/(2*half),0,1),arc=Math.sin(t*Math.PI)**.79;
-        const center=cy+sign*(x-cx)*.10;
-        return [center-eyeHeight*.38*arc,center+eyeHeight*.62*arc];
+        const t=clamp(.5+sign*(x-cx)/(2*half),0,1),arc=Math.sin(t*Math.PI);
+        const center=cy+.0052*(t-.5);
+        return [center-eyeHeight*.44*arc**.85,center+eyeHeight*(.70-.22*t)*arc**.71];
       }
-      const cornea=(x,y)=>front(x,y)+.0022+.0063*Math.max(0,1-((x-cx)/half)**2-((y-cy)/.042)**2);
-      const eyePoint=(u,v)=>{const x=cx+half*(2*clamp(u,0,1)-1),[lower,upper]=lids(x),y=mix(lower,upper,v);return [x,y,cornea(x,y),.92+.08*Math.sin(u*Math.PI)-.08*v];};
-      b.sculptGrid(26,9,eyePoint,material('#cbbdb0',0,.47));
+      const cornea=(x,y)=>front(x,y)+.0022+.0037*Math.max(0,1-((x-cx)/half)**2-((y-cy)/.042)**2);
+      const eyePoint=(u,v)=>{const x=cx+half*(2*clamp(u,0,1)-1),[lower,upper]=lids(x),y=mix(lower,upper,v);return [x,y,cornea(x,y),.81+.16*Math.sin(u*Math.PI)-.10*v];};
+      b.sculptGrid(26,9,eyePoint,material('#d8cbc0',0,.52));
       // The lids cover the round iris. Every visible ring conforms to the
       // same curved tear film rather than protruding as a separate eyeball.
-      const irisX=cx-sign*.0015,irisY=cy+.0015;
+      const irisX=cx-sign*.0012+.0007,irisY=cy+.0017;
       function iris(radius,offset,mat){
         b.sculptGrid(22,9,(u,v)=>{
           const dx=radius*(2*clamp(u,0,1)-1),x=irisX+dx,dy=Math.sqrt(Math.max(0,radius*radius-dx*dx));
           const [lower,upper]=lids(x),y=mix(Math.max(lower,irisY-dy),Math.min(upper,irisY+dy),v);
-          return [x,y,cornea(x,y)+offset,.93+.07*(1-v)];
+          const angle=Math.atan2(y-irisY,dx),fibres=.045*Math.sin(angle*22)+.023*Math.sin(angle*35);
+          return [x,y,cornea(x,y)+offset,.88+.16*(1-v)+fibres];
         },mat);
       }
-      iris(.0165,.00045,material('#382a24',0,.33));
-      iris(.0144,.00085,material(f===1?'#604939':'#523d2e',0,.30));
-      iris(.0067,.00125,material('#211d1b',0,.25));
-      const highlightX=irisX-.004,highlightY=irisY+.004;
-      b.ellipsoid([highlightX,highlightY,cornea(highlightX,highlightY)+.0018],[.0016,.0016,.0009],material('#ddd9c9',0,.24),8,6);
+      iris(.0168,.00045,material('#312722',0,.42));
+      iris(.0151,.00085,material(f===1?'#72553d':'#614631',0,.37));
+      iris(.0076,.00125,material('#201d1a',0,.25));
+      const highlightX=irisX-.0045,highlightY=irisY+.004;
+      b.ellipsoid([highlightX,highlightY,cornea(highlightX,highlightY)+.0018],[.0023,.0018,.0011],material('#e7e2d7',0,.23),8,6);
       for(const upper of [false,true]){
         // Blend the lids out into the brow and cheek. Their thickness fades
         // at each corner of the eye instead of outlining the whites.
         b.sculptGrid(24,8,(u,v)=>{
           if(!upper)v=1-v;
           const p=eyePoint(u,upper?1:0),span=Math.sin(clamp(u,0,1)*Math.PI);
-          const y=p[1]+(upper?1:-1)*span*(upper?.019:.011)*v;
-          const z=mix(p[2]+.0015,front(p[0],y)+.0009,smooth(v))+.0022*span*Math.sin(v*Math.PI);
-          return [p[0],y,z,1-(upper?.11:.04)*(1-v)*span];
+          const y=p[1]+(upper?1:-1)*span*(upper?.020:.016)*v;
+          const z=mix(p[2]+.0015,front(p[0],y)+.0009,smooth(v))+.0014*span*Math.sin(v*Math.PI);
+          const crease=upper?Math.exp(-(((v-.72)/.14)**2))*.065:0;
+          return [p[0],y,z,1-((upper?.13:.045)*(1-v)+crease)*span];
         },skin);
       }
-      path(b,t=>{const p=eyePoint(t,1);return [p[0],p[1]-.0005,p[2]+.0018];},t=>.0003+.0015*Math.sin(t*Math.PI),material('#4a332b',0,.79),22,5);
-      const browPoint=t=>{const x=sign*mix(.026,.133,t),y=2.320+browSlope*t+.010*Math.sin(t*Math.PI);return [x,y,front(x,y)+.0018];};
-      b.sculptGrid(20,6,(u,v)=>{const t=clamp(sign>0?u:1-u,0,1),p=browPoint(t),span=Math.sin(t*Math.PI)**.58,y=p[1]+(v-.48)*.010*span;return [p[0],y,front(p[0],y)+.0019+.0015*span*Math.sin(v*Math.PI),.82+.19*v+.08*t];},material('#503f34',0,.78));
+      path(b,t=>{const p=eyePoint(t,1);return [p[0],p[1]-.0005,p[2]+.0018];},t=>.00025+.00105*Math.sin(t*Math.PI),material('#574036',0,.79),22,5);
+      const browPoint=t=>{
+        const x=sign*mix(.024,.136,t),y=2.316+browSlope*t+.012*Math.sin(t*Math.PI*.95);
+        return [x,y];
+      };
+      const browShade=m.role==='hoo'?.38:.28;
+      b.sculptGrid(24,6,(u,v)=>{
+        const t=clamp(sign>0?u:1-u,0,1),p=browPoint(t),span=Math.sin(t*Math.PI)**.46;
+        const thickness=.015-.007*t,rake=t*70-v*(2.5+1.5*t);
+        const y=p[1]+(v-.44)*thickness*span+.0008*Math.sin(rake)*span;
+        const density=Math.sin(Math.PI*v)**.48*span;
+        const shade=mix(.75,browShade+.043*Math.sin(rake),density);
+        return [p[0],y,front(p[0],y)+.0020+.0008*span*Math.sin(v*Math.PI),shade];
+      },skin);
     }
     for(const sign of [-1,1]){
-      const nx=sign*.017*noseWidth,ny=2.213;
-      b.ellipsoid([nx,ny,front(nx,ny)+.0009],[.0055,.0023,.0023],material('#87624d',0,.86,-1),12,8);
+      const nx=sign*.0185*noseWidth,ny=2.198;
+      b.ellipsoid([nx,ny,front(nx,ny)+.0009],[.0072,.0024,.0020],material('#805b49',0,.86,-1),12,8);
     }
-    const lip=material(['#ae8072','#a57b68','#986e5e','#bd907f'][f],0,.64,-1);
+    const lip=material(skin.color.map((channel,i)=>channel*[.98,.84,.83][i]),0,.64,-1);
     for(const upper of [false,true])b.sculptGrid(28,9,(u,v)=>{
       u=clamp(u,0,1);const x=mouthWidth*(2*u-1),span=Math.sin(u*Math.PI)**.80;
-      const upperHeight=.009+.005*Math.exp(-(((Math.abs(x)-.013)/.009)**2));
+      const upperHeight=.008+.0038*Math.exp(-(((Math.abs(x)-.015)/.010)**2));
       const y=seamY(x)+(upper?v:v-1)*(upper?upperHeight:.013)*span;
-      const z=front(x,y)+.0007+span*(.0035*(upper?1-v:v)+.005*Math.sin(v*Math.PI));
-      return [x,y,z,upper?.94:1];
+      // Both lips meet at the same meshed crease. The pigment graduates from
+      // the mucosal margin to the surrounding skin along the outer edge.
+      const fromSeam=upper?v:1-v;
+      const z=front(x,y)+.0018+span*(.0015*(1-fromSeam)+.0050*Math.sin(fromSeam*Math.PI));
+      const shade=1-span*((upper?.105:.04)+.27*Math.exp(-((fromSeam/.17)**2)));
+      return [x,y,z,shade];
     },lip);
-    path(b,t=>{const x=mouthWidth*(2*t-1),span=Math.sin(t*Math.PI)**.80,y=seamY(x);return [x,y,front(x,y)+.0010+.0035*span];},t=>.00025+.00075*Math.sin(t*Math.PI),material('#765347',0,.84,-1),24,5);
     // A fitted scalp with a receding temple line and fine directional strands.
-    const hairline=a=>2.225+.172*Math.max(0,Math.cos(a))+.020*Math.sin(a*2)**2;
-    const hairPoint=(u,v)=>{const a=u*TAU,y=mix(hairline(a),2.54,v),[rx,rz,cz]=sample(Math.min(y,2.53)),co=Math.cos(a);return [Math.sin(a)*(rx+.007)*(1-.5*Math.max(0,(v-.95)/.05)),y,cz+(rz+.007)*(co>0?Math.pow(co,.5):co)];};
+    const hairline=a=>2.215+.167*Math.max(0,Math.cos(a))+.026*Math.sin(a*2)**2+.006*Math.cos(a*7);
+    const hairPoint=(u,v)=>{const a=u*TAU,y=mix(hairline(a),2.54,v),[rx,rz,cz]=sample(Math.min(y,2.53)),co=Math.cos(a);return [Math.sin(a)*(rx+.007)*(1-.5*Math.max(0,(v-.95)/.05)),y,cz+(rz+.007)*(co>0?Math.pow(co,.70):co)];};
     b.sculptGrid(40,18,hairPoint,HAIR);
-    for(let j=0;j<32;j++){const a=j/32;path(b,t=>{const p=hairPoint(a+.014*Math.sin(t*Math.PI),t*.94);return [p[0]*1.005,p[1],p[2]+.001*Math.cos(a*TAU)];},.0008,material(j%3?'#25221d':'#393026',0,.72),18,5);}
+    for(let j=0;j<23;j++){const a=j/23;path(b,t=>{const p=hairPoint(a+.014*Math.sin(t*Math.PI),t*.94);return [p[0]*1.005,p[1],p[2]+.001*Math.cos(a*TAU)];},.0008,material(j%3?'#25221d':'#393026',0,.72),18,5);}
     if(f===2){
-      for(const sign of [-1,1])for(let j=0;j<10;j++)path(b,t=>{const x=sign*(.008+j*.003+t*.015),y=2.165-j*.0004-.009*t;return [x,y,front(x,y)+.005];},.0010,HAIR,7,5);
+      for(const sign of [-1,1])for(let j=0;j<10;j++)path(b,t=>{const x=sign*(.008+j*.003+t*.015),y=mouthY+.018-j*.0004-.008*t;return [x,y,front(x,y)+.005];},.0010,HAIR,7,5);
       for(let j=0;j<13;j++)path(b,t=>{const x=(j-6)*.004,y=2.081-.021*t;return [x,y,front(x,y)+.003];},.0009,HAIR,8,5);
     }
   }
@@ -333,41 +391,72 @@
     }
   }
   function samurai(b,m,p,skin){
-    const lacquer=material(p.lacquer,.18,.32,-3),cloth=material(p.cloth,.015,.89,-2),cord=material(p.light,.015,.78,-2),dark=material('#20252b',.63,.48);
+    const lacquer=material(p.lacquer,.12,.40,-3),cloth=material(p.cloth,.015,.89,-2),cord=material(p.light,.015,.78,-2),dark=material('#20252b',.63,.48);
     for(const s of [-1,1]){
       b.tube([[s*.18,1.19,0],[s*.19,.98,.012],[s*.21,.70,.016],[s*.21,.61,0]],[.139,.128,.098,.092],cloth,22);
       b.tube([[s*.21,.66,0],[s*.21,.48,-.005],[s*.205,.29,.002],[s*.205,.15,.014]],[.094,.104,.078,.062],cloth,20);
-      b.ellipsoid([s*.205,.43,.067],[.094,.24,.069],lacquer,24,18);
-      for(let i=0;i<5;i++)b.rod([s*.205-.065,.25+i*.073,.105],[s*.205+.065,.25+i*.073,.105],.008,GOLD_DARK,8);
-      b.rod([s*.10,.20,.02],[s*.10,.64,.02],.009,GOLD,8);
+      // Five articulated splints follow the calf and roll over its front.
+      for(let j=-2;j<=2;j++)b.surface(b.segments(7),b.segments(14),(u,v)=>{
+        const a=(j+u-.5)*.39,r=.087+.020*Math.sin(Math.PI*v),y=.20+.44*v-.022*Math.abs(j)*v;
+        return [s*.205+Math.sin(a)*r,y,.012+Math.cos(a)*(r+.009),Math.sin(a),-.10*Math.cos(Math.PI*v),Math.cos(a),.93+.07*Math.sin(Math.PI*u)];
+      },lacquer);
+      for(const y of [.28,.53])path(b,t=>{const a=t*TAU;return [s*.205+.104*Math.sin(a),y+.007*Math.sin(2*a),.012+.115*Math.cos(a)];},.006,cord,32,6);
+      // A roomier pleated hakama hangs over the top of the greave.
+      b.sculptGrid(26,13,(u,v)=>{
+        const a=u*TAU,y=.595+.59*v,pleat=1+.070*Math.cos(7*a+.45*v);
+        const width=.104+.049*Math.sin(v*Math.PI*.72);
+        return [s*(.207-.026*v)+Math.sin(a)*width*pleat,y+.014*Math.cos(a)*v,
+          .017+Math.cos(a)*(width+.018)*pleat,.88+.12*v];
+      },cloth);
     }
     b.lathe([[1.18,.29,.19],[1.42,.32,.21],[1.73,.365,.235],[1.91,.32,.18],[1.97,.17,.13]],cloth,{steps:32,rings:22,folds:14,foldDepth:.025});
-    b.lathe([[1.965,.180,.138],[1.997,.125,.102],[2.023,.089,.089]],cloth,{steps:30,rings:8,folds:8,foldDepth:.012});
-    b.lathe([[1.31,.325,.22],[1.50,.34,.255],[1.76,.365,.253],[1.88,.32,.209]],lacquer,{steps:38,rings:22});
-    for(let j=0;j<5;j++){
-      const y=1.36+j*.095,rx=.33+j*.007,rz=.24;
-      b.ring([0,y,0],[rx,rz+.017],.005,GOLD_DARK,-Math.PI*.57,Math.PI*.57);
-      for(let k=-3;k<=3;k++){const a=k*.17;b.ellipsoid([Math.sin(a)*rx,y+.035,Math.cos(a)*rz+.011],[.0045,.006,.0035],GOLD,8,5);}
-      for(const sign of [-1,1])for(const a of [.43,.68])stitch(b,t=>{const angle=sign*(a+.025*Math.sin(t*Math.PI));return [Math.sin(angle)*(rx+.004),y+.042-.075*t,Math.cos(angle)*(rz+.026)];},cord,.0023,12);
-    }
-    b.lathe([[1.20,.327,.225],[1.26,.33,.23]],GOLD_DARK,{steps:36,rings:3});
-    b.ellipsoid([0,1.23,.239],[.066,.049,.021],GOLD,16,10);
-    for(let j=0;j<5;j++){
-      const y=1.21-j*.083,rx=.32+j*.028,rz=.22+j*.021;
-      for(let k=0;k<10;k++){
-        const a=k*TAU/10+.055,span=.49;
-        b.lathe([[y-.073,rx+.018,rz+.012],[y,rx,rz]],j%2?dark:lacquer,{steps:6,rings:3,start:a,end:a+span});
-        const t=a+span/2;b.ellipsoid([Math.sin(t)*(rx+.013),y-.025,Math.cos(t)*(rz+.016)],[.008,.008,.008],GOLD,7,5);
+    b.lathe([[1.965,.180,.138],[1.997,.125,.102],[2.023,.089,.089]],material('#554a43',.015,.83,-2),{steps:30,rings:8,folds:8,foldDepth:.012});
+    const breastProfile=smoothProfile([[1.24,.303,.202],[1.36,.323,.235],[1.64,.359,.256],[1.81,.365,.248],[1.90,.326,.194]]);
+    const platePoint=(angle,y,offset)=>{
+      const [rx,rz]=breastProfile(y);
+      return [Math.sin(angle)*(rx+offset),y,Math.cos(angle)*(rz+offset)];
+    };
+    b.lathe([[1.215,.313,.215],[1.42,.341,.233],[1.66,.352,.25],[1.85,.326,.20]],dark,{steps:30,rings:18});
+    const plateCount=7;
+    for(let j=0;j<plateCount;j++){
+      const y=1.265+j*.086;
+      b.sculptGrid(40,6,(u,v)=>{
+        const a=(u-.5)*TAU,h=y+.105*v+.012*(1-Math.cos(a));
+        const point=platePoint(a,h,.005+.016*(1-v));
+        return [...point,.87+.13*v];
+      },lacquer);
+      for(const sign of [-1,1])for(const a of [.25,.46,.69,.94]){
+        for(const diagonal of [-1,1])stitch(b,t=>platePoint(sign*a+.040*diagonal*(t-.5),y+.016+.077*t,.023-.012*t),cord,.004,9);
       }
     }
-    crest(b,0,1.704,.266,.09);
+    b.lathe([[1.201,.327,.225],[1.257,.327,.230],[1.288,.320,.227]],cloth,{steps:32,rings:6});
+    path(b,t=>[.346*Math.sin(t*TAU),1.244+.007*Math.sin(t*TAU*3),.246*Math.cos(t*TAU)],.012,GOLD_DARK,44,8);
+    for(const side of [-1,1])stitch(b,t=>[side*.048*Math.sin(t*TAU),1.242+.018*Math.cos(t*TAU),.256],cord,.008,24);
+    for(let j=0;j<5;j++){
+      const y=1.22-j*.081,rx=.324+j*.019,rz=.237+j*.017;
+      for(let k=0;k<10;k++){
+        const a=k*TAU/10+.022,span=TAU/10-.044;
+        b.lathe([[y-.093,rx+.020,rz+.015],[y,rx,rz]],lacquer,{steps:6,rings:3,start:a,end:a+span});
+        for(const f of [.26,.74])stitch(b,t=>{const th=a+span*f+.027*(t-.5);return [Math.sin(th)*(rx+.020*t+.004),y-.009-.072*t,Math.cos(th)*(rz+.015*t+.005)];},cord,.0035,8);
+      }
+    }
+    crest(b,0,1.72,.278,.074);
     for(const s of [-1,1]){
       const shoulder=[s*.40,1.84,0],elbow=[s*.58,1.5,.005],wrist=[s*.67,1.18,.10];
       b.tube([shoulder,[s*.49,1.70,.002],elbow],[.113,.119,.084],cloth,22);
       b.tube([elbow,[s*.62,1.38,.04],wrist],[.087,.096,.055],dark,22);
-      b.ellipsoid([s*.625,1.36,.07],[.09,.205,.093],lacquer,20,16);
+      for(let j=-1;j<=1;j++)b.sculptGrid(7,16,(u,v)=>{
+        const a=(j+u-.5)*.73,arc=Math.sin(v*Math.PI),r=.060+.027*arc;
+        return [s*(.666-.080*v)+Math.sin(a)*r,1.17+.325*v-.013*Math.abs(j)*v,
+          .104-.078*v+Math.cos(a)*(r+.008),.89+.11*Math.sin(u*Math.PI)];
+      },lacquer);
+      for(const v of [.23,.70])stitch(b,t=>{
+        const a=mix(-1.0,1.0,t),r=.066+.027*Math.sin(v*Math.PI);
+        return [s*(.666-.080*v)+Math.sin(a)*r,1.17+.325*v,
+          .104-.078*v+Math.cos(a)*(r+.008)];
+      },GOLD_DARK,.0034,19);
       for(let j=0;j<5;j++){
-        const y=1.91-j*.075,rx=.20+j*.007,rz=.178+j*.003,cx=.345+j*.020;
+        const y=1.925-j*.066,rx=.20+j*.007,rz=.178+j*.003,cx=.345+j*.020;
         // Sode are overlapping thin curved lamellae, not padded ellipsoids.
         for(const outside of [true,false])b.surface(b.segments(22),b.segments(3,2,12),(u,v)=>{
           const a=mix(-.18,Math.PI+.18,u),inset=outside?0:.010,x=s*(cx+Math.sin(a)*(rx-inset));
@@ -379,50 +468,89 @@
           b.rod([x,y-.012,z],[x,y-.052,z],.0038,cord,6);
         }
       }
-      b.ellipsoid(wrist,[.092,.068,.08],GOLD_DARK,16,10);
+      b.tube([[s*.659,1.22,.090],[s*.671,1.147,.106]],[.068,.060],dark,18);
+      b.ring([s*.671,1.155,.106],[.058,.055],.004,GOLD_DARK);
       hand(b,[s*.68,1.10,.11],skin,s<0);
-      for(let j=0;j<3;j++)b.rod([s*.575,1.27+j*.07,.135],[s*.69,1.27+j*.07,.135],.007,GOLD,8);
+
     }
     // Kabuto: ribbed bowl, swept neck plates, a visor and tapering kuwagata.
     b.lathe([[2.405,.235,.205],[2.48,.236,.205],[2.59,.175,.16],[2.675,.022,.025]],lacquer,{steps:40,rings:22});
-    for(let j=0;j<4;j++)b.lathe([[2.19+j*.064,.345-j*.026,.274-j*.014],[2.25+j*.064,.318-j*.025,.264-j*.014]],lacquer,{steps:30,rings:4,start:.75,end:TAU-.75});
-    for(let j=0;j<4;j++)path(b,t=>{const a=mix(.76,TAU-.76,t);return [Math.sin(a)*(.344-j*.026),2.193+j*.064,Math.cos(a)*(.274-j*.014)];},.006,GOLD_DARK,40,6);
-    for(let i=0;i<14;i++){
-      const a=i*TAU/14;path(b,t=>{const r=.23*Math.sin(t*Math.PI/2);return [Math.sin(a)*r,2.677-.24*(1-Math.cos(t*Math.PI/2)),Math.cos(a)*r*.87];},.003,GOLD_DARK,18,6);
+    for(let j=0;j<4;j++)b.lathe([[2.19+j*.064,.328-j*.025,.266-j*.014],[2.265+j*.064,.308-j*.024,.254-j*.014]],lacquer,{steps:30,rings:4,start:.75,end:TAU-.75});
+    for(let j=0;j<4;j++)path(b,t=>{const a=mix(.76,TAU-.76,t);return [Math.sin(a)*(.329-j*.025),2.193+j*.064,Math.cos(a)*(.267-j*.014)];},.006,GOLD_DARK,40,6);
+    const bowl=[[2.405,.235,.205],[2.48,.236,.205],[2.59,.175,.160],[2.675,.022,.025]];
+    for(let i=0;i<18;i++){
+      const a=i*TAU/18;
+      // Follow the actual kabuto bowl. The former spherical guide detached
+      // from its domed profile and drew gold wires above the helmet.
+      stitch(b,t=>{const y=2.435+.232*t,j=y<2.48?0:y<2.59?1:2,p=bowl[j],n=bowl[j+1],v=smooth((y-p[0])/(n[0]-p[0]));return [Math.sin(a)*(mix(p[1],n[1],v)+.002),y,Math.cos(a)*(mix(p[2],n[2],v)+.002)];},GOLD_DARK,.0028,23);
     }
-    b.ellipsoid([0,2.424,.17],[.256,.024,.112],lacquer,26,10);
-    b.ellipsoid([0,2.432,.254],[.05,.043,.02],GOLD,14,8);
-    for(const s of [-1,1])for(const side of [-1,1])b.surface(b.segments(5),b.segments(28),(u,t)=>{
-      const w=(u-.5)*2,width=.029*(1-t)+.0012;
-      return [s*(.025+.34*Math.sin(t*1.35))+w*width,2.51+.37*t-.03*Math.sin(t*Math.PI),.17+.025*Math.sin(t*Math.PI)+side*.004,0,0,side];
+    b.sculptGrid(32,8,(u,v)=>{
+      v=1-v;const a=(u-.5)*2.65,r=.228+.077*v,edge=Math.sin(Math.PI*u);
+      return [Math.sin(a)*r,2.438-.018*v+.014*edge,Math.cos(a)*r*.94,.87+.13*v];
+    },lacquer);
+    for(const side of [-1,1])b.sculptGrid(12,22,(u,v)=>{
+      // A flattened, ridged cross-section keeps both faces visible when the
+      // helmet rotates. The two roots sit inside the frontal mount.
+      const a=u*TAU,t=v,w=Math.sin(a),span=.036*(1-t)**.65+.0008;
+      return [side*(.022+.285*Math.sin(1.40*t))+w*span,
+        2.431+.35*t-.045*Math.sin(Math.PI*t),
+        .216+.034*(1-t)+.014*Math.sin(Math.PI*t)+Math.cos(a)*(.006*(1-t)+.0007)];
     },GOLD);
-    b.ellipsoid([0,2.693,0],[.035,.023,.035],GOLD,16,8);
+    crest(b,0,2.459,.249,.038);
+    b.ellipsoid([0,2.677,0],[.033,.015,.033],GOLD,16,8);
     footwear(b,m,cord);
   }
   function sleeve(b,sign,mat,trim){
     // The sleeve hangs from the shoulder towards the wrist. Its old circular
     // cross-section grew upwards into a rigid wing; both edges now descend.
-    const point=(u,v)=>{const a=u*TAU,si=Math.sin(a),co=Math.cos(a),drop=.10+.20*v,fold=.010*Math.sin(v*6*Math.PI+.5*co)*Math.sin(Math.PI*v);return [sign*(.31+.41*v),1.80-.61*v+co*drop,si*(.165-.046*v+fold)];};
-    b.sculpt(24,24,point,mat);
-    path(b,t=>point(t,1),.0055,trim,36,7);
-    stitch(b,t=>point(t,.965),trim,.0016,36);
-    for(const side of [0.25,.75])path(b,t=>{const p=point(side,t);return [p[0],p[1],p[2]+(side===.25?.002:-.002)];},.0025,trim,24,5);
-    for(const v of [.49,.71])stitch(b,t=>{const p=point(.25+.035*Math.sin(t*TAU),v+.07*Math.cos(t*TAU));return [p[0],p[1],p[2]+.004];},trim,.0017,28);
+    // Reverse the circumference on the left sleeve so its outward faces
+    // survive WebGL back-face culling on either side of the character.
+    const point=(u,v,inset=0)=>{
+      const a=sign*u*TAU,si=Math.sin(a),co=Math.cos(a),sag=Math.sin(v*Math.PI);
+      const height=.105+.190*v-inset,depth=.155+.022*sag-.016*v-inset;
+      const fold=.012*sag*Math.sin(3*a-3*v)+.008*Math.cos(6*a+2*v);
+      return [sign*(.270+.433*v-.023*co*v),1.791-.476*v-.039*sag+co*(height+fold),.034*v+si*(depth+fold)];
+    };
+    b.sculptGrid(34,26,point,mat);
+    // A folded lining joins the cloth at the open end of the cuff.
+    b.sculptGrid(32,6,(u,v)=>point(u,.930+.070*v, .017*(1-v)),trim);
+    path(b,t=>point(t,1),.005,trim,36,6);
+    stitch(b,t=>point(t,.966),trim,.0018,36);
+    for(const turn of [0,.5])stitch(b,t=>point(turn+.016*Math.sin(Math.PI*t),.04+.90*t),trim,.0020,22);
+    for(const v of [.62,.79])stitch(b,t=>point(sign*.25+.034*Math.sin(t*TAU),v+.048*Math.cos(t*TAU)),trim,.002,26);
   }
   function noble(b,m,p,skin){
-    const hoo=m.role==='hoo',silk=material(hoo?'#c4c5b7':p.silk,.06,.58,-2),inner=material(hoo?'#738279':'#d4c7ae',.025,.83,-2),collar=material(hoo?'#bd9b60':'#b9a277',.65,.43),accent=material(p.lacquer,.18,.34,-3);
+    const hoo=m.role==='hoo',silk=material(hoo?'#c8c2aa':p.silk,.015,.78,-2),inner=material(hoo?'#738279':'#d4c7ae',.025,.83,-2),collar=material(hoo?'#bd9b60':'#b9a277',.65,.43),accent=material(p.lacquer,.18,.34,-3);
     b.lathe([[.13,.45,.26],[.23,.50,.29],[.65,.43,.26],[1.10,.36,.23],[1.55,.31,.205],[1.87,.36,.18],[1.98,.16,.115]].map(([y,x,z])=>[y,x*.86,z*.86]),inner,{steps:32,rings:24,folds:14,foldDepth:.025});
-    const robeProfile=[[.19,.48,.285],[.28,.51,.30],[.65,.45,.28],[1.17,.35,.24],[1.58,.35,.24],[1.89,.37,.19],[1.98,.17,.12]],folds=b.detail<1?12:18,foldDepth=.065;
+    const robeProfile=[[.19,.54,.309],[.32,.545,.304],[.70,.46,.283],[1.16,.367,.24],[1.34,.345,.23],[1.60,.355,.235],[1.86,.372,.197],[1.98,.16,.118]],folds=10,foldDepth=.052;
     b.lathe(robeProfile,silk,{steps:52,rings:38,folds,foldDepth});
     // A fitted neckline covers the opening between robe and neck; the
     // smaller hidden lining cannot cut through the outer brocade's folds.
-    b.lathe([[1.975,.190,.137],[1.997,.145,.110],[2.032,.086,.089]],inner,{steps:30,rings:8,folds:8,foldDepth:.010});
     const robePoint=(a,y,offset=.003)=>{let i=0;while(i<robeProfile.length-2&&robeProfile[i+1][0]<y)i++;const p0=robeProfile[i],p1=robeProfile[i+1],s=smooth((y-p0[0])/(p1[0]-p0[0])),v=(y-.19)/1.79,wr=1+Math.sin(a*folds+.18*Math.sin(v*5))*foldDepth,rx=mix(p0[1],p1[1],s)*wr+offset,rz=mix(p0[2],p1[2],s)*wr+offset;return [Math.sin(a)*rx,y,Math.cos(a)*rz];};
+    // Continue the outer robe's last row into the neck opening. This shares
+    // its folded circumference and prevents the lining breaking through it.
+    b.sculptGrid(44,8,(u,v)=>{
+      const a=u*TAU,edge=robePoint(a,1.98,0);
+      return [mix(edge[0],.083*Math.sin(a),v),1.98+.037*v,mix(edge[2],.085*Math.cos(a),v)];
+    },inner);
+    // The front reveals a darker pleated underlayer as the two outer panels
+    // flare apart towards the ankles. The edging sits on that same drape.
+    const panelPoint=(side,u,v)=>{
+      const y=mix(.205,1.286,v),split=mix(.48,.075,v);
+      const a=side*mix(split,1.98,u);
+      return robePoint(a,y,.008+.008*Math.sin(Math.PI*u)*(1-v));
+    };
+    const outer=material(hoo?'#b6ad94':p.lacquer,.018,.82,-2);
+    for(const side of [-1,1]){
+      b.sculptGrid(23,24,(u,v)=>panelPoint(side,side===1?u:1-u,v),outer);
+      stitch(b,t=>panelPoint(side,.004,t),collar,.0044,46);
+      stitch(b,t=>panelPoint(side,.025,t),inner,.0025,42);
+    }
     // Gold-thread medallions lie on the cloth, following its actual folds.
     for(const side of [-1,1])for(const row of [.43,.76,1.08,1.51]){
       const a=side*(row>1.3?.39:.28),r=row>1.3?.027:.037;
-      for(const direction of [-1,1])stitch(b,t=>{const angle=t*TAU,wave=1+.23*Math.cos(angle*4);return robePoint(a+Math.sin(angle)*r*wave*2.8,row+Math.cos(angle)*r*wave*direction);},collar,.0014,32);
-      stitch(b,t=>robePoint(a+.025*Math.sin(t*TAU),row+mix(-.077,.077,t)),collar,.0013,22);
+      for(const direction of [-1,1])stitch(b,t=>{const angle=t*TAU,wave=1+.23*Math.cos(angle*4);return robePoint(a+Math.sin(angle)*r*wave*2.8,row+Math.cos(angle)*r*wave*direction,.016);},collar,.0014,32);
+      stitch(b,t=>robePoint(a+.025*Math.sin(t*TAU),row+mix(-.077,.077,t),.016),collar,.0013,22);
     }
     for(const s of [-1,1]){
       b.rod([s*.31,1.83,0],[s*.60,1.48,.04],.068,inner,16);
@@ -434,13 +562,20 @@
       b.ellipsoid([s*.68,1.185,.14],[.050,.018,.042],inner,16,8);
       hand(b,[s*.68,1.10,.14],skin,s<0);
       path(b,t=>robePoint(s*mix(.98,.70,t),mix(.27,1.56,t),.004),.004,collar,32,6);
-      path(b,t=>[s*mix(.14,.025,t),mix(1.99,1.62,t),mix(.123,.259,t)],.026,inner,20,8);
-      path(b,t=>[s*mix(.17,.065,t),mix(1.99,1.61,t),mix(.139,.267,t)],.012,collar,20,8);
-      // The cuff's embroidery moves with the lowered sleeve, not in midair.
-      crest(b,s*.56,1.43,.139,.039,collar);
     }
-    const breast=robePoint(0,1.53,.010);crest(b,breast[0],breast[1],breast[2],.052,collar);
-    for(let i=0;i<3;i++)b.ring([0,.22+i*.025,0],[.483+i*.003,.296+i*.002],.009,collar);
+    // The two silk panels cross flat on the chest; their folded edge follows
+    // the robe's relief continuously, from the neck to the obi.
+    for(const side of [-1,1]){
+      const point=(u,v,offset)=>{
+        const y=mix(1.980,side===1?1.59:1.325,v);
+        const angle=side*mix(.70,side===1?.09:-.42,v)+(u-.5)*.225;
+        return robePoint(angle,y,offset+(side===1?.002:0)+.003*Math.sin(Math.PI*u));
+      };
+      b.sculptGrid(8,30,(u,v)=>point(1-u,v,.007),inner);
+      stitch(b,t=>point(side>0?.05:.95,t,.012),collar,.0034,38);
+    }
+    const breast=robePoint(.49,1.555,.016);crest(b,breast[0],breast[1],breast[2],.052,collar);
+    for(const y of [.219,.244])stitch(b,t=>robePoint(t*TAU,y,.004),collar,.0038,80);
     b.lathe([[1.27,.378,.265],[1.35,.376,.264]],accent,{steps:42,rings:4});
     b.ring([0,1.30,0],[.380,.267],.006,GOLD);
     path(b,t=>[.08+.025*Math.sin(t*6),1.29-.72*t,.276+.008*Math.sin(t*7)],.008,GOLD,24,7);
@@ -448,11 +583,16 @@
     for(const x of [.095,-.07])for(let j=0;j<5;j++)b.rod([x+(j-2)*.008,.65,.28],[x+(j-2)*.010,.55,.285],.004,GOLD,5);
     if(hoo){
       // Ceremonial kesa and a round prayer-bead necklace.
-      b.sculpt(8,18,(u,v)=>robePoint(.66-v*1.26+(u-.5)*.32,1.89-v*.56,.008),material('#b69a5f',.15,.67,-2));
+      b.sculptGrid(10,24,(u,v)=>robePoint(.84-v*1.52+(.5-u)*.41,1.90-v*.58,.017),material('#b69a5f',.15,.67,-2));
+      for(const fraction of [.25,.50,.75])stitch(b,t=>robePoint(.84-fraction*1.52+(.5-t)*.41,1.90-fraction*.58,.020),GOLD_DARK,.0027,15);
       for(let i=0;i<28;i++){const a=i*TAU/28,p=robePoint(Math.asin(Math.sin(a)*.67),1.57+Math.cos(a)*.26,.025);b.ellipsoid(p,[.014,.016,.014],i%7===0?GOLD:material('#413041',.15,.31),12,8);}
-      b.ellipsoid([0,2.48,-.035],[.211,.112,.186],inner,28,18);
-      for(const s of [-1,1])b.ellipsoid([s*.194,2.37,-.03],[.05,.16,.155],inner,18,16);
-      crest(b,0,2.515,.147,.047);
+      // A single enveloping cowl follows the temple and hangs to the nape.
+      b.sculptGrid(44,22,(u,v)=>{
+        const a=u*TAU,front=Math.max(0,Math.cos(a)),hem=2.15+.271*front**1.3;
+        const arc=v*Math.PI*.5,r=.213*Math.cos(arc)*(1+.025*Math.cos(8*a)*(1-v));
+        return [Math.sin(a)*r,hem+(2.568-hem)*Math.sin(arc),-.018+Math.cos(a)*r*.94];
+      },inner);
+      crest(b,0,2.48,.171,.033);
     }else{
       b.lathe([[2.43,.19,.16],[2.49,.185,.15],[2.72,.13,.105],[2.89,.035,.06]],INK,{steps:34,rings:26});
       b.ring([0,2.447,0],[.19,.16],.009,GOLD);
@@ -463,7 +603,7 @@
     footwear(b,m,collar);
   }
   function sword(b,kusanagi,accent){
-    const x=.69,y=1.06,z=.18,blade=1.18,hilt=.25,metal=kusanagi?material('#dce1c6',.92,.22,.025):SILVER,edge=material(kusanagi?'#edf0d8':'#d6e0e4',.97,.18),wrap=material(kusanagi?'#8b7954':'#383a38',.08,.72,-2);
+    const x=.686,y=.947,z=.155,blade=1.18,hilt=.25,metal=kusanagi?material('#dce1c6',.92,.22,.025):SILVER,edge=material(kusanagi?'#edf0d8':'#d6e0e4',.97,.18),wrap=material(kusanagi?'#8b7954':'#383a38',.08,.72,-2);
     b.rod([x,y,z],[x,y+hilt,z],.027,accent,16);
     // Crossed silk tsukamaki, with the underlying grip visible in each diamond.
     for(let i=0;i<7;i++)for(const side of [-1,1])for(const direction of [-1,1])stitch(b,t=>{const dx=mix(-.026,.026,t);return [x+dx,y+.010+i*.033+(direction>0?t:1-t)*.033,z+side*Math.sqrt(Math.max(0,.028*.028-dx*dx))];},wrap,.0039,14);
@@ -514,12 +654,17 @@
     b.surface(b.segments(48),3,(u,v)=>[Math.sin(u*TAU)*.59*v,.006,Math.cos(u*TAU)*.425*v,0,1,0],material('#1a2230',.27,.59,-4));
     b.ring([0,-.025,0],[.608,.438],.005,GOLD_DARK);
     stitch(b,t=>[Math.sin(t*TAU)*.57,.007,Math.cos(t*TAU)*.405],GOLD_DARK,.0018,80);
+    b.posed=true;
     face(b,m,skin);
     if(m.role==='samurai')samurai(b,m,p,skin);else noble(b,m,p,skin);
     weapon(b,m,p);
     // Higher equipment tiers add visible ornaments without changing the body.
     for(const [slot,item]of Object.entries(m.equipment))if(slot!=='weapon'&&(item.tier>=5||item.upgrade>=10)){
-      const y={head:2.50,upper:1.83,lower:.96,feet:.22}[slot];for(const s of [-1,1])crest(b,s*(slot==='head'?.13:slot==='feet'?.205:.23),y,slot==='head'?.176:.26,.023+Math.min(30,item.upgrade||0)*.00035);
+      const nobleRole=m.role!=='samurai';
+      const mount=slot==='head'?(nobleRole?[.091,2.502,.140]:[.132,2.491,.178])
+        :slot==='upper'?(nobleRole?[.170,1.731,.214]:[.211,1.811,.219])
+        :slot==='lower'?(nobleRole?[.204,.794,.255]:[.202,.962,.236]):[.205,.139,.120];
+      for(const side of [-1,1])crest(b,side*mount[0],mount[1],mount[2],.023+Math.min(30,item.upgrade||0)*.00035);
     }
     return {...b.finish(),quality:q,role:m.role};
   }
@@ -530,7 +675,11 @@
     void main(){vec4 world=uModel*vec4(aPosition,1.0);vPosition=world.xyz;vLocalPosition=aPosition;vNormal=mat3(uModel)*aNormal;vColor=aColor;vMaterial=aMaterial;gl_Position=uProjection*uView*world;}
   `;
   const FRAGMENT=`
+    #ifdef GL_FRAGMENT_PRECISION_HIGH
+    precision highp float;
+    #else
     precision mediump float;
+    #endif
     varying vec3 vPosition; varying vec3 vLocalPosition; varying vec3 vNormal; varying vec3 vColor; varying vec3 vMaterial;
     uniform vec3 uEye;
     uniform float uLighting;
@@ -569,7 +718,7 @@
       vec2 weave=fract(vec2((vLocalPosition.x+vLocalPosition.z*.35)*10.0,vLocalPosition.y*7.0))-.5;
       float brocade=(1.0-smoothstep(.018,.052,abs(abs(weave.x)+abs(weave.y)-.37)))*silk;
       float petals=pow(abs(sin(weave.x*6.283)*sin(weave.y*6.283)),5.0)*silk;
-      base*=1.0+brocade*.11+petals*.04;
+      base*=1.0+brocade*.065+petals*.035;
       vec3 hemi=mix(vec3(.065,.060,.055),sky,N.y*.5+.5);
       vec3 lit=base*hemi*(1.0-metal*.65);
       lit+=studioLight(N,V,key,keyColor*(1.0-skin*.12),base,metal,rough);
@@ -585,13 +734,13 @@
       float strip=pow(max(dot(R,normalize(vec3(1.0,.25,.8))),0.0),mix(120.0,8.0,rough));
       vec3 environment=mix(vec3(.025,.030,.04),sky*.55,R.y*.5+.5)+keyColor*(panel*.28)+fillColor*(strip*.45);
       vec3 F0=mix(vec3(.035),base,metal),F=F0+(1.0-F0)*facing;
-      lit+=environment*F*(metal*.86+lacquer*.52+silk*.12);
-      lit+=lacquer*(panel*.065+strip*.028)*mix(vec3(1.0),keyColor*.32,.55);
-      lit+=silk*base*facing*.24+brocade*vec3(.14,.092,.032)*(max(dot(N,key),0.0)*.3+facing*.4);
+      lit+=environment*F*(metal*.89+lacquer*.36+silk*.065);
+      lit+=lacquer*(panel*.034+strip*.016)*mix(vec3(1.0),keyColor*.32,.55);
+      lit+=silk*base*facing*.24+brocade*vec3(.055,.036,.014)*(max(dot(N,key),0.0)*.25+facing*.33);
       lit+=base*max(vMaterial.z,0.0)*1.10;
       // Soft foot and robe contact on the actual display plinth, tied to
       // character coordinates so it cannot slide while the model rotates.
-      float feet=spot(vLocalPosition.xz,vec2(-.205,.075),vec2(.145,.21))+spot(vLocalPosition.xz,vec2(.205,.075),vec2(.145,.21));
+      float feet=spot(vLocalPosition.xz,vec2(-.205,.005),vec2(.145,.21))+spot(vLocalPosition.xz,vec2(.205,.145),vec2(.145,.21));
       float body=spot(vLocalPosition.xz,vec2(0.0,0.0),vec2(.43,.26));
       lit*=1.0-ground*clamp(feet*.47+body*.20,0.0,.73)*smoothstep(.25,.85,N.y);
       lit*=mix(.77,1.0,smoothstep(-.05,.42,vPosition.y));

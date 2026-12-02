@@ -1,7 +1,7 @@
 'use strict';
-// v5.68.0 integrates the nose and sockets into the head and fits iris and lid
-// surfaces to the visible opening. Record the new positions,
-// materials and topology with lighting normals at 1e-7 resolution.
+// v5.69.0 refines facial sculpting, the resting stance, layered armour,
+// folded lapels and sleeve winding. Record the resulting geometry with
+// lighting normals at 1e-7 resolution.
 // Earlier v5.65.1 cross-runtime checks found one-ULP normal differences between
 // Node 22/24 after central differences and normalization (up to 3.7252903e-9).
 // Retain that tolerance for lighting normals only; position, material and index
@@ -9,7 +9,7 @@
 const assert=require('node:assert/strict');
 const {createHash}=require('node:crypto');
 const {buildGeometry}=require('../hero-renderer.js');
-const fixtures=require('./fixtures/hero-geometry-v5680.json');
+const fixtures=require('./fixtures/hero-geometry-v5690.json');
 const NORMAL_PRECISION=1e-7;
 function geometryFingerprint(geometry){
   const hash=createHash('sha256');

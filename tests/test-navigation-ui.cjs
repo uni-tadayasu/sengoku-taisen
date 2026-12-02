@@ -95,22 +95,33 @@ test('compact dock labels retain full accessible names and follow customized des
   facility.click(); s.drain(); assert.deepEqual(s.calls, ['view:facilities']);
 });
 
-test('command strip reuses search, restores its launcher, records routes once and ignores unchanged refreshes', () => {
-  const s = fixture({ touch: true }), root = s.doc.createElement('nav'); root.className = 'network-wayfinder';
-  root.innerHTML = '<strong data-network-location></strong><button data-network-search aria-expanded="false" disabled>機能を探す</button><button class="network-route" data-view="army">編成</button><button class="network-route" data-action="command-activity">予定</button>';
+test('the top strip opens the shared field and world map separately and records each route once', () => {
+  const s = fixture({ touch: true, appNavigation: true }), root = s.doc.createElement('nav'); root.className = 'network-wayfinder';
+  const index = fs.readFileSync(require.resolve('../index.html'), 'utf8');
+  const strip = index.match(/<nav class="network-wayfinder"[^>]*>([\s\S]*?)<\/nav>/);
+  assert(strip, 'Use the actual top navigation markup');
+  root.innerHTML = strip[1];
+  assert.equal(root.querySelector('[data-network-search]'), null);
+  assert.equal(root.querySelectorAll('[data-view="field"]').length, 1);
   s.app.append(root); s.doc.body.setAttribute('data-main-view', 'town'); s.win.SengokuNavigation = s.api;
-  const bar = createNetworkUI(s.win), search = root.querySelector('[data-network-search]'), route = root.querySelector('[data-view="army"]');
-  assert.equal(search.disabled, false); assert.equal(root.querySelector('[data-network-location]').textContent, '城下町');
-  search.focus(); root.dispatch('click', search); assert(s.api.isOpen()); assert.equal(search.getAttribute('aria-expanded'), 'true'); assert.deepEqual(s.calls, []);
-  assert.equal(s.doc.activeElement, s.get('#navigation-query'), 'Tapping search on a phone focuses the text field in the same user gesture');
-  s.api.close(); bar.refresh(); assert.equal(s.doc.activeElement, search); assert.equal(search.getAttribute('aria-expanded'), 'false');
-  const event = root.dispatch('click', route); s.drain(); assert(event.stopped); assert.deepEqual(s.calls, ['view:army']); assert.deepEqual(s.api.getPreferences().recent, ['view:army']);
-  s.doc.body.setAttribute('data-main-view', 'army'); bar.refresh(); assert.equal(root.querySelector('[data-network-location]').textContent, '軍団編成'); assert.equal(route.getAttribute('aria-current'), 'page');
+  const bar = createNetworkUI(s.win), location = root.querySelector('[data-network-location]');
+  const field = root.querySelector('[data-view="field"]'), map = root.querySelector('[data-view="map"]');
+  assert.equal(field.getAttribute('aria-label'), '共通フィールドの地図');
+  assert.equal(map.getAttribute('aria-label'), '天下地図');
+  assert.equal(location.textContent, '城下町');
+  for (const [button, id, label] of [[field, 'field', '共通フィールド'], [map, 'map', '天下地図']]) {
+    const event = root.dispatch('click', button); s.drain(); assert(event.stopped);
+    assert.equal(s.main.getAttribute('data-view'), id);
+    s.doc.body.setAttribute('data-main-view', id); bar.refresh();
+    assert.equal(location.textContent, label); assert.equal(button.getAttribute('aria-current'), 'page');
+  }
+  assert.equal(field.hasAttribute('aria-current'), false);
+  assert.deepEqual(s.calls, ['view:field', 'view:map']); assert.deepEqual(s.api.getPreferences().recent, ['view:map', 'view:field']);
   let reads = 0; const original = s.api.getEntries; s.api.getEntries = () => { reads++; return original(); };
   bar.refresh(); bar.refresh(); assert.equal(reads, 0, 'Unchanged state must not reread or redraw navigation');
-  s.doc.body.classList.add('is-loading'); root.dispatch('click', route); assert.deepEqual(s.calls, ['view:army']);
+  s.doc.body.classList.add('is-loading'); root.dispatch('click', field); assert.equal(s.calls.length, 2);
   s.doc.body.setAttribute('data-main-view', 'start'); bar.refresh(); assert(root.hidden);
-  bar.destroy(); root.dispatch('click', search); assert.equal(s.api.isOpen(), false);
+  bar.destroy(); root.dispatch('click', field); assert.equal(s.calls.length, 2);
 });
 
 test('route availability follows the canonical menu even when the current view stays put', () => {
