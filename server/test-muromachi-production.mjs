@@ -193,7 +193,10 @@ try{
  await scope('a real local farm upgrade before accrual leaves gold below the cap and cannot donate phantom overflow',async h=>{
   const {lord,a}=await setup(h),prior=await snapshot(h,lord),game=engine(prior),upgrade=game.upgrade('farm');assert(upgrade.ok,upgrade.message);
   assert(game.state.resources.gold<CAP);const pendingWork=JSON.parse(game.exportSave()),before=assets(h,a);
-  h.now+=30000;const latest=(await h.api('/sync/lease',post(lord,{deviceId:lord.deviceId}))).data,advanced=engine({...latest,save:pendingWork});
+  const spent=CAP-game.state.resources.gold;
+  const elapsedMs=Math.floor(30000*spent/game.income().operatingNet.gold);
+  assert(elapsedMs>0,'Advance through half the time needed to replenish the spent gold');
+  h.now+=elapsedMs;const latest=(await h.api('/sync/lease',post(lord,{deviceId:lord.deviceId}))).data,advanced=engine({...latest,save:pendingWork});
   const result=advanced.applyWorldClock(latest.clock);assert(result.ok&&!result.pending);assert(advanced.state.resources.gold<CAP,'The spent gold is still below the cap after production');
   await h.api('/sync',{method:'PUT',token:lord.token,body:{deviceId:lord.deviceId,revision:latest.revision,save:JSON.parse(advanced.exportSave()),productionCreditVersion:1}});await receive(h,a);assert.deepEqual(assets(h,a),before);
  });
