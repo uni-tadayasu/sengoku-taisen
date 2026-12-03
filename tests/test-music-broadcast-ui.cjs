@@ -75,7 +75,7 @@ test('mount waits for confirmed state and renders an accessible OFF switch with 
   pending.resolve({ ok: true, musicBroadcast: OFF, serverNow: NOW }); assert(await loading);
   const switchNode = s.view.$('[role="switch"]'); assert.equal(switchNode.getAttribute('aria-checked'), 'false'); assert.equal(switchNode.disabled, false);
   assert.equal(s.view.$('[data-bgm-mode="loop"]').getAttribute('aria-pressed'), 'true'); assert.equal(s.view.$('[data-bgm-mode="continuous"]').getAttribute('aria-pressed'), 'false');
-  assert.match(s.view.host.textContent, /ミュート・音量/); assert.match(s.view.host.textContent, /00004・支度・朝活・昼活・夜活/); assert.equal(s.updates.length, 1);
+  assert.match(s.view.host.textContent, /ミュート・音量/); assert.match(s.view.host.textContent, /戦国VS・支度・朝活・昼活・夜活/); assert.equal(s.updates.length, 1);
   s.controller.dispose();
 });
 

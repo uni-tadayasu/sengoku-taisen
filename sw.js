@@ -1,5 +1,5 @@
 /* 本体は先に保存。大きな絵巻は、実際に開いたものから保存します。 */
-const RELEASE='5.80.0-20261203';
+const RELEASE='5.81.0-20261203';
 const CACHE='sengoku-taisen-v'+RELEASE;
 const scopeURL=()=>self.registration?.scope||self.location.origin+'/';
 const currentMatch=(request,name=CACHE)=>caches.open(name).then(cache=>cache.match(request));
@@ -139,7 +139,7 @@ async function clientCache(event){
 const musicFiles = new Set([
   'town-dawn','castle-evening','fields-green','market-breeze','world-march','mountain-road','officers-oath','council-lantern',
   'army-banner','research-stars','battle-storm','battle-siege','victory-horizon','defeat-moon','winter-silence','unification',
-  'shitaku','asakatsu','hirukatsu','yorukatsu','operation-broadcast'
+  'shitaku','asakatsu','hirukatsu','yorukatsu','operation-broadcast','operation-broadcast-sengoku-vs-20261203'
 ].map(id => './assets/music/' + id + '.mp3'));
 const loadingMusic = new Map();
 function mayStore(response) {

@@ -161,7 +161,7 @@ test('standard decorations are the default for legacy saves and invalid appearan
     assert.equal(api.getTextSize(), 'large');
     assert.equal(api.getEffectiveMotion(), 'quiet');
     assert.equal(f.writes.length, 0);
-    assert.match(api.settingsMarkup(), /for="presentation-cyber-fx">サイバー装飾/);
+    assert.match(api.settingsMarkup(), /for="presentation-cyber-fx">背景と枠の装飾/);
     assert.match(api.settingsMarkup(), /aria-describedby="presentation-cyber-note"/);
     assert.match(api.settingsMarkup(), /value="full" selected>標準/);
   }

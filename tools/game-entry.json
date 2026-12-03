@@ -107,7 +107,8 @@
     "network-usability.css",
     "facility-radar.css",
     "entry-loader.css",
-    "hero-map.css"
+    "hero-map.css",
+    "crafted-ui.css"
   ],
   "game-preferences.bundle.js": [
     "viewport-lock.js",

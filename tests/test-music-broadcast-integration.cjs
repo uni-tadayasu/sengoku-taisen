@@ -13,7 +13,7 @@ async function run(){
   const {harness}=await import(pathToFileURL(path.join(root,'server/test-support.mjs')));
   const {fixture}=await import(pathToFileURL(path.join(root,'tests/helpers/music-fixture.mjs')));
   const h=harness();h.now=Date.UTC(2026,10,27,6);
-  const musicFixture=fixture({recordings:true,media:true,now:h.now,decodeDuration:202.12});
+  const musicFixture=fixture({recordings:true,media:true,now:h.now,decodeDuration:126.12});
   const player=new musicFixture.Music({volume:23});player.setAuto(false);await player.play('battle-storm');
   const calls=[],errors=[],timers=new Map();let timerId=0,hold=null;
   const document=musicFixture.document;document.readyState='loading';

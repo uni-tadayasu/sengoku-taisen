@@ -344,7 +344,12 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // v5.80 adds bounded read indexes and exact public-directory reuse. Measured
 // 4,736,640 raw / 1,285,892 gzip (+1,587 / +438 from v5.79). No new media or
 // dependencies. Keep 1,360 raw / 608 gzip bytes of headroom; title unchanged.
-const rawBudget=4738000,gzipBudget=1286500;
+// v5.81 adds the shared ink/gold/vermilion presentation and shorter copy.
+// Measured complete-session entry: 4,766,304 raw / 1,289,708 gzip bytes,
+// +29,664 / +3,816 from v5.80. No new image, font, library or timer;
+// the supplied broadcast remains on-demand media. Initial-title gates stay
+// unchanged. Keep under 2 KB raw / 1 KB gzip of measured headroom.
+const rawBudget=4768000,gzipBudget=1290500;
 assert(totalBytes <= rawBudget, `Complete-session bundles exceed ${rawBudget} bytes: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Complete-session bundles exceed ${gzipBudget} gzip bytes: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
