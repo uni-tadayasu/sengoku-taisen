@@ -2144,6 +2144,11 @@
   }
   function refreshBranchDeploymentPanels(){
     const ui=window.SengokuBranches;if(!ui||!game?.state)return;
+    const stationed=document.querySelectorAll('[data-branch-stationed]');
+    if(stationed.length){
+      const troops=new Map((game.troopTransferStatus?.()?.endpoints||[]).map(row=>[row.id,row.troops]));
+      for(const host of stationed){const count=troops.get('branch:'+host.dataset.branchStationed);if(Number.isSafeInteger(count))patchHTML(host,`${num(count)}<small>人</small>`);}
+    }
     for(const host of document.querySelectorAll('[data-branch-troop-panel],[data-branch-commander-panel]')){
       const troop=host.hasAttribute('data-branch-troop-panel'),id=troop?host.dataset.branchTroopPanel:host.dataset.branchCommanderPanel,surface=troop?host.dataset.branchTroopSurface:host.dataset.branchCommanderSurface;
       const html=troop?(host.dataset.branchTroopMode==='quick'?ui.renderQuickReinforcement?.(game,id,branchDeploymentHelpers(surface)):ui.renderTroopTransfer?.(game,id,branchDeploymentHelpers(surface))):ui.renderCommanders?.(game,game.branch?.(id)||(state().branches||[]).find(row=>row.id===id),branchDeploymentHelpers(surface));
@@ -2255,6 +2260,21 @@
     const changed=window.SengokuBranches?.setTroopTransferSelection?.(game,node.dataset.branchTroopParent,{[node.dataset.branchTroopField]:node.value});
     if(changed)refreshBranchDeploymentPanels();return true;
   }
+  function refreshBranchTroopResult(){
+    // A completed player command must show its committed counts immediately,
+    // even while background paints are waiting for a touch/select gesture.
+    const inBatch=deferGameplayRefresh.inBatch;deferGameplayRefresh.inBatch=true;
+    try{
+      window.SengokuField?.invalidateTroopState?.(String(window.SengokuSocial?.getUser?.()?.id||''));
+      if(currentView==='field')Promise.resolve(fieldController?.refresh?.({background:true,force:true})).catch(()=>{});
+      const paint=refreshLiveControls.syncPaint||setSyncAccess.pendingPaint;
+      if(paint?.current?.()){
+        paint.main=true;paint.modal=true;
+        if(refreshLiveControls.syncPaint===paint)paint.flush();else paint.present();
+      }else{preserveInteraction($('#main'),render);refreshActiveModal();}
+      refreshBranchDeploymentPanels();
+    }finally{deferGameplayRefresh.inBatch=inBatch;}
+  }
   async function submitBranchTroops(form){
     if(branchBookingPending||!requireWritable())return;
     const parentId=form.dataset.branchTroopParent,ui=window.SengokuBranches,draft={};
@@ -2266,7 +2286,8 @@
     try{
       const result=await requestBranches('/branches/transfer-troops',{method:'POST',data:{from:draft.from,to:draft.to,troops:quote.troops}});
       if(!result?.ok)throw Error(result?.message||'兵の移動を確定できませんでした。');
-      preserveInteraction($('#main'),render);refreshActiveModal();toast(result.result?.message||result.message||'兵を移動し、配置を保存しました。');
+      branchBookingPending=false;
+      refreshBranchTroopResult();toast(result.result?.message||result.message||'兵を移動し、配置を保存しました。');
     }catch(error){toast(error.message||'兵の移動結果を確認してください。',true);}
     finally{branchBookingPending=false;refreshLiveControls();}
   }

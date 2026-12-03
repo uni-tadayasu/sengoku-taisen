@@ -9,6 +9,17 @@
     <ttl>60</ttl>
     <atom:link href="https://www.kasai-solutions-inc.com/news/feed.xml" rel="self" type="application/rss+xml"/>
     <item>
+      <title>Ver.5.78.1｜支拠点への送兵をすぐ画面に反映</title>
+      <link>https://www.kasai-solutions-inc.com/news/#v5-78-1</link>
+      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-78-1</guid>
+      <dc:date>2026-12-03</dc:date>
+      <description>大都市の支拠点へ兵を送ると、送兵完了と同時に本隊・支拠点の兵数と送兵可能人数を更新するよう修正しました。
+
+送兵結果をその場で表示：江戸城・二条御所・大坂城・名古屋城の支拠点へ送兵した際、画面を開き直さなくても確定した兵数を確認できます。選択した送り先や入力内容、スクロール位置は維持します。
+
+共通フィールドの兵数も更新：送兵後は共通フィールドの定期更新を待たずに最新情報を読み込みます。遅れて届いた古い通信結果で兵数表示が戻らないよう、同期処理も調整しました。</description>
+    </item>
+    <item>
       <title>Ver.5.78.0｜兵士の解雇・支拠点への援軍・江戸城の一斉攻撃</title>
       <link>https://www.kasai-solutions-inc.com/news/#v5-78-0</link>
       <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-78-0</guid>
@@ -384,21 +395,6 @@
 家柄や任命の変更を開いた画面にも反映：家柄や現在の任命が変わると、表示中の名前欄を更新します。古い通信の応答で新しい所属が巻き戻らないようにし、入力中の文章と画面の操作状態を保持します。
 
 既存の戦役と所持データを保持：今回の変更は現在の所属・家柄の表示と公開情報の受け渡しです。保存された戦役、資源、所持武将、領土は引き継ぎます。</description>
-    </item>
-    <item>
-      <title>Ver.5.60.2｜上皇の所属表示・徴税の同期処理を修正</title>
-      <link>https://www.kasai-solutions-inc.com/news/#v5-60-2</link>
-      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-60-2</guid>
-      <dc:date>2026-12-01</dc:date>
-      <description>上皇のログインと城下町を「天皇家・室町殿」の表示へ修正しました。保存同期直後に徴税が中断する不具合を修正し、徴税画面内で同期と操作端末の切り替えができるようにしました。
-
-確認後にタイトルの所属を更新：役職を確認している間は確認中の案内を表示します。確認が完了すると、タイトルを開いたまま「天皇家・室町殿」へ更新します。役職や保存データが変わった場合も最新の表示へ切り替えます。
-
-室町殿の城下町を上皇専用の表示へ：「YOUR DOMAIN・城下町」は「山城国・天皇家・上皇専用の独立拠点」と表示します。城下町の種別は独立拠点、家柄は九条家として案内します。
-
-保存同期直後の徴税中断を修正：保存の同期に成功して届いた共通時刻を反映してから、徴税の実行可否を確認します。同じ端末が操作権を持っていても、時刻反映の順序により実行が中断する不具合を修正しました。
-
-徴税画面内で同期と端末切り替え：徴税画面内で同期を更新できます。別端末が操作中なら「この端末で続ける」で切り替えられます。選んだ税率と資産は保持し、同期後に内容を確認してから徴税を実行します。同期が止まっている理由も表示します。</description>
     </item>
   </channel>
 </rss>

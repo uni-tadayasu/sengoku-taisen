@@ -58,6 +58,45 @@ process.on('beforeExit',()=>{if(!finished&&!process.exitCode){console.error('Rec
   assert.equal(result.ok,true);assert.equal(result.superseded,true);assert.deepEqual(f.control.current,later);
   assert.equal(f.applied.length,1);assert.equal(f.calls.length,0);f.sync.stop();
  });
+ await test('a confirmed branch transfer updates both stocks without a read and late receipts cannot roll back later soldiers',async()=>{
+  const f=await fixture();
+  f.control.remote.state.troops=700;f.control.remote.state.troopTransferSequence=1;
+  f.control.remote.state.branches=[{id:'nijo_north',parentCastleId:'nijo',direction:'north',level:1,fallen:false,stationedTroops:300}];f.control.revision++;
+  const response={...f.snapshot(),result:{ok:true,from:'army',to:'branch:nijo_north',troops:300},idempotent:false};
+  assert.equal((await f.sync.acceptSnapshot(response,{reason:'troop-transfer'})).ok,true);
+  assert.equal(f.control.current.state.troops,700);assert.equal(f.control.current.state.branches[0].stationedTroops,300);
+  assert.equal(f.control.current.state.troops+f.control.current.state.branches[0].stationedTroops,1000);
+  assert.equal(f.sync.getStatus().revision,response.revision);assert.equal(f.calls.length,0);assert.equal(f.applied.length,1);
+  f.control.current.state.troops+=50;f.control.current.state.resources.gold-=100;f.control.current.state.army=['later-officer'];f.sync.notifySave();const later=copy(f.control.current);
+  for(const revision of [response.revision,response.revision-1]){
+   const replay=await f.sync.acceptSnapshot({...response,revision,idempotent:true},{reason:'troop-transfer'});
+   assert.equal(replay.ok,true);assert.equal(replay.superseded,true);assert.deepEqual(f.control.current,later);
+  }
+  assert.equal(f.applied.length,1);assert.equal(f.calls.length,0);f.sync.stop();
+ });
+ await test('branch transfer responses reject a failed command, another account or campaign before changing either stock',async()=>{
+  const f=await fixture();f.control.remote.state.troops=700;
+  f.control.remote.state.branches=[{id:'nijo_north',parentCastleId:'nijo',direction:'north',level:1,fallen:false,stationedTroops:300}];f.control.revision++;
+  const response={...f.snapshot(),result:{ok:true,from:'army',to:'branch:nijo_north',troops:300}},before=copy(f.control.current);
+  const variants=[{...response,ok:false},{...response,result:{ok:false}},{...response,save:null},{...response,user:{id:'another-player'}},{...response,campaignId:'other-campaign'},{...response,save:{...response.save,state:{...response.save.state,walking:{campaignId:'other-campaign'}}}}];
+  for(const value of variants){assert.equal((await f.sync.acceptSnapshot(value,{reason:'troop-transfer'})).ok,false);assert.deepEqual(f.control.current,before);}
+  f.control.roles.pending=true;assert.equal((await f.sync.acceptSnapshot(response,{reason:'troop-transfer'})).ok,false);
+  assert.equal(f.applied.length,0);assert.equal(f.calls.length,0);f.sync.stop();
+ });
+ await test('a delayed branch transfer receipt cannot restore a handed-off or expired write lease',async()=>{
+  for(const handedOff of [false,true]){
+   const f=await fixture();f.control.remote.state.troops=700;
+   f.control.remote.state.branches=[{id:'nijo_north',parentCastleId:'nijo',direction:'north',level:1,fallen:false,stationedTroops:300}];f.control.revision++;
+   const response={...f.snapshot(),result:{ok:true,from:'army',to:'branch:nijo_north',troops:300}};
+   if(handedOff){f.control.writer='new-device';await f.sync.refresh();assert.equal(f.sync.getStatus().writable,false);}
+   else f.advance(45000);
+   const before=copy(f.control.current),applies=f.applied.length,calls=f.calls.length,deadline=f.sync.getStatus().leaseExpiresAt;
+   const replay=await f.sync.acceptSnapshot(response,{reason:'troop-transfer'});
+   if(handedOff){assert.equal(replay.superseded,true);assert.equal(f.sync.getStatus().writable,false);assert.equal(f.sync.getStatus().writerDeviceName,'別の端末');}
+   else{assert.equal(replay.ok,false);assert.equal(replay.leaseExpired,true);}
+   assert.deepEqual(f.control.current,before);assert.equal(f.applied.length,applies);assert.equal(f.calls.length,calls);assert.equal(f.sync.getStatus().leaseExpiresAt,deadline);f.sync.stop();
+  }
+ });
  await test('a newer synchronized revision supersedes a delayed recall receipt',async()=>{
   const f=await fixture(),response=f.command();f.control.remote.state.resources.gold=1777;f.control.revision++;
   await f.sync.refresh();const later=copy(f.control.current),calls=f.calls.length,applied=f.applied.length;
