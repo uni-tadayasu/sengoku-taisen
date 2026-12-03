@@ -271,6 +271,18 @@ function regionalAttackTargets(players,castles=global.SENGOKU_DATA?.castles||[])
   }).sort((a,b)=>rank(a.region)-rank(b.region)||a.castleName.localeCompare(b.castleName,'ja')||String(a.target.name).localeCompare(String(b.target.name),'ja')||a.targetId.localeCompare(b.targetId)||a.branchId.localeCompare(b.branchId));
 }
 function makeCache(ownerId=''){return{ownerId,players:[],heroes:[],playersRevision:0,total:0,nextCursor:null,loadedPages:0,me:null,rules:rulesFor(),clock:null,lastFetched:0,loading:false,promise:null,readGeneration:0,busy:false,error:'',selectedId:'',selectedBranchId:'',castleFilter:'',query:'',filter:'all',page:1,regionalOpen:false,attackRegion:'all',attackQuery:'',attackPage:1,tab:'base',relationshipPage:1,battlePage:1,troops:'',tactic:'balanced',sourceCastleId:'',advisorStyle:'balanced',confirm:null,lastBattle:null,watchers:new Set()};}
+function retainDirectorySnapshot(target){
+  // Keep only the last accepted, normalized directory. A new HTTP response
+  // still updates the clock, private army, permissions, errors and pagination;
+  // identical public values need not invalidate every search/map index.
+  // Compare exact JSON rather than server revisions or mutable DTO identity,
+  // so nested troop, branch, portrait and rule changes are never hidden.
+  const signature=JSON.stringify([target.players,target.heroes,target.rules]),previous=target.directorySnapshot;
+  if(previous?.signature===signature){
+    target.players=previous.players;target.heroes=previous.heroes;target.rules=previous.rules;return;
+  }
+  target.directorySnapshot={signature,players:target.players,heroes:target.heroes,rules:target.rules};target.playersRevision++;
+}
 function invalidateTroopState(ownerId){
   if(typeof ownerId!=='string'||!ownerId)return false;
   let changed=false;
@@ -598,7 +610,7 @@ function mount(container,options={}){
         const value=!append&&identity?.id?await request('/field/me',{method:'GET'}):null;
         // Following a command, show the authoritative private army and home
         // immediately, without waiting for every previously opened public page.
-        if(force&&value&&currentRead()){applyMe(value);updateOwnBase();for(const callback of target.watchers)callback();}
+        if(force&&value&&currentRead()){applyMe(value);updateOwnBase();retainDirectorySnapshot(target);for(const callback of target.watchers)callback();}
         return value;
       };
       const results=await Promise.allSettled([readPlayers(),readMe()]);
@@ -611,7 +623,7 @@ function mount(container,options={}){
       else if(results[1].status==='rejected'){target.me=null;target.error=results[1].reason?.message||'あなたの出陣準備を確認できませんでした。';}
       const relationships=new Map((target.me?.relationships||[]).map(rel=>[rel.targetPlayerId,rel]));
       for(const player of target.players){const rel=relationships.get(player.playerId);if(rel)player.relationship=rel.status;}
-      target.playersRevision++;
+      retainDirectorySnapshot(target);
     }).catch(error=>{if(currentRead())target.error=error.message||'共有フィールドへ再接続してください。';}).finally(()=>{if(!currentRead())return;target.loading=false;target.promise=null;for(const callback of target.watchers)callback();});
     target.promise=promise;return promise;
   }

@@ -1,0 +1,37 @@
+{
+  "scenario": {
+    "baselineVersion": "5.79.0",
+    "loadedTargets": 520,
+    "polls": 20,
+    "pairedTrials": 5,
+    "comparison": "fresh identical public responses; changing private troops; actual mounted controller in Node DOM",
+    "measurement": "operation counts and median Node elapsed time; excludes network latency and browser layout/paint",
+    "externalRequests": 0,
+    "baselineCommit": "1d0fa50e12d43188c37b2739a5580bfadcb8dc78"
+  },
+  "before": {
+    "groupBuilds": 20,
+    "regionalSorts": 20,
+    "mapUpdates": 20,
+    "mapMounts": 0,
+    "normalizations": 93640,
+    "networkReads": 40,
+    "elapsedMs": 587.9809159999995
+  },
+  "after": {
+    "groupBuilds": 0,
+    "regionalSorts": 0,
+    "mapUpdates": 0,
+    "mapMounts": 0,
+    "normalizations": 40,
+    "networkReads": 40,
+    "elapsedMs": 249.73119599999995
+  },
+  "reductionPercent": {
+    "groupBuilds": 100,
+    "regionalSorts": 100,
+    "mapUpdates": 100,
+    "normalizations": 99.95728321230244,
+    "elapsedMs": 57.527329679523106
+  }
+}

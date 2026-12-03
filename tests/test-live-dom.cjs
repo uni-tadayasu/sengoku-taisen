@@ -74,6 +74,40 @@ test('a large insertion batch avoids pairwise subtree comparisons and visits nes
  assert.equal(subtreeComparisons,0,'No all-pairs inserted-tree contains() work');
  assert.equal(subtreeQueries,1024,'Each outer insertion is inspected exactly once');
 });
+test('removing decorative nodes never checks unrelated cached controls for connectivity',()=>{
+ const f=fixture(Array.from({length:1024},(_,i)=>'<button data-action="train" data-officer-health="'+i+'">訓練</button>').join(''));
+ const controls=f.registry.nodes('[data-action]');assert.equal(controls.length,1024);
+ let reads=0;for(const node of controls)Object.defineProperty(node,'isConnected',{get(){reads++;return true;},configurable:true});
+ const icon=f.doc.createElement('svg');icon.appendChild(f.doc.createElement('path'));controls[0].appendChild(icon);f.children(controls[0],[icon]);
+ f.registry.nodes('[data-action]');reads=0;
+ icon.remove();f.children(controls[0],[],[icon]);
+ assert.deepEqual(f.registry.nodes('[data-action]'),controls);assert.equal(reads,0,'Only the removed tree is pruned');
+ assert.equal(f.registry.nodes('[data-officer-health]').length,1024);
+});
+test('a removed tree loses every indexed membership even after its attributes change',()=>{
+ const f=fixture('<section id="removed"><button data-action="train" data-officer-health="u1" class="clan-choice">訓練</button></section><button data-action="save">保存</button>');
+ const section=f.host.firstElementChild,button=section.firstElementChild,save=f.host.childNodes[1];
+ assert.equal(f.registry.nodes('[data-action]').length,2);
+ section.remove();f.children(f.host,[],[section]);
+ // Detached code can strip attributes before the queued removal is delivered.
+ // Cleanup uses the indexed ownership, not today's selector matches.
+ button.removeAttribute('data-action');button.removeAttribute('data-officer-health');button.removeAttribute('class');
+ assert.deepEqual(f.registry.nodes('[data-action]'),[save]);assert.equal(f.registry.nodes('[data-officer-health]').length,0);
+ const choices='#new-start-castle,#new-difficulty,.clan-choice,[data-action="choose-residency-mode"],[data-action="residency-retry"]';
+ assert.equal(f.registry.nodes(choices).length,0);
+ button.dataset.action='research';f.host.appendChild(section);f.children(f.host,[section]);
+ assert.deepEqual(new Set(f.registry.nodes('[data-action]')),new Set([save,button]));
+});
+test('nested removal batches inspect each detached tree once and retain moved descendants',()=>{
+ const f=fixture('<section id="removed"><article id="row"><button data-action="train">訓練</button><span data-job-clock>残り</span></article></section><section id="keep"></section>');
+ const removed=f.host.firstElementChild,row=removed.firstElementChild,button=row.firstElementChild,clock=row.childNodes[1],keep=f.host.childNodes[1];
+ f.registry.nodes('[data-action]');
+ keep.appendChild(button);f.children(row,[],[button]);f.children(keep,[button]);
+ removed.remove();f.children(f.host,[],[removed]);f.children(removed,[],[row]);
+ let scans=0;for(const node of [removed,row]){const query=node.querySelectorAll.bind(node);node.querySelectorAll=selector=>{scans++;return query(selector);};}
+ assert.deepEqual(f.registry.nodes('[data-action]'),[button]);assert.deepEqual(f.registry.nodes('[data-job-clock]'),[]);assert.equal(scans,1);
+ assert.equal(clock.isConnected,false);
+});
 function liveFunction(){const start=source.indexOf('  function refreshLiveControls('),end=source.indexOf('\n  function ',start+1);assert(start>=0&&end>start);return source.slice(start,end);}
 test('reinforcement guidance clears a finished operation and follows new blockers without replacing the mounted controls',()=>{
  const notices=require('../sync-notices.js'),branches=require('../branches.js'),game=new E({seed:78,isAdmin:true});

@@ -15,7 +15,7 @@
   ...(selector.includes('#')?['id']:[]),...(selector.includes('.')?['class']:[])
  ]);
  function create(document,Observer=global.MutationObserver){
-  const cache=new Map(),supported=new Map(selectors.map(selector=>[selector,dependencies(selector)]));
+  const cache=new Map(),memberships=new WeakMap(),supported=new Map(selectors.map(selector=>[selector,dependencies(selector)]));
   const combined=selectors.join(','),simple=new Map(),complex=[];
   for(const selector of selectors){const match=selector.match(/^\[([\w-]+)\]$/);if(match)simple.set(match[1],selector);else complex.push(selector);}
   const affectedBy=new Map();
@@ -26,12 +26,24 @@
   let disposed=false;
   const belongs=node=>node?.isConnected!==false&&(document.body?.contains?.(node)??true);
   const matches=(node,selector)=>node?.nodeType===1&&node.matches?.(selector);
+  function add(node,selector){
+   cache.get(selector).add(node);
+   let own=memberships.get(node);if(!own){own=new Set();memberships.set(node,own);}own.add(selector);
+  }
+  function remove(node,selector){
+   cache.get(selector).delete(node);
+   const own=memberships.get(node);own?.delete(selector);if(!own?.size)memberships.delete(node);
+  }
+  function unindex(node){
+   for(const selector of memberships.get(node)||[])cache.get(selector).delete(node);
+   memberships.delete(node);
+  }
   function indexNode(node){
    if(node?.nodeType!==1)return;
    // Route the attributes already on this control to their one owning index.
    // Each inserted tree is queried once, not once for every meter/button kind.
-   for(const attribute of node.attributes||[]){const selector=simple.get(attribute.name);if(selector)cache.get(selector).add(node);}
-   for(const selector of complex)if(matches(node,selector))cache.get(selector).add(node);
+   for(const attribute of node.attributes||[]){const selector=simple.get(attribute.name);if(selector)add(node,selector);}
+   for(const selector of complex)if(matches(node,selector))add(node,selector);
   }
   function initialize(){
    if(cache.size)return;
@@ -40,7 +52,7 @@
   }
   function apply(records){
    if(disposed||!cache.size||!records?.length)return;
-   const added=new Set(),attributes=new Map();let removed=false;
+   const added=new Set(),removed=new Set(),attributes=new Map();
    for(const record of records){
     if(record.type==='attributes'){
      // Most live mutations are unrelated decoration classes. Route each
@@ -51,7 +63,7 @@
      }
     }else{
      for(const node of record.addedNodes||[])if(node.nodeType===1)added.add(node);
-     if(Array.from(record.removedNodes||[]).some(node=>node.nodeType===1))removed=true;
+     for(const node of record.removedNodes||[])if(node.nodeType===1)removed.add(node);
     }
    }
    // A whole view may arrive as several nested records in one task. Visit its
@@ -66,14 +78,20 @@
     let nested=false;for(let parent=node.parentNode;parent;parent=parent.parentNode)if(added.has(parent)){nested=true;break;}
     if(!nested)roots.push(node);
    }
-   if(!roots.length&&!removed&&!attributes.size)return;
+   if(!roots.length&&!removed.size&&!attributes.size)return;
    for(const root of roots){indexNode(root);for(const node of root.querySelectorAll?.(combined)||[])indexNode(node);}
-   for(const [selector,nodes]of cache){
-    if(!removed&&!attributes.has(selector))continue;
-    if(removed)for(const node of nodes)if(!belongs(node))nodes.delete(node);
-    for(const node of attributes.get(selector)||[]){
-     if(belongs(node)&&matches(node,selector))nodes.add(node);else nodes.delete(node);
-    }
+   // An icon or one changed row must not walk every retained control in every
+   // pane. Remove only that detached tree's known memberships. The reverse
+   // index also finds controls whose attributes were stripped after removal.
+   // Connected moves retain their membership, focus and event handlers.
+   for(const node of removed){
+    if(belongs(node))continue;
+    let nested=false;for(let parent=node.parentNode;parent;parent=parent.parentNode)if(removed.has(parent)&&!belongs(parent)){nested=true;break;}
+    if(nested)continue;
+    unindex(node);for(const child of node.querySelectorAll?.('*')||[])unindex(child);
+   }
+   for(const [selector,nodes]of attributes)for(const node of nodes){
+    if(belongs(node)&&matches(node,selector))add(node,selector);else remove(node,selector);
    }
   }
   const observer=typeof Observer==='function'?new Observer(apply):null;

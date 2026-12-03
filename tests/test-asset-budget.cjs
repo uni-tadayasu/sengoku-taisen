@@ -341,7 +341,10 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // Measured: 4,735,053 raw / 1,285,454 gzip (+8,733 / +1,532 bytes).
 // Reuse transfer styles and API; allow 947 raw bytes of headroom while
 // preserving the existing compressed and initial-title budgets.
-const rawBudget=4736000,gzipBudget=1285500;
+// v5.80 adds bounded read indexes and exact public-directory reuse. Measured
+// 4,736,640 raw / 1,285,892 gzip (+1,587 / +438 from v5.79). No new media or
+// dependencies. Keep 1,360 raw / 608 gzip bytes of headroom; title unchanged.
+const rawBudget=4738000,gzipBudget=1286500;
 assert(totalBytes <= rawBudget, `Complete-session bundles exceed ${rawBudget} bytes: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Complete-session bundles exceed ${gzipBudget} gzip bytes: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');

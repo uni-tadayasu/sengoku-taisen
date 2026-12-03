@@ -1,0 +1,55 @@
+{
+  "baseline": {
+    "commit": "1d0fa50",
+    "version": "5.79.0",
+    "source": "live-dom.js"
+  },
+  "date": "2026-12-03",
+  "measurement": "Actual isConnected reads on cached controls in a deterministic DOM fixture. This measures removal-index work, not browser FPS, network latency or whole-site speed.",
+  "scenario": {
+    "rows": 128,
+    "controlsPerRow": 5,
+    "decorativeRemovalBatches": 60,
+    "rowRemovalBatches": 16
+  },
+  "before": {
+    "decorativeRemovals": {
+      "batches": 60,
+      "connectionChecks": 38400,
+      "retainedControlChecks": 38400
+    },
+    "rowRemovals": {
+      "batches": 16,
+      "connectionChecks": 9640,
+      "retainedControlChecks": 9560
+    }
+  },
+  "after": {
+    "decorativeRemovals": {
+      "batches": 60,
+      "connectionChecks": 0,
+      "retainedControlChecks": 0
+    },
+    "rowRemovals": {
+      "batches": 16,
+      "connectionChecks": 0,
+      "retainedControlChecks": 0
+    }
+  },
+  "reductionPercent": {
+    "decorativeRemovals": 100,
+    "rowRemovals": 100
+  },
+  "limits": [
+    "Synthetic DOM fixture verifies algorithmic cached-control connectivity reads and exact selector membership.",
+    "No claim about total game speed, device CPU/GPU time, browser FPS or server/network performance.",
+    "Removed subtree traversal and reverse-index storage remain necessary; neither is counted as a cached-control connectivity read."
+  ],
+  "validation": [
+    "tests/test-live-dom.cjs",
+    "tests/test-live-meters.cjs",
+    "tests/test-background-view-continuity.cjs",
+    "tests/test-gameplay-refresh-batching.cjs",
+    "tests/test-stable-dom.cjs"
+  ]
+}
