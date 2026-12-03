@@ -270,7 +270,17 @@ function regionalAttackTargets(players,castles=global.SENGOKU_DATA?.castles||[])
     return[player,...(player.branches||[]).filter(branch=>branch.level>0&&!branch.fallen).map(branch=>branchTarget(player,branch.id))].map(target=>({target,targetId:targetKey(player),branchId:target.targetBranchId||'',region,province,castleName:castle?.name||targetCastleName(player)}));
   }).sort((a,b)=>rank(a.region)-rank(b.region)||a.castleName.localeCompare(b.castleName,'ja')||String(a.target.name).localeCompare(String(b.target.name),'ja')||a.targetId.localeCompare(b.targetId)||a.branchId.localeCompare(b.branchId));
 }
-function makeCache(){return{players:[],heroes:[],playersRevision:0,total:0,nextCursor:null,loadedPages:0,me:null,rules:rulesFor(),clock:null,lastFetched:0,loading:false,promise:null,readGeneration:0,busy:false,error:'',selectedId:'',selectedBranchId:'',castleFilter:'',query:'',filter:'all',page:1,regionalOpen:false,attackRegion:'all',attackQuery:'',attackPage:1,tab:'base',relationshipPage:1,battlePage:1,troops:'',tactic:'balanced',sourceCastleId:'',advisorStyle:'balanced',confirm:null,lastBattle:null,watchers:new Set()};}
+function makeCache(ownerId=''){return{ownerId,players:[],heroes:[],playersRevision:0,total:0,nextCursor:null,loadedPages:0,me:null,rules:rulesFor(),clock:null,lastFetched:0,loading:false,promise:null,readGeneration:0,busy:false,error:'',selectedId:'',selectedBranchId:'',castleFilter:'',query:'',filter:'all',page:1,regionalOpen:false,attackRegion:'all',attackQuery:'',attackPage:1,tab:'base',relationshipPage:1,battlePage:1,troops:'',tactic:'balanced',sourceCastleId:'',advisorStyle:'balanced',confirm:null,lastBattle:null,watchers:new Set()};}
+function invalidateTroopState(ownerId){
+  if(typeof ownerId!=='string'||!ownerId)return false;
+  let changed=false;
+  for(const cache of caches.values())if(cache.ownerId===ownerId){
+    // A completed transfer can happen while the field is unmounted. Retire
+    // pre-command reads and require a fresh view on the next visit as well.
+    cache.readGeneration++;cache.promise=null;cache.loading=false;cache.lastFetched=0;changed=true;
+  }
+  return changed;
+}
 function mount(container,options={}){
   if(!container?.querySelector)return null;if(mounted.has(container)){const existing=mounted.get(container);existing.update(options);return existing;}
   let opts={stateKey:'shared-field',...options},key='',cache=null,map=null,destroyed=false,timer=null,detailHost=null,detailMarkup=null,detailArmySignature=null,homeSelectionPending=true,lastPaintScope='',pendingPaint=null;
@@ -331,7 +341,7 @@ function mount(container,options={}){
   function syncSourceSelectors(){for(const select of container.querySelectorAll('[data-field-input="source"]'))if(select.value!==cache.sourceCastleId)select.value=cache.sourceCastleId;}
   const notify=()=>{for(const callback of cache.watchers)callback();};
   const message=(text,error=false)=>opts.onMessage?.(text,error);
-  function bindCache(){const next=getKey();if(next===key)return;cache?.watchers.delete(render);key=next;if(!caches.has(key))caches.set(key,makeCache());cache=caches.get(key);cache.selectedId='';cache.selectedBranchId='';cache.castleFilter='';cache.tab='base';cache.confirm=null;homeSelectionPending=true;cache.watchers.add(render);}
+  function bindCache(){const next=getKey();if(next===key)return;cache?.watchers.delete(render);key=next;if(!caches.has(key))caches.set(key,makeCache(opts.identity?.id||''));cache=caches.get(key);cache.selectedId='';cache.selectedBranchId='';cache.castleFilter='';cache.tab='base';cache.confirm=null;homeSelectionPending=true;cache.watchers.add(render);}
   function bindMarches(){
     const generation=++marchGeneration,playerId=opts.identity?.id;
     marchUnsubscribe?.();marchUnsubscribe=null;marches=[];marchClock={};marchSignature='';map?.updateMarches?.([],{});paintMarchFocus();
@@ -655,5 +665,5 @@ function mount(container,options={}){
   const controller={refresh,applyAdvice,openRegionalAttacks,update(next={}){if(destroyed)return;const old=key;opts={...opts,...next};bindCache();if(old!==key){map?.destroy();map=null;bindMarches();}render();if(old!==key||Date.now()-cache.lastFetched>15000)refresh({background:old===key});},destroy(){if(destroyed)return;destroyed=true;global.SengokuInteractionGuard?.cancel?.(container);pendingPaint=null;++marchGeneration;marchUnsubscribe?.();marchUnsubscribe=null;if(timer!==null)global.clearTimeout(timer);timer=null;map?.destroy();cache.watchers.delete(render);for(const remove of listeners)remove();mounted.delete(container);}};
   mounted.set(container,controller);render();if(Date.now()-cache.lastFetched>15000||!cache.lastFetched)refresh();schedule();return controller;
 }
-const api={mount,normalizePlayers,normalizeHeroes,normalizeBranches,branchTarget,groupBases,targetKey,targetCastleId,targetCastleName,isHomeTarget,isCourtEstate,holdingLabel,battlePolicy,battleSummary,battleReportHtml,keepLevelInfo,castleAppearance,markerAppearance,foodCost,remainingLabel,relationshipFor,ownershipFor,ownershipBanner,attackTroopBounds,attackValidation,targetMarchStatus,attackSourceCastles,estimateBattle,battleAdvice,publicRow,regionalAttackRegions,regionalAttackTargets};global.SengokuField=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={mount,invalidateTroopState,normalizePlayers,normalizeHeroes,normalizeBranches,branchTarget,groupBases,targetKey,targetCastleId,targetCastleName,isHomeTarget,isCourtEstate,holdingLabel,battlePolicy,battleSummary,battleReportHtml,keepLevelInfo,castleAppearance,markerAppearance,foodCost,remainingLabel,relationshipFor,ownershipFor,ownershipBanner,attackTroopBounds,attackValidation,targetMarchStatus,attackSourceCastles,estimateBattle,battleAdvice,publicRow,regionalAttackRegions,regionalAttackTargets};global.SengokuField=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

@@ -334,7 +334,10 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // bundles measure 4,724,929 raw / 1,283,577 gzip bytes, +62,459 / +16,241
 // over v5.77.2 (1.34% / 1.28%). No media or dependencies are added. Allow
 // 1,071 raw bytes of headroom; preserve the existing gzip and title budgets.
-const rawBudget=4726000,gzipBudget=1285500;
+// v5.78.1 adds immediate committed troop paints and account-scoped field
+// invalidation: 4,726,320 raw / 1,283,922 gzip (+1,391 / +345 bytes).
+// Keep 680 raw bytes of headroom; gzip and initial-title budgets are unchanged.
+const rawBudget=4727000,gzipBudget=1285500;
 assert(totalBytes <= rawBudget, `Complete-session bundles exceed ${rawBudget} bytes: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Complete-session bundles exceed ${gzipBudget} gzip bytes: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
