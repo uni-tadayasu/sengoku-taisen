@@ -224,13 +224,56 @@ function prepareQuickReinforcement(game,parentId,branchId){
  const maximum=game.troopTransferQuote('army',target.id,1).maxTroops||0,amount=Number(previous?.troops),keep=previous?.from==='army'&&previous.to===target.id&&/^[0-9]+$/.test(previous.troops)&&Number.isSafeInteger(amount)&&amount>0&&amount<=maximum;
  return setTroopTransferSelection(game,parentId,{from:'army',to:target.id,troops:keep?previous.troops:String(Math.min(1000,maximum))});
 }
+function homeReinforcementTarget(game,endpoints){
+ const home=game?.state?.home;if(!home||!own(game,home))return null;
+ return (endpoints||troopEndpoints(game)).find(row=>row.kind==='castle'&&row.id==='castle:'+home)||null;
+}
+function homeReinforcementReason(game,helpers={}){
+ if(helpers.writable===false)return helpers.writableReason||'保存と接続を確認してから兵を送れます。';
+ const target=homeReinforcementTarget(game);
+ if(!target)return '兵を送る本拠を確認してください。';
+ if(!endpointAllowed(target,'to'))return endpointReason(target,'to')||'この本拠には兵を送れません。';
+ const q=game.troopTransferQuote?.('army',target.id,1);
+ return q?.ok?'':q?.reason||q?.message||'本隊と本拠の兵数を確認してください。';
+}
+function prepareHomeReinforcement(game){
+ const target=homeReinforcementTarget(game);if(!game?.troopTransferQuote||!target||!endpointAllowed(target,'to')||target.troops>=target.capacity)return false;
+ const home=game.state.home,previous=troopChoices.get(game)?.get(home),maximum=game.troopTransferQuote('army',target.id,1).maxTroops||0;
+ if(maximum<1)return false;
+ const amount=Number(previous?.troops),keep=previous?.from==='army'&&previous.to===target.id&&/^[0-9]+$/.test(previous.troops)&&Number.isSafeInteger(amount)&&amount>0&&amount<=maximum;
+ return setTroopTransferSelection(game,home,{from:'army',to:target.id,troops:keep?previous.troops:String(Math.min(1000,maximum))});
+}
 function setTroopTransferPreset(game,parentId,preset){
  if(!['1000','10000','half','max'].includes(preset)||!own(game,parentId))return false;
- const draft=troopTransferSelection(game,parentId),target=quickReinforcementTargets(game,parentId).find(row=>row.id===draft.to);
+ const draft=troopTransferSelection(game,parentId),target=quickReinforcementTargets(game,parentId).find(row=>row.id===draft.to)||(parentId===game.state.home&&draft.to==='castle:'+parentId?homeReinforcementTarget(game):null);
  if(draft.from!=='army'||!target||!endpointAllowed(target,'to'))return false;
  const maximum=game.troopTransferQuote('army',target.id,1).maxTroops||0,amount=preset==='max'?maximum:preset==='half'?Math.max(1,Math.floor(maximum/2)):Number(preset);
  if(!maximum||amount>maximum)return false;
  return setTroopTransferSelection(game,parentId,{troops:String(amount)});
+}
+function renderHomeReinforcementEntry(game,helpers={}){
+ if(!game?.troopTransferStatus||!game.troopTransferQuote)return'';
+ const target=homeReinforcementTarget(game);if(!target)return'';
+ const home=game.state.home,surface=helpers.surface||'town',key='home-reinforcement-'+surface+'-'+home,reason=homeReinforcementReason(game,helpers),visibleReason=displayReason(reason,()=>homeReinforcementReason(game,{...helpers,writable:true}));
+ return `<section class="branch-reinforcement-entry" data-home-reinforcement-entry data-home-reinforcement-surface="${esc(surface)}" data-stable-key="${esc(key)}"><div class="branch-reinforcement-heading"><h3>本拠へ兵を送る</h3><span>本隊 <b data-home-army>${num(game.state.troops)}<small>人</small></b></span></div><p>本隊の兵を、${esc(target.name)}の守備兵として配置します。</p><p class="branch-quick-stock">本拠の守備兵 <strong data-castle-stationed="${esc(home)}">${num(target.troops)}<small>人</small></strong></p><button type="button" class="button gold full" data-action="open-home-reinforcement" data-id="${esc(home)}" aria-haspopup="dialog" aria-describedby="${esc(key)}-reason"${reason?' disabled':''}>${esc(target.name)}へ兵を送る</button><p id="${esc(key)}-reason" class="branch-troop-reason" role="status"${visibleReason?'':' hidden'}>${esc(visibleReason)}</p></section>`;
+}
+function renderHomeReinforcement(game,helpers={}){
+ if(!game?.troopTransferQuote)return'';
+ const target=homeReinforcementTarget(game);if(!target)return'';
+ const home=game.state.home,draft=troopTransferSelection(game,home),local=draft.from==='army'&&draft.to===target.id,key='home-quick-modal-'+home,q=troopTransferQuote(game,home),reason=helpers.writable===false?helpers.writableReason||'保存と接続を確認してから兵を送れます。':!local?'本拠への送兵を開き直してください。':q.ok?'':q.reason||q.message,
+  visibleReason=displayReason(reason,()=>!local?'本拠への送兵を開き直してください。':q.reason||q.message||''),maximum=local?Math.max(0,q.maxTroops||0):0,room=Math.max(0,target.capacity-target.troops);
+ return `<section class="branch-troop-transfer branch-quick-send" data-stable-key="${esc(key)}" data-branch-troop-panel="${esc(home)}" data-branch-troop-surface="modal" data-branch-troop-mode="home" aria-labelledby="${esc(key)}-title">
+  <header class="branch-troop-heading"><h3 id="${esc(key)}-title">本拠・${esc(target.name)}へ兵を送る</h3><p>本隊から兵を送り、本拠の守備兵を増やします。</p><p class="branch-quick-stock">本隊にいる兵 <strong data-home-army>${num(game.state.troops)}<small>人</small></strong></p><p class="branch-quick-stock">本拠の守備兵 <strong data-castle-stationed="${esc(home)}">${num(target.troops)}<small>人</small></strong></p></header>
+  <form class="branch-troop-form" data-branch-troop-form data-branch-troop-parent="${esc(home)}" novalidate>
+   <input type="hidden" name="from" value="army" data-branch-troop-field="from" data-branch-troop-parent="${esc(home)}"><input type="hidden" name="to" value="${esc(target.id)}" data-branch-troop-field="to" data-branch-troop-parent="${esc(home)}">
+   <p class="branch-troop-stock">送り先：<b>${esc(target.name)}の守備兵</b> · 受入可能 ${num(room)}人</p>
+   <label for="${esc(key)}-troops">送る人数</label><div class="branch-troop-amount"><input id="${esc(key)}-troops" name="troops" type="number" inputmode="numeric" min="1" max="${maximum}" step="1" required value="${esc(draft.troops)}" data-stable-key="${esc(key)}-troops" data-branch-troop-field="troops" data-branch-troop-parent="${esc(home)}" aria-describedby="${esc(key)}-limit ${esc(key)}-reason"><span>人</span></div>
+   <div class="branch-quick-presets" aria-label="送る人数を選択">${[['1000','1,000人'],['10000','1万人'],['half','半分'],['max','最大']].map(([preset,label])=>`<button type="button" class="button small" data-action="branch-troop-preset" data-id="${esc(home)}" data-preset="${preset}" aria-controls="${esc(key)}-troops"${preset==='half'?' title="送れる人数の半分"':''}${helpers.writable===false||maximum<1||Number(preset)>maximum?' disabled':''}>${label}</button>`).join('')}</div>
+   <p class="branch-troop-limit" id="${esc(key)}-limit">送れる人数 <b data-branch-troop-max>${num(maximum)}</b>人まで</p>
+   <dl class="branch-troop-preview" aria-label="送った後の兵数"><div><dt>本隊に残る兵</dt><dd><strong>${local&&q.ok?num(q.sourceAfter):'—'}<small>人</small></strong></dd></div><div><dt>本拠の守備兵</dt><dd><strong>${local&&q.ok?num(q.destinationAfter):'—'}<small>人</small></strong></dd></div></dl>
+   <div class="branch-troop-order"><p class="branch-troop-cost" data-branch-troop-cost>${esc(troopCost(q))}<span>指令残り <b>${num(game.state.command)}</b>回</span></p><button type="submit" class="button gold full" data-stable-key="${esc(key)}-submit" data-branch-troop-submit${reason?' disabled':''}>本拠へ兵を送る</button><p class="branch-troop-reason" id="${esc(key)}-reason" data-branch-troop-reason role="status"${visibleReason?'':' hidden'}>${esc(visibleReason)}</p></div>
+  </form>
+ </section>`;
 }
 function renderReinforcementEntry(game,helpers={}){
  if(!game?.troopTransferStatus||!game.troopTransferQuote)return'';
@@ -308,5 +351,5 @@ function renderBranches(game,parentId,helpers={}){
 function render(game,parentId,helpers={}){return renderTroopTransfer(game,parentId,helpers)+renderBranches(game,parentId,helpers);}
 function mapBranches(game){return parents.flatMap(parentId=>(game.branchStatus?.(parentId)?.branches||[]).map(branch=>({id:branch.id,parentCastleId:parentId,direction:branch.direction,name:branch.name||name(game,branch.id),level:branch.level,durability:branch.durability,fallen:branch.fallen===true,building:!!branch.job,facilityBuilding:!!branch.job?.facilityId,own:own(game,parentId)})));}
 function mapAppearance(marker){if(!marker?.branch)return null;return{html:`<span class="branch-map-art${marker.fallen?' is-fallen':''}">${art(marker.parentCastleId,marker.direction,marker.level,'branch-map-castle-art')}<span class="branch-map-direction">${esc(directions[marker.direction]||'')}</span><b>${marker.fallen?'陥落':marker.level?'Lv.'+num(marker.level):'普請'}</b></span>`,label:`${marker.name} ${marker.fallen?'陥落':marker.facilityBuilding?'施設普請中':marker.building?'普請中':'防衛中'} Lv.${num(marker.level)}。本城の${directions[marker.direction]||''}側を示す配置`};}
-const api={render,prepareQuickReinforcement,renderQuickReinforcement,setTroopTransferPreset,quickReinforcementReason,renderReinforcementEntry,renderCommanders,renderAutoCommanders,autoCommanderReason,commanderSelection,selectCommander,commanderReason,renderTroopTransfer,renderTroopRecall,renderTroopRecallReview,renderMapTroopRecall,renderMapTroopRecallReview,troopRecallReason,troopRecallKey,troopTransferSelection,setTroopTransferSelection,troopTransferQuote,troopTransferReason,renderFacilities,facilityReason,jobName,name,selection,selectDirection,transferSelection,quote,mapBranches,mapAppearance};global.SengokuBranches=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={render,prepareQuickReinforcement,renderQuickReinforcement,setTroopTransferPreset,quickReinforcementReason,renderReinforcementEntry,homeReinforcementReason,prepareHomeReinforcement,renderHomeReinforcement,renderHomeReinforcementEntry,renderCommanders,renderAutoCommanders,autoCommanderReason,commanderSelection,selectCommander,commanderReason,renderTroopTransfer,renderTroopRecall,renderTroopRecallReview,renderMapTroopRecall,renderMapTroopRecallReview,troopRecallReason,troopRecallKey,troopTransferSelection,setTroopTransferSelection,troopTransferQuote,troopTransferReason,renderFacilities,facilityReason,jobName,name,selection,selectDirection,transferSelection,quote,mapBranches,mapAppearance};global.SengokuBranches=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
