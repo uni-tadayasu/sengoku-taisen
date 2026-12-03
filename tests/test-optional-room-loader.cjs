@@ -156,6 +156,22 @@ test('cancelled or revoked tax loads remain inert, and the real API matches its 
   }
 });
 
+test('national infrastructure is available to every authenticated player and loads its CSS before code', async () => {
+  const room={kind:'infrastructure',stem:'national-infrastructure',name:'SengokuNationalInfrastructure',methods:['close','refreshAccess','isOpen']};
+  for(const user of [{id:'ordinary'},{id:'edo',isAdmin:true},{id:'staff',isStaff:true}]){
+    const h=fixture(room,user),flight=h.proxy.open({region:'九州'});assert.equal(h.scripts.length,1);assert.equal(h.scripts[0].tag,'link');h.scripts[0].onload();await settle();assert.equal(h.scripts.length,2);h.finish();assert.equal(await flight,true);assert.deepEqual(h.opened,[[{region:'九州'}]]);h.idle();
+  }
+  for(const change of [h=>{h.owner.user=null;},h=>{h.owner.playerId='foreign';},h=>{h.owner.pending=true;},h=>{h.owner.banned=true;}]){
+    const h=fixture(room,{id:'ordinary'});change(h);assert.equal(await h.proxy.open(),false);assert.equal(h.scripts.length,0);h.idle();
+  }
+});
+test('national infrastructure lazy loads discard abandoned navigation and changed identities', async () => {
+  const room={kind:'infrastructure',stem:'national-infrastructure',name:'SengokuNationalInfrastructure',methods:['close','refreshAccess','isOpen']};
+  for(const abandon of [h=>h.proxy.close(),h=>{h.owner.accountEpoch++;},h=>h.event('click',{target:{closest:()=>({})}})]){
+    const h=fixture(room,{id:'ordinary'}),flight=h.proxy.open({region:'東海'});h.scripts[0].onload();await settle();abandon(h);h.finish();assert.equal(await flight,false);assert.equal(h.opened.length,0);h.idle();
+  }
+});
+
 (async () => {
   for (const {name, run} of tests) { await run(); console.log('PASS ' + name); }
   console.log(tests.length + ' optional room loader checks passed. No network requests were made.');

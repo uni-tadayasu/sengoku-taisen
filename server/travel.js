@@ -10,8 +10,10 @@ function plan(options={}){
  if(!Object.hasOwn(coordinates,sourceCastleId)||!Object.hasOwn(coordinates,targetCastleId)||!source||!target||!Number.isFinite(localOffsetKm)||localOffsetKm<0||localOffsetKm>20||branchDirection!==undefined&&!['north','east','south','west'].includes(branchDirection))return null;
  let destination={...target};
  if(branchDirection){const north=branchDirection==='north'?2:branchDirection==='south'?-2:0,east=branchDirection==='east'?2:branchDirection==='west'?-2:0;destination.lat+=north/111.32;destination.lon+=east/(111.32*Math.cos(radians(target.lat)));}
- const distanceKm=Math.round((distance(source,destination)+localOffsetKm)*1000)/1000,durationMs=Math.max(15000,Math.ceil((15000+distanceKm*500)/1000)*1000);
- return{sourceCastleId,targetCastleId,sourceName:source.name,targetName:target.name,distanceKm,durationMs,...(branchDirection?{branchDirection}:{}),...(localOffsetKm?{localOffsetKm}:{})};
+ const reduction=options.infrastructureReduction??0;
+ if(!Number.isFinite(reduction)||reduction<0||reduction>.2)return null;
+ const distanceKm=Math.round((distance(source,destination)+localOffsetKm)*1000)/1000,baseDurationMs=Math.max(15000,Math.ceil((15000+distanceKm*500)/1000)*1000),durationMs=reduction?Math.max(12000,Math.ceil(baseDurationMs*(1-reduction)/1000)*1000):baseDurationMs;
+ return{sourceCastleId,targetCastleId,sourceName:source.name,targetName:target.name,distanceKm,durationMs,...(reduction?{infrastructureReduction:reduction,baseDurationMs}:{}),...(branchDirection?{branchDirection}:{}),...(localOffsetKm?{localOffsetKm}:{})};
 }
 // Only geographic distances between immutable catalog points survive a call.
 const distancesByTarget=new Map();

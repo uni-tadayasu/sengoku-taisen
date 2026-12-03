@@ -124,6 +124,8 @@
     "input-list.js",
     "officers-data.js",
     "travel.js",
+    "national-infrastructure-model.js",
+    "national-infrastructure-runtime.js",
     "hero-model.js",
     "engine.js",
     "travel-ui.js",

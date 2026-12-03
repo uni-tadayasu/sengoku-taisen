@@ -123,6 +123,10 @@ try{
  });
 
  await scope('migration preserves pending armies and readiness detects the old slot triggers',async h=>{
+  // Run today's worker against the independent public-works schema while
+  // deliberately retaining only the pre-salvo slot triggers under test.
+  const infrastructure=readFileSync(new URL('./drizzle/0089_national_infrastructure.sql',import.meta.url),'utf8');
+  for(const sql of infrastructure.split('--> statement-breakpoint').map(value=>value.trim()).filter(Boolean))h.sql.exec(sql);
   const p=await fixture(h,'移行中の通常進軍');
   await h.api('/marches/campaign',post(p,{kind:'castle',targetId:'inuyama',troops:1000,tactic:'balanced',campaignId:save(h,p).state.walking.campaignId,requestId:crypto.randomUUID(),deviceId:p.deviceId,expectedRevision:row(h,p).revision}));
   const before=clone(h.sql.prepare('SELECT * FROM battle_marches ORDER BY id').all()),saved=clone(row(h,p));assert.equal(before.length,1);

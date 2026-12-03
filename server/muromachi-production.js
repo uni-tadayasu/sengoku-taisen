@@ -50,7 +50,7 @@ async function replay(ctx,segment,ledger){
  const user={...source,is_secondary_operator:1,is_sento:0,is_staff:0,is_deputy:0,is_admin:0,secondary_term:segment.term_id};
  const estate=await h.courtEstateContext(db,user,original,clock,now),maintenance=await maintenanceContext(db,user.id,original,clock);
  const options={isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:true,isAdmin:false,isDeputy:false,isStaff:false,isSento:false,isCourtProtected:true,productionEvidence:false,
-  courtEstateProjection:estate.projection,maintenanceAuthority:maintenance.authority,branchAuthority:{resolvedElapsedMs:through}};
+  courtEstateProjection:estate.projection,infrastructureProjection:estate.infrastructureProjection,maintenanceAuthority:maintenance.authority,branchAuthority:{resolvedElapsedMs:through}};
  let save=original;
  // Deployment baselines and delayed snapshots can overlap an already settled
  // interval. Advance through that prefix without collecting it a second time.
@@ -143,7 +143,7 @@ export async function muromachiProductionStatus(ctx,role,save){
  const {db,now,helpers:h}=ctx;
  if(!save?.state)return null;
  const clock=await h.getWorldClock(db,now),estate=await h.courtEstateContext(db,ctx.user,save,clock,now),maintenance=await maintenanceContext(db,ctx.user.id,save,clock);
- const game=GameEngine.fromSave(save,GAME_OFFICERS,{isMilitaryOfficer:!!ctx.user.is_military_officer,isSecondaryOperator:true,isCourtProtected:true,courtEstateProjection:estate.projection,maintenanceAuthority:maintenance.authority});
+ const game=GameEngine.fromSave(save,GAME_OFFICERS,{isMilitaryOfficer:!!ctx.user.is_military_officer,isSecondaryOperator:true,isCourtProtected:true,courtEstateProjection:estate.projection,infrastructureProjection:estate.infrastructureProjection,maintenanceAuthority:maintenance.authority});
  const income=game.income(),resources=amounts(game.state),monthlyProduction={...Object.fromEntries(KEYS.filter(key=>key!=='magatama').map(key=>[key,Math.trunc((income.operatingNet||income)[key])])),magatama:globalThis.SENGOKU_DATA.gacha.monthlyReward};
  const [targetCount,ledger]=await Promise.all([
   S(db,`SELECT COUNT(*) AS n ${TARGETS}`,ctx.user.id,now).first(),

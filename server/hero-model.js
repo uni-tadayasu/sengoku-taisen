@@ -147,7 +147,7 @@
   const canPay=(state,cost)=>Object.entries(cost).every(([key,value])=>Number.isSafeInteger(state?.resources?.[key])&&state.resources[key]>=value);
   function atHome(hero){return !hero?{ok:false,message:'まず専用キャラクターを作成してください。'}:hero.deployment?{ok:false,message:'出陣中です。帰還してから育成・装備を変更できます。'}:null;}
   function trainingQuote(hero,state){
-    const blocked=atHome(hero),level=levelInfo(hero).level,cost={gold:120+level*35,rice:80+level*20},xp=80+level*12+Math.floor((hero?.bond||0)/2),staminaCost=10;
+    const blocked=atHome(hero),level=levelInfo(hero).level,cost={gold:120+level*35,rice:80+level*20},xp=Math.floor((80+level*12+Math.floor((hero?.bond||0)/2))*(1+(root.SengokuInfrastructureRuntime?.forState(state).heroExperience||0))),staminaCost=10;
     let reason=blocked?.message||'';if(!reason&&level>=MAX_LEVEL)reason='キャラクターは最高レベルです。';if(!reason&&hero.stamina<staminaCost)reason='気力が足りません。世話で回復してください。';if(!reason&&!canPay(state,cost))reason='鍛錬に必要な金銭・兵糧が足りません。';
     return{ok:!reason,message:reason,cost,xp,staminaCost};
   }
@@ -156,7 +156,7 @@
     let reason=blocked?.message||'';if(!reason&&!staminaGain&&!bondGain)reason='気力と絆は十分です。鍛錬や出陣に進めます。';if(!reason&&!canPay(state,cost))reason='世話に必要な金銭・兵糧が足りません。';return{ok:!reason,message:reason,cost,staminaGain,bondGain};
   }
   function healingQuote(hero,state,role='samurai'){
-    const {current,max}=health(hero,role),hpGain=max-current,cost={rice:hpGain};
+    const {current,max}=health(hero,role),hpGain=max-current,cost={rice:Math.ceil(hpGain*(1-(root.SengokuInfrastructureRuntime?.forState(state).healingReduction||0)))};
     let code='',message='';
     if(!hero){code='HERO_REQUIRED';message='まず専用キャラクターを作成してください。';}
     else if(state?.gameOver){code='HERO_HOME_REQUIRED';message='本拠を整えてから体力を回復できます。';}
@@ -167,12 +167,13 @@
     return{ok:!code,code,message,cost,current,max,hpGain};
   }
   function buyQuote(hero,id,state,role='samurai'){
-    const blocked=atHome(hero),item=getItem(id),cost={gold:item?.gold||0};let reason=blocked?.message||'';
+    const blocked=atHome(hero),item=getItem(id),cost={gold:Math.ceil((item?.gold||0)*(1-(root.SengokuInfrastructureRuntime?.forState(state).equipmentReduction||0)))};let reason=blocked?.message||'';
     if(!reason&&!item)reason='装備が見つかりません。';if(!reason&&item.id==='muramasa')reason='この装備は販売していません。';if(!reason&&item.exclusiveRole&&item.exclusiveRole!==role)reason='上皇専用の装備です。';if(!reason&&Object.hasOwn(hero.inventory,id))reason='この装備は所持しています。';if(!reason&&item.exclusiveRole)reason='草薙の剣は上皇への就任時に自動授与されます。';if(!reason&&levelInfo(hero).level<item.unlockLevel)reason='キャラクターLv.'+item.unlockLevel+'で購入できます。';if(!reason&&!canPay(state,cost))reason='購入に必要な金銭が足りません。';return{ok:!reason,message:reason,cost,item};
   }
   function upgradeQuote(hero,slot,state,role='samurai'){
     const blocked=atHome(hero),item=getItem(hero?.equipment?.[slot]),upgrade=item?hero.inventory[item.id]:0;
     const cost={gold:Math.round((120+(item?.gold||2000)*.13)*(upgrade+1)**1.35),wood:Math.round((20+(item?.tier||1)*8)*(upgrade+1)**1.2),stone:Math.round((15+(item?.tier||1)*10)*(upgrade+1)**1.2)};
+    const infrastructureDiscount=root.SengokuInfrastructureRuntime?.forState(state).equipmentReduction||0;for(const key of Object.keys(cost))cost[key]=Math.ceil(cost[key]*(1-infrastructureDiscount));
     let reason=blocked?.message||'';if(!reason&&(!slots.includes(slot)||!item))reason='強化する装備部位を選んでください。';if(!reason&&item.exclusiveRole&&item.exclusiveRole!==role)reason='この装備は利用できません。';if(!reason&&upgrade>=MAX_UPGRADE)reason='この装備は最大強化です。';if(!reason&&!canPay(state,cost))reason='強化に必要な金銭・木材・石材が足りません。';return{ok:!reason,message:reason,cost,upgrade,nextUpgrade:Math.min(MAX_UPGRADE,upgrade+1),maxUpgrade:MAX_UPGRADE,item};
   }
   function patrolRate(hero,role='samurai'){const level=levelInfo(hero).level,power=stats(hero,role).power;return{intervalSeconds:15,maxPatrolSeconds:MAX_PATROL_SECONDS,xpPerInterval:Math.min(500,12+level*2+Math.floor(power/160)),powerBonus:Math.floor(power/160)};}
@@ -182,7 +183,7 @@
     return{troops,availableTroops,maxTroops,canEdit:!reason,reason,commandCost:1};
   }
   function deploymentView(hero,state,castles=[],role='samurai'){
-    if(!hero?.deployment)return null;const d=hero.deployment,elapsedSeconds=Math.max(0,Math.floor((elapsed(state)-d.startedElapsedMs)/1000)),counted=Math.min(MAX_PATROL_SECONDS,elapsedSeconds),rate=patrolRate(hero,role),xpReady=Math.min(MAX_XP-hero.xp,Math.floor(counted/rate.intervalSeconds)*rate.xpPerInterval);
+    if(!hero?.deployment)return null;const d=hero.deployment,elapsedSeconds=Math.max(0,Math.floor((elapsed(state)-d.startedElapsedMs)/1000)),counted=Math.min(MAX_PATROL_SECONDS,elapsedSeconds),rate=patrolRate(hero,role),units=Math.floor(counted/rate.intervalSeconds),earned=root.SengokuInfrastructureRuntime?.patrolExperience(state,d.castleId,d.startedElapsedMs,units,rate.intervalSeconds*1000,rate.xpPerInterval)??units*rate.xpPerInterval,xpReady=Math.min(MAX_XP-hero.xp,earned);
     return{...d,troops:hero.troops||0,castleName:castles.find(c=>c.id===d.castleId)?.name||d.castleId,elapsedSeconds,xpReady,...rate};
   }
   function status(hero,state,roles={},castles=[]){
@@ -190,7 +191,7 @@
     const shownItems=role==='tokugawa'&&hero&&Object.hasOwn(hero.inventory,'muramasa')?[...catalog,byId.muramasa]:catalog;
     return{created:!!hero,hero:hero?clone(hero):null,role,roleLabel:roleLabels[role],...info,stats:stats(hero,role),health:health(hero,role),formation:formationStatus(hero,state),maxUpgrade:MAX_UPGRADE,
       equipment:slots.map(slot=>({slot,label:slotLabels[slot],item:getItem(hero?.equipment?.[slot]),upgrade:hero?hero.inventory[hero.equipment[slot]]:0,upgradeQuote:upgradeQuote(hero,slot,state,role)})),
-      shop:shownItems.map(item=>{const quote=buyQuote(hero,item.id,state,role);return{...item,owned:!!hero&&Object.hasOwn(hero.inventory,item.id),equipped:hero?.equipment[item.slot]===item.id,upgrade:hero?.inventory[item.id]??0,canBuy:quote.ok,reason:quote.message};}),training:trainingQuote(hero,state),care:careQuote(hero,state),healing:healingQuote(hero,state,role),patrol:patrolRate(hero,role),deployment:deploymentView(hero,state,castles,role)};
+      shop:shownItems.map(item=>{const quote=buyQuote(hero,item.id,state,role);return{...item,owned:!!hero&&Object.hasOwn(hero.inventory,item.id),equipped:hero?.equipment[item.slot]===item.id,upgrade:hero?.inventory[item.id]??0,canBuy:quote.ok,reason:quote.message,buyQuote:quote};}),training:trainingQuote(hero,state),care:careQuote(hero,state),healing:healingQuote(hero,state,role),patrol:patrolRate(hero,role),deployment:deploymentView(hero,state,castles,role)};
   }
   function publicSummary(hero,roles={},state){
     if(!hero)return null;const role=typeof roles==='string'?roles:roleFor(roles);let h;try{h=normalize(hero,{state,role});}catch{return null;}

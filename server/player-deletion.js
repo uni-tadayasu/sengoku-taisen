@@ -14,6 +14,9 @@ export const DELETED_PLAYER_PREFIX='system:deleted-player:';
 // an inert anonymous reference. Child rows follow their marked parent through
 // actual FK definitions, in dependency order, inside the same transaction.
 const OWN={
+ // Paid public works outlive their sponsor; only the personal request and
+ // its actor-name history are removed, never the shared projects or upkeep.
+ national_infrastructure_requests:['actor_id'],
  muromachi_military_officers:['user_id'],muromachi_military_requests:['actor_id','target_id'],
  muromachi_production_state:['source_id'],muromachi_production_segments:['source_id'],muromachi_production_pending:['user_id'],
  achievement_events:['user_id'],alliance_applications:['user_id'],alliance_contributions:['user_id'],alliance_requests:['actor_id'],alliance_rsvps:['user_id'],alliance_units:['owner_id'],alliance_withdrawals:['actor_id'],

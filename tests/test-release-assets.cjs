@@ -7,6 +7,8 @@ const worker=fs.readFileSync(path.join(root,'sw.js'),'utf8'),manifest=JSON.parse
 const context=vm.createContext({self:{addEventListener(){}}});
 vm.runInContext(worker+';this.parse=shellEntries;this.release=RELEASE;',context);
 assert.equal(context.release,manifest.release);
+assert.equal(manifest.version,JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version,'Public version must match the shipped game version');
+assert(html.includes('群雄集結 · Ver. '+manifest.version),'Visible version must match public metadata');
 const urls=[...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css)(?:\?[^"]*)?)"/g)].map(m=>m[1].replaceAll('&amp;','&'));
 urls.push(...[...html.matchAll(/<meta name="sengoku-game-(?:script|style)" content="([^"]+)"/g)].map(m=>m[1]));
 const actual=new Set(context.parse(html).map(url=>url.replace(/^\.\//,'')));
