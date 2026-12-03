@@ -47,7 +47,7 @@ function fixture({ preferences = {}, rawPreferences, role = 'player', linked = f
     musicModal: record('music-modal'), helpModal: record('help'), newGameModal: record('new-game-confirmation'),
     openExpansion: record('expansion'), install: record('install'), go: record('go'),
     restoreAdminAssets() { calls.push(['restore-admin-assets']); return { ok: true, message: '復元を確認しました。' }; },
-    updateCatalogSearch: () => false, updateBranchTroopDraft: () => false,
+    updateEdoSalvoInput: () => false, updateCatalogSearch: () => false, updateBranchTroopDraft: () => false,
     SengokuMusic: class {
       constructor(options) { this.playing = false; calls.push(['audio-created', options.volume]); }
       static daypartTrackId() { return 'town-theme'; }

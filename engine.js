@@ -8,6 +8,9 @@
   const RESOURCES = ['gold', 'rice', 'wood', 'stone'];
   const ASSET_CAP = 100000000;
   const MAX_CONCURRENT_MARCHES = 3;
+  const MAX_EDO_SALVO_TARGETS = 35;
+  const MAX_EDO_SALVO_MARCHES = 147;
+  const MAX_EDO_SALVO_TROOPS_PER_TARGET = 1000000;
   const ECONOMY_RULES=Object.freeze({surplusThresholds:Object.freeze({gold:5000,rice:9000,wood:3000,stone:2500}),surplusMarginalRetention:.4,upgradeMultiplierCap:16,recruitReserveMonths:2,recruitReserveMinimum:Object.freeze({gold:500,rice:1000})});
   function balanceSurplus(rawNet){
     const net={},surplusAdjustment={},retention=ECONOMY_RULES.surplusMarginalRetention;
@@ -547,8 +550,9 @@
     return{version:1,asOfElapsedMs:raw.asOfElapsedMs,values:Object.fromEntries(owned.map(id=>[id,Object.hasOwn(raw.values,id)?Math.round(raw.values[id]*HEALTH_UNITS)/HEALTH_UNITS:OFFICER_HEALTH_RULES.max]))};
   }
   function activeMarches(state){return[state?.march,...(Array.isArray(state?.marchQueue)?state.marchQueue:[])].filter(Boolean);}
+  function isEdoSalvoMarch(march){return walkingId(march?.edoSalvoId)&&['castle','branch'].includes(march.kind)&&march.sourceCastleId===ADMIN_ASSETS.castleId&&march.clan===ADMIN_ASSETS.clanName&&Number.isSafeInteger(march.troops)&&march.troops>=300&&march.troops<=MAX_EDO_SALVO_TROOPS_PER_TARGET;}
   function setActiveMarches(state,marches){
-    if(!Array.isArray(marches)||marches.length>MAX_CONCURRENT_MARCHES||marches.some(m=>!m||typeof m!=='object'||!walkingId(m.id))||new Set(marches.map(m=>m.id)).size!==marches.length)throw new Error('進軍の保存情報が正しくありません。');
+    if(!Array.isArray(marches)||marches.length>MAX_EDO_SALVO_MARCHES||marches.some(m=>!m||typeof m!=='object'||!walkingId(m.id)||m.edoSalvoId!==undefined&&!isEdoSalvoMarch(m))||marches.filter(m=>!isEdoSalvoMarch(m)).length>MAX_CONCURRENT_MARCHES||new Set(marches.map(m=>m.id)).size!==marches.length)throw new Error('進軍の保存情報が正しくありません。');
     state.march=marches[0]||null;state.marchQueue=marches.slice(1);return state;
   }
   function officerMarchArmy(state,march){
@@ -945,6 +949,7 @@
     return Math.floor((180+buildings.keep*50+buildings.market*180*bonus('market')+extra+incomeShares*INITIAL_CASTLE.income.gold+expanded*15)*(1+state.tech.commerce*.12)*(state.clan==='織田家'?1.15:1))+branchGold;
   }
   const MARCH_CONTEXT=new WeakMap();
+  const EDO_SALVO_CONTEXT=new WeakMap();
   const BATTLE_PREVIEW_READS=new WeakMap();
   // Candidate troop counts share one synchronous, read-only battlefield. The
   // map exists only for one advice/strategy read, including failed reads;
@@ -970,6 +975,7 @@
     const route=travelRules()?.plan({sourceCastleId:raw.sourceCastleId,targetCastleId:raw.targetCastleId,branchDirection:raw.travel.branchDirection,localOffsetKm:raw.travel.localOffsetKm});
     if(!route||route.durationMs!==raw.travel.durationMs||Math.abs(route.distanceKm-raw.travel.distanceKm)>.000001||raw.arrivesElapsedMs!==raw.departedElapsedMs+route.durationMs)bad();
     const out={version:1,authority:raw.authority,id:raw.id,kind:raw.kind,campaignId:raw.campaignId,cycle:raw.cycle,clan:raw.clan,sourceCastleId:raw.sourceCastleId,targetCastleId:raw.targetCastleId,troops:raw.troops,tactic:raw.tactic,foodCost:raw.foodCost,commandCost:raw.commandCost,departedElapsedMs:raw.departedElapsedMs,arrivesElapsedMs:raw.arrivesElapsedMs,travel:route};
+    if(raw.edoSalvoId!==undefined){if(!isEdoSalvoMarch(raw))bad();out.edoSalvoId=raw.edoSalvoId;}
     for(const key of ['targetPlayerId','targetBranchId'])if(raw[key]!==undefined){if(!walkingId(raw[key]))bad();out[key]=raw[key];}
     if(raw.army!==undefined){if(!Array.isArray(raw.army)||raw.army.length>3||new Set(raw.army).size!==raw.army.length||raw.army.some(id=>typeof id!=='string'||!state.officers.includes(id)))bad();out.army=[...raw.army];}
     if(raw.authority==='server')return out;
@@ -1007,7 +1013,7 @@
     });
   }
   function normalizeMarchesState(state){
-    if(state.marchQueue!==undefined&&(!Array.isArray(state.marchQueue)||state.marchQueue.length>=MAX_CONCURRENT_MARCHES||state.marchQueue.some(m=>!m)))throw new Error('進軍の保存情報が正しくありません。');
+    if(state.marchQueue!==undefined&&(!Array.isArray(state.marchQueue)||state.marchQueue.length>=MAX_EDO_SALVO_MARCHES||state.marchQueue.some(m=>!m)))throw new Error('進軍の保存情報が正しくありません。');
     const marches=[normalizeMarch(state.march,state),...(state.marchQueue||[]).map(m=>normalizeMarch(m,state))].filter(Boolean);
     return setActiveMarches(state,marches);
   }
@@ -2583,6 +2589,36 @@
     autoAssignGovernors(){const plan=this.planGovernorAssignments();if(plan.ok&&plan.changed){for(const formation of plan.branchFormations){const branch=this.state.branches.find(row=>row.id===formation.branchId);branch.commanders=[...formation.commanders];}this.state.governors={...plan.governors};}return plan;}
     _recruitCostMultiplier(){const base=(1-this.state.tech.conscription*.08)*(this.state.clan==='伊達家'?.85:1)/this._governorBonus('barracks'),percent=this.getWorldRuleEffects().recruitCostPercent;return percent?base*(100+percent)/100:base;}
     recruitTroopCost(amount){const n=int(amount),m=this._recruitCostMultiplier();return{gold:Math.ceil(n*.32*m),rice:Math.ceil(n*.45*m),wood:0,stone:0};}
+    troopDismissalQuote(amount){
+      const s=this.state,availableTroops=s.troops,multiplier=this._recruitCostMultiplier(),valid=Number.isSafeInteger(amount)&&amount>=1&&amount<=ASSET_CAP,troops=valid?amount:0;
+      // Value the whole group at today's recruitment rate. Rounding down keeps
+      // small, repeated dismissals from minting the recruitment rounding cost.
+      const units=value=>Math.floor(value+Number.EPSILON*Math.max(1,value)*4);
+      const refundFor=count=>({gold:units(count*.32*multiplier),rice:units(count*.45*multiplier),wood:0,stone:0});
+      const fits=refund=>['gold','rice'].every(key=>refund[key]<=ASSET_CAP-s.resources[key]);
+      let low=0,high=availableTroops;
+      while(low<high){const middle=Math.ceil((low+high)/2);if(fits(refundFor(middle)))low=middle;else high=middle-1;}
+      const maxTroops=low,refund=refundFor(troops),confirmationKey=JSON.stringify(['troop-dismissal-v1',s.walking.campaignId,s.troopTransferSequence||0,availableTroops,troops,multiplier,refund.gold,refund.rice]);
+      let code='',reason='';
+      if(!valid){code='INVALID_TROOP_AMOUNT';reason='解雇する兵数は1人以上の整数で指定してください。';}
+      else if(troops>availableTroops){code='INSUFFICIENT_TROOPS';reason='本隊の待機兵が足りません。配置中・出陣中の兵は先に本隊へ戻してください。';}
+      else if(!fits(refund)){code='TROOP_REFUND_CAPACITY';reason='解雇で戻る資源が備蓄上限の1億を超えます。資源を使うか、解雇人数を減らしてください。';}
+      else if((s.troopTransferSequence||0)>=1000000000){code='TROOP_SEQUENCE_LIMIT';reason='兵の操作記録が上限に達しました。';}
+      else{const guard=this._guard();if(guard){code='TROOP_DISMISSAL_UNAVAILABLE';reason=guard.message;}}
+      return{ok:!reason,code,reason,message:reason,troops,availableTroops,remainingTroops:Math.max(0,availableTroops-troops),refund,maxTroops,commandCost:1,confirmationKey};
+    }
+    dismissTroops(amount,options={}){
+      const quote=this.troopDismissalQuote(amount);
+      if(options.confirmationKey!==undefined&&options.confirmationKey!==quote.confirmationKey){const message='兵数や返還額が変わりました。解雇の内容を確認し直してください。';return{...quote,ok:false,code:'TROOP_DISMISSAL_CHANGED',reason:message,message};}
+      if(!quote.ok)return quote;
+      const s=this.state;s.troops=quote.remainingTroops;
+      // The complete refund was checked before removing a single soldier.
+      // Do not use a capped credit that could silently discard the difference.
+      for(const key of RESOURCES)s.resources[key]+=quote.refund[key];
+      s.troopTransferSequence=(s.troopTransferSequence||0)+1;
+      const message=`本隊の兵士${quote.troops.toLocaleString()}人を解雇しました。金銭${quote.refund.gold.toLocaleString()}・兵糧${quote.refund.rice.toLocaleString()}を返還しました。`;
+      return this._action(message,'army',{...quote,message,troopTransferSequence:s.troopTransferSequence});
+    }
     _previewRecruitment(amount,income,multiplier,capacity){
       const cost={gold:Math.ceil(amount*.32*multiplier),rice:Math.ceil(amount*.45*multiplier),wood:0,stone:0},totalTroops=income.totalTroops+amount;
       const troopUpkeep={gold:Math.ceil(totalTroops/25),rice:Math.floor(totalTroops/25)*3+Math.ceil(totalTroops%25*3/25),wood:0,stone:0};
@@ -2822,7 +2858,7 @@
     troopTransportCapacity(){return Math.max(0,ASSET_CAP-this.reservedTroops()-(this.state.hero?.troops||0));}
     getMarchStatuses(){return activeMarches(this.state).map(m=>({...copy(m),status:'marching',timeBasis:'world',...(m.options?.requestId?{requestId:m.options.requestId}:{}),remainingMs:Math.max(0,m.arrivesElapsedMs-this._marchElapsed())}));}
     getMarchStatus(id){return this.getMarchStatuses().find(m=>id===undefined||m.id===id)||null;}
-    _marchBusy(){return activeMarches(this.state).length>=MAX_CONCURRENT_MARCHES&&!MARCH_CONTEXT.has(this)?{ok:false,code:'MARCH_ACTIVE',message:'進軍は同時に3件までです。部隊の到着後に次の出陣ができます。',march:this.getMarchStatus(),marches:this.getMarchStatuses(),limit:MAX_CONCURRENT_MARCHES}:null;}
+    _marchBusy(){const salvo=EDO_SALVO_CONTEXT.has(this)&&this.isEdoDomestic(),limit=salvo?MAX_EDO_SALVO_MARCHES:MAX_CONCURRENT_MARCHES;return activeMarches(this.state).length>=limit&&!MARCH_CONTEXT.has(this)?{ok:false,code:'MARCH_ACTIVE',message:salvo?'一斉攻撃の進軍記録が上限です。部隊の到着をお待ちください。':'進軍は同時に3件までです。部隊の到着後に次の出陣ができます。',march:this.getMarchStatus(),marches:this.getMarchStatuses(),limit}:null;}
     _marchArmyBusy(){const busy=new Set(officerMarchArmy(this.state));return !MARCH_CONTEXT.has(this)&&this.state.army.some(id=>busy.has(id))?{ok:false,code:'OFFICER_MARCHING',message:'軍団に進軍中の武将が含まれています。別の武将で軍団を編成してから出陣してください。'}:null;}
     _marchSourceGuard(sourceCastleId){return sourceCastleId!==undefined&&(typeof sourceCastleId!=='string'||!this.ownedCastleIds().includes(sourceCastleId))?{ok:false,code:'MARCH_SOURCE_UNAVAILABLE',message:'出発拠点は、現在自分が保有している本拠または占領領地から選んでください。'}:null;}
     _marchTargetBusy(kind,targetId){
@@ -2851,6 +2887,7 @@
       const travel=this._attackTravel(kind,targetId,options);if(!travel)return fail('出陣元と目的地の距離を確認できません。');
       const departedElapsedMs=this._marchElapsed(),commandBefore=s.command,army=[...s.army],seed=Math.floor(this.random()*4294967296)>>>0;
       const march={version:1,authority:'local',id:newWalkingCampaign(),kind,campaignId:s.walking.campaignId,cycle:s.cycle.index,clan:s.clan,sourceCastleId:travel.sourceCastleId,targetCastleId:travel.targetCastleId,troops,tactic,foodCost:p.foodCost,commandCost:1,departedElapsedMs,arrivesElapsedMs:departedElapsedMs+travel.durationMs,travel,profile:{attackPower:p.attackPower,militaryStrengthMultiplier:this.militaryStrengthMultiplier(),...(this.totsukaTroopMultiplier()===2?{totsukaTroopMultiplier:2}:{}),siege:s.tech.siege,medic:army.some(id=>this.officer(id)?.skill==='medic'),army},seed,commandBefore};
+      const salvo=EDO_SALVO_CONTEXT.get(this);if(salvo?.id&&this.isEdoDomestic()&&travel.sourceCastleId==='edo'&&['castle','branch'].includes(kind))march.edoSalvoId=salvo.id;
       if(kind==='branch')march.targetBranchId=targetId;
       if(kind==='roaming'){
         march.encounterId=targetId;march.options={requestId:options.requestId,campaignId:options.campaignId,sequence:options.sequence};if(Number.isSafeInteger(options.respawnSeconds)&&options.respawnSeconds>=60&&options.respawnSeconds<=3600)march.options.respawnSeconds=options.respawnSeconds;
@@ -2863,6 +2900,69 @@
     departAttack(castleId,tactic='balanced',troops=this.state.troops,sourceCastleId){return this._departMarch('castle',castleId,tactic,troops,{sourceCastleId});}
     departBranchAttack(branchId,tactic='balanced',troops=this.state.troops,sourceCastleId){return this._departMarch('branch',branchId,tactic,troops,{sourceCastleId});}
     departRoamingBattle(encounterId,tactic='balanced',troops=Math.min(this.state.troops,this.troopCapacity()),options={}){return this._departMarch('roaming',encounterId,tactic,troops,options);}
+    _edoSalvoCommanders(){
+      const s=this.state,reserved=new Set([...officerMarchArmy(s),...Object.values(s.governors),...s.branches.flatMap(branch=>branch.commanders||[])]),owned=new Set(s.officers);
+      return[...new Set([...s.army,...s.officers])].filter(id=>owned.has(id)&&!reserved.has(id));
+    }
+    _edoSalvoClone(){
+      return SengokuEngine.fromSave({game:'sengoku-tento',version:2,state:copy(this.state)},this.roster,{isAdmin:this.isAdmin,isStaff:this.isStaff,isDeputy:this.isDeputy,isSento:this.isSento,isSecondaryOperator:this.isSecondaryOperator,isMilitaryOfficer:this.isMilitaryOfficer,totsukaExpiresElapsedMs:this.totsukaExpiry(),staffBase:this.isStaff?this.getStaffBase?.():undefined,maintenanceAuthority:this.getMaintenanceAuthority(),courtEstateProjection:this.getCourtEstateProjection()});
+    }
+    edoSalvoTargets(){
+      if(!this.isEdoDomestic()||this.state.castles.edo.owner!==this.state.clan)return[];
+      const g=this._edoSalvoClone(),commander=this._edoSalvoCommanders()[0];g.state.army=commander?[commander]:[];EDO_SALVO_CONTEXT.set(g,{});
+      try{return withBattlePreviewReads(g,()=>[
+        ...CASTLES.map(c=>{const p=g.previewBattle(c.id,'balanced',300,'edo');return{kind:'castle',targetId:c.id,castleId:c.id,name:c.name,province:c.province,region:c.region,ok:p.ok,code:p.code||'',message:p.message};}),
+        ...g.state.branches.map(b=>{const c=CASTLE_BY_ID[b.parentCastleId],p=g.previewBranchBattle(b.id,'balanced',300,'edo');return{kind:'branch',targetId:b.id,castleId:b.parentCastleId,name:BRANCH_BY_ID[b.id].name,province:c.province,region:c.region,ok:p.ok,code:p.code||'',message:p.message};})
+      ]);}finally{EDO_SALVO_CONTEXT.delete(g);}
+    }
+    edoSalvoQuote(targets,options={}){
+      const s=this.state,troops=options?.troops??s.troops,tactic=options?.tactic??'balanced',active=activeMarches(s),maxTargets=Math.max(0,Math.min(MAX_EDO_SALVO_TARGETS,s.command,MAX_EDO_SALVO_MARCHES-active.length));
+      const validTargets=Array.isArray(targets)&&targets.length<=MAX_EDO_SALVO_TARGETS&&targets.every(row=>row&&typeof row==='object'&&!Array.isArray(row)&&Object.keys(row).every(key=>['kind','targetId'].includes(key))&&['castle','branch'].includes(row.kind)&&typeof row.targetId==='string'&&Boolean(row.kind==='castle'?CASTLE_BY_ID[row.targetId]:BRANCH_BY_ID[row.targetId]));
+      const normalized=validTargets?targets.map(({kind,targetId})=>({kind,targetId})):[],count=normalized.length,amount=Number.isSafeInteger(troops)&&troops>=0&&troops<=ASSET_CAP?troops:0;
+      const quote={ok:false,code:'',message:'',targets:normalized,allocations:[],troops:amount,tactic,foodCost:0,cost:{rice:0},commandCost:count,maxTargets,minTroops:count*300,maxTroops:Math.min(s.troops,count*MAX_EDO_SALVO_TROOPS_PER_TARGET),availableTroops:s.troops,remainingTroops:Math.max(0,s.troops-amount),confirmationKey:''};
+      const reject=(code,message)=>({...quote,code,message});
+      if(!this.isEdoDomestic()||s.castles.edo.owner!==s.clan)return reject('EDO_RESIDENCE_REQUIRED','江戸城領主だけが一斉攻撃を指令できます。');
+      if(!validTargets||!count)return reject('INVALID_SALVO_TARGETS','天下地図の攻撃先を1〜35拠点選んでください。');
+      if(new Set(normalized.map(row=>row.kind+':'+row.targetId)).size!==count)return reject('DUPLICATE_SALVO_TARGET','同じ攻撃先を重複して選択できません。');
+      if(!TACTICS.some(row=>row.id===tactic))return reject('INVALID_TACTIC','一斉攻撃の戦法を選んでください。');
+      if(count>maxTargets)return reject('SALVO_COMMAND_REQUIRED','現在の指令回数以内で攻撃先を選んでください。');
+      if(!Number.isSafeInteger(troops)||troops<count*300||troops>quote.maxTroops)return reject('INVALID_SALVO_TROOPS','出陣する総兵数は、1拠点あたり300〜1,000,000人で、本隊の待機兵数以内にしてください。');
+      const guard=this._guard();if(guard)return reject('EDO_SALVO_UNAVAILABLE',guard.message);
+      const g=this._edoSalvoClone(),commanders=this._edoSalvoCommanders(),base=Math.floor(troops/count),remainder=troops%count;
+      let firstFailure=null;EDO_SALVO_CONTEXT.set(g,{});
+      try{for(const [index,target]of normalized.entries()){
+        const army=commanders[index]?[commanders[index]]:[];g.state.army=army;
+        const allocated=base+(index<remainder?1:0),p=target.kind==='branch'?g.previewBranchBattle(target.targetId,tactic,allocated,'edo'):g.previewBattle(target.targetId,tactic,allocated,'edo');
+        const castleId=target.kind==='branch'?BRANCH_BY_ID[target.targetId].parentCastleId:target.targetId,name=target.kind==='branch'?BRANCH_BY_ID[target.targetId].name:CASTLE_BY_ID[castleId].name;
+        quote.allocations.push({...target,castleId,name,troops:allocated,army:[...army],commanderName:army.length?g.officer(army[0])?.name||'武将':'武将なし',foodCost:p.foodCost||0,commandCost:1,travel:p.travel?copy(p.travel):null,winChance:p.winChance||0,ok:p.ok,code:p.code||'',message:p.message});
+        quote.foodCost+=p.foodCost||0;if(!p.ok&&!firstFailure)firstFailure={code:p.code||'SALVO_TARGET_UNAVAILABLE',message:name+'：'+p.message};
+      }}finally{EDO_SALVO_CONTEXT.delete(g);}
+      quote.cost.rice=quote.foodCost;
+      // Production, command recovery and unit health may progress while this
+      // review is open. Ownership, allocations and every paid cost stay bound.
+      quote.confirmationKey=JSON.stringify(['edo-salvo-v1',s.walking.campaignId,s.cycle.index,s.home,s.troopTransferSequence||0,s.troops,troops,tactic,quote.allocations.map(row=>[row.kind,row.targetId,row.troops,row.army,row.foodCost,s.castles[row.castleId].owner])]);
+      if(firstFailure)return{...quote,...firstFailure};
+      if(quote.foodCost>s.resources.rice)return reject('INSUFFICIENT_SALVO_RICE','すべての攻撃先へ同時に出陣するための兵糧が足りません。');
+      return{...quote,ok:true,message:'選んだ攻撃先へ同時に出陣できます。'};
+    }
+    departEdoSalvo(targets,options={}){
+      const quote=this.edoSalvoQuote(targets,options);
+      if(options?.confirmationKey!==undefined&&options.confirmationKey!==quote.confirmationKey)return{...quote,ok:false,code:'EDO_SALVO_CHANGED',message:'兵数・武将・攻撃先が変わりました。一斉攻撃の内容を確認し直してください。'};
+      if(!quote.ok)return quote;
+      // Work on one isolated state and publish it only after every departure
+      // succeeds. The finite troop pool and each commander are allocated once.
+      const candidate=this._edoSalvoClone(),originalArmy=[...candidate.state.army],edoSalvoId=newWalkingCampaign(),marches=[];
+      EDO_SALVO_CONTEXT.set(candidate,{id:edoSalvoId});
+      try{for(const allocation of quote.allocations){
+        candidate.state.army=[...allocation.army];
+        const result=candidate._departMarch(allocation.kind,allocation.targetId,quote.tactic,allocation.troops,{sourceCastleId:'edo'});
+        if(!result.ok||result.idempotent)return{...quote,ok:false,code:result.code||'EDO_SALVO_CHANGED',message:result.message||'一斉攻撃の内容が変わりました。確認し直してください。'};
+        marches.push(result.march);
+      }}finally{candidate.state.army=originalArmy;EDO_SALVO_CONTEXT.delete(candidate);}
+      const message=`江戸城から${marches.length}拠点へ、総兵数${quote.troops.toLocaleString()}人で一斉に出陣しました。指令${quote.commandCost}回・兵糧${quote.foodCost.toLocaleString()}を使用しました。`;
+      candidate.log(message,'march');for(const key of Object.keys(this.state))delete this.state[key];Object.assign(this.state,candidate.state);
+      return{...quote,ok:true,accepted:true,marching:true,idempotent:false,edoSalvoId,marches,message};
+    }
     _finishMarch(march,status,message,battle){const record={...copy(march),status,resolvedElapsedMs:this._marchElapsed(),message,...(battle?{battle:copy(battle)}:{})};this.state.marchHistory.unshift(record);this.state.marchHistory=this.state.marchHistory.slice(0,20);return copy(record);}
     _cancelMarch(message,id=this.state.march?.id){const active=activeMarches(this.state),m=active.find(v=>v.id===id);if(!m||m.authority!=='local')return null;this.state.officerHealth=projectOfficerHealth(this.state);setActiveMarches(this.state,active.filter(v=>v.id!==m.id));this.state.troops=Math.min(ASSET_CAP,this.state.troops+m.troops);this.state.resources.rice=Math.min(ASSET_CAP,this.state.resources.rice+m.foodCost);this.state.command=Math.min(this.commandMax(),this.state.command+m.commandCost);this.log(message,'march');return this._finishMarch(m,'cancelled',message);}
     resolveDueMarches(){
@@ -3600,6 +3700,8 @@
     if(!Array.isArray(raw.recentKeys)||raw.recentKeys.length>60||raw.recentKeys.some(k=>typeof k!=='string'||k.length>150))bad();out.recentKeys=[...new Set(raw.recentKeys)];return out;
   }
   SengokuEngine.maxConcurrentMarches=MAX_CONCURRENT_MARCHES;
+  SengokuEngine.maxEdoSalvoTargets=MAX_EDO_SALVO_TARGETS;
+  SengokuEngine.maxEdoSalvoMarches=MAX_EDO_SALVO_MARCHES;
   SengokuEngine.activeMarches=activeMarches;
   SengokuEngine.setActiveMarches=setActiveMarches;
   SengokuEngine.normalizeMarchesState=normalizeMarchesState;

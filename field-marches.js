@@ -1,7 +1,7 @@
 /* Shared field/campaign march artwork. This read-only layer never settles a battle. */
 (function(global){
 'use strict';
-const RAD=Math.PI/180,MAX_MARCHES=3,FRAME_MS=1000/30,MAX_DURATION=31*86400000;
+const RAD=Math.PI/180,MAX_MARCHES=3,MAX_SALVO_MARCHES=147,FRAME_MS=1000/30,MAX_DURATION=31*86400000;
 const finite=value=>typeof value==='number'&&Number.isFinite(value);
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const validId=value=>typeof value==='string'&&/^[A-Za-z0-9_:-]{1,160}$/.test(value);
@@ -35,9 +35,9 @@ function routeEndpoints(march,coordinates=global.SengokuTravel?.coordinates||{})
  return{source:{lon:source.lon,lat:source.lat},target:destination,sourceCastleId:sourceId,targetCastleId:targetId};
 }
 function normalizeMarches(input,coordinates=global.SengokuTravel?.coordinates||{}){
- const seen=new Set(),rows=[];
+ const seen=new Set(),rows=[];let ordinary=0;
  for(const value of Array.isArray(input)?input:[]){
-  if(rows.length>=MAX_MARCHES)break;
+  if(rows.length>=MAX_SALVO_MARCHES)break;
   if(!value||!['castle','branch','field'].includes(value.kind)||value.status!=='marching'||!validId(value.id)||seen.has(value.id)||!['world','real'].includes(value.timeBasis))continue;
   const departed=value.departedAtMs,arrives=value.arrivesAtMs;
   if(!finite(departed)||departed<0||!finite(arrives)||arrives<departed||arrives-departed>MAX_DURATION)continue;
@@ -45,6 +45,8 @@ function normalizeMarches(input,coordinates=global.SengokuTravel?.coordinates||{
   const travel=value.travel||value,distance=travel.distanceKm??value.distanceKm;
   if(!finite(distance)||distance<0||distance>25000)continue;
   const row={id:value.id,kind:value.kind,status:'marching',phase:value.phase==='returning'?'returning':'outbound',timeBasis:value.timeBasis,departedAtMs:departed,arrivesAtMs:arrives,remainingMs:finite(value.remainingMs)&&value.remainingMs>=0?value.remainingMs:null,distanceKm:distance,troops:finite(value.troops)?Math.max(0,Math.floor(value.troops)):0,sourceName:cleanName(value.sourceName||travel.sourceName,coordinates[endpoints.sourceCastleId].name),targetName:cleanName(value.targetName||travel.targetName,coordinates[endpoints.targetCastleId].name),...endpoints};
+  const salvo=validId(value.edoSalvoId)&&['castle','branch'].includes(value.kind)&&endpoints.sourceCastleId==='edo';
+  if(!salvo&&ordinary>=MAX_MARCHES)continue;if(!salvo)ordinary++;else row.edoSalvoId=value.edoSalvoId;
   seen.add(row.id);rows.push(row);
  }
  return rows;
@@ -138,9 +140,9 @@ function mount(surface,options={}){
  const screen=point=>{if(!viewport)return null;const value=project(point.lon,point.lat);if(!Array.isArray(value)||!value.every(finite))return null;const {view,width,height}=viewport;return{x:(value[0]-view.x)/view.width*width,y:(value[1]-view.y)/view.height*height};};
  function cancel(){if(frame!==null){caf?.(frame);frame=null;}}
  function makeEntry(row,slot){
-  const group=svg('g');group.setAttribute('data-march-route',row.id);group.style.setProperty('--march-color',colors[slot]);
+  const group=svg('g');group.setAttribute('data-march-route',row.id);group.style.setProperty('--march-color',colors[slot%colors.length]);
   const full=svg('path'),trail=svg('path'),source=svg('circle'),target=svg('circle'),leader=svg('path');full.setAttribute('class','sg-march-route');trail.setAttribute('class','sg-march-trail');source.setAttribute('class','sg-march-source');source.setAttribute('r','3');target.setAttribute('class','sg-march-target');target.setAttribute('r','8');leader.setAttribute('class','sg-march-label-link');group.appendChild(full);group.appendChild(trail);group.appendChild(source);group.appendChild(target);group.appendChild(leader);routes.appendChild(group);
-  const unit=doc.createElement('div');unit.setAttribute('class','sg-march-unit');unit.setAttribute('data-march-unit',row.id);unit.setAttribute('role','img');unit.style.setProperty('--march-color',colors[slot]);unit.style.setProperty('--march-slot',String(slot));
+  const unit=doc.createElement('div');unit.setAttribute('class','sg-march-unit');unit.setAttribute('data-march-unit',row.id);unit.setAttribute('role','img');unit.style.setProperty('--march-color',colors[slot%colors.length]);unit.style.setProperty('--march-slot',String(slot));
   unit.innerHTML='<i class="sg-march-location" aria-hidden="true"></i><span class="sg-march-figure" aria-hidden="true">'+formationMarkup()+'</span><span class="sg-march-label" aria-hidden="true"><b class="sg-march-number"></b><span class="sg-march-destination"></span><small class="sg-march-progress"></small></span>';
   layer.appendChild(unit);
   const entry={row,slot,group,full,trail,source,target,leader,unit,figure:unit.querySelector('.sg-march-figure'),label:unit.querySelector('.sg-march-label'),name:unit.querySelector('.sg-march-destination'),counter:unit.querySelector('.sg-march-progress'),samples:[],screenSamples:[],lengths:[],length:0,geometryKey:'',layoutLabel:createLabelLayout()};
@@ -177,12 +179,13 @@ function mount(surface,options={}){
    attribute(entry.trail,'stroke-dasharray',`${length.toFixed(3)} ${(entry.length+1).toFixed(3)}`);
    // Number and label remain separate when different armies share a route.
    const overlap=positioned.filter(other=>Math.abs(other.x-position.x)<65&&Math.abs(other.y-position.y)<55).length;
-   const box=entry.layoutLabel(position,{width,height,scoreObstacles:viewport.scoreObstacles,occupied:positioned.map(other=>other.box),labelWidth:compactMedia?.matches?144:156});
+   const showLabel=entries.size<=12||onscreen&&positioned.length<12;style(entry.label,'display',showLabel?'':'none');
+   const box=showLabel?entry.layoutLabel(position,{width,height,scoreObstacles:viewport.scoreObstacles,occupied:positioned.map(other=>other.box),labelWidth:compactMedia?.matches?144:156}):{x:position.x,y:position.y,width:0,height:0};
    style(entry.label,'transform',`translate(${(box.x-position.x).toFixed(1)}px,${(box.y-position.y).toFixed(1)}px)`);
    const linkX=clamp(position.x,box.x,box.x+box.width),linkY=clamp(position.y,box.y,box.y+box.height),far=Math.hypot(linkX-position.x,linkY-position.y)>30;
    attribute(entry.leader,'d',onscreen&&far?`M${position.x.toFixed(1)},${position.y.toFixed(1)}L${linkX.toFixed(1)},${linkY.toFixed(1)}`:'');
    style(entry.figure,'--march-fan',overlap?((overlap%2?-1:1)*overlap*12)+'px':'0px');
-   positioned.push({...position,box});
+   if(showLabel)positioned.push({...position,box});
    const percent=Math.floor(progress*100),paused=row.timeBasis==='world'&&clock.running===false;
    text(entry.name,row.targetName);text(entry.counter,arriving?'確認中':paused?'停止 · '+percent+'%':percent+'%');
    // Accessibility descriptions change at second/percentage boundaries, while
@@ -197,7 +200,7 @@ function mount(surface,options={}){
   return animate&&!media?.matches;
  }
  function schedule(){if(frame===null&&active()&&viewport&&entries.size&&!media?.matches)frame=raf(tick);}
- function tick(stamp){frame=null;if(!active())return;const current=finite(stamp)?stamp:clockNow();if(current-lastPaint<FRAME_MS){schedule();return;}lastPaint=current;if(render(current))schedule();}
+ function tick(stamp){frame=null;if(!active())return;const current=finite(stamp)?stamp:clockNow();if(current-lastPaint<(entries.size>12?100:FRAME_MS)){schedule();return;}lastPaint=current;if(render(current))schedule();}
  function repaint(){cancel();if(render())schedule();}
  const visibility=()=>{if(!active()){cancel();attribute(layer,'data-motion','paused');}else repaint();};
  doc.addEventListener?.('visibilitychange',visibility);media?.addEventListener?.('change',visibility);
@@ -207,7 +210,7 @@ function mount(surface,options={}){
    if(destroyed)return;anchor={...(value.clock||{})};anchorAt=clockNow();
    const rows=normalizeMarches(value.marches),ids=new Set(rows.map(row=>row.id));
    for(const [id,entry]of entries)if(!ids.has(id)){entry.unit.remove();entry.group.remove();entries.delete(id);}
-   for(const row of rows){let entry=entries.get(row.id);if(!entry){const occupied=new Set([...entries.values()].map(item=>item.slot));entry=makeEntry(row,[0,1,2].find(slot=>!occupied.has(slot))??0);entries.set(row.id,entry);}
+   for(const row of rows){let entry=entries.get(row.id);if(!entry){const occupied=new Set([...entries.values()].map(item=>item.slot));entry=makeEntry(row,Array.from({length:MAX_SALVO_MARCHES},(_,i)=>i).find(slot=>!occupied.has(slot))??0);entries.set(row.id,entry);}
     const prior=entry.row;
     if(!entry.description||['troops','sourceName','targetName','phase','distanceKm'].some(key=>prior[key]!==row[key])){entry.description=`第${entry.slot+1}隊、${row.troops.toLocaleString('ja-JP')}人。${row.sourceName}から${row.targetName}へ${row.phase==='returning'?'帰還':'進軍'}。`;entry.distanceLabel=row.distanceKm.toLocaleString('ja-JP',{maximumFractionDigits:1});entry.statusKey=null;}
     entry.row=row;geometry(entry);}

@@ -238,3 +238,33 @@
 .map-troop-recall-sources li>strong{flex:0 1 auto}
 .map-troop-recall-sources li small{display:block;font-size:14px;color:#b9cbbd;margin-top:3px}
 .map-toolbar .map-troop-recall-open,.field-toolbar .field-recall-open{min-height:44px;white-space:normal;font-size:14px}
+
+/* A short route from the town or a branch card to the existing troop order. */
+.branch-reinforcement-entry{min-width:0;margin:18px 0;padding:16px;border:1px solid #c6b37659;border-radius:8px;background:linear-gradient(140deg,#293a30,#14251f);color:#f0e8d0}
+.branch-reinforcement-entry *,.branch-quick-send *{box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+.branch-reinforcement-heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px 16px}
+.branch-reinforcement-heading h3{margin:0;font:600 1.125rem/1.6 var(--serif,"Yu Mincho",serif);color:#f3dca9}
+.branch-reinforcement-heading>span{font-size:.875rem;color:#c6d3c1;font-variant-numeric:tabular-nums}
+.branch-reinforcement-heading b{font-size:1rem;color:#f4deb0}
+.branch-reinforcement-entry p{margin:8px 0 12px;font-size:1rem;line-height:1.75;color:#c7d2c4}
+.branch-reinforcement-cities{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}
+.branch-reinforcement-cities .button{display:flex;flex-direction:column;justify-content:center;gap:3px;width:100%;min-height:64px;margin:0;white-space:normal;line-height:1.65}
+.branch-reinforcement-cities .button strong{font-size:1rem}
+.branch-reinforcement-cities .button span{font-size:.875rem;font-weight:400}
+.branch-reinforcement-cities p{margin:7px 0 0;color:#edc3aa;font-size:.875rem}
+.branch-reinforcement-entry [hidden]{display:none}
+.branch-reinforcement-entry button:disabled{opacity:.6;cursor:not-allowed}
+.branch-reinforcement-entry button:focus-visible{outline:2px solid #f0d39a;outline-offset:3px}
+.branch-stationed .branch-quick-open{grid-column:1/-1;margin:6px 0 0;min-height:44px;font-size:1rem}
+.branch-quick-send{margin:0}
+.branch-quick-send .branch-troop-heading p{font-size:1rem}
+.branch-quick-send .branch-troop-heading .branch-quick-stock{margin:12px 0 20px;padding:12px;background:#0c1a1870;border-radius:5px;color:#d1dccb}
+.branch-quick-stock strong{margin-inline:7px;font-size:1.25rem;font-variant-numeric:tabular-nums;color:#ffe1a5}
+.branch-quick-send input[type=hidden]{display:none}
+.branch-quick-send .branch-troop-form>select{margin-bottom:8px;appearance:none;background-image:linear-gradient(45deg,transparent 50%,#dfc996 50%),linear-gradient(135deg,#dfc996 50%,transparent 50%);background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%;background-size:5px 5px;background-repeat:no-repeat}
+.branch-quick-send .branch-troop-form>.branch-troop-stock{margin-bottom:20px;font-size:.875rem}
+.branch-quick-send .branch-troop-amount{grid-template-columns:minmax(0,1fr) auto}
+.branch-quick-presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+.branch-quick-presets .button{margin:0;min-height:44px;padding:7px 3px;white-space:normal;font-size:.875rem;line-height:1.6}
+.branch-quick-send .branch-troop-preview dt,.branch-quick-send .branch-troop-form .branch-troop-limit,.branch-quick-send .branch-troop-cost>span{font-size:.875rem}
+@media(max-width:360px){.branch-quick-presets{grid-template-columns:repeat(2,minmax(0,1fr))}.branch-reinforcement-entry{padding:12px}}

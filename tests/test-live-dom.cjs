@@ -75,6 +75,25 @@ test('a large insertion batch avoids pairwise subtree comparisons and visits nes
  assert.equal(subtreeQueries,1024,'Each outer insertion is inspected exactly once');
 });
 function liveFunction(){const start=source.indexOf('  function refreshLiveControls('),end=source.indexOf('\n  function ',start+1);assert(start>=0&&end>start);return source.slice(start,end);}
+test('reinforcement guidance clears a finished operation and follows new blockers without replacing the mounted controls',()=>{
+ const notices=require('../sync-notices.js'),branches=require('../branches.js'),game=new E({seed:78,isAdmin:true});
+ game.state.troops=4000;game.state.command=game.commandMax();game.state.branches=[{id:'edo_north',parentCastleId:'edo',direction:'north',level:2,fallen:false,stationedTroops:200}];
+ const f=fixture(),c={document:f.doc,window:{SengokuLiveDOM:f.registry,SengokuBranches:branches,SengokuSyncNotices:notices},game,data:D,state:()=>game.state,currentView:'town',activeModal:'',saveEnabled:true,branchBookingPending:true,mutationActions:new Set(),writable:true,syncReason:'',
+  $:selector=>f.doc.querySelector(selector),canMutate:()=>c.writable,syncMessage:()=>c.syncReason,syncDomesticResidence:()=>game.state.home,refreshTouchHeaderStatus(){},refreshBranchDeploymentPanels(){},refreshTroopDismissal(){},refreshEdoSalvo(){},num:String};
+ f.doc.getElementById=id=>f.doc.querySelector('#'+id);
+ const helperStart=source.indexOf('  function branchDeploymentHelpers('),helperEnd=source.indexOf('\n  }',helperStart)+4;assert(helperStart>=0&&helperEnd>helperStart);
+ vm.createContext(c);vm.runInContext(source.slice(helperStart,helperEnd)+'\n'+liveFunction(),c);
+ f.host.innerHTML='<input id="reinforcement-unrelated-draft" value="275">'+branches.renderReinforcementEntry(game,c.branchDeploymentHelpers('town'));
+ const button=f.host.querySelector('[data-action="open-branch-reinforcement"]'),status=f.doc.getElementById(button.getAttribute('aria-describedby')),draft=f.host.firstElementChild,before=JSON.stringify(game.state);
+ Object.defineProperty(status,'hidden',{get:()=>status.hasAttribute('hidden'),set:value=>value?status.setAttribute('hidden',''):status.removeAttribute('hidden')});
+ draft.focus();f.host.scrollTop=125;assert(button.disabled);assert.match(status.textContent,/拠点の操作を確認/);c.refreshLiveControls();assert.equal(status.hidden,false);
+ c.branchBookingPending=false;c.refreshLiveControls();assert.equal(button.disabled,false);assert.equal(status.textContent,'');assert.equal(status.hidden,true,'The completed request must not leave its busy reason visible');
+ game.state.troops=0;const shortage=branches.quickReinforcementReason(game,'edo',{writable:true});assert(shortage);c.refreshLiveControls();assert(button.disabled);assert.equal(status.textContent,shortage);assert.equal(status.hidden,false);
+ c.writable=false;c.syncReason='最新の進行を反映しています。';c.refreshLiveControls();assert(button.disabled);assert.equal(status.textContent,shortage,'A routine sync barrier retains the real troop shortage guidance');
+ game.state.troops=4000;c.refreshLiveControls();assert(button.disabled);assert.equal(status.textContent,'');assert.equal(status.hidden,true,'Routine sync text stays silent while its write barrier still disables the action');
+ c.writable=true;c.syncReason='';c.refreshLiveControls();assert.equal(button.disabled,false);assert.equal(status.textContent,'');assert.equal(status.hidden,true);
+ assert.strictEqual(f.host.querySelector('[data-action="open-branch-reinforcement"]'),button);assert.strictEqual(f.doc.getElementById(button.getAttribute('aria-describedby')),status);assert.strictEqual(f.doc.activeElement,draft);assert.equal(draft.value,'275');assert.equal(f.host.scrollTop,125);assert.equal(JSON.stringify(game.state),before);
+});
 test('mounted recruitment buttons share one fresh batch and hidden panes do no quote work',()=>{
  const rosterScope={window:{}};vm.runInNewContext(fs.readFileSync(require.resolve('../officers-data.js'),'utf8'),rosterScope);
  const game=new E({officers:JSON.parse(JSON.stringify(rosterScope.window.SENGOKU_OFFICERS)),seed:71});
@@ -82,7 +101,7 @@ test('mounted recruitment buttons share one fresh batch and hidden panes do no q
  const rows=ids.map(id=>'<article><button data-action="recruit-officer" data-id="'+id+'">登用</button><span data-recruit-reason="'+id+'"></span></article>').join('');
  const f=fixture('<section>'+rows+'</section><dialog>'+rows+'</dialog><section hidden>'+rows+'</section><section inert>'+rows+'</section>');
  const context={document:f.doc,window:{SengokuLiveDOM:f.registry},game,data:D,state:()=>game.state,currentView:'officers',activeModal:'',saveEnabled:true,mutationActions:new Set(['recruit-officer']),canMutate:()=>true,
-  $:()=>null,refreshTouchHeaderStatus(){},refreshBranchDeploymentPanels(){},hasResources:cost=>D.resources.every(key=>game.state.resources[key]>=(cost?.[key]||0)),num:String};
+  $:()=>null,refreshTouchHeaderStatus(){},refreshBranchDeploymentPanels(){},refreshTroopDismissal(){},refreshEdoSalvo(){},hasResources:cost=>D.resources.every(key=>game.state.resources[key]>=(cost?.[key]||0)),num:String};
  context.syncDomesticResidence=()=>game.domesticBaseId?.()||game.state.home;vm.createContext(context);vm.runInContext(liveFunction(),context);
  let batches=0,individual=0,quoted=[];const batch=game.canRecruitOfficers.bind(game),single=game.canRecruitOfficer.bind(game);
  game.canRecruitOfficers=values=>{batches++;quoted=[...values];return batch(values);};game.canRecruitOfficer=(id,modifiers)=>{if(!modifiers)individual++;return single(id,modifiers);};
@@ -97,7 +116,7 @@ test('visually present decorative ability bars update even when hidden from assi
  const game=new E({seed:19}),f=fixture('<span data-army-health-stat="lead"></span><div aria-hidden="true"><i data-army-health-stat-bar="lead"></i></div><section hidden><i data-army-health-stat-bar="lead"></i></section>');
  let lead=80;game.armyStats=()=>({lead});
  const context={document:f.doc,window:{SengokuLiveDOM:f.registry},game,data:D,state:()=>game.state,currentView:'army',activeModal:'',saveEnabled:true,mutationActions:new Set(),canMutate:()=>true,
-  $:()=>null,refreshTouchHeaderStatus(){},refreshBranchDeploymentPanels(){},num:String};
+  $:()=>null,refreshTouchHeaderStatus(){},refreshBranchDeploymentPanels(){},refreshTroopDismissal(){},refreshEdoSalvo(){},num:String};
  context.syncDomesticResidence=()=>game.domesticBaseId?.()||game.state.home;vm.createContext(context);vm.runInContext(liveFunction(),context);context.refreshLiveControls();
  const bars=f.host.querySelectorAll('[data-army-health-stat-bar]');assert.equal(bars[0].style.width,'80%');assert.equal(bars[1].style.width,undefined);
  lead=42;context.refreshLiveControls();assert.equal(f.host.querySelector('[data-army-health-stat]').textContent,'42');assert.equal(bars[0].style.width,'42%');
@@ -109,7 +128,7 @@ test('visible upgrade controls share one fresh price batch and skip completed or
  const rows=ids.map(id=>'<button data-action="upgrade" data-id="'+id+'">増築</button>').join('');
  const f=fixture('<section>'+rows+'</section><dialog>'+rows+'</dialog>');
  const c={document:f.doc,window:{SengokuLiveDOM:f.registry},game,data:D,state:()=>game.state,currentView:'facilities',activeModal:'',saveEnabled:true,mutationActions:new Set(['upgrade']),canMutate:()=>true,
-  $:()=>null,refreshTouchHeaderStatus(){},refreshBranchDeploymentPanels(){},constructionJobs:()=>game.constructionJobs(),staffConstructionReady:()=>true,constructionCount:()=>0,
+  $:()=>null,refreshTouchHeaderStatus(){},refreshBranchDeploymentPanels(){},refreshTroopDismissal(){},refreshEdoSalvo(){},constructionJobs:()=>game.constructionJobs(),staffConstructionReady:()=>true,constructionCount:()=>0,
   resNames:Object.fromEntries(D.resources.map(key=>[key,key])),syncAccess:{},num:String};
  c.syncDomesticResidence=()=>game.domesticBaseId?.()||game.state.home;
  const start=source.indexOf('  function buildingAvailability('),end=source.indexOf('\n  function ',start+1);
@@ -139,7 +158,7 @@ test('retained hidden recruitment forms do no economy work and catch up immediat
   let incomes=0,budgets=0,previews=0;
   game.income=()=>{incomes++;return{revision:incomes};};game.recruitmentBudget=income=>{budgets++;return{income};};
   const c={document:f.doc,window:{SengokuLiveDOM:f.registry},game,data:D,state:()=>game.state,currentView:'town',activeModal:'',saveEnabled:true,mutationActions:new Set(),canMutate:()=>true,
-   $:selector=>f.doc.querySelector(selector),refreshTouchHeaderStatus(){},refreshBranchDeploymentPanels(){},num:String,refreshRecruitmentPreview(income,budget){previews++;assert.equal(budget.income,income);}};
+   $:selector=>f.doc.querySelector(selector),refreshTouchHeaderStatus(){},refreshBranchDeploymentPanels(){},refreshTroopDismissal(){},refreshEdoSalvo(){},num:String,refreshRecruitmentPreview(income,budget){previews++;assert.equal(budget.income,income);}};
   c.syncDomesticResidence=()=>game.state.home;vm.createContext(c);vm.runInContext(liveFunction(),c);
   const pane=f.host.firstElementChild,input=pane.firstElementChild;input.value='700';
   for(let tick=0;tick<60;tick++)c.refreshLiveControls();

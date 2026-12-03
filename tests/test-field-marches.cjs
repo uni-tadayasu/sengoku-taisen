@@ -6,6 +6,8 @@ const {setup,Node,SVG}=require('./helpers/dom-model.cjs');
 const source=fs.readFileSync(path.join(__dirname,'../field-marches.js'),'utf8');
 const route=Travel.plan({sourceCastleId:'kiyosu',targetCastleId:'odawara'});
 const make=(id='army_one',extra={})=>({id,kind:'field',status:'marching',phase:'outbound',timeBasis:'world',travel:route,...route,departedAtMs:1000,arrivesAtMs:1000+route.durationMs,troops:3000,...extra});
+const edoRoute=Travel.plan({sourceCastleId:'edo',targetCastleId:'odawara'});
+const makeSalvo=(index,extra={})=>make('salvo_army_'+index,{...edoRoute,travel:edoRoute,kind:index%2?'castle':'branch',edoSalvoId:'edo_salvo_wave',arrivesAtMs:1000+edoRoute.durationMs,...extra});
 const near=(a,b,tolerance=1e-7)=>assert(Math.abs(a-b)<tolerance,`${a} differs from ${b}`);
 let count=0;function test(name,fn){fn();count++;console.log('PASS '+name);}
 function fixture({reduced=false}={}){
@@ -48,6 +50,17 @@ test('normalized rows include only three distinct valid active combat marches',(
  assert.deepEqual(rows.map(row=>row.id),['one','two','three']);assert.equal(rows[0].troops,3000);assert.equal(rows[0].targetName,'小田原城');
  assert.deepEqual(M.normalizeMarches([make('unknown',{travel:{...route,targetCastleId:'unknown'}}),make('<unsafe>')],Travel.coordinates),[]);
 });
+test('Edo salvo artwork keeps the complete wave alongside three ordinary armies within the 147-record bound',()=>{
+ const ordinary=Array.from({length:4},(_,index)=>make('ordinary_'+index)),salvo=Array.from({length:35},(_,index)=>makeSalvo(index)),input=[...ordinary,...salvo,salvo[0]],before=JSON.stringify(input);
+ const rows=M.normalizeMarches(input,Travel.coordinates);assert.equal(rows.length,38);assert.equal(rows.filter(row=>row.edoSalvoId).length,35);
+ assert.deepEqual(rows.filter(row=>!row.edoSalvoId).map(row=>row.id),['ordinary_0','ordinary_1','ordinary_2']);assert.equal(new Set(rows.map(row=>row.id)).size,38);
+ assert(rows.filter(row=>row.edoSalvoId).every(row=>row.edoSalvoId==='edo_salvo_wave'));assert.equal(JSON.stringify(input),before);
+ const full=M.normalizeMarches([...ordinary,...Array.from({length:150},(_,index)=>makeSalvo(index))],Travel.coordinates);
+ assert.equal(full.length,147);assert.equal(full.filter(row=>!row.edoSalvoId).length,3);assert.equal(full.filter(row=>row.edoSalvoId).length,144);
+ for(const bad of [makeSalvo(99,{edoSalvoId:'<unsafe>'}),makeSalvo(99,{kind:'field'}),makeSalvo(99,{travel:route,...route})]){
+  assert.equal(M.normalizeMarches([...ordinary.slice(0,3),bad],Travel.coordinates).length,3,'A malformed marker or non-Edo source cannot bypass the ordinary display bound');
+ }
+});
 test('mixed campaign and field armies preserve their kinds and branch destinations without changing authority',()=>{
  for(const branchDirection of ['north','east','south','west']){
   const travel=Travel.plan({sourceCastleId:'kiyosu',targetCastleId:'odawara',branchDirection});
@@ -89,6 +102,32 @@ test('simultaneous troops retain distinct numbers and nodes after arrival-order 
  assert.deepEqual(nodes.map(node=>node.querySelector('.sg-march-number').textContent),['1','2','3']);assert.equal(new Set(nodes.map(node=>node.querySelector('.sg-march-label').style.transform)).size,3);
  f.overlay.update({marches:[rows[2],rows[0],rows[1]],clock});assert.deepEqual(f.host.querySelectorAll('[data-march-unit]'),nodes);
  f.overlay.destroy();
+});
+test('a full salvo has distinct stable troop numbers, bounded labels and defined repeating colors',()=>{
+ const f=fixture(),rows=Array.from({length:35},(_,index)=>makeSalvo(index)),clock={elapsedMs:1000+edoRoute.durationMs*.4,running:true,speed:1};f.overlay.update({marches:rows,clock});
+ const nodes=f.host.querySelectorAll('[data-march-unit]'),numbers=nodes.map(node=>node.querySelector('.sg-march-number').textContent);
+ assert.equal(nodes.length,35);assert.equal(new Set(numbers).size,35);assert.deepEqual(numbers,Array.from({length:35},(_,index)=>String(index+1)));
+ assert.equal(new Set(nodes.map(node=>node.style.getPropertyValue('--march-slot'))).size,35);assert(nodes.every(node=>node.style.getPropertyValue('--march-color')&&!node.style.getPropertyValue('--march-color').includes('undefined')));
+ assert.equal(nodes.filter(node=>node.querySelector('.sg-march-label').style.display!=='none').length,12);assert.equal(f.frames.size,1);
+ f.overlay.update({marches:[...rows].reverse(),clock});assert.deepEqual(f.host.querySelectorAll('[data-march-unit]'),nodes);
+ assert(nodes.every((node,index)=>node.getAttribute('aria-label').includes('第'+(index+1)+'隊')));f.overlay.destroy();assert.equal(f.frames.size,0);
+});
+test('visible salvo labels follow surviving armies after the earliest numbered troops finish',()=>{
+ const f=fixture(),rows=Array.from({length:35},(_,index)=>makeSalvo(index)),clock={elapsedMs:1000+edoRoute.durationMs*.4,running:false,speed:1};f.overlay.update({marches:rows,clock});
+ const original=f.host.querySelectorAll('[data-march-unit]');f.overlay.update({marches:rows.slice(12),clock});
+ const remaining=f.host.querySelectorAll('[data-march-unit]');assert.equal(remaining.length,23);assert.deepEqual(remaining,original.slice(12));
+ assert.equal(remaining.filter(node=>node.querySelector('.sg-march-label').style.display!=='none').length,12,'Finishing the first twelve armies must not hide every remaining label');
+ f.overlay.update({marches:[...rows.slice(12),makeSalvo(50)],clock});const updated=f.host.querySelectorAll('[data-march-unit]');
+ assert.equal(new Set(updated.map(node=>node.querySelector('.sg-march-number').textContent)).size,24,'A reused free slot cannot collide with a surviving troop number');
+ f.overlay.update({marches:rows.slice(25),clock});assert.equal(f.host.querySelectorAll('.sg-march-label').filter(node=>node.style.display!=='none').length,10);f.overlay.destroy();
+});
+test('offscreen salvo armies do not consume the visible label budget of a zoomed map',()=>{
+ const f=fixture(),far=Travel.plan({sourceCastleId:'edo',targetCastleId:'hirosaki'}),clock={elapsedMs:1000+edoRoute.durationMs*.5,running:false,speed:1};
+ const point=M.greatCirclePoint(Travel.coordinates.edo,Travel.coordinates.odawara,.5),[x,y]=MapUI.project(point.lon,point.lat);
+ f.overlay.setView({view:{x:x-8,y:y-8,width:16,height:16},width:600,height:360});
+ const rows=[...Array.from({length:12},(_,index)=>makeSalvo(index,{travel:far,...far,arrivesAtMs:1000+far.durationMs})),...Array.from({length:13},(_,index)=>makeSalvo(index+12))];f.overlay.update({marches:rows,clock});
+ const nodes=f.host.querySelectorAll('[data-march-unit]');assert(nodes.slice(0,12).every(node=>node.getAttribute('data-visible')==='false'));
+ const visible=nodes.filter(node=>node.getAttribute('data-visible')==='true');assert.equal(visible.length,13);assert.equal(visible.filter(node=>node.querySelector('.sg-march-label').style.display!=='none').length,12);f.overlay.destroy();
 });
 test('arrival waits for the server and confirmed completion removes the formation',()=>{
  const f=fixture(),march=make();f.overlay.update({marches:[march],clock:{elapsedMs:march.arrivesAtMs,running:true,speed:1}});

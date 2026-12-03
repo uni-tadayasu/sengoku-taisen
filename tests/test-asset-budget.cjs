@@ -329,7 +329,12 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // and 1,135 gzip bytes: 4,699,794 raw / 1,285,244 gzip. Keep the 4.7 MB raw
 // ceiling and explicitly allow 500 additional gzip bytes (256 bytes headroom).
 // The detailed 3D renderer remains lazy; title and GPU-memory gates are unchanged.
-const rawBudget=4700000,gzipBudget=1285500;
+// v5.78 adds refundable troop dismissal, city-to-branch quick reinforcement,
+// Edo salvo selection/review and resumable authoritative receipts. Final
+// bundles measure 4,724,929 raw / 1,283,577 gzip bytes, +62,459 / +16,241
+// over v5.77.2 (1.34% / 1.28%). No media or dependencies are added. Allow
+// 1,071 raw bytes of headroom; preserve the existing gzip and title budgets.
+const rawBudget=4726000,gzipBudget=1285500;
 assert(totalBytes <= rawBudget, `Complete-session bundles exceed ${rawBudget} bytes: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Complete-session bundles exceed ${gzipBudget} gzip bytes: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');

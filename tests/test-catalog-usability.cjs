@@ -15,7 +15,7 @@ function fixture(){
   categoryNames:{economy:'生産',military:'軍備'},skillNames:{},num:String,icon:()=>'',clanCrest:()=>'',officerCrest:()=>'',portrait:()=>'',skillIcons:{},
   esc:value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])),
   currentJob:(kind,id)=>game.state.jobs.find(job=>job.kind===kind&&job.id===id),costHtml:()=>'',facilityGovernorLabel:()=>'',durabilityMarkup:()=>'',pageControls:()=>'',jobKey:()=>'',jobClockText:()=>'',sharedJobAttribution:()=>'',buildingTailLevel:id=>game.state.buildings[id],
-  $:selector=>nodes.get(selector),patchHTML:(node,html)=>{patches.push(node);if(node)node.innerHTML=html;},refreshLiveControls(){},syncWorldMap(){},updateBranchTroopDraft:()=>false,
+  $:selector=>nodes.get(selector),patchHTML:(node,html)=>{patches.push(node);if(node)node.innerHTML=html;},refreshLiveControls(){},syncWorldMap(){},updateBranchTroopDraft:()=>false,updateEdoSalvoInput:()=>false,
   updateOfficerFilter(context,key,value){(context==='archive'?c.filter:c.choiceFilters[context])[key]=value;patches.push(context);}
  };
  vm.createContext(c);vm.runInContext(['campaignOwnerInfo','campaignOwnerMarkup','courtEstateHolding','courtEstateCastle','catalogMatches','openCatalogInputList','filteredOfficers','catalogChips','saveFacilityPreferences','resetCatalogFilters','updateCatalogSearch','facilitiesResults','territoryRows','homeCastleAppearance','campaignCastleOwnerAppearance','campaignCastleGrowth','territoryResults','crestResults','officerFilterDefaults','normalizeOfficerFilter','filterOfficerList','officerDuty','officerChoiceRows','officerChoiceResults','officerCard'].map(fn).join('\n'),c);

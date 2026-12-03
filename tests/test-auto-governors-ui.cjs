@@ -61,7 +61,7 @@ function harness(game=create()){
     toast:(message,error)=>toasts.push({message,error}),modal:(title,subtitle,body,footer,kind)=>modals.push({title,subtitle,body,footer,kind}),
     preserveInteraction:(_node,draw)=>draw(),renderHeader:()=>{calls.header++;},refreshTouchHeaderStatus(){},refreshBranchDeploymentPanels(){},refreshActiveModal(){},playNote:sound=>{calls.sounds.push(sound);},
     render:()=>{calls.render++;c.lastMarkup=c.currentView==='facilities'?c.renderFacilities():c.renderTown();c.refreshLiveControls();},
-    heading:()=>'',townCourtShortcut:()=>'',staffBaseNotice:()=>'',syncBanner:()=>'',walkingEntry:()=>'',jobsHtml:()=>'',logItems:()=>'',officerCrest:()=>'',pageControls:()=>'',
+    heading:()=>'',townCourtShortcut:()=>'',edoSalvoEntry:()=>'',staffBaseNotice:()=>'',syncBanner:()=>'',walkingEntry:()=>'',jobsHtml:()=>'',logItems:()=>'',officerCrest:()=>'',pageControls:()=>'',
     constructionJobs:()=>[],currentJob:()=>null,castleLevelLimit:id=>c.game.castleLevelLimit(id),date:()=>({year:1560,month:1,season:'春'}),costHtml:()=>''
   };
   Object.assign(c,{syncDomesticResidence:()=>c.game.domesticBaseId?.()||c.game.state.home,retainedResidenceMarkup:()=>'',retainedDomesticPanel:()=>''});

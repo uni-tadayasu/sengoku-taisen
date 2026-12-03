@@ -13,7 +13,7 @@ function harness(game=new E({seed:4910})){
   resNames:{gold:'金銭',rice:'兵糧',wood:'木材',stone:'石材'},resIcons:{gold:'coins',rice:'wheat',wood:'tree',stone:'mountain'},icon:name=>`<svg data-icon-name="${name}"></svg>`,
   window:{SengokuStableDOM:stable,SengokuWorldClock:{snapshot:()=>({ready:true,mode:'shared',clock})}},syncAccess:{linked:false,ready:false,rolePending:false,banned:false},startPending:false,activeModal:'',settings:{sound:false},
   getEvaluation:()=>({}),refreshEvaluationUI(){},evaluationEntry:()=>'',refreshTouchHeaderStatus(){},date:()=>({year:1560,month:1,season:'春'}),clanInfo:()=>({leader:'織田信長'}),clanCrest:()=>'',
-  heading:title=>`<h1>${title}</h1>`,hasResources:cost=>D.resources.every(key=>game.state.resources[key]>=(cost?.[key]||0)),refreshLiveControls(){const income=game.income();c.refreshRecruitmentPreview(income,game.recruitmentBudget(income));},recruitLimitText:()=>'',costHtml:()=>'',portrait:()=>'',skillNames:{},
+  heading:title=>`<h1>${title}</h1>`,hasResources:cost=>D.resources.every(key=>game.state.resources[key]>=(cost?.[key]||0)),refreshLiveControls(){const income=game.income();c.refreshRecruitmentPreview(income,game.recruitmentBudget(income));},recruitLimitText:()=>'',renderTroopDismissal:()=>'',edoSalvoEntry:()=>'',costHtml:()=>'',portrait:()=>'',skillNames:{},
   facilityCategory:'all',facilityQuery:'',facilitySort:'default',facilityLayout:'cards',categoryNames:{},staffBaseNotice:()=>'',governorAssignmentEntry:()=>'',facilitiesResults:()=>'<input id="facility-search-test" value="">'
  };
  Object.assign(c,{syncDomesticResidence:()=>c.game.domesticBaseId?.()||c.game.state.home,retainedResidenceMarkup:()=>'',retainedDomesticPanel:()=>''});

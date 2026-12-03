@@ -42,6 +42,24 @@ async function flush(){for(let i=0;i<20;i++)await Promise.resolve();}
   host.innerHTML=UI.boardMarkup(reduced,{kind:'covert'});assert.match(host.querySelector('[data-travel-main-capacity]').textContent,/2 \/ 3部隊/);assert.match(host.querySelector('[data-travel-main-capacity]').textContent,/あと1部隊/);
   assert.equal(JSON.stringify(data),before);
  });
+ await test('travel preserves every salvo marker and displays the full wave without a three-army denominator',()=>{
+  const edo=Travel.plan({sourceCastleId:'edo',targetCastleId:'odawara'}),rows=Array.from({length:35},(_,index)=>march({id:'edo_army_'+index,requestId:'edo_request_'+index,kind:index%2?'castle':'branch',...edo,travel:edo,arrivesAtMs:1000+edo.durationMs,edoSalvoId:'edo_wave_one'}));
+  const ordinary=Array.from({length:3},(_,index)=>march({id:'ordinary_'+index})),other=march({id:'covert_one',kind:'covert'}),store=UI.createStore(),before=JSON.stringify(rows);
+  assert(store.ingest({active:[...rows,...ordinary,other],history:[]}));const snapshot=store.snapshot();assert.equal(snapshot.active.length,39);assert.equal(snapshot.active.filter(row=>row.edoSalvoId==='edo_wave_one').length,35);
+  const {host}=setup();host.innerHTML=UI.boardMarkup(snapshot);assert.equal(host.querySelectorAll('.travel-list li').length,39);
+  const caption=host.querySelector('[data-travel-main-capacity]').textContent;assert.match(caption,/本隊の進軍中 38部隊/);assert.match(caption,/一斉攻撃 35部隊/);assert.doesNotMatch(caption,/38 \/ 3/);
+  host.innerHTML=UI.boardMarkup(snapshot,{kind:'field'});assert.equal(host.querySelectorAll('.travel-list li').length,3);assert.match(host.querySelector('[data-travel-main-capacity]').textContent,/一斉攻撃 35部隊/,'Filtering the list must not change the actual reserved salvo count');
+  assert.equal(UI.cleanMarch({...rows[0],edoSalvoId:'<unsafe>'}).edoSalvoId,undefined);assert.equal(UI.cleanMarch({...rows[0],kind:'field'}).edoSalvoId,undefined);assert.equal(JSON.stringify(rows),before);
+  assert(store.ingest({active:ordinary,history:rows.map(row=>({...row,status:'cancelled'}))}));host.innerHTML=UI.boardMarkup(store.snapshot());assert.match(host.querySelector('[data-travel-main-capacity]').textContent,/3 \/ 3部隊/);assert.doesNotMatch(host.querySelector('[data-travel-main-capacity]').textContent,/一斉攻撃/);
+ });
+ await test('the persistent travel launcher follows salvo counts and restores the ordinary capacity label after completion',()=>{
+  const {doc}=setup(),create=doc.createElement.bind(doc);doc.hidden=false;doc.createElement=name=>{const node=create(name);Object.defineProperty(node,'className',{get:()=>node.getAttribute('class')||'',set:value=>node.setAttribute('class',value)});Object.defineProperty(node,'hidden',{get:()=>node.hasAttribute('hidden'),set:value=>value?node.setAttribute('hidden',''):node.removeAttribute('hidden')});if(name==='dialog'){node.showModal=()=>{node.open=true;};node.close=()=>{node.open=false;};}return node;};
+  const edo=Travel.plan({sourceCastleId:'edo',targetCastleId:'odawara'});let rows=Array.from({length:35},(_,index)=>march({id:'launcher_salvo_'+index,kind:'castle',...edo,travel:edo,arrivesAtMs:1000+edo.durationMs,edoSalvoId:'launcher_edo_wave'}));
+  const win={document:doc,SengokuTravel:Travel,SengokuWorldClock:{snapshot:()=>({clock:{elapsedMs:1000,running:false}})}};vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../travel-ui.js'),'utf8'),{window:win,Date,JSON,Map,Set,Number,String,Object,Math});
+  const ui=win.SengokuTravelUI;ui.configure({getContext:()=>({scope:'salvo-launcher',started:true,linked:false}),getLocal:()=>rows});const launcher=doc.querySelector('.travel-launcher');assert.match(launcher.textContent,/進軍中 35部隊（一斉攻撃）/);assert.doesNotMatch(launcher.textContent,/35 \/ 3/);
+  ui.open();assert.equal(doc.querySelectorAll('.travel-list li').length,35);rows=rows.slice(12);ui.refresh();assert.equal(doc.querySelector('.travel-launcher'),launcher);assert.match(launcher.textContent,/進軍中 23部隊（一斉攻撃）/);assert.equal(doc.querySelectorAll('.travel-list li').length,23);
+  rows=[march({id:'ordinary_after_salvo'})];ui.refresh();assert.match(launcher.textContent,/進軍中 1 \/ 3部隊/);assert.doesNotMatch(launcher.textContent,/一斉攻撃/);ui.close();
+ });
  await test('march normalization preserves exact player and support-base destinations',()=>{
   const raw=march({targetPlayerId:'rival_player',targetBranchId:'nagoya_north'}),clean=UI.cleanMarch(raw);
   assert.equal(clean.targetPlayerId,'rival_player');assert.equal(clean.targetBranchId,'nagoya_north');

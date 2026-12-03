@@ -28,7 +28,7 @@ async function scope(name,fn,{throughMigration=Infinity}={}){
 
 await scope('migration retains an existing pending army and changes only the slot constraint',async h=>{
  // Keep the pre-0080 march index while supplying the current worker's unrelated schemas.
- for(const {tag} of JSON.parse(readFileSync(new URL('./drizzle/meta/_journal.json',import.meta.url),'utf8')).entries.filter(entry=>entry.idx>80)){
+ for(const {tag} of JSON.parse(readFileSync(new URL('./drizzle/meta/_journal.json',import.meta.url),'utf8')).entries.filter(entry=>entry.idx>80&&entry.idx!==88)){
   const currentSchema=readFileSync(new URL('./drizzle/'+tag+'.sql',import.meta.url),'utf8');
   for(const sql of currentSchema.split('--> statement-breakpoint').map(x=>x.trim()).filter(Boolean))h.sql.exec(sql);
  }
@@ -36,6 +36,9 @@ await scope('migration retains an existing pending army and changes only the slo
  const before=h.sql.prepare('SELECT * FROM battle_marches WHERE id=?').get(accepted.march.id),saved=row(h,p).save_json;
  const migration=readFileSync(new URL('./drizzle/0080_concurrent_marches.sql',import.meta.url),'utf8');
  for(const sql of migration.split('--> statement-breakpoint').map(x=>x.trim()).filter(Boolean))h.sql.exec(sql);
+ // The historical slot migration is followed by the latest narrow Edo salvo
+ // exception; ordinary armies still retain the three-slot contract below.
+ for(const sql of readFileSync(new URL('./drizzle/0088_edo_salvo.sql',import.meta.url),'utf8').split('--> statement-breakpoint').map(x=>x.trim()).filter(Boolean))h.sql.exec(sql);
  assert.deepEqual(h.sql.prepare('SELECT * FROM battle_marches WHERE id=?').get(accepted.march.id),before);assert.equal(row(h,p).save_json,saved);
  assert.equal(h.sql.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='index' AND name='battle_marches_one_army'").get().n,0);
  const health=(await h.api('/health')).data;assert.equal(health.features.concurrentMarches,true);assert.equal(health.features.maxConcurrentMarches,3);
