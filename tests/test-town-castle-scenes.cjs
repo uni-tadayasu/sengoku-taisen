@@ -130,7 +130,7 @@ async function contributionForm(){
     renderHeader(){},save:()=>true,modal(_title,_subtitle,body,_footer,kind,scope){host.innerHTML=body;context.activeModal=kind;context.activeModalContext=scope;},
     closeModal(){host.innerHTML='';context.activeModal='';context.activeModalContext=null;}});
   context.openEdoContribution();
-  const resource=$('#edo-contribution-resource'),amount=$('#edo-contribution-amount'),button=$('#edo-contribution-submit');
+  const resource=$('#edo-contribution-resource'),amount=$('#edo-contribution-amount'),button=$('#edo-contribution-submit'),allButton=$('#edo-contribution-all');
   assert.deepEqual(resource.querySelectorAll('option').map(option=>option.getAttribute('value')).sort(),['gold','magatama','rice','stone','wood']);
   assert.doesNotMatch(host.textContent,/運営|管理者/);
   Object.defineProperty(amount,'valueAsNumber',{get(){return this.value===''?NaN:Number(this.value);}});
@@ -144,7 +144,21 @@ async function contributionForm(){
   resource.value='wood';amount.value='7';context.refreshEdoContribution();assert(!button.disabled);
   const before=JSON.stringify(game.state);context.save=()=>false;await context.submitEdoContribution();
   assert.equal(JSON.stringify(game.state),before);assert.match($('#edo-contribution-result').textContent,/保存/);
+  amount.value='';context.refreshEdoContribution();assert(!allButton.disabled,'Bulk receipt needs no amount input');
+  await context.submitEdoContribution('all');
+  assert.equal(JSON.stringify(game.state),before,'A failed save rolls back every bulk resource');
+  assert.match($('#edo-contribution-result').textContent,/保存/);
+  context.save=()=>true;await context.submitEdoContribution('all');
+  for(const key of ['gold','rice','wood','stone'])assert.equal(game.state.resources[key],data.assetCap);
+  assert.equal(game.state.magatama,data.assetCap);assert(allButton.disabled);
+  assert.match($('#edo-contribution-result').textContent,/全資源.*MAX/);
+  const full=JSON.stringify(game.state);await context.submitEdoContribution('all');assert.equal(JSON.stringify(game.state),full);
+  context.activeModalContext.pending={payload:{mode:'all'}};context.refreshEdoContribution();
+  assert(!allButton.disabled,'A pending receipt remains recoverable when every balance is already full');
+  assert(button.disabled&&resource.disabled&&amount.disabled);assert.match(allButton.textContent,/結果を確認/);
+  context.activeModalContext.pending={payload:{resource:'gold',amount:1}};context.refreshEdoContribution();
+  assert(allButton.disabled);assert(!button.disabled,'Resolve a pending individual receipt before a bulk request');
   context.game=new SengokuEngine({isDeputy:true});context.refreshEdoContribution();assert.equal($('#edo-contribution-form'),null);
-  console.log('PASS contribution form choices, exact quantities, full balance, failed-save rollback and loss of eligibility');
+  console.log('PASS individual/bulk contribution controls, full balances, atomic failed-save rollback, pending recovery and loss of eligibility');
 }
 contributionForm().catch(error=>{console.error(error);process.exitCode=1;});

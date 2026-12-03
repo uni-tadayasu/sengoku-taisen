@@ -443,6 +443,39 @@ test('Edo NPC contributions grant exact quantities with no action cost or cooldo
   assert.equal(clean.receiveEdoContribution('wood',10).ok,false);assert.deepEqual(clean.state,before);
 });
 
+test('Edo fills all five assets together from their current balances and rejects a full or ineligible treasury',()=>{
+  const g=create({isAdmin:true}),cap=D.assetCap,keys=['gold','rice','wood','stone','magatama'];
+  const balances=state=>({...state.resources,magatama:state.magatama});
+  Object.assign(g.state.resources,{gold:0,rice:cap,wood:cap-7,stone:53});g.state.magatama=cap-1;
+  const before=structuredClone(g.state),amounts={gold:cap,rice:0,wood:7,stone:cap-53,magatama:1};
+  const full=Object.fromEntries(keys.map(key=>[key,cap])),quote=g.edoContributionAllQuote();
+  assert.equal(quote.ok,true);assert.equal(quote.mode,'all');assert.equal(quote.cap,cap);
+  assert.deepEqual(quote.amounts,amounts);assert.deepEqual(quote.balances,balances(before));
+  assert.deepEqual(g.state,before,'A bulk quote must not grant resources');
+  const received=g.receiveAllEdoContributions();
+  assert.equal(received.ok,true);assert.deepEqual(received.amounts,amounts);assert.deepEqual(received.balances,full);
+  assert.deepEqual(balances(g.state),full);assert.equal(g.state.command,before.command);
+  assert.equal(g.state.troops,before.troops);assert.equal(g.state.turn,before.turn);
+  assert.equal(g.state.log.length,before.log.length+1);
+  assert.deepEqual(balances(E.fromSave(g.exportSave(),roster,{isAdmin:true}).state),full);
+  const fullState=structuredClone(g.state);
+  assert.equal(g.edoContributionAllQuote().code,'ASSET_LIMIT');
+  assert.equal(g.receiveAllEdoContributions().code,'ASSET_LIMIT');assert.deepEqual(g.state,fullState);
+  g.state.resources.gold-=12;g.state.magatama-=3;
+  const refill=g.receiveAllEdoContributions();
+  assert.deepEqual(refill.amounts,{gold:12,rice:0,wood:0,stone:0,magatama:3});
+  assert.deepEqual(balances(g.state),full);
+  for(const roles of [{},{isStaff:true},{isDeputy:true},{isSecondaryOperator:true},{isSento:true}]){
+    const other=create(roles);other.state.home='edo';const saved=structuredClone(other.state);
+    assert.equal(other.edoContributionAllQuote().code,'EDO_RESIDENCE_REQUIRED');
+    assert.equal(other.receiveAllEdoContributions().code,'EDO_RESIDENCE_REQUIRED');assert.deepEqual(other.state,saved);
+  }
+  for(const change of [state=>{state.home='kiyosu';},state=>{state.castles.edo.owner='織田家';}]){
+    const other=create({isAdmin:true});change(other.state);const saved=structuredClone(other.state);
+    assert.equal(other.receiveAllEdoContributions().code,'EDO_RESIDENCE_REQUIRED');assert.deepEqual(other.state,saved);
+  }
+});
+
 test('Edo cannot be occupied by any CPU faction, even in an ordinary campaign',()=>{
   const g=create();const owner=g.state.castles.edo.owner;
   for(const castle of D.castles)Object.assign(g.state.castles[castle.id],{troops:castle.id==='edo'?0:999999});

@@ -58,13 +58,19 @@ function acquire(game,candidates,cost){
   return {ok:true,message,cost,refund:credited,newCount,newOfficerCount,upgradedCount,results,balance:s.magatama};
 }
 function bodyFor(raw,kind,h){
-  const allowed=['deviceId','expectedRevision','requestId',...(kind==='edo_contribution'?['resource','amount','campaignId']:kind==='draw'?['count']:kind==='reroll'?['drawId']:kind==='choose'?['drawId','choice']:[])];
+  const allowed=['deviceId','expectedRevision','requestId',...(kind==='edo_contribution'?['mode','resource','amount','campaignId']:kind==='draw'?['count']:kind==='reroll'?['drawId']:kind==='choose'?['drawId','choice']:[])];
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(key=>!allowed.includes(key)))h.fail(400,'INVALID_INPUT','招集・報酬の送信項目を確認してください。');
   const body={deviceId:h.idField(raw.deviceId,'端末識別子'),requestId:h.idField(raw.requestId,'操作番号'),expectedRevision:raw.expectedRevision};
   if(!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision<0)h.fail(400,'INVALID_INPUT','保存の更新番号を指定してください。');
   if(kind==='edo_contribution'){
-    if(!data().resources.includes(raw.resource)&&raw.resource!=='magatama'||!Number.isSafeInteger(raw.amount)||raw.amount<1||raw.amount>data().assetCap)h.fail(400,'INVALID_INPUT','受け取る資産と1〜1億の整数を指定してください。');
-    body.resource=raw.resource;body.amount=raw.amount;body.campaignId=h.idField(raw.campaignId,'戦役識別子');
+    if(raw.mode==='all'){
+      if(Object.hasOwn(raw,'resource')||Object.hasOwn(raw,'amount'))h.fail(400,'INVALID_INPUT','一括受取では資産や数量を指定せず、全資源をMAXまで受け取ります。');
+      body.mode='all';
+    }else{
+      if(Object.hasOwn(raw,'mode')||!data().resources.includes(raw.resource)&&raw.resource!=='magatama'||!Number.isSafeInteger(raw.amount)||raw.amount<1||raw.amount>data().assetCap)h.fail(400,'INVALID_INPUT','受け取る資産と1〜1億の整数を指定してください。');
+      body.resource=raw.resource;body.amount=raw.amount;
+    }
+    body.campaignId=h.idField(raw.campaignId,'戦役識別子');
   }
   if(kind==='draw'){if(![1,10].includes(raw.count))h.fail(400,'INVALID_INPUT','招集は1回または10回で選んでください。');body.count=raw.count;}
   if(kind==='reroll'||kind==='choose')body.drawId=h.idField(raw.drawId,'招集番号');
@@ -91,7 +97,7 @@ async function mutate(ctx,kind){
   // A retry is bound to the operation, not an obsolete writer revision/device.
   const contribution=kind==='edo_contribution';
   if(contribution&&!user.is_admin)h.fail(403,'EDO_RESIDENCE_REQUIRED','江戸城の城下町で受け取れます。');
-  const digest=await h.hash(JSON.stringify(contribution?[kind,body.campaignId,body.resource,body.amount]:[kind,body.count??null,body.drawId??null,body.choice??null]));
+  const digest=await h.hash(JSON.stringify(contribution?(body.mode==='all'?[kind,body.campaignId,'all']:[kind,body.campaignId,body.resource,body.amount]):[kind,body.count??null,body.drawId??null,body.choice??null]));
   const old=await findRequest(db,user.id,body.requestId,digest,h);if(old)return result(ctx,old,body.deviceId,true);
   if(!contribution)await h.budget(db,'rewards:'+user.id,90,60000,now);
   let saved;
@@ -112,10 +118,15 @@ async function mutate(ctx,kind){
   let receipt;
   if(contribution){
     if(body.campaignId!==campaignId)h.fail(409,'CAMPAIGN_CHANGED','戦役が更新されました。最新の江戸城下町を開いてください。');
-    const received=game.receiveEdoContribution(body.resource,body.amount);
+    const received=body.mode==='all'?game.receiveAllEdoContributions():game.receiveEdoContribution(body.resource,body.amount);
     if(!received.ok)h.fail(received.code==='EDO_RESIDENCE_REQUIRED'?403:received.code==='INVALID_INPUT'?400:409,received.code,received.message);
-    const {resource,amount,balance,remaining}=received;
-    receipt={kind,requestId:body.requestId,resource,amount,balance,remaining};
+    if(body.mode==='all'){
+      const {amounts,balances,cap}=received;
+      receipt={kind,requestId:body.requestId,mode:'all',amounts,balances,cap};
+    }else{
+      const {resource,amount,balance,remaining}=received;
+      receipt={kind,requestId:body.requestId,resource,amount,balance,remaining};
+    }
     conditions.push("EXISTS(SELECT 1 FROM player_saves WHERE user_id=? AND json_extract(save_json,'$.state.home')='edo' AND json_extract(save_json,'$.state.castles.edo.owner')=json_extract(save_json,'$.state.clan') AND json_extract(save_json,'$.state.walking.campaignId')=?)");
     conditionArgs.push(user.id,body.campaignId);
   }else if(kind==='draw'){

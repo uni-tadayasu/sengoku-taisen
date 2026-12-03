@@ -8,6 +8,9 @@ const h=harness();
 const request=(actor,resource,amount)=>({
   resource,amount,campaignId:save(h,actor).state.walking.campaignId,requestId:crypto.randomUUID(),deviceId:actor.deviceId,expectedRevision:row(h,actor).revision
 });
+const requestAll=actor=>({
+  mode:'all',campaignId:save(h,actor).state.walking.campaignId,requestId:crypto.randomUUID(),deviceId:actor.deviceId,expectedRevision:row(h,actor).revision
+});
 const receive=(actor,body,expected=200)=>h.api(route,post(actor,body,expected));
 const holdings=state=>({...state.resources,magatama:state.magatama});
 
@@ -55,14 +58,59 @@ try{
   assert(!full.response.ok);assert.equal(full.data.error.code,'ASSET_LIMIT');
   assert.equal(row(h,neighbor).save_json,untouched);
 
+  updateSave(h,owner,state=>{Object.assign(state.resources,{gold:0,rice:cap,wood:cap-7,stone:53});state.magatama=cap-1;});
+  const allBody=requestAll(owner),allBefore=row(h,owner),allState=save(h,owner).state;
+  const fullBalances={gold:cap,rice:cap,wood:cap,stone:cap,magatama:cap};
+  const receiptCount=()=>h.sql.prepare('SELECT COUNT(*) AS n FROM reward_requests WHERE actor_id=?').get(owner.user.id).n;
+  const receiptsBefore=receiptCount();
+  const allRace=await Promise.all([receive(owner,allBody),receive(owner,allBody)]);
+  assert.deepEqual(allRace.map(result=>result.data.idempotent).sort(),[false,true]);
+  const allReceipt=allRace[0].data.receipt;
+  assert.deepEqual(allReceipt,{kind:'edo_contribution',requestId:allBody.requestId,mode:'all',
+    amounts:{gold:cap,rice:0,wood:7,stone:cap-53,magatama:1},balances:fullBalances,cap});
+  assert.deepEqual(allRace[1].data.receipt,allReceipt);
+  assert.equal(row(h,owner).revision,allBefore.revision+1);assert.equal(receiptCount(),receiptsBefore+1);
+  assert.deepEqual(holdings(save(h,owner).state),fullBalances);
+  assert.equal(save(h,owner).state.command,allState.command);assert.equal(save(h,owner).state.troops,allState.troops);
+  assert.equal(row(h,neighbor).save_json,untouched);
+  const allFullBefore=row(h,owner),atCapacity=await receive(owner,requestAll(owner),409);
+  assert.equal(atCapacity.data.error.code,'ASSET_LIMIT');
+  assert.equal(row(h,owner).save_json,allFullBefore.save_json);assert.equal(row(h,owner).revision,allFullBefore.revision);
+  assert.equal(receiptCount(),receiptsBefore+1);
+
+  // A lost-response retry returns the original receipt even after spending.
+  // A fresh request is required to replenish newly consumed assets.
+  updateSave(h,owner,state=>{state.resources.gold-=11;state.magatama-=3;});
+  const afterSpending=row(h,owner),retriedAll=(await receive(owner,allBody)).data;
+  assert.equal(retriedAll.idempotent,true);assert.deepEqual(retriedAll.receipt,allReceipt);
+  assert.equal(row(h,owner).save_json,afterSpending.save_json);assert.equal(row(h,owner).revision,afterSpending.revision);
+  assert.deepEqual(holdings(retriedAll.save.state),{...fullBalances,gold:cap-11,magatama:cap-3});
+  const freshAll=requestAll(owner);
+  for(const patch of [{resource:'gold'},{amount:1},{mode:'single'},{mode:null},{amounts:{gold:1}},{balances:fullBalances},{cap:1}]){
+    assert.equal((await receive(owner,{...freshAll,...patch},400)).data.error.code,'INVALID_INPUT');
+  }
+  assert.equal((await receive(owner,{...freshAll,campaignId:save(h,neighbor).state.walking.campaignId},409)).data.error.code,'CAMPAIGN_CHANGED');
+  assert.equal((await receive(owner,{...freshAll,expectedRevision:freshAll.expectedRevision-1},409)).data.error.code,'REVISION_CONFLICT');
+  assert.equal((await receive(owner,{...freshAll,deviceId:'other-device-not-writer'},409)).data.error.code,'LEASE_REQUIRED');
+  assert.equal((await receive(owner,{...request(owner,'gold',1),requestId:allBody.requestId},409)).data.error.code,'REQUEST_ID_REUSED');
+  assert.equal((await receive(owner,{...freshAll,requestId:next.requestId},409)).data.error.code,'REQUEST_ID_REUSED');
+  assert.equal(row(h,owner).save_json,afterSpending.save_json);assert.equal(row(h,owner).revision,afterSpending.revision);
+  const refilledAll=(await receive(owner,freshAll)).data;
+  assert.deepEqual(refilledAll.receipt.amounts,{gold:11,rice:0,wood:0,stone:0,magatama:3});
+  assert.deepEqual(holdings(refilledAll.save.state),fullBalances);
+  assert.deepEqual(holdings((await syncFieldWriter(h,owner)).save.state),fullBalances);
+  assert.equal(row(h,neighbor).save_json,untouched);
+
   const denied=await receive(neighbor,request(neighbor,'gold',42),403);
   assert.equal(denied.data.error.code,'EDO_RESIDENCE_REQUIRED');assert.equal(row(h,neighbor).save_json,untouched);
+  assert.equal((await receive(neighbor,requestAll(neighbor),403)).data.error.code,'EDO_RESIDENCE_REQUIRED');
   const current=(await h.api('/admin/deputy',{token:owner.token})).data;
   await h.api('/admin/deputy',post(owner,{action:'appoint',targetPlayerId:neighbor.user.id,requestId:crypto.randomUUID(),expectedRevision:current.revision}));
   const deputyBefore=row(h,neighbor).save_json;
   assert.equal((await receive(neighbor,request(neighbor,'gold',42),403)).data.error.code,'EDO_RESIDENCE_REQUIRED');
+  assert.equal((await receive(neighbor,requestAll(neighbor),403)).data.error.code,'EDO_RESIDENCE_REQUIRED');
   assert.equal(row(h,neighbor).save_json,deputyBefore);
-  console.log('PASS exact NPC contributions for all five assets, repeated and concurrent replay, limits, writer guards and protected role eligibility');
+  console.log('PASS exact and atomic all-asset NPC contributions, full and mixed balances, repeated and concurrent replay, limits, writer guards and protected role eligibility');
 }finally{
   h.close();
 }

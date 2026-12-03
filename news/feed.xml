@@ -9,6 +9,17 @@
     <ttl>60</ttl>
     <atom:link href="https://www.kasai-solutions-inc.com/news/feed.xml" rel="self" type="application/rss+xml"/>
     <item>
+      <title>Ver.5.82.1｜江戸城の備蓄を全資源MAXまで一括受取</title>
+      <link>https://www.kasai-solutions-inc.com/news/#v5-82-1</link>
+      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-82-1</guid>
+      <dc:date>2026-12-03</dc:date>
+      <description>江戸城の「民から備蓄を受け取る」に一括受取ボタンを追加しました。数量を入力せず、金銭・兵糧・木材・石材・勾玉をそれぞれ上限の1億まで補充できます。
+
+全資源を一度にMAXへ：城下町から「民から備蓄を受け取る」を開き、「全資源をMAXまで一括受取」を押すと、5種類の資源の不足分をまとめて受け取れます。
+
+受取結果をまとめて保存：一括受取は1回の操作で保存します。通信が途切れたときは同じ受付番号で結果を確認し、重複した受取を防ぎます。従来の資産・数量を指定する個別受取も利用できます。</description>
+    </item>
+    <item>
       <title>Ver.5.82.0｜江戸城から全国を整備する「天下普請」</title>
       <link>https://www.kasai-solutions-inc.com/news/#v5-82-0</link>
       <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-82-0</guid>
@@ -370,21 +381,6 @@
 動き続ける回路と光：背景と表示中のパネルに小さな光がゆっくり流れます。画面を離れたときや、演出を控えめにした場合は停止します。
 
 サイト全体で読みやすく：タイトル、ゲーム画面、案内ページを深い藍色・青緑・金の共通デザインへ。和風の見出しと、数値や操作を読み取りやすい書体を組み合わせました。</description>
-    </item>
-    <item>
-      <title>Ver.5.60.7｜忍者の資源奪取を陰陽師と同じ保存方式へ</title>
-      <link>https://www.kasai-solutions-inc.com/news/#v5-60-7</link>
-      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-60-7</guid>
-      <dc:date>2026-12-01</dc:date>
-      <description>上皇の忍者による資源奪取を、法皇の陰陽師と同じ保存・結果反映の流れへ変更しました。相手の進軍や戦役をまとめて再処理せず、指定した資源を移します。
-
-資源奪取が処理エラーで止まる問題を修正：金銭・兵糧・木材・石材と履歴に絞った更新へ変更。相手が未接続でも、保存済みの資源から指定量を移します。相手の兵や施設、進軍は保持します。
-
-保存してから派遣し、確定した資源を反映：現在の進行の保存を確認し、忍者派遣の結果が反映されるまで操作を制御します。成功した受付とサーバーの資源残高を確認して表示を更新します。
-
-通信が途切れても同じ結果を確認：結果未確認の命令は同じ受付番号で再確認します。再送で資源を二重に奪取・加算しません。対象と指定量は確認した内容を保持します。
-
-資源不足と所持上限を確認：相手が指定量を所持していることと、自分の資源が各1億の上限に収まることを引き続き確認します。量を減らす必要がある場合は資源を移さずに案内します。</description>
     </item>
   </channel>
 </rss>

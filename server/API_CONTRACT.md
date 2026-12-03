@@ -1,3 +1,13 @@
+## 江戸城の全資源一括受取（5.82.1）
+
+`POST /api/v1/edo/contributions` は既存の個別受取に加え、`{requestId, deviceId, expectedRevision, campaignId, mode:"all"}` を受け付けます。一括モードでは `resource` と `amount` を指定しません。単品の `{resource, amount}` と既存の受付ハッシュは変更しません。
+
+現在の江戸城領主・本拠・城の所有者・戦役・操作端末・保存revisionを確認し、保存済みの金銭・兵糧・木材・石材・勾玉から各1億までの不足分をサーバーで計算します。全資源と受付は同じD1バッチで確定します。全資源が上限なら `ASSET_LIMIT`（409）を返し、受取を追加しません。他プレイヤーの資源は変更しません。
+
+成功応答は通常の同期snapshotと `receipt: {kind:"edo_contribution", requestId, mode:"all", amounts:{gold,rice,wood,stone,magatama}, balances:{gold,rice,wood,stone,magatama}, cap:100000000}`、`idempotent` です。`amounts` は実際の受取量で、既に上限だった資源は0です。`balances` は受取時の残高です。
+
+同一受付の再送は元のreceiptと最新snapshotを返します。その後に消費した資源を再補充しません。画面は最新snapshotを採用し、受付の過去残高で現在値を上書きしません。未確定受付がある場合は同じ要求を先に解決し、個別受取と一括受取を混同しません。追加DB移行は不要です。
+
 ## 育成キャラクターの体力全回復（5.77.1）
 
 `POST /api/v1/hero/heal` は認証済みプレイヤー本人の育成キャラクターを回復します。新規操作の本文は `{requestId, deviceId, expectedRevision}`。HP・回復量・兵糧費用をクライアントから指定することはできません。
