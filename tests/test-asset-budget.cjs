@@ -337,7 +337,11 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // v5.78.1 adds immediate committed troop paints and account-scoped field
 // invalidation: 4,726,320 raw / 1,283,922 gzip (+1,391 / +345 bytes).
 // Keep 680 raw bytes of headroom; gzip and initial-title budgets are unchanged.
-const rawBudget=4727000,gzipBudget=1285500;
+// v5.79 adds fixed-route home reinforcement and immediate home/army counters.
+// Measured: 4,735,053 raw / 1,285,454 gzip (+8,733 / +1,532 bytes).
+// Reuse transfer styles and API; allow 947 raw bytes of headroom while
+// preserving the existing compressed and initial-title budgets.
+const rawBudget=4736000,gzipBudget=1285500;
 assert(totalBytes <= rawBudget, `Complete-session bundles exceed ${rawBudget} bytes: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Complete-session bundles exceed ${gzipBudget} gzip bytes: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
