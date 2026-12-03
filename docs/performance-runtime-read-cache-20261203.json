@@ -1,0 +1,39 @@
+{
+  "baseline": "1d0fa50e12d43188c37b2739a5580bfadcb8dc78 (v5.79.0)",
+  "command": "node tools/benchmark-runtime-read-cache.cjs <absolute-path-to-baseline-engine.js>",
+  "scenario": {
+    "officers": 282,
+    "variants": 2073,
+    "pageCards": 8,
+    "trials": 9,
+    "iterationsPerTrial": 200,
+    "unit": "milliseconds per synchronous read pass",
+    "comparison": "Identical state and output; alternating local Node samples; medians. Eight-card health pass matches the roster and appointment UI page size. Full-roster variant pass is a synthetic index workload, not a complete browser frame.",
+    "scope": "No live players, network, whole-site latency, browser frame rate or physical-device measurements."
+  },
+  "measurements": {
+    "eightCardHealthPass": {
+      "beforeMs": 0.6170299799999998,
+      "afterMs": 0.07891277000000002,
+      "reductionPercent": 87.2108693973022,
+      "healthTableProjectionsBefore": 8,
+      "healthTableProjectionsAfter": 1
+    },
+    "fullRosterVariantLookups": {
+      "beforeMs": 31.54726781000001,
+      "afterMs": 0.5324669349999749,
+      "reductionPercent": 98.31216148984163
+    }
+  },
+  "correctness": {
+    "sameOutputsAsBaseline": true,
+    "checks": [
+      "No cache survives the synchronous read-only render.",
+      "Returned health objects cannot change another view or the live state.",
+      "Time, march, injury, rank, role and state replacement are fresh on the next read.",
+      "Exceptions and asynchronous continuations cannot retain cached indexes.",
+      "Catalog and appointment paging open their own read scopes.",
+      "Existing health recovery, battle, save and economic read tests passed."
+    ]
+  }
+}

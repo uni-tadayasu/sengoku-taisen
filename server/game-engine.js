@@ -930,6 +930,19 @@
   // survives an event, request, simulation step or thrown render. Returned
   // values are isolated so a view cannot corrupt another view's cached result.
   const READ_SNAPSHOTS=new WeakMap();
+  // These indexes are private to the existing synchronous read scope. They
+  // contain no returned views and are discarded before any event or mutation.
+  // A roster page used to normalize all owned health values for every card.
+  const HEALTH_READ=Symbol('officer health'),MARCHING_READ=Symbol('marching officers'),VARIANT_READ=Symbol('owned variants');
+  function sharedReadProjection(engine,key,read){
+    const snapshot=READ_SNAPSHOTS.get(engine);
+    if(!snapshot||snapshot.state!==engine.state)return read();
+    if(!snapshot.values.has(key))snapshot.values.set(key,read());
+    return snapshot.values.get(key);
+  }
+  function projectedHealthRead(engine){return sharedReadProjection(engine,HEALTH_READ,()=>projectOfficerHealth(engine.state));}
+  function marchingOfficersRead(engine){return sharedReadProjection(engine,MARCHING_READ,()=>new Set(officerMarchArmy(engine.state)));}
+  function ownedVariantsRead(engine){return sharedReadProjection(engine,VARIANT_READ,()=>new Set(engine.state.officerVariants));}
   function cloneReadValue(value){
     if(!value||typeof value!=='object')return value;
     if(Array.isArray(value))return value.map(cloneReadValue);
@@ -1630,7 +1643,11 @@
       finally{if(previous)READ_SNAPSHOTS.set(this,previous);else READ_SNAPSHOTS.delete(this);}
     }
     baseOfficer(id){return this.officerMap[id]||null;}
-    ownsVariant(id,rank){return this.canOwnOfficerVariant(id,rank)&&this.state.officerVariants.includes(`${id}:${rank}`);}
+    ownsVariant(id,rank){
+      if(!this.canOwnOfficerVariant(id,rank))return false;
+      const snapshot=READ_SNAPSHOTS.get(this),key=`${id}:${rank}`;
+      return snapshot?.state===this.state?ownedVariantsRead(this).has(key):this.state.officerVariants.includes(key);
+    }
     ownedRanks(id){return RANKS.filter(rank=>this.ownsVariant(id,rank));}
     highestOwnedRank(id){for(let index=RANKS.length-1;index>=0;index--)if(this.ownsVariant(id,RANKS[index]))return RANKS[index];return null;}
     collection(){return{officers:this.state.officers.length,variants:this.state.officerVariants.filter(key=>{const [id,rank]=key.split(':');return this.canOwnOfficerVariant(id,rank);}).length,totalVariants:RANKS.reduce((sum,rank)=>sum+this.gachaPool(rank).length,0)+this.roster.filter(o=>o.courtNoble||o.cloisteredReward||o.secondaryReward).length};}
@@ -1650,9 +1667,9 @@
     }
     officerViews(ids,rank){
       if(!ids.length)return[];
-      // A fresh index belongs only to this synchronous read. Imports, direct
-      // state edits, new variants and role changes are visible on the next call.
-      const variants=new Set(this.state.officerVariants);
+      // A fresh index belongs to this read or the enclosing read-only paint.
+      // Imports, edits and role changes are visible in the next read scope.
+      const variants=ownedVariantsRead(this);
       return ids.map(id=>{
         const base=this.baseOfficer(id);if(!base)return null;
         let chosen=rank;
@@ -1662,10 +1679,10 @@
     }
     officerHealth(id){
       const s=this.state;if(!s.officers.includes(id))return null;
-      return officerHealthView(s,id,projectOfficerHealth(s),new Set(officerMarchArmy(s)));
+      return officerHealthView(s,id,projectedHealthRead(this),marchingOfficersRead(this));
     }
     armyHealth(ids=this.state.army){
-      const s=this.state,health=projectOfficerHealth(s),owned=new Set(s.officers),marchingIds=new Set(officerMarchArmy(s));
+      const s=this.state,health=projectedHealthRead(this),owned=new Set(s.officers),marchingIds=marchingOfficersRead(this);
       const officers=[...new Set(ids)].filter(id=>owned.has(id)).map(id=>({id,...officerHealthView(s,id,health,marchingIds)})),count=officers.length;
       return{officers,current:count?officers.reduce((sum,v)=>sum+v.current,0)/count:OFFICER_HEALTH_RULES.max,max:OFFICER_HEALTH_RULES.max,factor:count?officers.reduce((sum,v)=>sum+v.factor,0)/count:1,recovering:officers.some(v=>v.recovering),marching:officers.some(v=>v.marching),recoveryPerMonth:OFFICER_HEALTH_RULES.recoveryPerMonth};
     }
@@ -2228,7 +2245,7 @@
     _governorViews(assignments=this.state.governors,buildingIds){
       const ids=[...new Set(buildingIds?buildingIds.map(id=>assignments[id]).filter(Boolean):Object.values(assignments))];
       if(!ids.length)return new Map();
-      const variants=new Set(this.state.officerVariants);
+      const variants=ownedVariantsRead(this);
       return new Map(ids.map(id=>[id,this._governorOfficer(id,variants)]));
     }
     _governorBonus(id,officers,assignments=this.state.governors){return this.governorBonusFor(id,assignments[id],officers);}
@@ -2654,7 +2671,7 @@
     research(id){const g=this._guard();if(g)return g;const t=TECHS.find(t=>t.id===id);if(!t)return fail('技術が見つかりません。');if(this.state.tech[id]>=t.max)return fail('この技術は研究を極めています。');if(this.state.tech[id]>=this.domesticCapabilityLevel('academy'))return fail('先に学問所を増築してください。');if(this.state.jobs.some(j=>j.kind==='research'))return fail('研究は同時に1つまで進められます。');const cost=this.researchCost(id);if(!this._canPay(cost))return fail('研究に必要な資源が足りません。');this._pay(cost);this.state.jobs.push({kind:'research',id,remaining:cost.turns,total:cost.turns,remainingSeconds:cost.turns*60,totalSeconds:cost.turns*60,targetLevel:this.state.tech[id]+1});return this._action(`${t.name}の研究を開始。あと${cost.turns*60}秒（通常速度）で完成。`,'research');}
     diplomacy(castleId){const g=this._guard();if(g)return g;const c=this.castle(castleId);if(!c||c.owner===this.state.clan)return fail('外交先の他勢力を選んでください。');if((this.state.treaties[c.owner]||0)>this.state.turn)return fail('すでに同盟を結んでいます。');const active=Object.values(this.state.treaties).filter(t=>t>this.state.turn).length;if(active>=2)return fail('同時に結べる同盟は2勢力までです。');const cost=this.diplomacyCost(castleId);if(!this._canPay(cost))return fail(`同盟には金銭${cost.gold}が必要です。`);this._pay(cost);this.state.treaties[c.owner]=this.state.turn+6;return this._action(`${c.owner}と6か月の同盟を締結しました。`,'diplomacy');}
     scout(castleId){const g=this._guard();if(g)return g;const c=this.castle(castleId);if(!c||c.owner===this.state.clan)return fail('偵察する敵城を選んでください。');if(!this.adjacentTargets().some(t=>t.id===castleId))return fail('偵察できるのは自領に隣接する敵城です。');const cost=this.scoutCost(castleId);if(!this._canPay(cost))return fail(`偵察には金銭${cost.gold}が必要です。`);this._pay(cost);this.state.scouted[castleId]=this.state.turn+3;return this._action(`${c.name}を偵察。3か月間、この城への攻撃力が10%増加します。`,'scout');}
-    armyStats(ids=this.state.army){const arr=ids.map(id=>this.officer(id)).filter(Boolean),health=projectOfficerHealth(this.state);if(!arr.length)return{lead:35,valor:35,intellect:35,politics:35,count:0};return{...Object.fromEntries(['lead','valor','intellect','politics'].map(key=>[key,Math.round(arr.reduce((sum,o)=>sum+o[key]*officerCombatFactor({officerHealth:health},o.id),0)/arr.length)])),count:arr.length};}
+    armyStats(ids=this.state.army){const arr=ids.map(id=>this.officer(id)).filter(Boolean),health=projectedHealthRead(this);if(!arr.length)return{lead:35,valor:35,intellect:35,politics:35,count:0};return{...Object.fromEntries(['lead','valor','intellect','politics'].map(key=>[key,Math.round(arr.reduce((sum,o)=>sum+o[key]*officerCombatFactor({officerHealth:health},o.id),0)/arr.length)])),count:arr.length};}
     _covertElapsed(){return Math.floor(this.state.turn*60000+this.state.realtime.elapsed*1000);}
     _covertSourceAvailable(id){return COVERT_SOURCE_IDS.includes(id)&&this.state.castles[id]?.owner===this.state.clan&&(id!=='edo'||this.isAdmin)&&(id!==STAFF_BASE_ID||this.isStaff)&&(id!==DEPUTY_BASE_ID||this.isDeputy)&&(id!==RETIRED_BASE_ID||this.isSento)&&(id!==MUROMACHI_BASE_ID||this.isSecondaryOperator);}
     covertStatus(){

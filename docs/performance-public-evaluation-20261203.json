@@ -1,0 +1,52 @@
+{
+  "benchmark": "public-evaluations",
+  "measuredDate": "2026-12-03",
+  "baselineCommit": "1d0fa50e12d43188c37b2739a5580bfadcb8dc78",
+  "command": "node server/benchmark-public-evaluations.mjs 1d0fa50e12d43188c37b2739a5580bfadcb8dc78",
+  "environment": "Node v24.22.3 / local in-memory SQLite / warm unchanged 50-player public roster",
+  "endpoint": "GET /api/v1/online?limit=50",
+  "players": 50,
+  "officersPerPlayer": 282,
+  "ownedRanksPerOfficer": 8,
+  "saveCharactersPerPlayer": 65142,
+  "rounds": 5,
+  "requestsPerRound": 4,
+  "measurementOrder": "Alternating before/after order by round after warming both implementations",
+  "medianRequestMs": {
+    "before": 304.94162099999994,
+    "after": 38.603282500000205
+  },
+  "requestTimeReductionPercent": 87.34076300460138,
+  "fullSaveEvaluations": {
+    "before": 1000,
+    "after": 0
+  },
+  "evaluationWorkReductionPercent": 100,
+  "identicalCompleteResponse": true,
+  "cacheLimits": {
+    "entriesPerDatabase": 128,
+    "estimatedRetainedBytesPerDatabase": 8388608
+  },
+  "freshness": [
+    "The current database projection inputs are read on every request, including cache hits.",
+    "Every scalar row field name and value is compared exactly, including the full serialized save and backup, current role inputs and household.",
+    "Clock metadata, shared-building metadata, cycle policy, current cycle and completed shared-job set invalidate immediately; there is no TTL freshness delay.",
+    "Authorization, court eligibility, durable state changes and payment state are not cached.",
+    "Only small rank/commander/home DTOs are reused; callers receive independent copies and no normalized gameplay state is retained."
+  ],
+  "validation": {
+    "cacheScenarios": 4,
+    "evaluationScenarios": 10,
+    "evaluationLocalHttpCalls": 116,
+    "publicCommanderScenarios": 4,
+    "publicIdentityScenarios": 7,
+    "publicIdentityLocalHttpCalls": 170,
+    "productionRequests": 0
+  },
+  "limitations": [
+    "The historical server/index.js and optimized handler share identical current dependencies; this comparison isolates the server public projection change rather than measuring an entire historical release.",
+    "This is a local HTTP-handler and SQLite benchmark, not a measurement of deployed Cloudflare D1 service time, network latency or end-to-end browser responsiveness.",
+    "Repeated unchanged data in the same warm Worker isolate can reuse the projection; cold isolates, changed rows, new roles, time boundaries and evicted or oversize entries recalculate it.",
+    "The 87.34 percent measured request-time reduction and 100 percent reduction in repeated full-save evaluations are specific to the stated workload; they do not establish a 90 percent improvement across the entire game."
+  ]
+}

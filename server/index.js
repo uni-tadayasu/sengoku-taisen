@@ -66,6 +66,7 @@ import {resolvePublicCourtOffices} from './public-court.js';
 import {courtProtectionSql,retainCourtHoldings} from './court-protection.js';
 import {nobleTerritoryCaptureEligible,nobleTerritoryCaptureAuthority,nobleTerritoryCaptureSql} from './field-capture-authority.js';
 import {resolvePublicCityHonors} from './city-honors.js';
+import {readPublicEvaluation} from './public-evaluation-cache.js';
 import {messageRegister} from './message-addressing.js';
 import {handleAlliance,assertGuildJoinAllowed,treasuryGuard,treasuryContributionStatements,prepareRallyAttack,getAllianceDefense,rallyMarchStatements,rallyMarchCancellation,settleAllianceUnits} from './alliance.js';
 import {handleProtection,enrollProtection,prepareProtection,decorateProtectedTargets,protectionStatus} from './protection.js';
@@ -77,7 +78,7 @@ import {readMusicBroadcast,handleAdminMusic} from './admin-music.js';
 import {readCloisteredMusic} from './cloistered-music.js';
 import {lordSupportSql,guardLordSupport,ensureResidency,residencySnapshot,residencyDirectory,residencyStart,initialResidencyStatements,residencyTargetGuard,prepareResidencySuccession,prepareResidencyCpuLosses} from './residency.js';
 const API = '/api/v1';
-const API_VERSION = '5.78.0';
+const API_VERSION = '5.80.0';
 const API_FEATURES = Object.freeze({edoShitenno:true,edoMuramasaCurse:true,totsukaEvent:true,playerCharacters:true,heroFullRecovery:true,characterTroopFormations:true,characterEquipment:true,characterSorties:true,secondaryOperator:true,secondaryReward:true,muromachiDono:true,muromachiProductionSharing:true,muromachiRituals:true,muromachiMilitary:true,muromachiMilitaryRanks:true,retiredEmperorCrest:true,independentRetirementSeats:true,trades:true,moderation:true,playerExpulsion:true,permanentPlayerDeletion:true,playerDeletion:true,moderatedNameReuse:true,deputyOperator:true,deputyOperations:true,privateOperationsLabels:true,deputyOfficer:true,kagoshimaProtected:true,premium:true,timedEvents:true,troopTrades:true,roamingBattles:true,roamingDeployment:true,covertDispatch:true,privatePlayerRoles:true,guildIcons:true,court:true,kyotoGosho:true,branches:true,troopDismissal:true,edoSalvo:true,edoSalvoMaxTargets:35,bulkTroopRecall:true,bulkMapTroopRecall:true,branchBattles:true,branchFacilities:true,audioCalls:true,progression:true,armyPresets:true,allianceStrategy:true,sharedConquest:true,newcomerProtection:true,recoveryProtectionRemoved:true,postBattleProtectionRemoved:true,webPush:true,messagePush:true,pushDeviceTest:true,battleAdviser:true,battleCatalog:true,eventBattleRewards:true,shogunate:true,shogunateGovernance:true,attackTravel:true,distanceIndependentAttacks:true,ownedTerritoryMarchOrigins:true,duplicateTargetMarchGuard:true,concurrentMarches:true,maxConcurrentMarches:3,castleResidency:true,retainerCastleStats:true,residencyRelocation:true,maintenanceUpkeep:true,strongholdDurability:true,chatReplies:true,chatMentions:true,covertReturnTravel:true,allianceUnitTravel:true,legacySaveRecovery:true,displayNameVariants:true,courtOffices:true,serverSummons:true,loginRewards:true,paidRerolls:true,supporterChoices:true,premiumGrowthMetrics:true,adminMusicBroadcast:true,rankRiceProduction:true,shogunateApproval:true,imperialSuccession:true,retiredEmperor:true,regency:true,courtEventRoom:true,imperialSuccessionApproval:true,courtEstate:true,fieldTerritories:true,fieldOwnerProjection:true,courtEstateField:true,courtMembership:true,fieldTerritoryAttacks:true,unifiedTerritoryOwners:true,regionalInheritance:true,regionalProtection:true,communityNotifications:true,manualChatRead:true,courtLineage:true,imperialHouse:true,fieldRelease:true,courtNegotiations:true,inseiNegotiations:true,courtNobles:true,imperialSuccessionEligibility:true,cloisteredEmperor:true,imperialRetirementSlots:true,retiredShogunateIndependence:true,sentoGosho:true,sentoFacilityUpgrades:true,sentoUnlimitedFacilities:true,imperialPalaceEnhancements:true,cloisteredReward:true,imperialSelfAccession:true,cloisteredEmperorCrest:true,insei:true,inseiTax:true,inseiOnmyoji:true,courtInterimAbdication:true,provisionalEmperorAI:true,regentMembershipRetention:true,cloisteredEmperorMusic:false,inseiDevelopment:true,inseiWorldRules:true,inseiFreeTextRules:true,inseiPlayerRules:true,sentoKugeDispatch:true,retainedKagoshimaDomestic:true,cloisteredEmperorAppointments:true,riceStockUpkeep:true,retiredReaccessionConsent:true,independentSentoBase:true,nobleTerritoryCapture:true,nobleUnifiedRegionCapture:true,fullArmyFieldAttacks:true});
 const MAX_BODY = 16 * 1024;
 const MAX_SAVE_BODY = 2 * 1024 * 1024;
@@ -414,7 +415,9 @@ function authorizedCycleHome(user,state,preferred=null){
 function evaluationState(row,meta,now){
   if(!row.save_json)return null;
   const clock=meta.clock_json?mapWorldClock(JSON.parse(meta.clock_json),now):null,staff=!!row.is_staff&&!row.is_admin&&!row.is_sento;
-  let raw=JSON.parse(row.save_json),restored=false;
+  // normalizeGameSave accepts serialized saves and owns the parsed object.
+  // Passing that string avoids an extra parse/stringify/parse of every field.
+  let raw=row.save_json,restored=false;
   if(row.backup_active&&(!staff||row.backup_term!==row.staff_term)){
     raw=restorePersonalCampaign(normalizeGameSave(raw,{...row,is_admin:false,is_staff:true,is_sento:false},now,{reading:true,clock}),{save_json:row.backup_json},row);
     restored=true;
@@ -498,20 +501,36 @@ async function resolvePlayerEvaluations(db,payload,now){
     (SELECT a.version FROM user_avatars a WHERE a.user_id=u.id AND NOT EXISTS(SELECT 1 FROM player_bans ban WHERE ban.user_id=u.id AND ban.active=1)) AS avatar_version
     FROM users u WHERE u.id IN (${page.map(()=>'?').join(',')})`,...page));}
   const results=await db.batch(queries),meta=rows(results[0])[0]||{},values=new Map(),commanders=new Map(),homes=new Map(),names=new Map(),avatars=new Map(),empty=GameEngine.publicEvaluation(null,{officers:GAME_OFFICERS});
+  let clockBoundary,sharedBoundary;
+  const projectionBoundaries=row=>{
+    if(clockBoundary===undefined){const clock=meta.clock_json?mapWorldClock(JSON.parse(meta.clock_json),now):null;clockBoundary={elapsedMs:clock?.elapsedMs||0,cycle:clock?Math.floor(clock.elapsedMs/WORLD_CYCLE_MS):null};}
+    // Reading a public rank never advances a personal save. Its only live
+    // time dependencies are cycle rollover and completed shared construction.
+    // Count the completed set so sub-second deadlines and backwards clock
+    // corrections invalidate immediately, without a stale caching interval.
+    const staff=!!row.is_staff&&!row.is_admin&&!row.is_sento;
+    if(staff&&sharedBoundary===undefined)sharedBoundary=meta.shared_json?JSON.parse(meta.shared_json).jobs.filter(job=>job.completesElapsedMs<=clockBoundary.elapsedMs).length:0;
+    return[meta.clock_json,meta.shared_json,meta.cycle_start,clockBoundary.cycle,staff?sharedBoundary:null];
+  };
   for(const result of results.slice(1))for(const row of rows(result)){
     names.set(row.id,row.name);avatars.set(row.id,row.avatar_version||null);
     if(!ids.has(row.id))continue;
     if(!row.save_json){values.set(row.id,row.is_admin?GameEngine.publicEvaluation(null,{isAdmin:true}):empty);continue;}
     let evaluation=null;
     try{
-      const state=evaluationState(row,meta,now);
-      evaluation=GameEngine.publicEvaluation(state,{officers:GAME_OFFICERS,isAdmin:!!row.is_admin,isMilitaryOfficer:!!row.is_military_officer,isSecondaryOperator:!!row.is_secondary_operator});
-      if(commanderIds.has(row.id))commanders.set(row.id,publicCommander(state,row));
-      if(CASTLE_BY_ID[state.home]){
-        const household=row.household_json?JSON.parse(row.household_json):null;
-        const ownerId=!row.is_admin&&!row.is_staff&&!row.is_deputy&&household?.castleId===state.home?household.lordPlayerId:row.id;
-        homes.set(row.id,{homeCastleId:state.home,homeCastleName:CASTLE_BY_ID[state.home].name,homeCastleOwnerId:ownerId||null});
-      }
+      const projected=readPublicEvaluation(db,row,projectionBoundaries(row),()=>{
+        const state=evaluationState(row,meta,now),evaluation=GameEngine.publicEvaluation(state,{officers:GAME_OFFICERS,isAdmin:!!row.is_admin,isMilitaryOfficer:!!row.is_military_officer,isSecondaryOperator:!!row.is_secondary_operator});
+        let home=null;
+        if(CASTLE_BY_ID[state.home]){
+          const household=row.household_json?JSON.parse(row.household_json):null;
+          const ownerId=!row.is_admin&&!row.is_staff&&!row.is_deputy&&household?.castleId===state.home?household.lordPlayerId:row.id;
+          home={homeCastleId:state.home,homeCastleName:CASTLE_BY_ID[state.home].name,homeCastleOwnerId:ownerId||null};
+        }
+        return{evaluation,commander:publicCommander(state,row),home};
+      });
+      evaluation=projected.evaluation;
+      if(commanderIds.has(row.id))commanders.set(row.id,projected.commander);
+      if(projected.home)homes.set(row.id,projected.home);
     }catch{/* Unreadable saves remain unverified. */}
     values.set(row.id,evaluation);
   }
