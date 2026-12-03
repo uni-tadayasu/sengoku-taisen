@@ -2148,6 +2148,23 @@
       this.log(message,'reward');
       return {...quote,balance:quote.balance+amount,remaining:quote.remaining-amount,message};
     }
+    edoContributionAllQuote(){
+      const s=this.state;
+      if(!this.isEdoDomestic()||s.castles.edo.owner!==s.clan)return {ok:false,code:'EDO_RESIDENCE_REQUIRED',message:'江戸城の城下町で受け取れます。'};
+      const balances=Object.fromEntries(GIFT_FIELDS.map(key=>[key,key==='magatama'?s.magatama:s.resources[key]]));
+      const amounts=Object.fromEntries(GIFT_FIELDS.map(key=>[key,Math.max(0,ASSET_CAP-balances[key])]));
+      const quote={mode:'all',amounts,balances,cap:ASSET_CAP};
+      if(!GIFT_FIELDS.some(key=>amounts[key]>0))return {...quote,ok:false,code:'ASSET_LIMIT',message:'全資源の備蓄がすでにMAXです。'};
+      return {...quote,ok:true};
+    }
+    receiveAllEdoContributions(){
+      const quote=this.edoContributionAllQuote();if(!quote.ok)return quote;
+      this._gain(quote.amounts);
+      const balances=Object.fromEntries(GIFT_FIELDS.map(key=>[key,key==='magatama'?this.state.magatama:this.state.resources[key]]));
+      const message='江戸城下の民から金銭・兵糧・木材・石材・勾玉を一括で受け取り、全資源の備蓄をMAXにしました。';
+      this.log(message,'reward');
+      return {...quote,balances,message};
+    }
     buildingMax(id){
       if(this.isImperialDomestic())return id===undefined||this._domesticFacilitySet().has(id)?IMPERIAL_BUILDING_LIMIT:0;
       return this.isEdoDomestic()?EDO_BUILDING_LIMIT:DATA.buildingLimit;

@@ -439,6 +439,42 @@ test('Edo contributions survive a lost response and reload at capacity without i
   assert.equal(retry.posts.length,1);assert.equal(retry.control.flushes,0);assert.equal(retry.control.uuidCalls,0);
   assert.equal(retry.c.pendingEdoContribution(retry.control.user.id,data.campaignId),null);
 });
+test('Edo bulk contributions recover a lost receipt at MAX without resaving or issuing another grant',async()=>{
+  const h=edoSetup(),route='/edo/contributions',cap=SengokuEngine.ASSET_CAP,keys=['gold','rice','wood','stone','magatama'];
+  const data={campaignId:h.c.game.state.walking.campaignId,mode:'all'};
+  let response;
+  h.control.onPost=call=>{
+    const saved=JSON.parse(h.stored.get('save')),amounts={},balances={};
+    for(const key of keys){const holder=key==='magatama'?saved.state:saved.state.resources;amounts[key]=cap-holder[key];holder[key]=balances[key]=cap;}
+    response={ok:true,revision:8,user:h.control.user,save:saved,idempotent:false,
+      receipt:{kind:'edo_contribution',requestId:call.options.data.requestId,mode:'all',amounts,balances,cap}};
+    throw Error('bulk response lost after commit');
+  };
+  const before=JSON.stringify(h.c.game.state.resources);
+  await assert.rejects(h.c.requestField(route,{method:'POST',data}),/response lost/);
+  assert.equal(JSON.stringify(h.c.game.state.resources),before,'An uncertain response cannot grant local resources');
+  assert.equal(h.c.pendingEdoContribution(h.control.user.id,data.campaignId).payload.mode,'all');
+  h.stored.set('save',JSON.stringify(response.save));const retry=edoSetup(h.stored);retry.control.status.revision=8;
+  await assert.rejects(retry.c.requestField(route,{method:'POST',data:{campaignId:data.campaignId,resource:'gold',amount:1}}),/前回/);
+  retry.control.onPost=call=>{assert.deepEqual(call.options.data,h.posts[0].options.data);return{...response,idempotent:true};};
+  retry.c.window.SengokuCloudSync.acceptSnapshot=async(result,{reason})=>{assert.equal(reason,'edo-contribution');assert.equal(result.save.state.magatama,cap);return{ok:true};};
+  const result=await retry.c.requestField(route,{method:'POST',data});assert(result.idempotent);
+  assert.equal(retry.posts.length,1);assert.equal(retry.control.flushes,0);assert.equal(retry.control.uuidCalls,0);
+  assert.equal(retry.c.pendingEdoContribution(retry.control.user.id,data.campaignId),null);
+});
+test('Edo bulk contributions reject incomplete or inconsistent receipts and retain the recovery request',async()=>{
+  const cap=SengokuEngine.ASSET_CAP,keys=['gold','rice','wood','stone','magatama'];
+  for(const corrupt of [r=>{delete r.amounts.magatama;},r=>{r.balances.wood=cap-1;},r=>{r.amounts.gold=cap+1;},r=>{r.cap=cap-1;},r=>{r.mode='single';}]){
+    const h=edoSetup(),data={campaignId:h.c.game.state.walking.campaignId,mode:'all'};let applied=0;
+    h.c.window.SengokuCloudSync.acceptSnapshot=async()=>{applied++;return{ok:true};};
+    h.control.onPost=call=>{
+      const receipt={kind:'edo_contribution',requestId:call.options.data.requestId,mode:'all',amounts:Object.fromEntries(keys.map(k=>[k,1])),balances:Object.fromEntries(keys.map(k=>[k,cap])),cap};corrupt(receipt);
+      return{ok:true,revision:8,user:h.control.user,save:JSON.parse(h.stored.get('save')),receipt};
+    };
+    await assert.rejects(h.c.requestField('/edo/contributions',{method:'POST',data}),/受取の記録/);
+    assert.equal(applied,0);assert(h.c.pendingEdoContribution(h.control.user.id,data.campaignId));
+  }
+});
 test('Edo refuses a grant if the writer cannot flush preceding progress or the campaign changes while flushing',async()=>{
   const h=edoSetup(),route='/edo/contributions';
   const data={campaignId:h.c.game.state.walking.campaignId,resource:'wood',amount:25};

@@ -973,7 +973,7 @@
     const priorMuramasa=isMuramasa?pendingEdoMuramasa(user.id,state().walking.campaignId):null;
     if(priorMuramasa&&priorMuramasa.payload.targetPlayerId!==payload.targetPlayerId)throw Error('先に前回の発動結果を確認してください。');
     const priorContribution=isEdoContribution?pendingEdoContribution(user.id,payload.campaignId):null;
-    if(priorContribution&&(priorContribution.payload.resource!==payload.resource||priorContribution.payload.amount!==payload.amount))throw Error('先に前回の受取結果を確認してください。');
+    if(priorContribution&&(priorContribution.payload.mode!==payload.mode||priorContribution.payload.resource!==payload.resource||priorContribution.payload.amount!==payload.amount))throw Error('先に前回の受取結果を確認してください。');
     const ninjaPendingKey=isMuromachiNinja?'sengoku-muromachi-ninja-pending-v1:'+encodeURIComponent(String(user.id))+':'+encodeURIComponent(payload.requestId):null;
     let priorNinja=null;try{if(ninjaPendingKey)priorNinja=JSON.parse(localStorage.getItem(ninjaPendingKey)||'null');}catch(_){}
     const recoveringNinja=isMuromachiNinja&&(muromachiRecovery===true||priorNinja?.playerId===String(user.id)&&priorNinja?.requestId===payload.requestId);
@@ -1031,8 +1031,9 @@
           if(result?.ok!==true||r?.requestId!==pendingRecord.requestId||r?.targetPlayerId!==body.targetPlayerId||!integer(r.hpBefore)||r.hpBefore===0||r.hpAfter!==Math.floor(r.hpBefore/2)||!integer(r.troopsBefore)||r.removedTroops!==Math.floor(r.troopsBefore/4)||r.troopsAfter!==r.troopsBefore-r.removedTroops||!integer(result.revision)||String(result.user?.id)!==String(user.id)||result.save?.state?.walking?.campaignId!==branchCampaign)throw Error('発動の記録を確認できませんでした。同じ受付番号で結果を確認してください。');
         }
         if(isEdoContribution){
-          const receipt=result?.receipt;
-          if(result?.ok!==true||receipt?.requestId!==pendingRecord.requestId||receipt?.resource!==body.resource||receipt?.amount!==body.amount||!Number.isSafeInteger(receipt.balance)||receipt.balance<body.amount||receipt.remaining!==data.assetCap-receipt.balance||receipt.remaining<0||!Number.isSafeInteger(result.revision)||String(result.user?.id)!==String(user.id)||result.save?.state?.walking?.campaignId!==body.campaignId)throw Error('受取の記録を確認できませんでした。同じ受取結果を再確認してください。');
+          const receipt=result?.receipt,keys=['gold','rice','wood','stone','magatama'];
+          const valid=body.mode==='all'?receipt?.kind==='edo_contribution'&&receipt.mode==='all'&&receipt.cap===data.assetCap&&keys.every(key=>Number.isSafeInteger(receipt.amounts?.[key])&&receipt.amounts[key]>=0&&receipt.amounts[key]<=data.assetCap&&receipt.balances?.[key]===data.assetCap)&&keys.some(key=>receipt.amounts[key]>0):receipt?.mode===undefined&&receipt?.resource===body.resource&&receipt?.amount===body.amount&&Number.isSafeInteger(receipt.balance)&&receipt.balance>=body.amount&&receipt.remaining===data.assetCap-receipt.balance&&receipt.remaining>=0;
+          if(result?.ok!==true||receipt?.requestId!==pendingRecord.requestId||!valid||!Number.isSafeInteger(result.revision)||String(result.user?.id)!==String(user.id)||result.save?.state?.walking?.campaignId!==body.campaignId)throw Error('受取の記録を確認できませんでした。同じ受取結果を再確認してください。');
         }
         if(isInfrastructure){
           const receipt=result?.receipt,keys=['gold','rice','wood','stone'];
@@ -1550,47 +1551,54 @@
     try{
       const record=JSON.parse(localStorage.getItem(edoContributionKey(owner,campaignId))||'null');
       const payload=record?.payload;
-      return record?.playerId===String(owner)&&payload?.campaignId===campaignId&&typeof record.requestId==='string'&&Number.isSafeInteger(record.expectedRevision)&&Number.isSafeInteger(payload.amount)&&payload.amount>0&&(Object.hasOwn(resNames,payload.resource)||payload.resource==='magatama')?record:null;
+      const valid=payload?.mode==='all'?payload.resource===undefined&&payload.amount===undefined:payload?.mode===undefined&&Number.isSafeInteger(payload?.amount)&&payload.amount>0&&(Object.hasOwn(resNames,payload.resource)||payload.resource==='magatama');
+      return record?.playerId===String(owner)&&payload?.campaignId===campaignId&&typeof record.requestId==='string'&&Number.isSafeInteger(record.expectedRevision)&&valid?record:null;
     }catch(_){return null;}
   }
   function openEdoContribution(){
     if(currentView!=='town'||!game.isEdoDomestic?.())return;
     const owner=window.SengokuSocial?.getUser?.()?.id,campaignId=state().walking.campaignId,pending=pendingEdoContribution(owner,campaignId);
-    const form=`<form id="edo-contribution-form" class="edo-contribution-form" novalidate><label for="edo-contribution-resource">受け取る資産</label><select class="select" id="edo-contribution-resource">${Object.entries({...resNames,magatama:'勾玉'}).map(([id,label])=>`<option value="${id}"${pending?.payload.resource===id?' selected':''}>${label}</option>`).join('')}</select><p class="subtitle" id="edo-contribution-space"></p><label for="edo-contribution-amount">受け取る数量</label><input class="input" type="number" id="edo-contribution-amount" value="${pending?.payload.amount||''}" inputmode="numeric" step="1" min="1" required aria-describedby="edo-contribution-space edo-contribution-hint"><p class="subtitle" id="edo-contribution-hint"></p><button type="submit" class="button gold full" id="edo-contribution-submit">備蓄を受け取る</button><p role="status" id="edo-contribution-result"></p></form>`;
+    const form=`<form id="edo-contribution-form" class="edo-contribution-form" novalidate><p class="subtitle">金銭・兵糧・木材・石材・勾玉を、それぞれ上限の1億までまとめて補充できます。</p><button type="button" class="button gold full" id="edo-contribution-all" data-action="edo-contribution-all" aria-describedby="edo-contribution-all-hint">全資源をMAXまで一括受取</button><p class="subtitle" id="edo-contribution-all-hint"></p><label for="edo-contribution-resource">個別に受け取る資産</label><select class="select" id="edo-contribution-resource">${Object.entries({...resNames,magatama:'勾玉'}).map(([id,label])=>`<option value="${id}"${pending?.payload.resource===id?' selected':''}>${label}</option>`).join('')}</select><p class="subtitle" id="edo-contribution-space"></p><label for="edo-contribution-amount">受け取る数量</label><input class="input" type="number" id="edo-contribution-amount" value="${pending?.payload.amount||''}" inputmode="numeric" step="1" min="1" required aria-describedby="edo-contribution-space edo-contribution-hint"><p class="subtitle" id="edo-contribution-hint"></p><button type="submit" class="button full" id="edo-contribution-submit">備蓄を受け取る</button><p role="status" id="edo-contribution-result"></p></form>`;
     modal('民から備蓄を受け取る','江戸城の城下町',form,'<button type="button" class="button" data-action="close">閉じる</button>','edo-contribution',{owner,campaignId,pending});
     refreshEdoContribution();
   }
   function refreshEdoContribution(){
     const form=$('#edo-contribution-form'),context=activeModalContext;if(activeModal!=='edo-contribution'||!form||!context)return;
     if(currentView!=='town'||!game.isEdoDomestic?.()||context.owner!==window.SengokuSocial?.getUser?.()?.id||context.campaignId!==state().walking?.campaignId){closeModal();return;}
-    const select=$('#edo-contribution-resource'),input=$('#edo-contribution-amount'),button=$('#edo-contribution-submit');
-    const pending=context.pending,amount=input.valueAsNumber,quote=game.edoContributionQuote(select.value,amount),locked=edoContributionBusy||!!pending;
+    const select=$('#edo-contribution-resource'),input=$('#edo-contribution-amount'),button=$('#edo-contribution-submit'),allButton=$('#edo-contribution-all');
+    const pending=context.pending,allPending=pending?.payload.mode==='all',amount=input.valueAsNumber,quote=game.edoContributionQuote(select.value,amount),allQuote=game.edoContributionAllQuote(),locked=edoContributionBusy||!!pending;
     select.disabled=locked;input.disabled=locked;
     const balance=select.value==='magatama'?state().magatama:state().resources[select.value],remaining=data.assetCap-balance;
     const space='現在の備蓄 '+num(balance)+' ／ 受取可能 '+num(remaining);
-    const label=pending?'前回の受取結果を確認':'備蓄を受け取る';
+    const label=pending&&!allPending?'前回の受取結果を確認':'備蓄を受け取る';
     const hint=pending?'同じ受付番号で受取結果を確認します。':quote.ok?'受取後の備蓄 '+num(balance+amount):input.value?quote.message:remaining===0?'この資産の備蓄は上限に達しています。':'1以上の整数を入力してください。';
     const spaceNode=$('#edo-contribution-space'),hintNode=$('#edo-contribution-hint');
     if(spaceNode.textContent!==space)spaceNode.textContent=space;if(hintNode.textContent!==hint)hintNode.textContent=hint;
     if(button.textContent!==label)button.textContent=label;
-    button.disabled=edoContributionBusy||!saveEnabled||!canMutate()||(!pending&&!quote.ok);
+    const blocked=edoContributionBusy||!saveEnabled||!canMutate();
+    button.disabled=blocked||allPending||(!pending&&!quote.ok);
+    const allLabel=allPending?'前回の一括受取結果を確認':'全資源をMAXまで一括受取';
+    if(allButton.textContent!==allLabel)allButton.textContent=allLabel;
+    allButton.disabled=blocked||!!pending&&!allPending||!pending&&!allQuote.ok;
+    const allHint=pending?(allPending?'同じ受付番号で一括受取の結果を確認します。':'先に前回の受取結果を確認してください。'):allQuote.ok?'数量の入力なしで、5種類の資源をMAXまで補充します。':allQuote.message;
+    const allHintNode=$('#edo-contribution-all-hint');if(allHintNode.textContent!==allHint)allHintNode.textContent=allHint;
     form.setAttribute('aria-busy',String(edoContributionBusy));
   }
-  async function applyEdoContribution(resource,amount){
+  async function applyEdoContribution(resource,amount,mode){
     if(edoContributionBusy||!saveEnabled||!canMutate()||currentView!=='town'||!game.isEdoDomestic?.())return{ok:false,message:'江戸城の本拠と、この端末の操作・保存状態を確認してください。'};
     const actor=game,campaignId=state().walking.campaignId,owner=window.SengokuSocial?.getUser?.()?.id;
     const pending=syncAccess.linked?pendingEdoContribution(owner,campaignId):null;
-    if(pending&&(pending.payload.resource!==resource||pending.payload.amount!==amount))return{ok:false,message:'前回の受取結果を確認してください。'};
-    const quote=actor.edoContributionQuote(resource,amount);if(!pending&&!quote.ok)return quote;
+    if(pending&&(pending.payload.mode!==mode||pending.payload.resource!==resource||pending.payload.amount!==amount))return{ok:false,message:'前回の受取結果を確認してください。'};
+    const all=mode==='all',quote=all?actor.edoContributionAllQuote():actor.edoContributionQuote(resource,amount);if(!pending&&!quote.ok)return quote;
     edoContributionBusy=true;
     try{
       if(syncAccess.linked){
-        const response=await requestField('/edo/contributions',{method:'POST',data:{resource,amount,campaignId}});
-        return{ok:true,receipt:response.receipt,message:(resNames[resource]||'勾玉')+'を'+num(amount)+'受け取りました。'};
+        const response=await requestField('/edo/contributions',{method:'POST',data:all?{mode:'all',campaignId}:{resource,amount,campaignId}});
+        return{ok:true,receipt:response.receipt,message:all?'全資源をMAX（各1億）まで受け取りました。':(resNames[resource]||'勾玉')+'を'+num(amount)+'受け取りました。'};
       }
       const originalState=actor.state,before=JSON.parse(JSON.stringify(originalState));
       try{
-        const result=actor.receiveEdoContribution(resource,amount);if(!result.ok)return result;
+        const result=all?actor.receiveAllEdoContributions():actor.receiveEdoContribution(resource,amount);if(!result.ok)return result;
         if(save())return result;
       }catch(_){}
       if(game===actor&&actor.state===originalState)actor.state=before;
@@ -1598,14 +1606,14 @@
     }catch(error){return{ok:false,message:error.message||'受取結果を確認できませんでした。'};}
     finally{edoContributionBusy=false;}
   }
-  async function submitEdoContribution(){
+  async function submitEdoContribution(mode){
     const context=activeModalContext;if(activeModal!=='edo-contribution'||!context||edoContributionBusy)return;
     const select=$('#edo-contribution-resource'),input=$('#edo-contribution-amount');
-    const operation=applyEdoContribution(select.value,input.valueAsNumber);refreshEdoContribution();
+    const operation=mode==='all'?applyEdoContribution(undefined,undefined,'all'):applyEdoContribution(select.value,input.valueAsNumber);refreshEdoContribution();
     const result=await operation;renderHeader();
     if(activeModalContext!==context||activeModal!=='edo-contribution')return;
     context.pending=pendingEdoContribution(context.owner,context.campaignId);
-    if(context.pending){select.value=context.pending.payload.resource;input.value=String(context.pending.payload.amount);}
+    if(context.pending&&context.pending.payload.mode!=='all'){select.value=context.pending.payload.resource;input.value=String(context.pending.payload.amount);}
     $('#edo-contribution-result').textContent=result.message;refreshEdoContribution();
   }
   function edoMuramasaKey(owner,campaignId){
@@ -3246,6 +3254,7 @@
     case 'gacha-skip':finishGachaPresentation();break;
     case 'hero-deploy':case 'hero-recall':{const result=await applyHeroAction(a==='hero-deploy'?'deploy':'recall',{surface:node.dataset.surface,castleId:node.dataset.castle||node.dataset.castleId});toast(result.message,!result.ok);break;}
     case 'edo-contribution':openEdoContribution();break;
+    case 'edo-contribution-all':void submitEdoContribution('all');break;
     case 'edo-shitenno':openEdoShitenno();break;
     case 'edo-muramasa':openEdoMuramasa();break;
     case 'muramasa-more':if(activeModal==='edo-muramasa')void loadMuramasaTargets(activeModalContext,true);break;
