@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {fixture} from './helpers/music-fixture.mjs';
 const start=Date.parse('2026-11-27T05:00:00.000Z');
-const DURATION=202.12;
+const DURATION=126.12;
 const iso=value=>new Date(value).toISOString();
 const flush=async()=>{for(let i=0;i<20;i++)await Promise.resolve();};
 const state=(revision=1,mode='loop',enabled=true)=>({enabled,mode,revision,startedAt:enabled?iso(start):null,updatedAt:iso(start)});
@@ -13,7 +13,7 @@ let passed=0;async function test(name,run){await run();passed++;console.log('PAS
 
 await test('the supplied broadcast stays separate from the existing twenty selectable songs',()=>{
  const f=make(),track=f.context.SENGOKU_BROADCAST_TRACK,playlist=f.context.SENGOKU_BROADCAST_PLAYLIST;
- assert.equal(f.Tracks.length,20);assert.equal(track.id,'operation-broadcast');assert.equal(track.duration,DURATION);assert.equal(track.recording,'assets/music/operation-broadcast.mp3');assert.equal(track.recordingOnly,true);
+ assert.equal(f.Tracks.length,20);assert.equal(track.id,'operation-broadcast');assert.equal(track.duration,DURATION);assert.equal(track.recording,'assets/music/operation-broadcast-sengoku-vs-20261203.mp3');assert.equal(track.recordingOnly,true);
  assert.equal(playlist.length,21);assert.deepEqual(Array.from(playlist.slice(0,5),t=>t.id),['operation-broadcast','shitaku','asakatsu','hirukatsu','yorukatsu']);
 });
 await test('receiving a programme does not unpause or create an audio context for a silent player',async()=>{
@@ -23,7 +23,7 @@ await test('receiving a programme does not unpause or create an audio context fo
 });
 await test('late joiners seek by server time and retain 1x playback and the personal volume',async()=>{
  const f=make(100),p=new f.Music({volume:23});await p.setBroadcast(state(),iso(start+100000));
- assert.equal(await p.attemptPlayback('hirukatsu'),'playing');assert.equal(p.currentId,'operation-broadcast');assert.equal(p.currentTrack.name,'全体BGM 00004');
+ assert.equal(await p.attemptPlayback('hirukatsu'),'playing');assert.equal(p.currentId,'operation-broadcast');assert.equal(p.currentTrack.name,'戦国VS');
  await recording(f);assert(Math.abs(p._session.recording.source.offset-(100%DURATION))<.0001);assert.equal(p._session.recording.source.loop,true);assert.equal(p.volume,23);assert.equal(active(p).length,1);await p.dispose();
 });
 await test('duplicate and stale polls cannot restart a song, change mode or accept malformed programme data',async()=>{

@@ -4,15 +4,15 @@
   "name": "戦国VS",
   "alternateName": "SENGOKU VS",
   "publisher": "KASAI SOLUTIONS",
-  "release": "5.80.0-20261203",
-  "version": "5.80.0",
+  "release": "5.81.0-20261203",
+  "version": "5.81.0",
   "dateModified": "2026-12-03",
   "language": "ja",
   "locale": "ja_JP",
   "tagline": "一城から、天下へ。",
   "launchIntroduction": [
     "城下を育て、武将を率いて敵城へ。",
-    "軍師とともに、天下統一を目指す戦国戦略ゲーム。"
+    "内政・編成・合戦を重ね、天下統一を目指します。"
   ],
   "ogImage": {
     "path": "assets/branding/sengoku-vs-ogp-v5911.jpg",
@@ -247,6 +247,6 @@
     "path": "assets/branding/sengoku-vs-pinned-tab-20261127-jade.svg",
     "color": "#c7a35b"
   },
-  "themeColor": "#090e15",
-  "backgroundColor": "#090e15"
+  "themeColor": "#0e1113",
+  "backgroundColor": "#0e1113"
 }

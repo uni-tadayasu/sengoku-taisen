@@ -1,0 +1,280 @@
+/* 戦国VS — 墨・金・朱。
+   One quiet material system for the title, ledger and command surfaces.
+   Component layout, game animation and semantic state colours stay with
+   their owners; this layer adds no image downloads or animation loops. */
+@media (forced-colors: none) {
+  html.sengoku-network body {
+    --craft-ink: #0e1113;
+    --craft-surface: #191d1f;
+    --craft-raised: #222729;
+    --craft-line: #41433f;
+    --craft-rule: #343935;
+    --craft-paper: #f0ece2;
+    --craft-muted: #b8b9b1;
+    --craft-gold: #c4aa77;
+    --craft-red: #913f32;
+    --network-ink: var(--craft-ink);
+    --network-surface: var(--craft-surface);
+    --network-raised: var(--craft-raised);
+    --network-gold: var(--craft-gold);
+    --network-muted: var(--craft-muted);
+    --network-line: var(--craft-line);
+    --network-border: var(--craft-rule);
+    --network-radius: 3px;
+    --panel: var(--craft-surface);
+    --panel-2: var(--craft-raised);
+    --line: var(--craft-rule);
+    --text: var(--craft-paper);
+    --muted: var(--craft-muted);
+    --gold: var(--craft-gold);
+    --red: var(--craft-red);
+    background: var(--craft-ink);
+    color: var(--craft-paper);
+  }
+
+  /* The cover reads as a painting beside a title page, with a single seal
+     colour reserved for entering the game. */
+  html.sengoku-network #launch-screen.launch-screen { background: #0e1113; }
+  html.sengoku-network #launch-screen .edition-shell { max-width: 1540px; }
+  html.sengoku-network #launch-screen .edition-mast { border-color: #45463d; }
+  html.sengoku-network #launch-screen .edition-wordmark { color: #d1c5aa; letter-spacing: .16em; }
+  html.sengoku-network #launch-screen .edition-wordmark img { box-shadow: none; }
+  html.sengoku-network #launch-screen .edition-cover {
+    background: #161a1b; border: 1px solid #46473f; border-radius: 2px; box-shadow: none;
+  }
+  html.sengoku-network #launch-screen .edition-cover::after { content: none; }
+  html.sengoku-network #launch-screen .edition-story { background: #161a1b; }
+  html.sengoku-network #launch-screen .edition-genre { color: #b9ae94; letter-spacing: .13em; }
+  html.sengoku-network #launch-screen .edition-genre::before { width: 25px; height: 1px; border: 0; background: #a88b55; transform: none; }
+  html.sengoku-network #launch-screen #launch-title { color: #f3ead8; letter-spacing: -.045em; }
+  html.sengoku-network #launch-screen #launch-title span {
+    color: #e3b89c; background: #68372e; border: 1px solid #ad7962; border-radius: 1px;
+    box-shadow: none; letter-spacing: -.07em;
+  }
+  html.sengoku-network #launch-screen .edition-tagline { color: #d2c0a0; letter-spacing: .1em; }
+  html.sengoku-network #launch-screen .edition-highlights { gap: 14px 22px; }
+  html.sengoku-network #launch-screen .edition-highlights > span { border-inline-start-width: 1px; border-color: #746347; }
+  html.sengoku-network #launch-screen .edition-highlights b { color: #d4c3a0; font-weight: 500; letter-spacing: .12em; }
+  html.sengoku-network #launch-screen .edition-highlights small { color: #b9b7ac; }
+  html.sengoku-network #launch-screen .edition-resume {
+    border: 0; border-inline-start: 2px solid #aa8d56; border-radius: 0; background: #222723;
+  }
+  html.sengoku-network #launch-screen #launch-enter.edition-enter {
+    background: #913f32 !important; color: #fff2db; border: 1px solid #b27759;
+    border-radius: 2px; box-shadow: inset 0 1px #c6845c33; letter-spacing: .08em;
+  }
+  html.sengoku-network #launch-screen #launch-enter.edition-enter:hover:not(:disabled) {
+    background: #a14a3a !important; border-color: #d4a17c; color: #fff7e8;
+  }
+  html.sengoku-network #launch-screen .launch-introduction { color: #dedbd0; line-height: 1.9; }
+  html.sengoku-network #launch-screen .launch-start-note { color: #b9b9b0; }
+  html.sengoku-network #launch-screen .edition-tools { border-color: #42463e; }
+  html.sengoku-network #launch-screen :is(.edition-settings,.title-music-toggle) {
+    border-color: #5b5a4e; background: #232724 !important; color: #ddd4be; border-radius: 2px; box-shadow: none;
+  }
+  html.sengoku-network #launch-screen .title-music-status { color: #b9bbb0; }
+  html.sengoku-network #launch-screen .edition-profile-link { background-image: none !important; color: #d1c19f; }
+  html.sengoku-network #launch-screen .launch-guide-nav { gap: 1px; padding-block: 18px; }
+  html.sengoku-network #launch-screen .launch-guide-nav a {
+    border: 0; border-block: 1px solid #41453d; border-radius: 0; background: #171c1c; min-height: 88px;
+  }
+  html.sengoku-network #launch-screen .launch-guide-nav a::before { background: linear-gradient(90deg,#151b19f2,#151b19d9 54%,#151b1985); }
+  html.sengoku-network #launch-screen .launch-guide-nav a::after { content: none; }
+  html.sengoku-network #launch-screen .launch-guide-nav strong { color: #e4dac7; font-weight: 500; letter-spacing: .08em; }
+  html.sengoku-network #launch-screen .launch-guide-nav small { color: #bbbcb0; }
+  html.sengoku-network #launch-screen .launch-guide-nav a:hover { border-color: #a59065; background: #252d25; }
+  html.sengoku-network #launch-screen .edition-foot { border-color: #41453d; color: #afb2a9; }
+
+  /* A single resource ledger replaces the impression of six unrelated
+     cards. Existing grid sizes and tap targets are deliberately retained. */
+  html.sengoku-network #app.chronicle-shell #main { background: #111517; scrollbar-color: #676c60 #111517; }
+  html.sengoku-network #app.chronicle-shell :is(.sidebar.chronicle-rail,.topbar.chronicle-ledger) {
+    background: #141919; border-color: #3b413b; box-shadow: none;
+  }
+  html.sengoku-network #app.chronicle-shell .sidebar.chronicle-rail .clan-panel {
+    background: #1c2220; border: 1px solid #3e453c; border-top: 2px solid #a48d60; border-radius: 2px;
+  }
+  html.sengoku-network #app.chronicle-shell .sidebar.chronicle-rail .sidebar-bottom { background: #141919; border-color: #4b4b3e; }
+  html.sengoku-network #app.chronicle-shell .brand-crest { background: transparent; box-shadow: none; }
+  html.sengoku-network #app.chronicle-shell .nav-chapter { border-color: #383f36; }
+  html.sengoku-network #app.chronicle-shell .nav-section-name { color: #b5aa92; letter-spacing: .12em; }
+  html.sengoku-network #app.chronicle-shell #navigation .nav-item { border-radius: 2px; color: #c4c6bb; }
+  html.sengoku-network #app.chronicle-shell #navigation .nav-item.active {
+    background: #302a21 !important; border-color: transparent; border-inline-start-color: #b79863; color: #f1dfba;
+  }
+  html.sengoku-network #app.chronicle-shell #navigation .nav-item:hover:not(.active) { background: #232b25 !important; border-color: transparent; }
+  html.sengoku-network #app.chronicle-shell header.chronicle-ledger .header-balances { gap: 1px; background: #3c443c; border: 1px solid #3c443c; }
+  html.sengoku-network #app.chronicle-shell header.chronicle-ledger .header-balances :is(.resource,.touch-header-stat),
+  html.sengoku-network #app.chronicle-shell header.chronicle-ledger .header-balances :is(#resources,#touch-header-status) > button {
+    background: #1b211f !important; border: 0; border-radius: 0; box-shadow: none;
+  }
+  html.sengoku-network #app.chronicle-shell .chronicle-ledger :is(.resource-amount,.touch-header-stat-value) {
+    color: #f0e9d9; font-variant-numeric: tabular-nums; letter-spacing: -.025em;
+  }
+  html.sengoku-network #app.chronicle-shell .chronicle-ledger .resource-label { color: #b9c0b1; }
+  html.sengoku-network #app.chronicle-shell .chronicle-ledger .resource-gain:not(.is-negative) { color: #abc39e; }
+  html.sengoku-network #app.chronicle-shell .network-wayfinder { background: #171d1b; border-color: #4f503f; }
+  html.sengoku-network #app.chronicle-shell .network-route { color: #c6cabd; border-radius: 0; }
+  html.sengoku-network #app.chronicle-shell .network-route .icon { color: #b6ae92; }
+  html.sengoku-network #app.chronicle-shell .network-route[aria-current="page"] {
+    background: #2b2d23 !important; color: #f1deae; box-shadow: inset 0 -2px #bfa16d;
+  }
+  html.sengoku-network #app.chronicle-shell .network-route:hover:not(:disabled) { background: #232b24 !important; }
+
+  /* Chapter names use a simple ruled edge. Painted plates and all action
+     rows remain visible; only duplicate frames and corner effects go. */
+  html.sengoku-network #app.chronicle-shell #main :is(.page-heading,.roaming-heading,.court-heading,.covert-heading) {
+    background: #181e1d; border: 0; border-block: 1px solid #6a624c; border-radius: 0; box-shadow: none;
+  }
+  html.sengoku-network #app.chronicle-shell #main :is(.page-heading,.roaming-heading,.court-heading,.covert-heading) h1 {
+    --font-gyosho: var(--network-serif); color: #e6d7b8; font-weight: 500; letter-spacing: .09em;
+  }
+  html.sengoku-network #app.chronicle-shell #main :is(.eyebrow,.chapter-label) { color: #b7a88a; letter-spacing: .08em; }
+  html.sengoku-network #app.chronicle-shell #main :is(.subtitle,.page-heading p) { color: #bfc4b8; }
+  html.sengoku-network #app.chronicle-shell #main .chapter-symbol { background: #2f3328; color: #cdbc92; border-color: #65604c; border-radius: 1px; box-shadow: none; }
+  html.sengoku-network #app.chronicle-shell #main .chapter-plate { border-color: #4a5144; box-shadow: none; }
+  html.sengoku-network #app.chronicle-shell #main .page-heading-actions { background: #1a201d; border-color: #41483b; }
+  html.sengoku-network #app.chronicle-shell #main :is(.panel-heading,.section-heading,.facility-entry-heading) { border-color: #42473c; }
+  html.sengoku-network #app.chronicle-shell #main :is(.panel-heading,.section-heading,.facility-entry-heading) h2 {
+    --font-gyosho: var(--network-serif); color: #dcc8a1; font-weight: 500; letter-spacing: .06em;
+  }
+
+  /* The main board, working cards and nested readings have different
+     weights: frame, fine rule, then a plain inset. */
+  html.sengoku-network #app.chronicle-shell #main :is(.panel,.town-overview,.castle-detail,.court-panel,.covert-panel,.roaming-panel,.town-panel) {
+    background: #1a201e !important; border: 1px solid #444a3e; border-radius: 3px; box-shadow: none;
+  }
+  html.sengoku-network #app.chronicle-shell #main :is(.facility-entry,.building-card,.research-card,.army-slot,.quest-row,.tactic-card) {
+    background: #1d2420 !important; border-color: #434b3e; border-radius: 2px; box-shadow: none;
+  }
+  html.sengoku-network #app.chronicle-shell #main :is(.facility-entry,.building-card,.research-card):hover { border-color: #8e805e; }
+  html.sengoku-network #app.chronicle-shell #main :is(.town-scene-heading,.town-castle-heading,.domain-briefing > header) {
+    background: #1a211e; border-color: #595b47; box-shadow: none;
+  }
+  html.sengoku-network #app.chronicle-shell #main .domain-briefing { background: #161c19; border-color: #494c3b; border-radius: 2px; }
+  html.sengoku-network #app.chronicle-shell #main :is(.domain-briefing-tile,.domain-briefing-ledger) {
+    background: #20281f; border-color: #3d4738; border-radius: 1px; box-shadow: none;
+  }
+  html.sengoku-network #app.chronicle-shell #main .domain-activity-entry { background: #20271e; border-color: #a18b5e; }
+  html.sengoku-network #app.chronicle-shell #main .town-console-nav { padding: 0; gap: 0; border: 0; border-bottom: 1px solid #69624b; border-radius: 0; background: #181f1b; }
+  html.sengoku-network #app.chronicle-shell #main .town-console-nav > [role="tab"] { border-radius: 0; color: #bfc7b6; }
+  html.sengoku-network #app.chronicle-shell #main .town-console-nav > [aria-selected="true"] {
+    background: #2d3225 !important; border-color: transparent; color: #ead4a6; box-shadow: inset 0 -2px #bca16c;
+  }
+  html.sengoku-network #app.chronicle-shell #main .town-command-shortcuts { background: #1a231c; border-color: #444e3e; }
+  html.sengoku-network #app.chronicle-shell #main .town-command-shortcuts > button { background: #263021 !important; border-color: #535d43; border-radius: 2px; color: #d5deca; }
+  html.sengoku-network #app.chronicle-shell #main .officer-card { border-radius: 2px; box-shadow: none; }
+  html.sengoku-network #app.chronicle-shell #main .officer-content { background: #1b231e; }
+  html.sengoku-network #app.chronicle-shell #main .officer-content h3 { --font-gyosho: var(--network-serif); color: #e2d4b3; }
+  html.sengoku-network #app.chronicle-shell #main .mini-stats { border-top: 1px solid #454d3c; padding-top: 9px; }
+  html.sengoku-network #app.chronicle-shell #main .mini-stats b { color: #e0d6bd; font-variant-numeric: tabular-nums; }
+
+  /* The catalog's search, sort and overview belong to the same working
+     surface, including officer selectors opened in a dialog. */
+  html.sengoku-network :is(#app.chronicle-shell #main,#modal,dialog) :is(.toolbar,.catalog-filter-toolbar,.officer-filter-bar,.officer-choice-toolbar,.facility-planner,.facility-planner-tools) {
+    background: #1a221c; border-color: #49503e; border-radius: 2px; box-shadow: none;
+  }
+  html.sengoku-network #app.chronicle-shell #main :is(.facility-planner-overview,.army-muster-overview,.research-overview,.army-planner-entry) {
+    background: #20281f !important; border-color: #555b43; border-radius: 2px; box-shadow: none;
+  }
+  html.sengoku-network #app.chronicle-shell #main :is(.facility-planner-overview,.army-muster-overview,.research-overview) :is(span,small) { color: #bdc5b1; }
+  html.sengoku-network #app.chronicle-shell #main :is(.facility-planner-overview,.army-muster-overview,.research-overview) :is(strong,b) { color: #e2d2ac; }
+  html.sengoku-network #app.chronicle-shell #main .army-muster-overview > div + div { border-color: #4b533d; }
+  html.sengoku-network #app.chronicle-shell #main .army-planner-entry { border-inline-start-color: #b39b69; }
+  html.sengoku-network #app.chronicle-shell #main .facility-planner-note { color: #b7bfa9; }
+  html.sengoku-network :is(#app.chronicle-shell #main,#modal,dialog) :is(.toolbar,.catalog-filter-toolbar,.officer-filter-bar,.officer-choice-toolbar,.facility-planner-tools) :is(.input,.select,.search-box) {
+    background-color: #111b14; border-color: #57644b; border-radius: 2px; color: #e5e8d9;
+  }
+  html.sengoku-network :is(#app.chronicle-shell #main,#modal,dialog) .search-box .input { background: transparent; border: 0; }
+  html.sengoku-network :is(#app.chronicle-shell #main,#modal,dialog) :is(.officer-filter-bar,.toolbar,.facility-planner-tools) input::placeholder { color: #acb7a0; }
+  html.sengoku-network :is(#app.chronicle-shell #main,#modal,dialog) .officer-filter-drawer > summary {
+    background: #273222 !important; border-color: #586547; border-radius: 2px; box-shadow: none; color: #d2dac3;
+  }
+  html.sengoku-network :is(#app.chronicle-shell #main,#modal,dialog) :is(.catalog-filter-chips,.toolbar .tabs,.officer-ownership-tabs) button {
+    background: #263122 !important; border-color: #536044; border-radius: 2px; color: #ccd5bf; box-shadow: none;
+  }
+  html.sengoku-network :is(#app.chronicle-shell #main,#modal,dialog) :is(.catalog-filter-chips,.toolbar .tabs,.officer-ownership-tabs,.facility-layout-switch) button:is(.active,[aria-pressed="true"],[aria-selected="true"]) {
+    background: #363724 !important; border-color: #a38e5d; color: #f0d9a7; box-shadow: inset 0 -2px #bda16a;
+  }
+  html.sengoku-network :is(#app.chronicle-shell #main,#modal,dialog) :is(.catalog-filter-chips,.toolbar .tabs,.officer-ownership-tabs,.facility-layout-switch) button:hover:not(:disabled) { border-color: #b9a674; }
+  html.sengoku-network :is(#app.chronicle-shell #main,#modal,dialog) :is(.toolbar .tabs,.officer-ownership-tabs) { background: #182219; border-color: #414f36; border-radius: 2px; }
+  html.sengoku-network :is(#app.chronicle-shell #main,#modal,dialog) :is(.catalog-result-summary,.officer-choice-count,.catalog-filter-note) { color: #bec9b0; }
+
+  /* Muted jade keeps the requested radar legible without a neon patch
+     inside each card. Construction sweep and progress arcs still work. */
+  html.sengoku-network :is(#main,#modal,dialog) .facility-radar {
+    --radar-ink: #b0c8a1; --radar-gold: #cfb47b;
+    background: #141e17; border-color: #4b5941; border-radius: 2px; box-shadow: none;
+  }
+  html.sengoku-network :is(#main,#modal,dialog) .facility-radar-screen { background: #101a13; }
+  html.sengoku-network :is(#main,#modal,dialog) .facility-radar-orbit { stroke: #aac19d35; }
+  html.sengoku-network :is(#main,#modal,dialog) .facility-radar-crosshair { stroke: #aac19d22; }
+  html.sengoku-network :is(#main,#modal,dialog) .facility-radar-value { background: #101a13e8; color: #d4e0c4; }
+  html.sengoku-network :is(#main,#modal,dialog) .facility-radar-caption { color: #b4bfa7; }
+  html.sengoku-network :is(#main,#modal,dialog) .facility-radar-copy > strong { color: #e1e3cf; }
+  html.sengoku-network :is(#main,#modal,dialog) .facility-radar-copy > small { color: #acb59f; }
+  html.sengoku-network :is(#main,#modal,dialog) .facility-radar-sweep { background: conic-gradient(from 0deg,transparent 275deg,#b0c8a107 315deg,#b0c8a12e 359deg,transparent 360deg); }
+  html.sengoku-network :is(#main,#modal,dialog) .facility-radar.is-complete { --radar-ink: #d4bb85; border-color: #7a6e4e; }
+  html.sengoku-network :is(#main,#modal,dialog) .facility-radar.is-complete .facility-radar-value { color: #e7c98d; }
+
+  /* Forms and actions stay plain. Illustrated officer/facility cards are
+     intentionally excluded from this action-control reset. */
+  html.sengoku-network body :is(.button,.icon-button,.social-button,.social-icon-button,.field-button,.events-button,.trade-button,.letters-button,.moderation-button,.premium-admin-button,.modal-close) {
+    background-image: none !important; border-radius: 2px; box-shadow: none;
+  }
+  html.sengoku-network :is(#app.chronicle-shell,dialog[class]) .button:not(.primary):not(.gold):not(.danger) { background: #2b3327; color: #e1e5d5; border-color: #5a634c; }
+  html.sengoku-network :is(#app.chronicle-shell,dialog[class]) .button.primary:not(.danger) {
+    background: #913f32 !important; border-color: #ba7b59; color: #fff1d8; font-weight: 650;
+  }
+  html.sengoku-network :is(#app.chronicle-shell,dialog[class]) .button.gold:not(.danger) {
+    background: #393321 !important; border-color: #9a8457; color: #ecd19a;
+  }
+  html.sengoku-network :is(#app.chronicle-shell,dialog[class]) .button.danger { background: #3d2520 !important; border-color: #a26854; color: #f0bda6; }
+  html.sengoku-network :is(#app.chronicle-shell,dialog[class]) .button:hover:not(:disabled) { transform: none; border-color: #d4ba85; }
+  html.sengoku-network :is(#app.chronicle-shell,dialog[class]) .button.primary:hover:not(:disabled) { background: #a44c39 !important; }
+  html.sengoku-network #app.chronicle-shell .icon-button { background: #253023 !important; border-color: #57634b; color: #d0c8a6; }
+  html.sengoku-network #app.chronicle-shell :is(.input,.select),
+  html.sengoku-network body dialog :is(.input,.select,textarea) { background-color: #111b14; border-color: #56634b; color: #e6e8dc; border-radius: 2px; }
+  html.sengoku-network body :is(button,a,input,select,textarea,summary):focus-visible { outline: 2px solid #e1c38b; outline-offset: 3px; }
+  html.sengoku-network #app.chronicle-shell .network-route:focus-visible { outline-offset: -3px; }
+  html.sengoku-network body :is(dialog[class]:not(#game-loading),.progress-dialog) { background: #1a211c; border-color: #787152; border-radius: 3px; box-shadow: 0 20px 60px #0009; }
+  html.sengoku-network body :is(#modal,dialog[class],.progress-dialog) :is(.modal-header,.social-header,.navigation-dialog-header,.progress-header) { background: #222b20; border-color: #6b674b; }
+  html.sengoku-network body :is(#modal,dialog[class],.progress-dialog) :is(.modal-body,.modal-footer,.social-body,.social-content,.events-main,.progress-content,.cq-dialog-body,.alliance-dialog-content) { background: #1a221c; }
+  html.sengoku-network #app.chronicle-shell .game-footer { background: #111713; border-color: #414b3a; color: #b2b9a7; }
+  html.sengoku-network #app.chronicle-shell .game-footer :is(button,a) { color: #bfc5b2; }
+
+  /* Keep the edge network and feedback. Remove only the noninteractive
+     aurora and repeating inlay behind every reading surface. */
+  html.sengoku-network[data-ambient-running="true"] .ambient-atmosphere::after { content: none; animation: none; }
+  html.sengoku-network[data-presentation-motion="standard"][data-cyber-fx="full"][data-ambient-running="true"] [data-ambient-visible="true"]:not(.facility-radar)::after { content: none; animation: none; }
+  html.sengoku-network[data-presentation-motion="standard"][data-cyber-fx="full"][data-ambient-running="true"] .ambient-atmosphere { opacity: .35; }
+
+  @media (min-width: 981px) {
+    html.sengoku-network #launch-screen .edition-cover { display: grid; grid-template-columns: minmax(0,.92fr) minmax(0,1.08fr); align-items: stretch; min-height: 590px; }
+    html.sengoku-network #launch-screen .edition-cover::before { content: none; }
+    html.sengoku-network #launch-screen .edition-print { position: relative; inset: auto; grid-column: 2; grid-row: 1; width: 100%; height: 100%; min-height: 100%; z-index: 0; border-inline-start: 1px solid #56513e; }
+    html.sengoku-network #launch-screen .edition-print::after { content: none; }
+    html.sengoku-network #launch-screen .edition-print img { object-position: 72% 45%; }
+    html.sengoku-network #launch-screen .edition-story { grid-column: 1; grid-row: 1; align-self: center; width: 100%; max-width: none; padding: clamp(24px,3.4vw,52px); }
+    html.sengoku-network #launch-screen #launch-title { font-size: clamp(3.5rem,6.6vw,6.5rem); }
+    html.sengoku-network #launch-screen .edition-tagline { font-size: clamp(1.15rem,1.9vw,1.8rem); }
+  }
+  @media (max-width: 980px) {
+    html.sengoku-network #launch-screen .edition-cover { display: block; min-height: 0; }
+    html.sengoku-network #launch-screen .edition-cover::before { content: none; }
+    html.sengoku-network #launch-screen .edition-print { position: relative; inset: auto; width: 100%; height: clamp(180px,45vw,300px); min-height: 0; aspect-ratio: auto; z-index: 0; border-inline-start: 0; }
+    html.sengoku-network #launch-screen .edition-print::after { content: none; }
+    html.sengoku-network #launch-screen .edition-story { width: 100%; max-width: none; padding: 24px clamp(16px,3.4vw,32px) 26px; }
+    html.sengoku-network #launch-screen .edition-highlights { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+    html.sengoku-network #launch-screen .edition-highlights > span { min-width: 0; padding-inline-start: 8px; }
+  }
+  @media (max-width: 760px) {
+    html.sengoku-network #launch-screen .edition-print { height: clamp(180px,45vw,300px); }
+    html.sengoku-network #launch-screen .edition-story { padding-top: 22px; border-top: 1px solid #736448; }
+    html.sengoku-network #launch-screen .launch-guide-nav { gap: 0; }
+    html.sengoku-network #launch-screen .launch-guide-nav a { border-top: 0; min-height: 78px; }
+    html.sengoku-network #launch-screen .launch-guide-nav a:first-child { border-top: 1px solid #41453d; }
+    html.sengoku-network #app.chronicle-shell .network-wayfinder { border-bottom-color: #605e45; }
+    html.sengoku-network #app.chronicle-shell #main :is(.page-heading,.roaming-heading,.court-heading,.covert-heading) { border-radius: 0; }
+  }
+}

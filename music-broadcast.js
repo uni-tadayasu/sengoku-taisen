@@ -27,14 +27,14 @@
     const status = view.sending ? '切り替えています…' : view.loading ? '現在の設定を確認しています…' : view.pending ? '切り替え結果の確認が必要です' : !view.loaded ? '設定を確認してください' : music.enabled ? '全プレイヤーへ配信中' : '通常のBGMを再生中';
     return `<section class="music-broadcast-panel" aria-labelledby="music-broadcast-heading" aria-busy="${Boolean(view.loading || view.sending)}">
       <header class="music-broadcast-heading"><div><span class="music-broadcast-eyebrow">運営の音楽放送</span><h3 id="music-broadcast-heading">全員共通のBGM</h3></div><span class="music-broadcast-status ${music.enabled && view.loaded ? 'is-on' : ''}">${esc(status)}</span></header>
-      <div class="music-broadcast-track"><span class="music-broadcast-seal" aria-hidden="true">音</span><div><strong>運営放送 00004</strong><p>添付されたBGMから放送を始めます。</p></div></div>
+      <div class="music-broadcast-track"><span class="music-broadcast-seal" aria-hidden="true">音</span><div><strong>戦国VS</strong><p>運営放送曲・2分6秒</p></div></div>
       <div class="music-broadcast-enable"><div><strong>全プレイヤーに流す</strong><p>OFFにすると、それぞれの通常BGMへ戻ります。</p></div><button type="button" class="music-broadcast-switch" role="switch" aria-label="全プレイヤーへのBGM配信" aria-checked="${music.enabled}" data-bgm-command="toggle"${disabled}><span class="music-broadcast-switch-rail" aria-hidden="true"><span></span></span><b>${music.enabled ? 'ON' : 'OFF'}</b></button></div>
       <fieldset class="music-broadcast-modes"${disabled}><legend>再生方式</legend><div class="music-broadcast-mode-options">
-        <button type="button" class="social-button music-broadcast-mode" data-bgm-command="mode" data-bgm-mode="loop" aria-pressed="${music.mode === 'loop'}"${disabled}><strong>ループ再生</strong><span>00004だけを繰り返す</span></button>
-        <button type="button" class="social-button music-broadcast-mode" data-bgm-command="mode" data-bgm-mode="continuous" aria-pressed="${music.mode === 'continuous'}"${disabled}><strong>連続再生</strong><span>00004から全曲を順番に</span></button>
+        <button type="button" class="social-button music-broadcast-mode" data-bgm-command="mode" data-bgm-mode="loop" aria-pressed="${music.mode === 'loop'}"${disabled}><strong>ループ再生</strong><span>戦国VSだけを繰り返す</span></button>
+        <button type="button" class="social-button music-broadcast-mode" data-bgm-command="mode" data-bgm-mode="continuous" aria-pressed="${music.mode === 'continuous'}"${disabled}><strong>連続再生</strong><span>戦国VSから全曲を順番に</span></button>
       </div></fieldset>
-      <p class="music-broadcast-order">連続再生は、00004・支度・朝活・昼活・夜活・既存の16曲の順に流れ、最後の曲が終わると00004へ戻ります。</p>
-      <p class="music-broadcast-note">再生中に方式を変えると、00004の先頭から切り替わります。接続中のプレイヤーへ順次反映し、途中から参加したプレイヤーも同じ曲の位置から再生します。各自のミュート・音量設定は保たれます。</p>
+      <p class="music-broadcast-order">連続再生は、戦国VS・支度・朝活・昼活・夜活・既存の16曲の順に流れ、最後の曲が終わると戦国VSへ戻ります。</p>
+      <p class="music-broadcast-note">再生中に方式を変えると、戦国VSの先頭から切り替わります。接続中のプレイヤーへ順次反映し、途中から参加したプレイヤーも同じ曲の位置から再生します。各自のミュート・音量設定は保たれます。</p>
       <div class="music-broadcast-feedback${view.error ? ' is-error' : ''}" role="status" aria-live="polite">${esc(view.error || view.status || '')}</div>
       <footer class="music-broadcast-footer"><span>最終変更：${esc(displayDate(music.updatedAt))}（日本時間）</span><div>${view.pending ? `<button type="button" class="social-button primary" data-bgm-command="retry"${view.sending || view.loading ? ' disabled' : ''}>切り替え結果を確認</button>` : `<button type="button" class="social-button subtle" data-bgm-command="refresh"${view.sending || view.loading ? ' disabled' : ''}>設定を更新</button>`}</div></footer>
     </section>`;
