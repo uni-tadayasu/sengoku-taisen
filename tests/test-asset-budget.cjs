@@ -349,7 +349,17 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // +29,664 / +3,816 from v5.80. No new image, font, library or timer;
 // the supplied broadcast remains on-demand media. Initial-title gates stay
 // unchanged. Keep under 2 KB raw / 1 KB gzip of measured headroom.
-const rawBudget=4768000,gzipBudget=1290500;
+// v5.82 adds the 64-facility deterministic model, clock-aware benefit runtime,
+// public projection bridge and regional entry points. Measured first build:
+// 4,804,976 raw / 1,301,178 gzip (+38,672 / +11,470 from v5.81).
+// The construction room adds 56,126 raw / 16,677 gzip bytes only when opened;
+// no new media,
+// dependencies or initial-title scripts are added. Keep measured headroom
+// below 4 KB raw / 1.5 KB gzip and retain the initial-title budgets unchanged.
+const rawBudget=4809000,gzipBudget=1303000;
+const infrastructureRoom=['national-infrastructure.js','national-infrastructure.css'].map(file=>fs.readFileSync(path.join(root,file)));
+assert(infrastructureRoom.reduce((sum,buffer)=>sum+buffer.length,0)<=60000,'On-demand infrastructure room exceeds 60 KB');
+assert(infrastructureRoom.reduce((sum,buffer)=>sum+gzipSync(buffer).length,0)<=17000,'Compressed infrastructure room exceeds 17 KB');
 assert(totalBytes <= rawBudget, `Complete-session bundles exceed ${rawBudget} bytes: ${totalBytes}`);
 assert(totalGzipBytes <= gzipBudget, `Complete-session bundles exceed ${gzipBudget} gzip bytes: ${totalGzipBytes}`);
 const html = fs.readFileSync(path.join(root,'index.html'),'utf8');

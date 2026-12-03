@@ -40,6 +40,13 @@ function fixture({created=true,role='samurai',mutate,mode='webgl',lightingPrefer
   return{ui,doc,host,state,calls,options,win,click,event,frame,timer,timers,frames,visibility,setWritable(value){writable=value;ui.update({});},setMode(next){mode=next;calls.models.at(-1).onStats(renderInfo());},setRole(value){role=value;ui.update({});},get:selector=>host.querySelector(selector)};
 }
 
+test('equipment shop displays the reviewed discounted purchase quote',()=>{
+ const f=fixture(),original=f.options.getStatus,item=Hero.catalog.find(row=>!row.exclusiveRole&&row.gold>1000),quoted=Math.ceil(item.gold*.85);
+ f.options.getStatus=()=>{const value=original();value.shop=value.shop.map(row=>row.id===item.id?{...row,buyQuote:{...row.buyQuote,cost:{gold:quoted}}}:row);return value;};
+ f.ui.update({});f.click('[data-hero-action="tab"][data-tab="shop"]');
+ const card=f.get('[data-stable-key="hero-item-'+item.id+'"]');assert(card);assert.equal(card.querySelector('.hero-shop-price span').textContent,quoted.toLocaleString('ja-JP')+' 金銭');f.ui.dispose();
+});
+
 test('full health recovery shows the rice-only quote and submits once until the result arrives',async()=>{
   let complete;
   const f=fixture({mutate(action,payload,state){

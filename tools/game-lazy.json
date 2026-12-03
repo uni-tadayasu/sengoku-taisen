@@ -14,5 +14,7 @@
   "court-event-room.js",
   "hero-ui.js",
   "hero-renderer.js",
-  "hero.css"
+  "hero.css",
+  "national-infrastructure.js",
+  "national-infrastructure.css"
 ]

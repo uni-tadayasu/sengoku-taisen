@@ -41,7 +41,10 @@ export async function handleHeroHealing(ctx){
   h.fieldWriter(row,body.deviceId,body.expectedRevision,ctx.now);
   const save=h.normalizeGameSave(row.save_json,user,ctx.now,{reading:true,clock}),model=globalThis.SengokuHero;
   const role=model.roleFor({isAdmin:!!user.is_admin,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isStaff:!!user.is_staff});
-  const quote=model.healingQuote(save.state.hero,save.state,role);
+  const estate=await h.courtEstateContext(db,user,save,clock,ctx.now),quoteState={...save.state,turn:Math.floor(clock.elapsedMs/60000),realtime:{...save.state.realtime,elapsed:(clock.elapsedMs%60000)/1000}},projectionGame={state:quoteState,domesticBaseId:()=>save.state.home};
+  globalThis.SengokuInfrastructureRuntime.bind(projectionGame);
+  globalThis.SengokuInfrastructureRuntime.set(projectionGame,estate.infrastructureProjection);
+  const quote=model.healingQuote(save.state.hero,quoteState,role);
   if(!quote.ok)h.fail(409,quote.code,quote.message);
   const hero=save.state.hero,now=Date.now(),nonce=crypto.randomUUID(),gateArgs=[user.id,body.requestId,nonce];
   save.state.resources.rice-=quote.cost.rice;

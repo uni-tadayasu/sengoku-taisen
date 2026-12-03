@@ -311,7 +311,7 @@ function create(options={}){
  const device={...(options.device||makeDevice())},deviceStem=device.id.slice(0,36),now=options.now||(()=>Date.now()),hidden=options.hidden||(()=>Boolean(global.document?.hidden)),online=options.online||(()=>global.navigator?.onLine!==false),bridge=options.bridge||(()=>global.SengokuBridge),storage=options.storage||global.localStorage;
  const later=options.setTimeout||global.setTimeout.bind(global),cancel=options.clearTimeout||global.clearTimeout.bind(global);
  const listeners=new Set(),pollHolds=new Set(),productionCredits=new Set();let session=null,generation=0,queue=Promise.resolve(),initialized=false,applying=false,dirty=false,ack='',revision=0,leaseDeadline=0,lastLeaseAt=0,refreshPending=null,attempt=null,banned=false,banMessage='',accessRefreshPending=false,pollSequence=0;
- let pollTimer=null,saveTimer=null,presenceTimer=null,expiryTimer=null,branchAuthoritySnapshot=null,branchCorrectionPending=null,maintenanceAuthoritySnapshot=null,courtEstateProjectionSnapshot=null,expulsion=null;
+ let pollTimer=null,saveTimer=null,presenceTimer=null,expiryTimer=null,branchAuthoritySnapshot=null,branchCorrectionPending=null,maintenanceAuthoritySnapshot=null,courtEstateProjectionSnapshot=null,infrastructureProjectionSnapshot=null,expulsion=null;
  let remoteSource=null,remoteKey='',ackHashSource=null,ackHashValue='';
  let status={linked:false,ready:true,writable:true,banned:false,reason:'local',message:'',revision:0,updatedAt:null,leaseExpiresAt:null,writerDeviceName:null,deviceName:device.name};
  const valid=g=>Boolean(session&&g===generation);
@@ -374,8 +374,29 @@ function create(options={}){
   checkpoint();generation++;pollHolds.clear();queue=Promise.resolve();refreshPending=null;initialized=false;applying=false;attempt=null;leaseDeadline=0;accessRefreshPending=true;clearTimers();roleAccess({},true);session?.onUser?.(null);
   emit({linked:true,ready:false,writable:false,reason:'access-changed',message:message||'領主の利用状態が更新されました。最新の接続状態を確認しています。',leaseExpiresAt:null});schedulePoll();return true;
  }
- function roleAccess(user={},pending=false,entitlements=null){if(pending){branchAuthoritySnapshot=null;branchCorrectionPending=null;maintenanceAuthoritySnapshot=null;courtEstateProjectionSnapshot=null;}const current=bridge(),roles={source:'cloud',playerId:pending?'':String(user.id||''),militaryRevision:user.militaryRevision,militaryRank:user.militaryRank,isAdmin:user.isAdmin===true,isSecondaryOperator:!pending&&user.isSecondaryOperator===true,isMilitaryOfficer:!pending&&user.isMilitaryOfficer===true,isStaff:user.isStaff===true&&user.isAdmin!==true,isDeputy:user.isDeputy===true&&user.isAdmin!==true&&user.isStaff!==true,isSento:!pending&&entitlements?.sentoGosho===true,pending};if(current?.setRoleAccess)current.setRoleAccess(roles);else current?.setAdminAccess?.(roles.isAdmin);}
+ function roleAccess(user={},pending=false,entitlements=null){if(pending){branchAuthoritySnapshot=null;branchCorrectionPending=null;maintenanceAuthoritySnapshot=null;courtEstateProjectionSnapshot=null;infrastructureProjectionSnapshot=null;}const current=bridge(),roles={source:'cloud',playerId:pending?'':String(user.id||''),militaryRevision:user.militaryRevision,militaryRank:user.militaryRank,isAdmin:user.isAdmin===true,isSecondaryOperator:!pending&&user.isSecondaryOperator===true,isMilitaryOfficer:!pending&&user.isMilitaryOfficer===true,isStaff:user.isStaff===true&&user.isAdmin!==true,isDeputy:user.isDeputy===true&&user.isAdmin!==true&&user.isStaff!==true,isSento:!pending&&entitlements?.sentoGosho===true,pending};if(current?.setRoleAccess)current.setRoleAccess(roles);else current?.setAdminAccess?.(roles.isAdmin);}
  function applyCourtProtection(snapshot,g){if(!valid(g)||String(snapshot.user?.id)!==String(session.id))return;return bridge()?.applyCourtProtection?.({source:'cloud',playerId:String(session.id),entitlements:{courtProtected:snapshot.entitlements?.courtProtected===true,...(typeof snapshot.entitlements?.courtEstate==='boolean'?{courtEstate:snapshot.entitlements.courtEstate}:{})}});}
+ function infrastructureProjectionMeta(snapshot){
+  const playerId=String(snapshot.user?.id||''),raw=snapshot.infrastructureProjection,integer=value=>Number.isSafeInteger(value)&&value>=0;
+  if(raw!=null){
+   if(raw.version!==1||!integer(raw.revision)||!integer(raw.serverNow)||!integer(raw.elapsedMs)||!Number.isFinite(raw.speed)||raw.speed<=0||raw.speed>60||!Array.isArray(raw.projects)||raw.projects.length>576)throw Error('全国の設備情報を確認できませんでした。同期を再確認します。');
+   if(raw.running!==undefined&&typeof raw.running!=='boolean'||raw.clockCoverageFrom!==undefined&&(!integer(raw.clockCoverageFrom)||raw.clockCoverageFrom>raw.serverNow)||raw.clockEvents!==undefined&&(!Array.isArray(raw.clockEvents)||raw.clockEvents.length>1024||raw.clockEvents.some((event,index,events)=>!event||typeof event!=='object'||!integer(event.realMs)||event.realMs>raw.serverNow||!integer(event.elapsedMs)||typeof event.running!=='boolean'||![1,2,4].includes(event.speed)||index>0&&(event.realMs<=events[index-1].realMs||event.elapsedMs<events[index-1].elapsedMs))))throw Error('全国の設備と共通時刻の記録を確認できませんでした。');
+   const normalize=global.SengokuInfrastructure?.normalizeProject;
+   if(normalize){const seen=new Set();for(const row of raw.projects){const project=normalize(row),key=project?.region+':'+project?.facilityId;if(!project||seen.has(key))throw Error('全国の設備記録を確認できませんでした。');seen.add(key);}}
+  }
+  let projection=raw||null;
+  const previous=infrastructureProjectionSnapshot?.playerId===playerId?infrastructureProjectionSnapshot.projection:null,current=bridge()?.getNationalInfrastructureProjection?.();
+  for(const candidate of [previous,current])if(candidate&&(!projection||candidate.revision>projection.revision||candidate.revision===projection.revision&&candidate.serverNow>projection.serverNow))projection=candidate;
+  if(projection)projection={version:1,revision:projection.revision,serverNow:projection.serverNow,elapsedMs:projection.elapsedMs,speed:projection.speed,...(typeof projection.running==='boolean'?{running:projection.running}:{}),...(Array.isArray(projection.clockEvents)?{clockEvents:projection.clockEvents}:{}),...(integer(projection.clockCoverageFrom)?{clockCoverageFrom:projection.clockCoverageFrom}:{}),projects:projection.projects};
+  infrastructureProjectionSnapshot={playerId,projection:projection?JSON.parse(JSON.stringify(projection)):null};
+  return{source:'cloud',playerId,infrastructureProjection:projection?JSON.parse(JSON.stringify(projection)):null};
+ }
+ function applyInfrastructureProjection(snapshot,g){
+  if(!valid(g)||String(snapshot.user?.id)!==String(session.id))return;
+  const meta=infrastructureProjectionMeta(snapshot),result=bridge()?.applyNationalInfrastructure?.(meta.infrastructureProjection,meta);
+  if(result?.ok===false&&!result.ignored)throw Error(result.message||'全国の設備効果を反映できませんでした。');
+  return result;
+ }
  function courtEstateProjectionMeta(snapshot){
   const playerId=String(snapshot.user?.id||''),campaignId=String(snapshot.save?.state?.walking?.campaignId||''),raw=snapshot.courtEstateProjection,previous=courtEstateProjectionSnapshot,same=previous&&previous.playerId===playerId&&previous.campaignId===campaignId;
   if(raw!=null&&(raw.version!==1||raw.campaignId!==campaignId||!Number.isSafeInteger(raw.revision)||raw.revision<0||!Number.isSafeInteger(raw.base?.revision)||raw.base.revision<0||!Number.isSafeInteger(raw.asOfElapsedMs)||raw.asOfElapsedMs<0||typeof raw.proof!=='string'||!raw.proof))throw Error('京都御所の領地効果を確認できませんでした。同期を再確認します。');
@@ -442,7 +463,7 @@ function create(options={}){
  function observeBranchSnapshot(snapshot){
   const current=bridge(),role=current?.getRoleAccess?.(),campaignId=current?.getState?.()?.walking?.campaignId;
   if(!session||!initialized||banned||accessRefreshPending||role?.pending||!snapshot?.user||snapshot.user.isBanned||String(snapshot.user.id)!==String(session.id)||!Number.isSafeInteger(snapshot.revision)||snapshot.revision<revision||branchAuthoritySnapshot&&snapshot.revision<branchAuthoritySnapshot.revision||!campaignId||snapshot.save?.state?.walking?.campaignId!==campaignId||role&&(Boolean(snapshot.user.isAdmin)!==role.isAdmin||Boolean(snapshot.user.isSecondaryOperator)!==Boolean(role.isSecondaryOperator)||Boolean(snapshot.user.isStaff&&!snapshot.user.isAdmin)!==role.isStaff||Boolean(snapshot.user.isDeputy&&!snapshot.user.isAdmin&&!snapshot.user.isStaff)!==Boolean(role.isDeputy)||(snapshot.entitlements?.sentoGosho===true)!==Boolean(role.isSento)))return{ok:false,ignored:true};
-  applyCourtProtection(snapshot,generation);if(courtEstateReplayRequired(snapshot)){void refresh();return{ok:true,deferred:true};}applyCourtEstateProjection(snapshot,generation);applyMaintenanceAuthority(snapshot,generation,{deferFutureBaseline:true});return applyBranchAuthority(snapshot,generation)||{ok:true};
+  applyCourtProtection(snapshot,generation);if(courtEstateReplayRequired(snapshot)){void refresh();return{ok:true,deferred:true};}applyCourtEstateProjection(snapshot,generation);applyInfrastructureProjection(snapshot,generation);applyMaintenanceAuthority(snapshot,generation,{deferFutureBaseline:true});return applyBranchAuthority(snapshot,generation)||{ok:true};
  }
  function setRole(snapshot){
   let user=snapshot?.user;if(!user||String(user.id)!==String(session?.id))throw Error('同期する領主を確認できませんでした。');
@@ -486,7 +507,7 @@ function create(options={}){
  }
  async function apply(save,snapshot,g,{reason='remote',backup=false,backupRuntime=false}={}){
   if(!valid(g))return false;emit({writable:false,reason:'applying',message:'最新の進行を反映しています…'});applying=true;
-  try{const result=await bridge()?.applyCloudSave?.(save,{militaryRevision:snapshot.user.militaryRevision,militaryRank:snapshot.user.militaryRank,isAdmin:snapshot.user.isAdmin===true,isSecondaryOperator:snapshot.user.isSecondaryOperator===true,isMilitaryOfficer:snapshot.user.isMilitaryOfficer===true,isStaff:snapshot.user.isStaff===true&&snapshot.user.isAdmin!==true,isDeputy:snapshot.user.isDeputy===true&&snapshot.user.isAdmin!==true&&snapshot.user.isStaff!==true,staffBase:snapshot.staffBase||null,isCourtProtected:snapshot.entitlements?.courtProtected===true,entitlements:snapshot.entitlements||{},...branchAuthorityMeta(snapshot),...maintenanceAuthorityMeta(snapshot),...courtEstateProjectionMeta(snapshot),reason,backup,backupRuntime});if(!valid(g))return false;if(result!==true&&result?.ok!==true)throw Error(result?.message||'最新データをこの端末に保存できませんでした。');return true;}
+  try{const result=await bridge()?.applyCloudSave?.(save,{militaryRevision:snapshot.user.militaryRevision,militaryRank:snapshot.user.militaryRank,isAdmin:snapshot.user.isAdmin===true,isSecondaryOperator:snapshot.user.isSecondaryOperator===true,isMilitaryOfficer:snapshot.user.isMilitaryOfficer===true,isStaff:snapshot.user.isStaff===true&&snapshot.user.isAdmin!==true,isDeputy:snapshot.user.isDeputy===true&&snapshot.user.isAdmin!==true&&snapshot.user.isStaff!==true,staffBase:snapshot.staffBase||null,isCourtProtected:snapshot.entitlements?.courtProtected===true,entitlements:snapshot.entitlements||{},...branchAuthorityMeta(snapshot),...maintenanceAuthorityMeta(snapshot),...courtEstateProjectionMeta(snapshot),...infrastructureProjectionMeta(snapshot),reason,backup,backupRuntime});if(!valid(g))return false;if(result!==true&&result?.ok!==true)throw Error(result?.message||'最新データをこの端末に保存できませんでした。');return true;}
   finally{if(valid(g))applying=false;}
  }
  async function snapshot(result,g,{force=false,reason='remote'}={}){
@@ -505,7 +526,7 @@ function create(options={}){
    emit({writable:false,reason:'applying',message:'追放後の拠点選択を準備しています。'});
    const accepted=await bridge()?.applyExpulsion?.(expulsion,{source:'cloud',playerId:String(session.id)});if(!valid(g))return false;
    if(accepted!==true&&accepted?.ok!==true||bridge()?.hasStarted?.()!==false)throw Error(accepted?.message||'拠点選択を読み込めませんでした。ページを更新してください。');
-   branchAuthoritySnapshot=branchCorrectionPending=maintenanceAuthoritySnapshot=courtEstateProjectionSnapshot=null;ack='';dirty=false;attempt=null;revision=result.revision;initialized=true;checkpoint();
+   branchAuthoritySnapshot=branchCorrectionPending=maintenanceAuthoritySnapshot=courtEstateProjectionSnapshot=infrastructureProjectionSnapshot=null;ack='';dirty=false;attempt=null;revision=result.revision;initialized=true;checkpoint();
    observeResidency(result);if(result.clock)global.SengokuWorldClock?.accept(result.clock);status.updatedAt=result.updatedAt||null;lease(result);access();return true;
   }
   expulsion=null;
@@ -524,7 +545,7 @@ function create(options={}){
   else if(remote&&branchCorrectionPending){const corrected=mergeBranchCorrection(branchCorrectionPending,remote,local());if(corrected.changed){if(!await apply(corrected.save,result,g,{reason:'branch-canonical'}))return false;}if(!corrected.pending)branchCorrectionPending=null;dirty=fingerprint(local())!==ack;}
   // The branch ledger may be newer than the player's economic checkpoint. Its
   // trusted cursor must reach the engine before a clock notification can catch up.
-  applyCourtEstateProjection(result,g);applyMaintenanceAuthority(result,g);applyBranchAuthority(result,g);observeResidency(result);if(result.clock)global.SengokuWorldClock?.accept(result.clock);
+  applyCourtEstateProjection(result,g);applyInfrastructureProjection(result,g);applyMaintenanceAuthority(result,g);applyBranchAuthority(result,g);observeResidency(result);if(result.clock)global.SengokuWorldClock?.accept(result.clock);
   applyStaffBase(result,g);revision=result.revision;initialized=true;attempt=null;checkpoint();status.updatedAt=result.updatedAt||null;lease(result);access();return true;
  }
  function fail(error,g){
@@ -585,7 +606,7 @@ function create(options={}){
    if(credit){productionCredits.add(credit.id);if(productionCredits.size>128)productionCredits.delete(productionCredits.values().next().value);}
    const reward=String(result.user?.id)===String(session.id)?mergePermanentRewards(save,result,local()):null;
    if(reward?.changed&&!await apply(reward.save,effective,g,{reason:reward.reason,backup:false}))return{ok:false};
-   applyCourtEstateProjection(effective,g);applyMaintenanceAuthority(effective,g);applyBranchAuthority(effective,g);observeResidency(effective);if(effective.clock)global.SengokuWorldClock?.accept(effective.clock);applyStaffBase(effective,g);revision=result.revision;ack=canonical;const latest=localSnapshot();dirty=latest.key!==ack;initialized=true;attempt=null;checkpoint(latest);status.updatedAt=result.updatedAt||null;lease(result);access();if(dirty&&!suspended)scheduleSave();return{ok:true};
+   applyCourtEstateProjection(effective,g);applyInfrastructureProjection(effective,g);applyMaintenanceAuthority(effective,g);applyBranchAuthority(effective,g);observeResidency(effective);if(effective.clock)global.SengokuWorldClock?.accept(effective.clock);applyStaffBase(effective,g);revision=result.revision;ack=canonical;const latest=localSnapshot();dirty=latest.key!==ack;initialized=true;attempt=null;checkpoint(latest);status.updatedAt=result.updatedAt||null;lease(result);access();if(dirty&&!suspended)scheduleSave();return{ok:true};
   }catch(error){
    if(!valid(g))return{ok:false};
    if(error.code==='DEFENSE_CLOCK_PENDING'){
@@ -594,7 +615,7 @@ function create(options={}){
     if(!suspended)scheduleSave();
     return{ok:false,pending:true};
    }
-   if(['REVISION_CONFLICT','LEASE_REQUIRED','CYCLE_SETTLEMENT_REQUIRED','REGION_INHERITANCE_REQUIRED','CLOCK_REWIND','MAINTENANCE_REFRESH_REQUIRED','COURT_ESTATE_REFRESH_REQUIRED','INSEI_RULES_REFRESH_REQUIRED'].includes(error.code)){await recoverConflict(g);return{ok:false,conflict:true};}throw error;}
+   if(['REVISION_CONFLICT','LEASE_REQUIRED','CYCLE_SETTLEMENT_REQUIRED','REGION_INHERITANCE_REQUIRED','CLOCK_REWIND','MAINTENANCE_REFRESH_REQUIRED','COURT_ESTATE_REFRESH_REQUIRED','INSEI_RULES_REFRESH_REQUIRED','INFRASTRUCTURE_REFRESH_REQUIRED'].includes(error.code)){await recoverConflict(g);return{ok:false,conflict:true};}throw error;}
   finally{finishUpkeep?.();}
  }
  async function refreshCore(g,{takeOver=false,settleCycle=false}={}){
@@ -666,7 +687,7 @@ function create(options={}){
   if(!hidden()){presence(true);schedulePresence();return refresh();}access();return Promise.resolve({ok:false,hidden:true});
  }
  function stop({pending=false}={}){
-  checkpoint();const previous=banned?null:session;generation++;pollHolds.clear();productionCredits.clear();session=null;clearTimers();queue=Promise.resolve();refreshPending=null;initialized=false;applying=false;dirty=false;ack='';revision=0;leaseDeadline=0;banned=false;banMessage='';accessRefreshPending=false;branchAuthoritySnapshot=null;branchCorrectionPending=null;maintenanceAuthoritySnapshot=null;courtEstateProjectionSnapshot=null;
+  checkpoint();const previous=banned?null:session;generation++;pollHolds.clear();productionCredits.clear();session=null;clearTimers();queue=Promise.resolve();refreshPending=null;initialized=false;applying=false;dirty=false;ack='';revision=0;leaseDeadline=0;banned=false;banMessage='';accessRefreshPending=false;branchAuthoritySnapshot=null;branchCorrectionPending=null;maintenanceAuthoritySnapshot=null;courtEstateProjectionSnapshot=null;infrastructureProjectionSnapshot=null;
   remoteSource=ackHashSource=null;remoteKey=ackHashValue='';
   expulsion=null;emit({linked:pending,ready:!pending,writable:!pending,reason:pending?'initializing':'local',message:pending?'領主と最新の保存を確認しています…':'',revision:0,updatedAt:null,leaseExpiresAt:null,writerDeviceName:null});roleAccess({},pending);
   if(previous){for(const [route,data]of [['/presence',{deviceId:device.id,deviceName:device.name,online:false}],['/sync/release',{deviceId:device.id}]]){try{Promise.resolve(previous.request(route,{method:'POST',data,background:true,keepalive:true})).catch(()=>{});}catch(_){}}}

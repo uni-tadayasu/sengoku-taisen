@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {harness} from './test-support.mjs';
-import {fixture,post,row,save} from './test-court-support.mjs';
+import {fixture,post,row,save,updateSave} from './test-court-support.mjs';
 import {deletionSchema} from './player-deletion-schema.js';
 
 let cases=0,calls=0;const statements=new Map();
@@ -135,6 +135,25 @@ await scope('paid shared construction survives deletion and an in-flight stale c
  noOriginalReferences(h,target.user.id);assert.equal(complete.buildings.farm,started.receipt.targetLevel);assert.equal(complete.jobs.length,0);assert.deepEqual(row(h,peer),peerBefore);
  const credit=h.sql.prepare('SELECT actor_id,target_level FROM court_contributions WHERE job_id=?').get(started.receipt.jobId);assert(credit.actor_id.startsWith('system:deleted-player:'));assert.equal(credit.target_level,started.receipt.targetLevel);
  const shared=JSON.parse(h.sql.prepare("SELECT state_json FROM staff_base WHERE id='kyoto_gosho'").get().state_json);assert(!JSON.stringify(shared).includes(target.user.id));assert.equal(shared.history.at(-1).startedBy.name,'削除済みの領主');
+});
+await scope('deleting a former Edo sponsor removes personal receipts while preserving paid national works and other players',async h=>{
+ const target=await fixture(h,'削除する元江戸城領主',{admin:true}),peer=await fixture(h,'天下普請を利用する領主',{startCastle:'inuyama'}),admin=await h.session('後任の江戸城領主');
+ updateSave(h,target,state=>{state.resources={gold:90000000,rice:90000000,wood:90000000,stone:90000000};});
+ const model=globalThis.SengokuInfrastructure,view=(await h.api('/infrastructure',{token:target.token})).data.infrastructure;
+ const built=(await h.api('/infrastructure/action',post(target,{action:'build',region:model.REGIONS[0],facilityIds:['highway'],requestId:crypto.randomUUID(),deviceId:target.deviceId,expectedRevision:row(h,target).revision,infrastructureRevision:view.revision}))).data;
+ assert.equal(rows(h,'national_infrastructure_requests').length,1);
+ const publicBefore=(await h.api('/infrastructure',{token:peer.token})).data.infrastructure;assert.equal(publicBefore.history[0].actorName,target.user.name);
+ const shared=rows(h,'national_infrastructure_state'),peerBefore=row(h,peer);
+ h.sql.prepare("UPDATE settings SET value=? WHERE key='adminUserId'").run(admin.user.id);
+ await ban(h,admin,target);await remove(h,admin,target);noOriginalReferences(h,target.user.id);
+ assert.equal(rows(h,'national_infrastructure_requests').length,0);
+ assert.deepEqual(rows(h,'national_infrastructure_state'),shared);assert.deepEqual(row(h,peer),peerBefore);
+ h.now=built.infrastructure.projects[0].completesAt+1;
+ const publicAfter=(await h.api('/infrastructure',{token:peer.token})).data.infrastructure;
+ assert.equal(publicAfter.history.length,0);assert.equal(publicAfter.summary.active,1);
+ assert.deepEqual(publicAfter.projects,publicBefore.projects);assert.deepEqual(publicAfter.summary.totalInvestment,publicBefore.summary.totalInvestment);
+ assert(!JSON.stringify(publicAfter).includes(target.user.id));assert(!JSON.stringify(publicAfter).includes(target.user.name));
+ assert.deepEqual(row(h,peer),peerBefore);
 });
 await scope('same-name survivors and unrelated text are preserved, and avatar cleanup retries durably',async h=>{
  const{admin,target,peer}=await setup(h);await ban(h,admin,target);const same=await h.session(target.user.name);

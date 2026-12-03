@@ -22,7 +22,7 @@ const context={document:doc,data,settings:{tips:false},currentView:'town',townSe
 Object.assign(context,{syncDomesticResidence:()=>context.game.domesticBaseId?.()||context.game.state.home,retainedDomesticPanel:()=>''});context.window=context;vm.createContext(context);
 vm.runInContext(fs.readFileSync(path.join(root,'premium-catalog.js'),'utf8'),context);
 vm.runInContext(fs.readFileSync(path.join(root,'artwork.js'),'utf8'),context);
-vm.runInContext(['currentAffiliationPlayer','playerClanName','playerAffiliationText','homeCastleAppearance','townSceneArt','premiumTownBanner','renderTown','refreshTownArt'].map(fn).join('\n'),context);
+vm.runInContext(['currentAffiliationPlayer','playerClanName','playerAffiliationText','homeCastleAppearance','townSceneArt','premiumTownBanner','nationalInfrastructureEntry','renderTown','refreshTownArt'].map(fn).join('\n'),context);
 function select(id){
   context.game=new SengokuEngine({seed:77,startCastle:id,isStaff:id==='kyoto_gosho',isDeputy:id==='kagoshima',isSecondaryOperator:id==='muromachi_dono'});
   host.innerHTML=context.renderTown();
