@@ -129,6 +129,7 @@ export const deletionSchema=[
  {"name":"muromachi_subjects","columns":["target_id","lord_id","term_id","created_at","request_token"],"fks":[{"table":"muromachi_requests","from":["request_token"],"to":["commit_token"]},{"table":"users","from":["lord_id"],"to":["id"]},{"table":"users","from":["target_id"],"to":["id"]}]},
  {"name":"music_broadcast_requests","columns":["user_id","request_id","payload_hash","applied_revision","changed","created_at","commit_token"],"fks":[{"table":"users","from":["user_id"],"to":["id"]}]},
  {"name":"music_broadcast_state","columns":["id","enabled","mode","revision","started_at","updated_at"],"fks":[]},
+ {"name":"nabeshima_saga_recovery_receipts","columns":["id","user_id","campaign_id","source_event_id","source_save_revision","source_save_json","source_seat_epoch","source_seat_revision","source_resident_revision","recovered_elapsed_ms","recovered_running","recovered_at","commit_token"],"fks":[{"table":"users","from":["user_id"],"to":["id"]}]},
  {"name":"national_infrastructure_requests","columns":["actor_id","request_id","request_hash","kind","result_json","commit_token","created_at"],"fks":[{"table":"users","from":["actor_id"],"to":["id"]}]},
  {"name":"national_infrastructure_state","columns":["id","data_json","revision","commit_token","updated_at"],"fks":[]},
  {"name":"notification_announcements","columns":["id","sender_id","created_at"],"fks":[{"table":"users","from":["sender_id"],"to":["id"]}]},

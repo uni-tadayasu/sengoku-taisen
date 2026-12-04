@@ -44,4 +44,40 @@ test('the profile does not restore a lost Saga holding or undo an explicit reloc
  const g=restore(make().exportSnapshot());g.state.home='hirado';g.state.cycle.home='hirado';g.state.castles.hirado.owner=g.state.clan;g.state.castles.saga.owner='龍造寺家';
  const before=copy(g.state);assert.deepEqual(restore(g.exportSnapshot()).state,before);
 });
+function cpuDefense({verified=true,home='saga',holdings=['saga']}={}){
+ const raw=restore(make().exportSnapshot()).exportSnapshot();raw.state.isNabeshima=true;
+ const g=restore(raw,{isNabeshima:verified}),s=g.state;
+ s.turn=8;s.realtime.elapsed=59;s.worldClock={id:'world-v1',elapsedMs:539000};
+ s.seed=1;s.troops=1000;s.upkeep.settledTurn=8;s.repair.settledTurn=8;
+ s.home=home;s.cycle.home=home;
+ for(const castle of Object.values(s.castles))Object.assign(castle,{owner:'在地衆',troops:100000,wall:1,level:1});
+ for(const id of holdings)Object.assign(s.castles[id],{owner:s.clan,troops:100});
+ return g;
+}
+const cpuClock={id:'world-v1',elapsedMs:540000,running:true,speed:1};
+test('the authenticated owned Saga home survives the previously losing CPU catch-up without losing troops or growth',()=>{
+ const g=cpuDefense(),before=copy(g.state),peaceful=restore(g.exportSnapshot());peaceful._cpuTurn=()=>[];
+ const expected=peaceful.applyWorldClock(cpuClock);assert(expected.ok);const advanced=g.applyWorldClock(cpuClock);
+ assert(advanced.ok);assert.equal(g.state.gameOver,false);assert.equal(g.state.home,'saga');assert.equal(g.state.castles.saga.owner,g.state.clan);
+ assert.equal(g.state.troops,before.troops);assert.deepEqual(g.state.castles.saga,peaceful.state.castles.saga);assert.deepEqual(g.state.hero,before.hero);
+ assert.deepEqual(g.state.resources,peaceful.state.resources);
+ assert.deepEqual(g.takeHomeDefenseLosses(),[]);assert.deepEqual(advanced.events,expected.events);
+ assert(!g.isCourtProtected&&!g.isAdmin&&!g.isStaff&&!g.isDeputy);
+});
+test('the same saved house and personal-profile flags cannot protect another player from the same CPU defeat',()=>{
+ const g=cpuDefense({verified:false});assert(g.applyWorldClock(cpuClock).ok);
+ assert.equal(g.state.gameOver,true);assert.equal(g.state.castles.saga.owner,'在地衆');
+ const losses=g.takeHomeDefenseLosses();assert.equal(losses.length,1);assert.equal(losses[0].castleId,'saga');assert.equal(losses[0].occurredElapsedMs,540000);
+});
+test('the Saga home exemption never protects the account’s other holdings',()=>{
+ const g=cpuDefense({holdings:['saga','hirado']});assert(g.applyWorldClock(cpuClock).ok);
+ assert.equal(g.state.home,'saga');assert.equal(g.state.gameOver,false);assert.equal(g.state.castles.saga.owner,g.state.clan);
+ assert.equal(g.state.castles.hirado.owner,'在地衆');
+});
+test('a relocated Nabeshima home and the former Saga holding remain exposed to ordinary CPU battles',()=>{
+ const moved=cpuDefense({home:'hirado',holdings:['hirado']});assert(moved.applyWorldClock(cpuClock).ok);
+ assert.equal(moved.state.gameOver,true);assert.equal(moved.state.castles.hirado.owner,'在地衆');assert.equal(moved.takeHomeDefenseLosses()[0].castleId,'hirado');
+ const retained=cpuDefense({home:'hirado',holdings:['saga','hirado']});assert(retained.applyWorldClock(cpuClock).ok);
+ assert.equal(retained.state.castles.saga.owner,'在地衆');assert.equal(retained.state.home,'hirado');assert.equal(retained.state.gameOver,false);
+});
 console.log('PASS Nabeshima engine: '+passed+' scenarios');

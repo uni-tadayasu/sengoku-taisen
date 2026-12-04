@@ -52,6 +52,19 @@ await scope('deletion removes original identity, every device, save, name, prese
  const replay=(await remove(h,admin,target,request)).data;assert.equal(replay.idempotent,true);assert.deepEqual(replay.receipt,first.receipt);assert.equal(h.sql.prepare("SELECT COUNT(*) n FROM users WHERE id GLOB 'system:deleted-player:*'").get().n,1);
  const restoredName=await h.session(target.user.name);assert.notEqual(restoredName.user.id,target.user.id,'A newly created identity is never restoration of deleted credentials');
 });
+await scope('deleting a banned player removes their exact recovery backup while preserving another player\'s receipt',async h=>{
+ const{admin,target,peer}=await setup(h,{withSaves:true});
+ const insert=h.sql.prepare('INSERT INTO nabeshima_saga_recovery_receipts(id,user_id,campaign_id,source_event_id,source_save_revision,source_save_json,source_seat_epoch,source_seat_revision,source_resident_revision,recovered_elapsed_ms,recovered_running,recovered_at,commit_token) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)');
+ for(const owner of [target,peer]){const prior=row(h,owner);insert.run('recovery-'+owner.user.id,owner.user.id,save(h,owner).state.walking.campaignId,'cpu-recovery-'+owner.user.id,prior.revision,prior.save_json,2,2,2,60000,0,h.now,crypto.randomUUID());}
+ const peerBefore=row(h,peer),peerReceipt=h.sql.prepare('SELECT * FROM nabeshima_saga_recovery_receipts WHERE user_id=?').get(peer.user.id);
+ assert.equal(rows(h,'nabeshima_saga_recovery_receipts').length,2);
+ await ban(h,admin,target);
+ assert.equal(rows(h,'nabeshima_saga_recovery_receipts').length,2,'BAN alone retains the exact recovery backups');
+ const deleted=(await remove(h,admin,target)).data;assert.equal(deleted.deleted,true);
+ noOriginalReferences(h,target.user.id);
+ assert.deepEqual(rows(h,'nabeshima_saga_recovery_receipts'),[peerReceipt],'The private backup must be erased, not reassigned to an anonymous identity');
+ assert.deepEqual(row(h,peer),peerBefore);
+});
 await scope('authorization, current BAN, revision and exact typed ID are mandatory',async h=>{
  const{admin,target,peer}=await setup(h);
  await remove(h,peer,target,body(target),403);await remove(h,admin,target,body(target),409);
