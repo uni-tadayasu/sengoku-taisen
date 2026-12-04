@@ -15,6 +15,8 @@ export const DELETED_PLAYER_PREFIX='system:deleted-player:';
 // actual FK definitions, in dependency order, inside the same transaction.
 const OWN={
  shogunate_gosanke_members:['user_id'],shogunate_gosanke_requests:['actor_id'],
+ // Recovery receipts contain the exact private save; remove the whole backup.
+ nabeshima_saga_recovery_receipts:['user_id'],
  // Paid public works outlive their sponsor; only the personal request and
  // its actor-name history are removed, never the shared projects or upkeep.
  national_infrastructure_requests:['actor_id'],
