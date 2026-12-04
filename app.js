@@ -1491,8 +1491,9 @@
   let castleScenerySignature='';
   function townSceneArt(daypart,castleId){
     daypart=daypart||window.SengokuMusic?.daypart?.()||'night';
-    const appearance=homeCastleAppearance();
-    const special=window.SengokuArt?.castleScene?.(castleId||(typeof state==='function'?state().home:null),daypart,appearance);
+    const appearance=homeCastleAppearance(),townState=typeof state==='function'?state():null,targetId=castleId||townState?.home;
+    const nabeshimaHome=targetId==='saga'&&typeof game!=='undefined'&&game.isNabeshima===true&&townState?.home===targetId&&townState.castles?.[targetId]?.owner===townState.clan;
+    const special=window.SengokuArt?.castleScene?.(targetId,daypart,appearance,{nabeshimaHome});
     if(special)return special;
     const id=appearance?.town;
     const selection=window.SengokuPremiumCatalog?.getProduct?.(id);
