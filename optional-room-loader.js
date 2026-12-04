@@ -6,7 +6,7 @@
 
   function identity(kind) {
     const social = global.SengokuSocial;
-    const context = kind === 'premium' ? social?.getModerationContext?.() : kind === 'promotion' ? social?.getPromotionContext?.() : kind === 'edo' ? social?.getExpansionContext?.() : ['tax', 'infrastructure'].includes(kind) ? (global.SengokuBridge?.getExpansionAccess?.() || social?.getExpansionContext?.()) : social?.getCourtContext?.();
+    const context = kind === 'premium' ? social?.getModerationContext?.() : kind === 'promotion' ? social?.getPromotionContext?.() : kind === 'edo' ? social?.getExpansionContext?.() : ['tax', 'infrastructure', 'gosanke'].includes(kind) ? (global.SengokuBridge?.getExpansionAccess?.() || social?.getExpansionContext?.()) : social?.getCourtContext?.();
     const user = kind === 'premium' ? social?.getUser?.() : context?.user;
     if (!context || !user?.id || user.isBanned === true) return '';
     const operator = user.isAdmin === true || user.isDeputy === true || user.isSecondaryOperator === true;
@@ -14,7 +14,7 @@
     if (kind === 'promotion' && (!operator || user.canOperate === false || context.playerId !== user.id || (context.canOperate ?? context.isAdmin) !== true || context.pending || context.banned)) return '';
     if (kind === 'court' && (String(context.playerId || user.id) !== user.id || context.pending || context.banned)) return '';
     if (kind === 'edo' && (user.isAdmin !== true || context.playerId !== user.id || context.pending || context.banned)) return '';
-    if (kind === 'infrastructure' && (String(context.playerId || '') !== String(user.id) || context.pending || context.banned)) return '';
+    if (['infrastructure', 'gosanke'].includes(kind) && (String(context.playerId || '') !== String(user.id) || context.pending || context.banned)) return '';
     if (kind === 'tax' && (user.isSecondaryOperator !== true || context.playerId !== user.id || context.pending || context.banned)) return '';
     return JSON.stringify([user.id, user.isAdmin, user.isDeputy, user.isSecondaryOperator, user.isStaff, user.canOperate, user.isBanned,
       context.playerId, context.epoch, context.accountEpoch, context.privilegeEpoch, context.pending, context.banned, context.isCourtRegent]);
@@ -115,5 +115,6 @@
   install('court', 'court-event-room', 'SengokuCourtEvents', '朝廷のイベント制作室', ['close', 'refreshAccess', 'dispose']);
   install('edo', 'edo-shitenno', 'SengokuEdoShitenno', '德川四天王の名簿', []);
   install('infrastructure', 'national-infrastructure', 'SengokuNationalInfrastructure', '天下普請', ['close', 'refreshAccess', 'isOpen'], true);
+  install('gosanke', 'shogunate-gosanke', 'SengokuGosanke', '御三家', ['close', 'refreshAccess', 'isOpen'], true);
   install('tax', 'muromachi-tax', 'SengokuMuromachiTax', '上皇の全国徴税', ['close', 'refreshAccess', 'dispose', 'isOpen'], true);
 })(typeof window !== 'undefined' ? window : globalThis);

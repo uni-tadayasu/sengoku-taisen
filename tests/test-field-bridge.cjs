@@ -489,6 +489,44 @@ test('Edo refuses a grant if the writer cannot flush preceding progress or the c
   assert.equal(h.posts.length,0);assert.equal(h.c.pendingEdoContribution(h.control.user.id,data.campaignId),null);
 });
 
+const governanceBody={kind:'project',targetId:'roads',day:'2026-12-04',governanceRevision:2,governmentId:'sg_'+'a'.repeat(32),membershipTerm:'appointment-one'};
+function governanceReply(h,call){
+  const body=call.options.data;
+  return{ok:true,revision:h.control.status.revision,idempotent:false,user:h.control.user,save:JSON.parse(h.stored.get('save')),
+    receipt:{id:body.requestId,kind:body.kind,targetId:body.targetId,day:body.day,governmentId:body.governmentId,actorId:h.control.user.id,membershipTerm:body.membershipTerm||null}};
+}
+test('delegated governance validates the acting save, government and appointment before clearing a receipt',async()=>{
+  for(const corrupt of [r=>{r.receipt.governmentId='sg_'+'b'.repeat(32);},r=>{r.receipt.actorId='other-player';},r=>{r.receipt.membershipTerm='previous-appointment';},r=>{r.user={id:'the-shogun'};},r=>{r.save.state.walking.campaignId='other-campaign';},r=>{r.receipt.id='another-request';}]){
+    const h=setup();h.control.onPost=call=>{const result=governanceReply(h,call);corrupt(result);return result;};
+    await assert.rejects(h.c.requestExpansion('/shogunate/governance/action',{method:'POST',data:governanceBody}),error=>error.code==='SHOGUNATE_GOVERNANCE_RECEIPT_INVALID');
+    const records=[...h.stored.entries()].filter(([key])=>key.startsWith('sengoku-expansion-pending-v1:'));
+    assert.equal(records.length,1,'The original request remains recoverable');
+    assert.equal(JSON.parse(records[0][1]).committed,undefined,'A mismatched reply cannot confirm completion');
+    const originalRequest=h.posts[0].options.data.requestId;
+    h.control.onPost=call=>{assert.equal(call.options.data.requestId,originalRequest);return{...governanceReply(h,call),idempotent:true};};
+    const result=await h.c.requestExpansion('/shogunate/governance/action',{method:'POST',data:governanceBody});
+    assert.equal(result.idempotent,true);assert.equal(result.effectiveRequestId,originalRequest);
+    assert.equal([...h.stored.keys()].some(key=>key.startsWith('sengoku-expansion-pending-v1:')),false);
+  }
+});
+test('governance retains the reviewed appointment across retries and separates different governments',async()=>{
+  const h=setup();h.control.onPost=()=>{throw Error('connection lost');};
+  await assert.rejects(h.c.requestExpansion('/shogunate/governance/action',{method:'POST',data:governanceBody}),/connection lost/);
+  const original=h.posts[0].options.data;
+  h.control.onPost=call=>governanceReply(h,call);
+  const other={...governanceBody,governmentId:'sg_'+'b'.repeat(32),membershipTerm:'new-appointment'};
+  await h.c.requestExpansion('/shogunate/governance/action',{method:'POST',data:other});
+  assert.notEqual(h.posts[1].options.data.requestId,original.requestId);
+  await h.c.requestExpansion('/shogunate/governance/action',{method:'POST',data:governanceBody});
+  assert.equal(h.posts[2].options.data.requestId,original.requestId);
+  assert.equal(h.posts[2].options.data.membershipTerm,original.membershipTerm);
+});
+test('legacy governance retries remain compatible with receipts predating delegated roles',async()=>{
+  const h=setup(),body={kind:'duty',targetId:'relief',day:'2026-12-04',governanceRevision:1};
+  h.control.onPost=call=>({ok:true,revision:h.control.status.revision,idempotent:true,receipt:{id:call.options.data.requestId,kind:body.kind,targetId:body.targetId,day:body.day}});
+  const result=await h.c.requestExpansion('/shogunate/governance/action',{method:'POST',data:body});assert.equal(result.ok,true);
+});
+
 const releaseRecords=h=>[...h.stored.entries()].filter(([key])=>key.startsWith('sengoku-castle-release-pending-v1:'));
 const releaseBody={castleId:'nijo',confirmed:true};
 const releaseReply=(call,revision=8,idempotent=false)=>({ok:true,revision,release:{requestId:call.options.data.requestId,castleId:call.options.data.castleId,castleName:'二条城',removedBranchCount:1,idempotent}});

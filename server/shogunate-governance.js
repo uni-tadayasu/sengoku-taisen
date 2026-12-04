@@ -1,4 +1,6 @@
 import {withCourtEstateGuard} from './court-estate-guard.js';
+import {isShogunateActive,shogunateExpiresAt} from './shogunate-term.js';
+import {readShogunateAccess,shogunateAccessGuard,gosankeCanAct} from './shogunate-gosanke.js';
 // Post-opening government development belongs to the account, never to an
 // importable save or a particular opening right. Every debit, reward, level and
 // immutable receipt is admitted together by one D1 transaction.
@@ -32,7 +34,6 @@ const MILESTONES=[
  {id:'master_works',name:'大普請成就',description:'三つの公共事業をすべてLv.5にする。',metric:'levels',target:15,reward:{gold:3000,magatama:200}},
  {id:'renown_1500',name:'天下泰平の証',description:'幕府の威信を1,500まで高める。',metric:'renown',target:1500,reward:{gold:2000,rice:2000,wood:2000,stone:2000,magatama:150}}
 ];
-const CURRENT_SQL='SELECT id,government_name,opened_at FROM shogunate_rights WHERE user_id=? AND opened_at IS NOT NULL ORDER BY opened_at DESC,id DESC LIMIT 1';
 const receiptGate='EXISTS(SELECT 1 FROM shogunate_governance_requests WHERE actor_id=? AND request_id=? AND commit_token=?)';
 const validDay=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+'T00:00:00Z'))&&new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
 const positive=value=>Object.values(value).some(amount=>amount>0);
@@ -60,29 +61,38 @@ async function readAccount(db,userId){
  const row=await S(db,'SELECT * FROM shogunate_governance_accounts WHERE user_id=?',userId).first();
  return{row,state:row?JSON.parse(row.data_json):initial(),revision:Number(row?.revision||0)};
 }
-function governmentDto(row){return row?{id:row.id,name:row.government_name,rank:'征夷大将軍',openedAt:Number(row.opened_at)}:null;}
-function lockedView(now){return{version:1,available:false,reason:'幕府を開設すると、国策・公共事業・日次政務を利用できます。',government:null,serverNow:now,calendar:governanceCalendar(now),revision:0,policyId:'balanced',policyChangedToday:false,resources:resourceBalances(null),renown:renownState(0),dailyReward:{},policies:[],projects:[],duties:[],milestones:[],history:[]};}
+function governmentDto(row){return row?{id:row.id,name:row.government_name,ownerId:row.user_id,ownerName:row.owner_name,rank:'征夷大将軍',openedAt:Number(row.opened_at),expiresAt:shogunateExpiresAt(row.opened_at)}:null;}
+function lockedView(now){return{version:1,available:false,reason:'現在有効な幕府がありません。開府から実時間15日間、国策・公共事業・日次政務を利用できます。開府と発展の記録は保持されます。',government:null,serverNow:now,calendar:governanceCalendar(now),revision:0,policyId:'balanced',policyChangedToday:false,resources:resourceBalances(null),renown:renownState(0),dailyReward:{},policies:[],projects:[],duties:[],milestones:[],history:[]};}
 
-async function display(ctx,{government=null,account=null,save=null}={}){
+async function display(ctx,{governmentId=null,access=null,account=null,save=null,registerGuard=false}={}){
  const {db,user,helpers:h,now}=ctx;
- government=government||await S(db,CURRENT_SQL,user.id).first();if(!government)return lockedView(now);
- account=account||await readAccount(db,user.id);const {state,revision}=account,calendar=governanceCalendar(now,state.lastDay),resources=resourceBalances(save||JSON.parse((await h.getSyncRow(db,user.id))?.save_json||'null'));
+ access=access||await readShogunateAccess(ctx,governmentId);if(!access)return{...lockedView(now),role:null,house:null,membershipTerm:null};
+ const government=access.government,ownerId=government.user_id;
+ account=account||await readAccount(db,ownerId);const {state,revision}=account,calendar=governanceCalendar(now,state.lastDay),resources=resourceBalances(save||JSON.parse((await h.getSyncRow(db,user.id))?.save_json||'null'));
  const claimKeys=[...DUTIES.map(d=>'duty:'+calendar.day+':'+d.id),...MILESTONES.map(m=>'milestone:'+m.id)];
  const [claimRows,historyRows]=await Promise.all([
-  S(db,`SELECT claim_key FROM shogunate_governance_requests WHERE actor_id=? AND claim_key IN (${claimKeys.map(()=>'?').join(',')})`,user.id,...claimKeys).all(),
-  S(db,'SELECT result_json FROM shogunate_governance_requests WHERE actor_id=? ORDER BY created_at DESC,request_id DESC LIMIT 30',user.id).all()
+  S(db,`SELECT COALESCE(owner_claim_key,claim_key) AS claim_key FROM shogunate_governance_requests WHERE COALESCE(owner_id,actor_id)=? AND COALESCE(owner_claim_key,claim_key) IN (${claimKeys.map(()=>'?').join(',')})`,ownerId,...claimKeys).all(),
+  S(db,'SELECT result_json FROM shogunate_governance_requests WHERE COALESCE(owner_id,actor_id)=? ORDER BY created_at DESC,request_id DESC LIMIT 30',ownerId).all()
  ]),claimed=new Set(rows(claimRows).map(row=>row.claim_key)),reward=dailyReward(state),progress=metrics(state),renown=renownState(state.renown);
  const policyChangedToday=state.policyChangedDay===calendar.day;
  const policies=POLICIES.map(p=>({...p,reward:dailyReward(state,p.id),selected:p.id===state.policyId,canSelect:p.id!==state.policyId&&!policyChangedToday,reason:p.id===state.policyId?'現在の国策です。':policyChangedToday?'国策の変更は1日1回です。日本時間の朝5時に更新します。':null}));
  const projects=PROJECTS.map(p=>{const level=state.projects[p.id],cost=level<PROJECT_MAX?projectCost(level+1):{},reason=level>=PROJECT_MAX?'この事業は最大レベルです。':!canPay(resources,cost)?'必要な資源が足りません。':null;return{id:p.id,name:p.name,description:p.description,effect:p.effect,level,maxLevel:PROJECT_MAX,cost,renownReward:level<PROJECT_MAX?Math.min(20*(level+1),RENOWN_CAP-state.renown):0,canUpgrade:!reason,reason};});
  const duties=DUTIES.map(d=>{const done=claimed.has('duty:'+calendar.day+':'+d.id),offered=d.id==='audience'?reward:{},gain=Math.min(d.renown,RENOWN_CAP-state.renown);let reason=done?'本日の政務は完了しました。':!canPay(resources,d.cost)?'必要な資源が足りません。':gain===0&&!positive(cappedReward(resources,offered))?(d.id==='audience'?'資産と威信が上限です。受取枠は残っています。':'威信は最大です。この政務の費用は消費しません。'):null;return{id:d.id,name:d.name,description:d.description,cost:{...d.cost},reward:offered,renownReward:gain,claimed:done,canComplete:!reason,reason};});
  const milestones=MILESTONES.map(m=>{const value=Math.min(m.target,progress[m.metric]),done=claimed.has('milestone:'+m.id),eligible=value>=m.target,reason=done?'褒賞を受け取り済みです。':!eligible?'発展目標を達成すると受け取れます。':!positive(cappedReward(resources,m.reward))?'対象の資産が上限です。受取枠は残っています。':null;return{id:m.id,name:m.name,description:m.description,progress:value,target:m.target,eligible,claimed:done,reward:{...m.reward},canClaim:!reason,reason};});
- return{version:1,available:true,reason:null,government:governmentDto(government),serverNow:now,calendar,revision,policyId:state.policyId,policyChangedToday,resources,renown,dailyReward:reward,policies,projects,duties,milestones,history:rows(historyRows).map(row=>JSON.parse(row.result_json))};
+ if(access.role==='gosanke'){
+  for(const p of policies){p.canSelect=false;p.reason='国策の変更は将軍だけが行えます。';}
+  for(const d of duties)if(!gosankeCanAct(access,'duty',d.id)){d.canComplete=false;d.reason='資源を受け取る日次政務は将軍だけが行えます。';}
+  for(const m of milestones){m.canClaim=false;m.reason='発展目標の褒賞は将軍だけが受け取れます。';}
+ }
+ if(registerGuard){const guard=shogunateAccessGuard(access,user.id,now);h.registerResponseGuard?.({...guard,code:'GOVERNANCE_CHANGED',message:'幕府または御三家の資格が変わりました。最新の政庁を確認してください。'});}
+ return{version:1,available:true,reason:null,government:governmentDto(government),role:access.role,house:access.house,membershipTerm:access.membershipTerm,serverNow:now,calendar,revision,policyId:state.policyId,policyChangedToday,resources,renown,dailyReward:reward,policies,projects,duties,milestones,history:rows(historyRows).map(row=>JSON.parse(row.result_json))};
 }
 function readInput(raw,h){
- const allowed=['kind','targetId','day','governanceRevision','requestId','deviceId','expectedRevision'];
+ const allowed=['kind','targetId','day','governanceRevision','requestId','deviceId','expectedRevision','governmentId','membershipTerm'];
  if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(key=>!allowed.includes(key))||!['policy','project','duty','milestone'].includes(raw.kind)||!validDay(raw.day)||!Number.isSafeInteger(raw.governanceRevision)||raw.governanceRevision<0||!Number.isSafeInteger(raw.expectedRevision)||raw.expectedRevision<0)h.fail(400,'INVALID_INPUT','政務の種類・日付・保存番号を確認してください。');
  const body={kind:raw.kind,targetId:h.idField(raw.targetId,'政務の対象'),day:raw.day,governanceRevision:raw.governanceRevision,requestId:h.idField(raw.requestId,'操作番号'),deviceId:h.idField(raw.deviceId,'端末識別子'),expectedRevision:raw.expectedRevision};
+ if(raw.governmentId!==undefined){if(typeof raw.governmentId!=='string'||!/^sg_[a-f0-9]{32}$/.test(raw.governmentId))h.fail(400,'INVALID_INPUT','幕府の識別子を確認してください。');body.governmentId=raw.governmentId;}
+ if(raw.membershipTerm!==undefined&&raw.membershipTerm!==null)body.membershipTerm=h.idField(raw.membershipTerm,'御三家の任命期間');
  const catalog={policy:POLICIES,project:PROJECTS,duty:DUTIES,milestone:MILESTONES}[body.kind];if(!catalog.some(item=>item.id===body.targetId))h.fail(400,'INVALID_INPUT','一覧にある政務を選んでください。');return body;
 }
 async function findReceipt(db,userId,requestId,digest,h){
@@ -92,15 +102,21 @@ async function findReceipt(db,userId,requestId,digest,h){
 async function result(ctx,record,deviceId,idempotent){
  const {db,user,helpers:h}=ctx;await h.requireAccountAccess(db,user);
  const now=Date.now(),snapshot=await h.syncSnapshot(db,await h.getSyncRow(db,user.id),await h.getUser(db,user.id),deviceId,now);
- return{...snapshot,governance:await display({...ctx,now},{save:snapshot.save}),receipt:JSON.parse(record.result_json),idempotent};
+ const receipt=JSON.parse(record.result_json);
+ return{...snapshot,governance:await display({...ctx,now},{save:snapshot.save,governmentId:receipt.governmentId}),receipt,idempotent};
 }
 async function mutate(ctx){
- const {db,user,helpers:h}=ctx,body=readInput(await h.readBody(ctx.request),h),digest=await h.hash(JSON.stringify([body.kind,body.targetId,body.day]));
+ const {db,user,helpers:h}=ctx,body=readInput(await h.readBody(ctx.request),h),digest=await h.hash(JSON.stringify([body.kind,body.targetId,body.day,...(body.governmentId?[body.governmentId,body.membershipTerm||null]:[])]));
  const prior=await findReceipt(db,user.id,body.requestId,digest,h);if(prior)return result(ctx,prior,body.deviceId,true);
- const government=await S(db,CURRENT_SQL,user.id).first();if(!government)h.fail(409,'SHOGUNATE_REQUIRED','幕府を開設してから政務を行ってください。');
+ const access=await readShogunateAccess(ctx,body.governmentId);if(!access)h.fail(409,'SHOGUNATE_REQUIRED','現在有効な幕府がありません。開府から実時間15日間、政務を利用できます。');
+ const government=access.government,ownerId=government.user_id;
+ if(!gosankeCanAct(access,body.kind,body.targetId))h.fail(403,'GOVERNANCE_SHOGUN_REQUIRED','この政務は将軍だけが行えます。御三家は公共事業・領民救済・街道巡見を代行できます。');
+ if(access.role==='gosanke'&&(!body.governmentId||body.membershipTerm!==access.membershipTerm))h.fail(409,'GOSANKE_CHANGED','御三家の任命状態が変わりました。最新の政庁から操作してください。');
+ if(access.role==='shogun'&&body.membershipTerm)h.fail(409,'GOSANKE_CHANGED','将軍の政務に御三家の任命期間は指定できません。最新の政庁から操作してください。');
  await h.budget(db,'shogunate-governance:'+user.id,90,60000,ctx.now);
- const saved=await h.settleWriterCycle(db,user,body.deviceId,body.expectedRevision,ctx.now),clock=await h.getWorldClock(db,ctx.now),account=await readAccount(db,user.id);
+ const saved=await h.settleWriterCycle(db,user,body.deviceId,body.expectedRevision,ctx.now),clock=await h.getWorldClock(db,ctx.now),account=await readAccount(db,ownerId);
  const now=Date.now(),calendar=governanceCalendar(now,account.state.lastDay);
+ if(!isShogunateActive(government.opened_at,now))h.fail(409,'SHOGUNATE_REQUIRED','開府から実時間15日が経過しました。幕府の記録を確認してください。');
  if(body.day!==calendar.day)h.fail(409,'GOVERNANCE_DAY_CHANGED','日本時間の朝5時を迎え、政務の日付が変わりました。最新の一覧を確認してください。');
  if(body.governanceRevision!==account.revision)h.fail(409,'GOVERNANCE_CHANGED','幕府の発展記録が更新されました。最新の一覧を確認してください。');
  const save=h.normalizeGameSave(JSON.parse(saved.save_json),user,now,{reading:true,clock}),shared=user.is_staff&&!user.is_admin?await h.staffBaseDto(db,user,clock,now):null;
@@ -123,24 +139,24 @@ async function mutate(ctx){
   const milestone=MILESTONES.find(m=>m.id===body.targetId);name=milestone.name;claimKey='milestone:'+milestone.id;
   if(metrics(next)[milestone.metric]<milestone.target)h.fail(409,'GOVERNANCE_MILESTONE_INCOMPLETE','この発展目標はまだ達成していません。');offeredReward={...milestone.reward};
  }
- if(await S(db,'SELECT 1 FROM shogunate_governance_requests WHERE actor_id=? AND claim_key=?',user.id,claimKey).first())h.fail(409,'GOVERNANCE_CLAIMED','この政務・褒賞は処理済みです。最新の一覧を確認してください。');
+ if(await S(db,'SELECT 1 FROM shogunate_governance_requests WHERE COALESCE(owner_id,actor_id)=? AND COALESCE(owner_claim_key,claim_key)=?',ownerId,claimKey).first())h.fail(409,'GOVERNANCE_CLAIMED','この政務・褒賞は処理済みです。最新の一覧を確認してください。');
  if(!canPay(resources,cost))h.fail(409,'GOVERNANCE_SHORTAGE','この政務に必要な資源が足りません。');
  const renownGained=Math.min(renownOffered,RENOWN_CAP-next.renown);
  if((body.kind==='milestone'||body.kind==='duty'&&body.targetId==='audience')&&!renownGained&&!positive(cappedReward(resources,offeredReward)))h.fail(409,'GOVERNANCE_REWARD_CAP','対象の資産と威信が上限です。受取枠は消費していません。');
  game._pay(cost);const credited=game._gain(offeredReward),reward=Object.fromEntries(Object.keys(offeredReward).map(key=>[key,credited[key]]));next.renown+=renownGained;next.lastDay=calendar.day;
- const receipt={id:body.requestId,kind:body.kind,targetId:body.targetId,name,at:now,day:calendar.day,cost,reward,offeredReward,renownGained,renownOffered,governmentId:government.id};
+ const receipt={id:body.requestId,kind:body.kind,targetId:body.targetId,name,at:now,day:calendar.day,cost,reward,offeredReward,renownGained,renownOffered,governmentId:government.id,ownerId,actorId:user.id,actorName:user.name,house:access.house,membershipTerm:access.membershipTerm};
  game.log(`幕府政務「${name}」を完了しました。${renownGained?' 威信 +'+renownGained+'。':''}`,'shogunate');
  const normalized=h.normalizeGameSave(JSON.parse(game.exportSave()),user,now,{clock}),nonce=crypto.randomUUID(),role=withCourtEstateGuard(h.roleCommitGuard(user),courtEstate),args=[user.id,body.requestId,nonce];
- const accountGuard=account.row?{sql:'EXISTS(SELECT 1 FROM shogunate_governance_accounts WHERE user_id=? AND revision=?)',args:[user.id,account.revision]}:{sql:'NOT EXISTS(SELECT 1 FROM shogunate_governance_accounts WHERE user_id=?)',args:[user.id]};
- const openedGuard=`EXISTS(SELECT 1 FROM shogunate_rights r WHERE r.id=? AND r.user_id=? AND r.opened_at=? AND NOT EXISTS(SELECT 1 FROM shogunate_rights newer WHERE newer.user_id=r.user_id AND (newer.opened_at>r.opened_at OR (newer.opened_at=r.opened_at AND newer.id>r.id))))`;
+ const accountGuard=account.row?{sql:'EXISTS(SELECT 1 FROM shogunate_governance_accounts WHERE user_id=? AND revision=?)',args:[ownerId,account.revision]}:{sql:'NOT EXISTS(SELECT 1 FROM shogunate_governance_accounts WHERE user_id=?)',args:[ownerId]};
+ const openedGuard=shogunateAccessGuard(access,user.id,Date.now()),storedClaim=ownerId===user.id?claimKey:ownerId+':'+claimKey;
  const statements=[
-  S(db,`INSERT INTO shogunate_governance_requests(actor_id,request_id,claim_key,kind,request_hash,result_json,commit_token,created_at)
-   SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM player_saves WHERE user_id=? AND revision=? AND writer_device_id=? AND lease_expires_at>?)
-   AND EXISTS(SELECT 1 FROM world_clock WHERE id=? AND revision=?) AND ${accountGuard.sql} AND ${openedGuard} AND ${role.sql}
-   ON CONFLICT DO NOTHING RETURNING request_id`,user.id,body.requestId,claimKey,body.kind,digest,JSON.stringify(receipt),nonce,now,user.id,body.expectedRevision,body.deviceId,now,h.worldClockId,clock.revision,...accountGuard.args,government.id,user.id,Number(government.opened_at),...role.args),
+  S(db,`INSERT INTO shogunate_governance_requests(actor_id,request_id,claim_key,kind,request_hash,result_json,commit_token,created_at,owner_id,owner_claim_key)
+   SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM player_saves WHERE user_id=? AND revision=? AND writer_device_id=? AND lease_expires_at>?)
+   AND EXISTS(SELECT 1 FROM world_clock WHERE id=? AND revision=?) AND ${accountGuard.sql} AND ${openedGuard.sql} AND ${role.sql}
+   ON CONFLICT DO NOTHING RETURNING request_id`,user.id,body.requestId,storedClaim,body.kind,digest,JSON.stringify(receipt),nonce,now,ownerId,claimKey,user.id,body.expectedRevision,body.deviceId,now,h.worldClockId,clock.revision,...accountGuard.args,...openedGuard.args,...role.args),
   S(db,`UPDATE player_saves SET save_json=?,revision=revision+1,updated_at=?,lease_expires_at=? WHERE user_id=? AND ${receiptGate}`,JSON.stringify(normalized),now,now+h.syncLease,user.id,...args),
   S(db,`INSERT INTO shogunate_governance_accounts(user_id,data_json,revision,commit_token,updated_at) SELECT ?,?,1,?,? WHERE ${receiptGate}
-   ON CONFLICT(user_id) DO UPDATE SET data_json=excluded.data_json,revision=shogunate_governance_accounts.revision+1,commit_token=excluded.commit_token,updated_at=excluded.updated_at`,user.id,JSON.stringify(next),nonce,now,...args)
+   ON CONFLICT(user_id) DO UPDATE SET data_json=excluded.data_json,revision=shogunate_governance_accounts.revision+1,commit_token=excluded.commit_token,updated_at=excluded.updated_at`,ownerId,JSON.stringify(next),nonce,now,...args)
  ];
  await db.batch(statements);
  const accepted=await findReceipt(db,user.id,body.requestId,digest,h);
@@ -151,7 +167,11 @@ async function mutate(ctx){
 export async function handleShogunateGovernance(ctx){
  const {db,user,path,method,helpers:h}=ctx;await h.requireAccountAccess(db,user);
  const guard=h.roleCommitGuard(user);h.registerResponseGuard?.({...guard,code:'GOVERNANCE_CHANGED',message:'領主の役職または利用状態が変わりました。最新の接続状態を確認してください。'});
- if(path==='/shogunate/governance'&&method==='GET')return{ok:true,governance:await display(ctx)};
+ if(path==='/shogunate/governance'&&method==='GET'){
+  const params=ctx.url.searchParams;
+  if([...params.keys()].some(key=>key!=='governmentId'||params.getAll(key).length!==1))h.fail(400,'INVALID_INPUT','幕府政庁の検索条件を確認してください。');
+  return{ok:true,governance:await display(ctx,{governmentId:params.get('governmentId'),registerGuard:true})};
+ }
  if(path==='/shogunate/governance/action'&&method==='POST')return mutate(ctx);
  h.fail(404,'NOT_FOUND','幕府政庁の操作が見つかりません。');
 }

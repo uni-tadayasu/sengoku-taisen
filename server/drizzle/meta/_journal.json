@@ -631,6 +631,13 @@
       "when": 1799280000041,
       "tag": "0089_national_infrastructure",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "6",
+      "when": 1799280000042,
+      "tag": "0090_shogunate_gosanke",
+      "breakpoints": true
     }
   ]
 }

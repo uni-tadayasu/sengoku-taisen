@@ -124,7 +124,7 @@ try{
   const{emperor}=await court(h),p=await applicant(h);const submitted=await submit(h,p);
   const answers=await Promise.all([1,2].map(()=>h.api('/shogunate/approve',post(emperor,request(p.rightId),null))));assert.equal(answers.filter(r=>r.response.status===200).length,1);assert.equal(count(h,'shogunate_approval_requests'),1);
   const q=await applicant(h,'締切と競合する申請'),last=await submit(h,q);h.now=last.receipt.deadlineAt-1;
-  h.beforeBatch=async statements=>{if(!statements.some(s=>s.sql.includes('INSERT INTO shogunate_approval_requests')))return;h.beforeBatch=null;await settleShogunateApprovals(h.db,last.receipt.deadlineAt);};
+  h.beforeBatch=async statements=>{if(!statements.some(s=>s.sql.includes('INSERT INTO shogunate_approval_requests')))return;h.beforeBatch=null;h.now=last.receipt.deadlineAt;await settleShogunateApprovals(h.db,h.now);};
   await approve(h,emperor,q.rightId,request(q.rightId),409);assert.equal(approval(h,q.rightId).status,'expired');assert.equal((await readPalaceControl(h.db)).rightId,q.rightId);assert.equal(count(h,'shogunate_approval_requests'),1);assert(approval(h,p.rightId).resolved_at<submitted.receipt.deadlineAt);
  });
  await scope('revocation, replacement token, staff term and ban changes at commit cannot approve',async h=>{
@@ -171,7 +171,7 @@ try{
   h.sql.prepare('UPDATE shogunate_rights SET opened_at=?,government_name=?,opened_request_id=? WHERE id=?').run(receipt.openedAt,receipt.governmentName,body.requestId,p.rightId);
   const digest=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['open',p.rightId])))).toString('hex');
   h.sql.prepare('INSERT INTO shogunate_requests(user_id,request_id,right_id,request_hash,commit_token,result_json,created_at) VALUES(?,?,?,?,?,?,?)').run(p.user.id,body.requestId,p.rightId,digest,crypto.randomUUID(),JSON.stringify(receipt),receipt.openedAt);
-  h.now+=10*SHOGUNATE_APPROVAL_WINDOW_MS;const v=contract(await read(h,p));assert.equal(v.current.approvalStatus,'legacy');assert.equal(v.current.openedAt,receipt.openedAt);assert.equal(v.palaceControl,null);assert.equal(count(h,'shogunate_approvals'),0);
+  h.now+=10*SHOGUNATE_APPROVAL_WINDOW_MS;const v=contract(await read(h,p));assert.equal(v.current,null);const historical=v.rights.find(row=>row.id===p.rightId);assert.equal(historical.approvalStatus,'legacy');assert.equal(historical.openedAt,receipt.openedAt);assert.equal(historical.expiresAt,receipt.openedAt+15*86400000);assert.equal(v.palaceControl,null);assert.equal(count(h,'shogunate_approvals'),0);
   const replay=(await h.api('/shogunate/open',post(p,body))).data;assert.deepEqual(replay.receipt,receipt);contract(replay.shogunate,replay.receipt,body);
  });
 }finally{globalThis.fetch=network;}

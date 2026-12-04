@@ -356,7 +356,15 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // no new media,
 // dependencies or initial-title scripts are added. Keep measured headroom
 // below 4 KB raw / 1.5 KB gzip and retain the initial-title budgets unchanged.
-const rawBudget=4809000,gzipBudget=1303000;
+// v5.83 adds real-time shogunate expiry, delegated-role entry points, exact
+// governance receipt checks and reachable letter forms. Measured entry:
+// 4,811,527 raw / 1,303,014 gzip (+3,799 / +932 from v5.82.1). The Gosanke
+// room is loaded only when opened: 35,815 raw / 10,719 gzip bytes. No new
+// media, dependencies or title scripts. Keep under 1 KB entry headroom.
+const rawBudget=4812500,gzipBudget=1304000;
+const gosankeRoom=['shogunate-gosanke.js','shogunate-gosanke.css'].map(file=>fs.readFileSync(path.join(root,file)));
+assert(gosankeRoom.reduce((sum,buffer)=>sum+buffer.length,0)<=36500,'On-demand Gosanke room exceeds 36.5 KB');
+assert(gosankeRoom.reduce((sum,buffer)=>sum+gzipSync(buffer).length,0)<=11000,'Compressed Gosanke room exceeds 11 KB');
 const infrastructureRoom=['national-infrastructure.js','national-infrastructure.css'].map(file=>fs.readFileSync(path.join(root,file)));
 assert(infrastructureRoom.reduce((sum,buffer)=>sum+buffer.length,0)<=60000,'On-demand infrastructure room exceeds 60 KB');
 assert(infrastructureRoom.reduce((sum,buffer)=>sum+gzipSync(buffer).length,0)<=17000,'Compressed infrastructure room exceeds 17 KB');
