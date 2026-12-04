@@ -23,8 +23,8 @@ Object.assign(context,{syncDomesticResidence:()=>context.game.domesticBaseId?.()
 vm.runInContext(fs.readFileSync(path.join(root,'premium-catalog.js'),'utf8'),context);
 vm.runInContext(fs.readFileSync(path.join(root,'artwork.js'),'utf8'),context);
 vm.runInContext(['currentAffiliationPlayer','playerClanName','playerAffiliationText','homeCastleAppearance','townSceneArt','premiumTownBanner','nationalInfrastructureEntry','renderTown','refreshTownArt'].map(fn).join('\n'),context);
-function select(id){
-  context.game=new SengokuEngine({seed:77,startCastle:id,isStaff:id==='kyoto_gosho',isDeputy:id==='kagoshima',isSecondaryOperator:id==='muromachi_dono'});
+function select(id,roles={}){
+  context.game=new SengokuEngine({seed:77,startCastle:id,isStaff:id==='kyoto_gosho',isDeputy:id==='kagoshima',isSecondaryOperator:id==='muromachi_dono',...roles});
   host.innerHTML=context.renderTown();
 }
 for(const [id,name] of [['himeji','姫路城'],['kyoto_gosho','京都御所'],['kagoshima','鹿児島城（鶴丸城）'],['muromachi_dono','室町殿']]){
@@ -91,6 +91,43 @@ for(phase of ['day','night','morning']){
   assert.equal(JSON.stringify(context.game.state),muromachiState,'live title/artwork presentation does not rename the campaign clan or holdings');
 }
 console.log('PASS Muromachi remains an independent residence across live artwork refreshes without mutating the campaign');
+
+appearance={town:null,ownedProducts:[]};phase='morning';select('saga',{isNabeshima:true});
+const sagaState=JSON.stringify(context.game.state),sagaAppearance=JSON.stringify(appearance),sagaBoard=$('.town-scene-board'),sagaMarker=sagaBoard.querySelector('.hotspot'),sagaFront=$('.town-scene-image');
+sagaMarker.focus();
+for(phase of ['morning','day','night']){
+  context.refreshTownArt(true);
+  assert.equal($('[data-town-scene-type]').textContent,'特別城下町');
+  assert.equal($('[data-town-caption-title]').textContent,'佐賀城');
+  assert.equal($('.town-scene').dataset.townScenery,'heritage');
+  assert.equal($('.town-scene').dataset.townDaypart,phase);
+  assert.equal(sagaFront.getAttribute('src'),'assets/castle-scenes/saga-1536.webp');
+  assert.equal(sagaFront.getAttribute('height'),'864');
+  assert(sagaFront.getAttribute('srcset').includes('saga-400.webp 400w'));
+  assert.strictEqual($('.town-scene-board'),sagaBoard);assert.strictEqual($('.town-scene-image'),sagaFront);
+  assert.strictEqual(sagaBoard.querySelector('.hotspot'),sagaMarker);assert.strictEqual(doc.activeElement,sagaMarker);
+  assert.equal(JSON.stringify(context.game.state),sagaState);assert.equal(JSON.stringify(appearance),sagaAppearance);
+}
+assert.equal(context.SengokuArt.castleScene('saga','day',appearance),null,'Other Saga viewers keep the ordinary appearance gate');
+assert.equal(context.SengokuArt.castleScene('hirado','day',appearance,{nabeshimaHome:true}),null,'The personal town context never grants another castle\'s artwork');
+console.log('PASS the verified Saga home uses its responsive special town across all phases without changing saves, purchases or focused controls');
+
+context.game.state.castles.saga.owner='龍造寺家';let sagaChangedState=JSON.stringify(context.game.state);
+context.refreshTownArt(true);assert.equal($('[data-town-scene-type]').textContent,'城下町');assert(!sagaFront.getAttribute('src').includes('castle-scenes/saga'));
+assert.equal(JSON.stringify(context.game.state),sagaChangedState);assert.strictEqual(doc.activeElement,sagaMarker);
+context.game.state.castles.saga.owner=context.game.state.clan;context.refreshTownArt(true);assert.equal($('[data-town-scene-type]').textContent,'特別城下町');
+context.game.state.home='hirado';context.game.state.cycle.home='hirado';context.game.state.castles.hirado.owner=context.game.state.clan;sagaChangedState=JSON.stringify(context.game.state);
+assert(!context.townSceneArt('day').special,'The exception does not follow a moved home');
+context.refreshTownArt(true);assert.equal($('[data-town-scene-type]').textContent,'城下町','A retained Saga DOM cannot keep the former home exception');
+assert.equal(JSON.stringify(context.game.state),sagaChangedState);
+context.game.state.home='saga';context.game.state.cycle.home='saga';context.refreshTownArt(true);assert.equal($('[data-town-scene-type]').textContent,'特別城下町');
+context.game.setRoleAccess({isNabeshima:false},{restoreAssets:false});sagaChangedState=JSON.stringify(context.game.state);context.refreshTownArt(true);
+assert.equal($('[data-town-scene-type]').textContent,'城下町');assert.equal(JSON.stringify(context.game.state),sagaChangedState);
+assert.strictEqual($('.town-scene-board'),sagaBoard);assert.strictEqual($('.town-scene-image'),sagaFront);assert.strictEqual(doc.activeElement,sagaMarker);
+select('saga');const previousClan=context.game.state.clan;context.game.state.clan='鍋島家';context.game.state.isNabeshima=true;context.game.state.playerName='鍋島';
+for(const castle of Object.values(context.game.state.castles))if(castle.owner===previousClan)castle.owner='鍋島家';
+host.innerHTML=context.renderTown();assert.equal($('[data-town-scene-type]').textContent,'城下町');assert(!$('.town-scene-image').getAttribute('src').includes('castle-scenes/saga'));
+console.log('PASS Saga ownership loss, relocation, verified access removal and forged save identity cannot keep or grant the personal town');
 
 for(const id of ['himeji','kyoto_gosho','kagoshima','muromachi_dono']){
   select(id);

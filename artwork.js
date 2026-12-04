@@ -19,7 +19,7 @@ const ieyasuPortrait={id:'of_b0616adde162',rank:'U',revision:'ieyasu-u-gold-2026
 const deputyPortrait={id:'of_45e0f4cb36ad',rank:'U',revision:'shimazu-relief-u-20261127',file:'deputy-shimazu-yoshihisa-u-relief'};
 // A castle's identity belongs to the location, not the viewer's operator role.
 // Every mode shares these files; level changes keep the historical Goromon gate.
-function castleScene(id,daypart='day',appearance=null){
+function castleScene(id,daypart='day',appearance=null,context=null){
  const castle=castles.get(id);if(!castle)return null;
  // Muromachi has its own palace, gardens and town in all three light settings.
  // Artwork follows the castle identity; it grants no residence or role rights.
@@ -37,7 +37,10 @@ function castleScene(id,daypart='day',appearance=null){
   const palace=castleScene(data.staffBaseId||'kyoto_gosho',daypart,appearance);if(!palace)return null;
   return{...palace,id,name:castle.name,sharedIllustrationOf:palace.id,free:true,caption:castle.name+' · '+palace.label+'の御所絵巻',description:'上皇・法皇の拠点を表す共通の御所イラストです。',alt:palace.label+'の御所を描いた、'+castle.name+'のゲーム用共通イラスト'};
  }
- const free=id==='kagoshima'||(data.majorCityIds||['edo','kyoto_gosho','nijo','osaka','nagoya']).includes(id);
+ // The authenticated owner's Saga town may include this scenery without
+ // changing paid appearance ownership or the public appearance of other lords.
+ const nabeshimaHome=id==='saga'&&context?.nabeshimaHome===true;
+ const free=nabeshimaHome||id==='kagoshima'||(data.majorCityIds||['edo','kyoto_gosho','nijo','osaka','nagoya']).includes(id);
  // The caller supplies the castle owner's verified public appearance. Never
  // consult the viewer's purchase state here: everyone sees that owner's town.
  const heritage=appearance?.town==='castle-heritage'&&Array.isArray(appearance.ownedProducts)&&appearance.ownedProducts.includes('castle-heritage');
