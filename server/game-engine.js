@@ -3318,8 +3318,12 @@
     static cpuTurnDue(turn){return turn>=5&&turn%3===0;}
     _cpuTurn(){
       const s=this.state;if(!SengokuEngine.cpuTurnDue(s.turn))return[];const events=[];
+      // Only this account's currently owned Saga home is outside ambient CPU
+      // invasions. Player battles, other holdings and later relocations retain
+      // their existing rules; this never restores an already captured castle.
+      const protectedSagaHome=this.isNabeshima&&s.home===NABESHIMA_ASSETS.castleId&&s.castles[s.home]?.owner===s.clan;
       const choices=[];
-      for(const c of CASTLES){const a=s.castles[c.id];if([RETIRED_BASE_ID,MUROMACHI_BASE_ID].includes(c.id)||a.owner===s.clan)continue;for(const tid of c.neighbors){const b=s.castles[tid];if([RETIRED_BASE_ID,MUROMACHI_BASE_ID].includes(tid))continue;if((tid===ADMIN_ASSETS.castleId||tid===STAFF_BASE_ID||tid===DEPUTY_BASE_ID)&&!(b.owner===s.clan&&(s.covert.stations.some(v=>v.sourceCastleId===tid)||this.activeBranches(tid).length)))continue;if(a.owner===b.owner)continue;if((s.treaties[a.owner]||0)>s.turn&&b.owner===s.clan)continue;choices.push({from:c.id,to:tid});}}
+      for(const c of CASTLES){const a=s.castles[c.id];if([RETIRED_BASE_ID,MUROMACHI_BASE_ID].includes(c.id)||a.owner===s.clan)continue;for(const tid of c.neighbors){const b=s.castles[tid];if([RETIRED_BASE_ID,MUROMACHI_BASE_ID].includes(tid)||protectedSagaHome&&tid===NABESHIMA_ASSETS.castleId)continue;if((tid===ADMIN_ASSETS.castleId||tid===STAFF_BASE_ID||tid===DEPUTY_BASE_ID)&&!(b.owner===s.clan&&(s.covert.stations.some(v=>v.sourceCastleId===tid)||this.activeBranches(tid).length)))continue;if(a.owner===b.owner)continue;if((s.treaties[a.owner]||0)>s.turn&&b.owner===s.clan)continue;choices.push({from:c.id,to:tid});}}
       if(!choices.length)return events;
       const playerThreats=choices.filter(e=>s.castles[e.to].owner===s.clan),others=choices.filter(e=>s.castles[e.to].owner!==s.clan);
       const canRaid=playerThreats.length&&s.turn>=8&&this.random()<(s.difficulty==='hard'?.45:s.difficulty==='easy'?.16:.28);

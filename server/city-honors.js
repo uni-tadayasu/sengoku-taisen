@@ -129,6 +129,12 @@ export async function resolvePublicCityHonors(db,payload,now,{getWorldClock,even
  }
  // Always return [] for a former holder so all viewers can remove a stale
  // medal after capture, appointment change, account suspension or cycle reset.
- for(const ref of refs)ref.value[ref.key]=PUBLIC_HONORS.filter(city=>owned.get(ref.id)?.has(city.id)).map(city=>({...city}));
+ for(const ref of refs){
+  const held=owned.get(ref.id);
+  // The verified personal crest replaces this player's ordinary/city badges.
+  // Holdings and other players' honors remain unchanged.
+  const visible=held?.has('nabeshima')?[NABESHIMA_HONOR]:PUBLIC_HONORS.filter(city=>held?.has(city.id));
+  ref.value[ref.key]=visible.map(city=>({...city}));
+ }
  return payload;
 }

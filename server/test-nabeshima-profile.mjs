@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {harness} from './test-support.mjs';
-import {post,row,save,fixture} from './test-court-support.mjs';
+import {post,row,save,fixture,updateSave} from './test-court-support.mjs';
 import {GameEngine,GAME_OFFICERS} from './game-runtime.js';
 import {NABESHIMA_PLAYER_ID} from './nabeshima.js';
 const A=globalThis.SENGOKU_DATA.nabeshimaAssets,H=globalThis.SengokuHero;
@@ -34,15 +34,33 @@ try{
   const profile=(await h.api('/players/'+p.user.id+'/profile')).data.player;
   assert.equal(profile.clan,'鍋島家');assert.equal(profile.homeCastleId,'saga');assert.equal(profile.homeCastleOwnerId,p.user.id);
   assert.deepEqual(profile.commander,{officerId:A.officerId,name:'鍋島直茂',rank:'U',nabeshimaExclusive:true});
-  assert.equal(profile.cityHonors[0].id,'nabeshima');assert(!profile.isAdmin&&!profile.isStaff);
+  assert.deepEqual(profile.cityHonors.map(value=>value.id),['nabeshima']);assert(!profile.isAdmin&&!profile.isStaff);
   const directory=(await h.api('/players?q='+encodeURIComponent('鍋島'))).data.players;
-  assert.equal(directory.find(r=>r.id===p.user.id).clan,'鍋島家');assert(!directory.find(r=>r.id===other.user.id).cityHonors.some(v=>v.id==='nabeshima'));
+  assert.equal(directory.find(r=>r.id===p.user.id).clan,'鍋島家');assert.deepEqual(directory.find(r=>r.id===p.user.id).cityHonors.map(value=>value.id),['nabeshima']);assert.deepEqual(directory.find(r=>r.id===other.user.id).cityHonors.map(value=>value.id),['castle_lord']);
   const snap=await snapshot(h,p);assert(snap.user.isNabeshima&&snap.entitlements.nabeshima);assert(!snap.user.canAdminAll&&!snap.user.isAdmin&&!snap.user.isStaff&&!snap.user.isDeputy);
+  assert.deepEqual(snap.user.cityHonors.map(value=>value.id),['nabeshima']);
   assert.equal(snap.save.state.army[0],A.officerId);assert.equal(snap.save.state.nabeshimaProfileVersion,1);
   assert.deepEqual(snap.save.state.resources,legacy.state.resources);assert.equal(snap.save.state.troops,legacy.state.troops);
   assert.deepEqual(snap.save.state.hero,legacy.state.hero);assert.equal(snap.save.state.castles.saga.troops,3210);
   assert.equal(save(h,p).state.clan,'鍋島家');assert.equal(save(h,p).state.nabeshimaProfileVersion,1);
   const repeat=await snapshot(h,p);assert.equal(repeat.revision,snap.revision);assert.deepEqual(repeat.save,snap.save);
+ });
+ await scope('the personal crest replaces ordinary and metropolitan badges without changing other holders or saves',async h=>{
+  const {p}=await target(h);await snapshot(h,p);
+  const other=await fixture(h,'都市の紋章を保つ領主',{startCastle:'inuyama',holdings:['nagoya']});
+  updateSave(h,p,state=>{state.castles.nagoya.owner=state.clan;});
+  await h.api('/chat',post(p,{channel:'world',text:'佐賀城からの挨拶'}));
+  const before=row(h,p).save_json,otherBefore=row(h,other).save_json;
+  const profile=(await h.api('/players/'+p.user.id+'/profile')).data.player;
+  assert.deepEqual(profile.cityHonors.map(value=>value.id),['nabeshima']);
+  const peer=(await h.api('/players/'+other.user.id+'/profile')).data.player;
+  assert.deepEqual(peer.cityHonors.map(value=>value.id),['nagoya','castle_lord']);
+  const chat=(await h.api('/chat?channel=world',{token:other.token})).data.messages.find(message=>message.userId===p.user.id);
+  assert(chat);assert.deepEqual(chat.cityHonors.map(value=>value.id),['nabeshima']);
+  const targets=(await h.api('/field')).data.targets.filter(person=>person.playerId===p.user.id);
+  assert(targets.length);for(const person of targets)assert.deepEqual(person.cityHonors.map(value=>value.id),['nabeshima']);
+  assert.equal(row(h,p).save_json,before);assert.equal(row(h,other).save_json,otherBefore);
+  assert.equal(save(h,p).state.castles.nagoya.owner,'鍋島家');
  });
  await scope('manual formations and growth persist while old clients cannot erase the companion or restore the old house',async h=>{
   const {p}=await target(h);let snap=await snapshot(h,p);const g=engine(snap);g.assignArmy(g.state.army.slice().reverse());
