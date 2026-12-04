@@ -79,7 +79,7 @@ test('a pending healing receipt remains available to confirm even when current h
 });
 
 test('new and saved characters initially show only their role model poster, including after previous 3D use',()=>{
-  for(const created of [false,true])for(const [role,kind] of Object.entries({samurai:'samurai',court:'court',joko:'retired-emperor',hoo:'court',tokugawa:'tokugawa'})){
+  for(const created of [false,true])for(const [role,kind] of Object.entries({samurai:'samurai',court:'court',joko:'retired-emperor',hoo:'court',tokugawa:'tokugawa',nabeshima:'nabeshima'})){
     const f=fixture({created,role,viewPreference:'model'});
     assert.equal(f.calls.mount,0);assert.equal(f.calls.thumbnail,0);assert.equal(f.get('input[name="face"]'),null);
     assert.equal(f.get('[data-hero-view="art"]').getAttribute('aria-pressed'),'true');

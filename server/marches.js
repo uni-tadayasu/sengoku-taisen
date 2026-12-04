@@ -1,3 +1,4 @@
+import {isNabeshima} from './nabeshima.js';
 import {withCourtEstateGuard} from './court-estate-guard.js';
 import {maintenanceContext,protectMaintenance} from './maintenance.js';
 // Durable main-army movement. Only the original departure transaction can
@@ -82,7 +83,7 @@ export async function advanceReservedMarch(ctx,saved,clock){
  const maintenanceAuthority=protectMaintenance(branches,await maintenanceContext(db,user.id,save,clock));
  if(maintenanceAuthority.hasMore||maintenanceAuthority.asOfElapsedMs>clock.elapsedMs)h.fail(409,'CLOCK_STALE','維持費の時間経過を同期しています。最新の保存へ同期してください。');
  const courtEstate=await h.courtEstateContext(db,user,save,clock,now);
- const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:courtEstate.projection,infrastructureProjection:courtEstate.infrastructureProjection,totsukaExpiresElapsedMs:user.totsuka_expires_ms,isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase:shared,maintenanceAuthority,branchAuthority:{resolvedElapsedMs:branches.resolvedElapsedMs}});
+ const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:courtEstate.projection,infrastructureProjection:courtEstate.infrastructureProjection,totsukaExpiresElapsedMs:user.totsuka_expires_ms,isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isNabeshima:isNabeshima(user),isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase:shared,maintenanceAuthority,branchAuthority:{resolvedElapsedMs:branches.resolvedElapsedMs}});
  // Keep the server marker present: travelling troops cannot defend the home or
  // earn income from a castle they have not reached. Stop before a new cycle so
  // the existing cycle receipt transaction remains the sole award authority.

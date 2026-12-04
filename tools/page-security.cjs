@@ -19,7 +19,9 @@ function pageSecurity(config) {
     const connections = game || promotion ? api : '';
     const policy = [
       "default-src 'none'", "base-uri 'none'", "object-src 'none'", "frame-src 'none'", "form-action 'none'",
-      "script-src 'self' file:", "script-src-attr 'none'", "style-src 'self' file: 'unsafe-inline'",
+      // The optional character decoder compiles its bundled WASM inside a worker.
+      // JavaScript eval and inline executable scripts remain disallowed.
+      "script-src 'self' file:" + (game ? " 'wasm-unsafe-eval'" : ''), "script-src-attr 'none'", "style-src 'self' file: 'unsafe-inline'",
       "font-src 'self' file:", "img-src 'self' file: data: blob:" + services, "media-src 'self' file: blob: mediastream:",
       "manifest-src 'self' file:", "worker-src 'self'", "connect-src 'self' file:" + connections
     ].join('; ');

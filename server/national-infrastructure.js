@@ -1,3 +1,4 @@
+import {isNabeshima} from './nabeshima.js';
 import {withCourtEstateGuard} from './court-estate-guard.js';
 import {GameEngine, GAME_OFFICERS} from './game-runtime.js';
 import './national-infrastructure-model.js';
@@ -242,7 +243,7 @@ async function mutate(ctx) {
   const courtEstate = await h.courtEstateContext(db, user, save, clock, now);
   const game = GameEngine.fromSave(save, GAME_OFFICERS, {courtEstateProjection: courtEstate.projection,infrastructureProjection:courtEstate.infrastructureProjection,
     totsukaExpiresElapsedMs: user.totsuka_expires_ms, isMilitaryOfficer: !!user.is_military_officer,
-    isSecondaryOperator: !!user.is_secondary_operator, isSento: !!user.is_sento, isAdmin: true,
+    isSecondaryOperator: !!user.is_secondary_operator, isSento: !!user.is_sento, isNabeshima:isNabeshima(user), isAdmin: true,
     isDeputy: !!user.is_deputy, isStaff: !!user.is_staff, isCourtProtected: !!user.is_court_protected});
   game._pay(cost);
   const sequence = Number(save.state.infrastructureSequence || 0) + 1;

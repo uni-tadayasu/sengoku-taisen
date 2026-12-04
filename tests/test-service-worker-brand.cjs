@@ -9,7 +9,7 @@ const current = 'sengoku-taisen-v' + release;
 const origin = site.origin;
 const iconURL = origin + '/' + site.favicon.path;
 
-function fixture({offline = false, failInstall = false, updating = false, cacheControl = ''} = {}) {
+function fixture({offline = false, failInstall = false, updating = false, cacheControl = '', modelType = 'application/octet-stream'} = {}) {
   const listeners = {}, deleted = [], calls = [], records = new Map();
   const key = request => typeof request === 'string' ? new URL(request, origin + '/').href : request.url;
   for (const name of ['pachi-shell-v1', 'pachi-art-v1', 'pachi-fonts-v1', 'sengoku-taisen-v-old', 'unrelated-records', current]) records.set(name, new Map());
@@ -35,7 +35,7 @@ function fixture({offline = false, failInstall = false, updating = false, cacheC
     if(offline)throw new Error('offline');
     const url=key(request);calls.push(['fetch',url]);
     if(failInstall&&url.includes('mini.bundle.js'))throw new Error('precache failed');
-    const document=url.endsWith('index.html'),type=document?'text/html':url.includes('.js?')?'text/javascript':url.includes('.webmanifest?')?'application/manifest+json':url.includes('.webp')?'image/webp':'text/plain';
+    const document=url.endsWith('index.html'),type=document?'text/html':url.endsWith('.bin')?modelType:url.includes('.js?')?'text/javascript':url.includes('.webmanifest?')?'application/manifest+json':url.includes('.webp')?'image/webp':'text/plain';
     return {ok: true,status:200,type:'basic',brand:'network',headers:new Headers({'Cache-Control':cacheControl,'Content-Type':type}),clone(){return {...this};},text:async()=>document?html:''};
   }});
   async function dispatch(name, request) {
@@ -48,6 +48,13 @@ function fixture({offline = false, failInstall = false, updating = false, cacheC
 }
 (async () => {
   const online = fixture();
+  const modelURL=origin+'/assets/heroes/models/nabeshima.meshopt.part1.bin',modelRequest={method:'GET',url:modelURL};
+  const model=fixture();await model.dispatch('install');
+  assert(!model.calls.some(c=>c[0]==='fetch'&&c[1]===modelURL),'The full model is never precached at installation');
+  await model.dispatch('fetch',modelRequest);await model.dispatch('fetch',modelRequest);
+  assert.equal(model.calls.filter(c=>c[0]==='fetch'&&c[1]===modelURL).length,1,'The compressed model part is reused after its first optional download');
+  const wrongModel=fixture({modelType:'text/html'});await wrongModel.dispatch('fetch',modelRequest);
+  assert(!wrongModel.records.get(current).has(modelURL),'An HTML failure page never replaces the cached geometry');
   assert.equal((await online.dispatch('fetch', {method: 'GET', url: iconURL})).brand, 'sengoku');
   online.records.get(current).delete(iconURL);
   assert.equal((await online.dispatch('fetch', {method: 'GET', url: iconURL})).brand, 'network');

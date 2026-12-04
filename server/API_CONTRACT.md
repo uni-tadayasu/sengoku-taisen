@@ -1,3 +1,13 @@
+## 鍋島家の認証済み専用設定（5.84.0）
+
+既存の対象アカウントを `server/nabeshima.js` の固定IDで識別します。`user.isNabeshima` と本人の `entitlements.nabeshima` を返し、クライアントは本人IDと両方の認証済み値を確認します。名前・城・保存内フラグは権限の根拠になりません。新しい操作APIは追加しません。
+
+初回の認証同期で鍋島家・鍋島直茂U・総大将・既存佐賀城下町を正規化し、保存revisionとアカウント状態をガードして一度だけ永続化します。`nabeshimaProfileVersion:1` は初回配置の完了印です。元の資源・兵士・所領・育成・体力・装備を保持し、その後の編成と移転を毎回上書きしません。旧版からの保存では認証済みの最新状態から必要な専用所持と育成キャラクターを補完します。
+
+公開プロフィールは `clan:"鍋島家"` と専用の総大将・家紋を表示します。出陣中の公開育成要約は通常の武士の `role:"samurai"` に `modelKind:"nabeshima"` を付け、私有装備一覧や管理権限を公開データへ追加しません。無関係なアカウントによる専用家名の新規設定は `PERSONAL_HOUSE_REQUIRED` で拒否します。
+
+移行0091は本人・現名・佐賀城主・居住・未BANを確認して公開用の家名のみ変更します。運営権限や新しい城主の座を付与しません。ヘルス応答は `version:"5.84.0"`、`features.nabeshimaProfile:true` です。
+
 ## 江戸城の全資源一括受取（5.82.1）
 
 `POST /api/v1/edo/contributions` は既存の個別受取に加え、`{requestId, deviceId, expectedRevision, campaignId, mode:"all"}` を受け付けます。一括モードでは `resource` と `amount` を指定しません。単品の `{resource, amount}` と既存の受付ハッシュは変更しません。

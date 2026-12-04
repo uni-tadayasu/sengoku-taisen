@@ -361,7 +361,13 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // 4,811,527 raw / 1,303,014 gzip (+3,799 / +932 from v5.82.1). The Gosanke
 // room is loaded only when opened: 35,815 raw / 10,719 gzip bytes. No new
 // media, dependencies or title scripts. Keep under 1 KB entry headroom.
-const rawBudget=4812500,gzipBudget=1304000;
+// v5.84 adds the exact-account Nabeshima role flag and lazy hero hooks.
+// Measured entry: 4,816,954 raw / 1,304,609 gzip bytes, exceeding the prior
+// budgets by 4,454 / 609 bytes. Raise only the complete-session budgets by
+// 5,000 / 1,000 bytes, leaving 546 / 391 bytes of measured headroom. The
+// large supplied 3D model stays on demand; existing initial-title and preload
+// gates remain unchanged.
+const rawBudget=4817500,gzipBudget=1305000;
 const gosankeRoom=['shogunate-gosanke.js','shogunate-gosanke.css'].map(file=>fs.readFileSync(path.join(root,file)));
 assert(gosankeRoom.reduce((sum,buffer)=>sum+buffer.length,0)<=36500,'On-demand Gosanke room exceeds 36.5 KB');
 assert(gosankeRoom.reduce((sum,buffer)=>sum+gzipSync(buffer).length,0)<=11000,'Compressed Gosanke room exceeds 11 KB');

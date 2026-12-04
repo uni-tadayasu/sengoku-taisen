@@ -1,3 +1,4 @@
+import {isNabeshima} from './nabeshima.js';
 import {externalTroopSnapshotStatements} from './maintenance.js';
 // Voluntary moves start a new private campaign while keeping the public player.
 // The receipt owns every side effect in one D1 transaction.
@@ -76,7 +77,7 @@ export async function relocateResidence(ctx,body){
  if(walking)before.state.walking.serverSteps=Number(walking.total_steps);
  // Settle the old army's costs before the fresh campaign keeps capped assets.
  // The relocation receipt replaces the old realm and performs its succession.
- const journey=await advanceReservedMarch(ctx,row,clock),game=journey.game,oldCovert=game.state.covert.dispatches.length?GameEngine.fromSave(JSON.parse(game.exportSave()),GAME_OFFICERS,{totsukaExpiresElapsedMs:user.totsuka_expires_ms,isMilitaryOfficer:!!user.is_military_officer,maintenanceAuthority:game.getMaintenanceAuthority(),courtEstateProjection:game.getCourtEstateProjection()}):null;
+ const journey=await advanceReservedMarch(ctx,row,clock),game=journey.game,oldCovert=game.state.covert.dispatches.length?GameEngine.fromSave(JSON.parse(game.exportSave()),GAME_OFFICERS,{isNabeshima:isNabeshima(user),totsukaExpiresElapsedMs:user.totsuka_expires_ms,isMilitaryOfficer:!!user.is_military_officer,maintenanceAuthority:game.getMaintenanceAuthority(),courtEstateProjection:game.getCourtEstateProjection()}):null;
  if(walking)game.state.walking.serverSteps=Number(walking.total_steps);
  const dispatchIds=[];
  if(oldCovert)for(const dispatch of [...oldCovert.state.covert.dispatches]){

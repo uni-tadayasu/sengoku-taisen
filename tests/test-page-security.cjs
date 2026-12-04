@@ -19,7 +19,7 @@ for (const file of [...pages, '404.html', 'tools/music-audition.html']) {
     const [key, ...entries] = rule.split(' ');
     return [key, entries];
   }));
-  assert.deepEqual(rules.get('script-src'), ["'self'", 'file:']);
+  assert.deepEqual(rules.get('script-src'), ["'self'", 'file:', ...(file === 'index.html' ? ["'wasm-unsafe-eval'"] : [])]);
   for (const key of ['base-uri', 'object-src', 'form-action', 'frame-src', 'script-src-attr']) {
     assert.deepEqual(rules.get(key), ["'none'"]);
   }

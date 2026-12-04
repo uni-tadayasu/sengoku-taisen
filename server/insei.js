@@ -1,3 +1,4 @@
+import {isNabeshima} from './nabeshima.js';
 // Account-owned cloistered government. Only the current retirement ledger
 // grants authority; every debit and every development change commits together.
 import {withCourtEstateGuard} from './court-estate-guard.js';
@@ -99,7 +100,7 @@ async function mutate(ctx){
  const save=h.normalizeGameSave(JSON.parse(saved.save_json),user,now,{reading:true,clock}),resources=resourceBalances(save),cost=calculated.cost;
  if(!canPay(resources,cost))h.fail(409,'INSEI_SHORTAGE','この政務に必要な資源が足りません。');
  const shared=user.is_staff&&!user.is_admin?await h.staffBaseDto(db,user,clock,now):null,courtEstate=await h.courtEstateContext(db,user,save,clock,now);
- const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:courtEstate.projection,infrastructureProjection:courtEstate.infrastructureProjection,totsukaExpiresElapsedMs:user.totsuka_expires_ms,isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase:shared}),next=calculated.nextState,calendar=inseiCalendar(now,next.lastDay);
+ const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:courtEstate.projection,infrastructureProjection:courtEstate.infrastructureProjection,totsukaExpiresElapsedMs:user.totsuka_expires_ms,isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isNabeshima:isNabeshima(user),isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected,staffBase:shared}),next=calculated.nextState,calendar=inseiCalendar(now,next.lastDay);
  game._pay(cost);if(cost.magatama)game.state.magatama-=cost.magatama;
  const offeredReward=calculated.reward,credited=game._gain(offeredReward),reward=Object.fromEntries(Object.keys(offeredReward).map(key=>[key,credited[key]]));next.lastDay=calendar.day;
  const decree=body.kind==='decree'?INSEI_DECREES.find(entry=>entry.id===body.targetId):null;

@@ -1,12 +1,12 @@
 /* 本体は先に保存。大きな絵巻は、実際に開いたものから保存します。 */
-const RELEASE='5.83.0-20261204';
+const RELEASE='5.84.0-20261204';
 const CACHE='sengoku-taisen-v'+RELEASE;
 const scopeURL=()=>self.registration?.scope||self.location.origin+'/';
 const currentMatch=(request,name=CACHE)=>caches.open(name).then(cache=>cache.match(request));
 const pages=new Set(['./','./guide/','./guide/data-recovery/','./about/','./premium/','./sengoku-vs/','./en/','./press/','./news/','./tools/music-audition.html']);
 const optionalCode=new Set([
   './national-infrastructure.js','./national-infrastructure.css',
-  './hero-ui.js','./hero-renderer.js','./hero.css',
+  './hero-ui.js','./hero-renderer.js','./hero-meshopt.js','./hero.css',
   './shogunate-gosanke.js','./shogunate-gosanke.css',
   './shogunate-governance.js','./shogunate-governance.css','./insei.js','./insei.css','./interim-abdication.js','./interim-abdication.css',
   './moderation.js','./premium-admin.js','./promotion-admin.js','./court-event-room.js',
@@ -212,14 +212,15 @@ self.addEventListener('fetch', event => {
   if (request.headers?.has('Range')) return;
   const versionQuery=!url.search||/^\?v=[A-Za-z0-9._-]{1,64}(?:&portrait=[A-Za-z0-9._-]{1,64})?$/.test(url.search);
   const artwork=versionQuery&&/^\.\/assets\/.+\.(?:webp|png|svg|jpe?g|avif|woff2?)$/i.test(relative);
-  const heroModel=versionQuery&&/^\.\/assets\/heroes\/models\/(?:samurai|court|retired-emperor|tokugawa)\.glb$/.test(relative);
+  const heroModel=versionQuery&&/^\.\/assets\/heroes\/models\/(?:(?:samurai|court|retired-emperor|tokugawa)\.glb|nabeshima\.meshopt\.part[1-3]\.bin)$/.test(relative);
+  const heroDecoder=versionQuery&&relative==='./assets/vendor/meshopt-decoder-1.3.0.js';
   const code=versionQuery&&/^\.\/(?:[a-z0-9][a-z0-9.-]*\.(?:js|css|webmanifest)|tools\/music-audition\.js)$/i.test(relative);
   // Only the generated public guide index is eligible. Saves, player JSON and
   // API responses remain outside offline storage; the index loads on demand.
   const publicSearch=versionQuery&&relative==='./public-search-index.json';
   const pageKey=relative.endsWith('/index.html')?relative.slice(0,-10):relative;
   const page=request.mode==='navigate'&&pages.has(pageKey);
-  if(!page&&!artwork&&!heroModel&&!code&&!publicSearch)return;
+  if(!page&&!artwork&&!heroModel&&!heroDecoder&&!code&&!publicSearch)return;
 
   const indexURL=new URL('index.html',scopeURL()).href;
   const cacheKey=page?(pageKey==='./'?indexURL:new URL(pageKey,scopeURL()).href):request.url;
@@ -242,7 +243,7 @@ self.addEventListener('fetch', event => {
     const cacheName=await clientCache(event),cached=await currentMatch(cacheKey,cacheName).catch(()=>null);
     if(cached&&!refresh)return cached;
     try{
-      const remember=artwork||heroModel||publicSearch||code&&optionalCode.has(relative)||page&&pageKey!=='./'&&!url.search;
+      const remember=artwork||heroModel||heroDecoder||publicSearch||code&&optionalCode.has(relative)||page&&pageKey!=='./'&&!url.search;
       // Cached resources are public. Never fill them using session cookies.
       const response=await fetch(request,remember?{credentials:'omit'}:undefined);
       // Only an install can replace the game's document. A manual reload may
