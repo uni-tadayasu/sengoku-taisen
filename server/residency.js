@@ -1,3 +1,4 @@
+import {isNabeshima} from './nabeshima.js';
 import {externalTroopSnapshotStatements} from './maintenance.js';
 import {withCourtEstateGuard} from './court-estate-guard.js';
 import {playerNameKey,playerNameConflict,releaseInactivePlayerNameStatement,requireAvailablePlayerName,PLAYER_NAME_TAKEN} from './player-names.js';
@@ -167,7 +168,7 @@ export async function prepareResidencyCpuLosses(db,{userId,events,now=Date.now()
 export async function residencyStart(ctx,body){
  const {db,user,now,helpers:h}=ctx;await h.requireAccountAccess(db,user);await ensureResidency(db,now);
  if(user.is_admin||user.is_secondary_operator||user.is_sento||user.is_staff||user.is_deputy)h.fail(403,'RESIDENCY_PROTECTED','現在の拠点の利用資格では、通常城の領主・家臣を選び直せません。');
- if(!body||Object.keys(body).some(k=>!['deviceId','revision','requestId','castleId','mode','clan','difficulty','name'].includes(k))||!Number.isSafeInteger(body.revision)||body.revision<0||!['lord','retainer'].includes(body.mode)||!castles.has(body.castleId)||!['easy','normal','hard'].includes(body.difficulty)||!globalThis.SENGOKU_DATA.clans.some(c=>c.name===body.clan))h.fail(400,'INVALID_INPUT','開始する城・身分・勢力・難易度を選んでください。');
+ if(!body||Object.keys(body).some(k=>!['deviceId','revision','requestId','castleId','mode','clan','difficulty','name'].includes(k))||!Number.isSafeInteger(body.revision)||body.revision<0||!['lord','retainer'].includes(body.mode)||!castles.has(body.castleId)||!['easy','normal','hard'].includes(body.difficulty)||!(globalThis.SENGOKU_DATA.clans.some(c=>c.name===body.clan)||isNabeshima(user)&&body.clan==='鍋島家'))h.fail(400,'INVALID_INPUT','開始する城・身分・勢力・難易度を選んでください。');
  for(const key of ['deviceId','requestId','castleId'])h.idField(body[key],key);
  const requestedName=Object.hasOwn(body,'name')?h.textField(body.name,'再入城する領主名',24,{preserveUnicode:true}):null;
  const digest=await h.hash(JSON.stringify([body.castleId,body.mode,body.clan,body.difficulty,...(requestedName===null?[]:[requestedName])]));
@@ -184,11 +185,11 @@ export async function residencyStart(ctx,body){
  if(!expelled&&requestedName!==null)h.fail(400,'INVALID_INPUT','領主名の変更はプロフィールから行ってください。');
  const restoredName=requestedName??user.name;
  if(expelled)await requireAvailablePlayerName(db,user.id,restoredName,h.fail);
- const clock=await h.getWorldClock(db,now),game=expelled?GameEngine.fromSave(h.normalizeGameSave(JSON.parse(expelled.source_save_json),user,now,{reading:true,clock}),GAME_OFFICERS,{totsukaExpiresElapsedMs:user.totsuka_expires_ms,isMilitaryOfficer:!!user.is_military_officer,isCourtProtected:!!user.is_court_protected}):new GameEngine({officers:GAME_OFFICERS,clan:body.clan,difficulty:body.difficulty,startCastle:body.castleId,totsukaExpiresElapsedMs:user.totsuka_expires_ms,isMilitaryOfficer:!!user.is_military_officer,isCourtProtected:!!user.is_court_protected});
+ const clock=await h.getWorldClock(db,now),game=expelled?GameEngine.fromSave(h.normalizeGameSave(JSON.parse(expelled.source_save_json),user,now,{reading:true,clock}),GAME_OFFICERS,{isNabeshima:isNabeshima(user),totsukaExpiresElapsedMs:user.totsuka_expires_ms,isMilitaryOfficer:!!user.is_military_officer,isCourtProtected:!!user.is_court_protected}):new GameEngine({officers:GAME_OFFICERS,clan:body.clan,difficulty:body.difficulty,startCastle:body.castleId,isNabeshima:isNabeshima(user),totsukaExpiresElapsedMs:user.totsuka_expires_ms,isMilitaryOfficer:!!user.is_military_officer,isCourtProtected:!!user.is_court_protected});
  // The personal character belongs to the account, even when its campaign is
  // restarted. Only carry the committed hero and reconcile its exclusive gear
  // with the current authenticated role; admission fields never supply a hero.
- if(!expelled&&row.save_json){const previous=JSON.parse(row.save_json).state;if(previous?.hero!==undefined)game.state.hero=GameEngine.normalizeHero(previous.hero,previous,{isAdmin:!!user.is_admin,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento});}
+ if(!expelled&&row.save_json){const previous=JSON.parse(row.save_json).state;if(previous?.hero!==undefined)game.state.hero=GameEngine.normalizeHero(previous.hero,previous,{isNabeshima:isNabeshima(user),isAdmin:!!user.is_admin,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento});}
  if(game.state.hero){game.state.hero.deployment=null;game.state.hero.troops=0;}
  const courtEstate=await h.courtEstateContext(db,user,JSON.parse(game.exportSave()),clock,now);
  const estateApplied=game.setCourtEstateProjection(courtEstate.projection);if(!estateApplied.ok)h.fail(409,'COURT_ESTATE_REFRESH_REQUIRED',estateApplied.message);

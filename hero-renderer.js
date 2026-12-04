@@ -11,7 +11,7 @@
     armor: {target: .58, distance: 1.22, elevation: .03, min: .82, max: 1.7}
   });
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-  const componentBytes = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5126: 4};
+  const componentBytes = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4};
   const components = {SCALAR: 1, VEC2: 2, VEC3: 3};
 
   function resolveQuality(value, environment = {}) {
@@ -24,7 +24,7 @@
 
   // Only the static, one-primitive subset emitted for the game assets is needed.
   // Return views into the response buffer; vertex attributes stay interleaved/quantized.
-  function parseModel(buffer) {
+  function parseModel(buffer, decodedViews = null) {
     const header = new DataView(buffer);
     if (buffer.byteLength < 28 || header.getUint32(0, true) !== 0x46546c67 ||
         header.getUint32(4, true) !== 2 || header.getUint32(8, true) !== buffer.byteLength ||
@@ -34,10 +34,17 @@
         chunk + 8 + header.getUint32(chunk, true) !== buffer.byteLength) throw Error('Invalid GLB binary chunk');
     const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 20, jsonLength)));
     const binaryOffset = chunk + 8, length = doc.buffers?.[0]?.byteLength;
-    if (doc.asset?.version !== '2.0' || doc.buffers?.length !== 1 || !Number.isSafeInteger(length) ||
+    const compressed = doc.buffers?.length === 2 && doc.buffers[1]?.extensions?.EXT_meshopt_compression?.fallback === true && !doc.buffers[1].uri;
+    if (doc.asset?.version !== '2.0' || !(doc.buffers?.length === 1 || compressed) || !Number.isSafeInteger(length) ||
         length > buffer.byteLength - binaryOffset) throw Error('Unsupported GLB buffer');
     const data = index => {
       const entry = doc.bufferViews[index], offset = entry?.byteOffset ?? 0;
+      const decoded = decodedViews?.get(index);
+      if (decoded) {
+        if (decoded.byteLength !== entry?.byteLength) throw Error('Invalid decoded GLB buffer view');
+        return decoded;
+      }
+      if (entry?.extensions?.EXT_meshopt_compression) throw Error('Compressed GLB buffer was not decoded');
       if (entry?.buffer !== 0 || !Number.isSafeInteger(offset) || offset < 0 ||
           !Number.isSafeInteger(entry.byteLength) || entry.byteLength < 1 || offset + entry.byteLength > length)
         throw Error('Invalid GLB buffer view');
@@ -62,18 +69,74 @@
       aUV: accessor(primitive.attributes.TEXCOORD_0, 'VEC2')
     };
     const indices = accessor(primitive.indices, 'SCALAR'), vertices = attributes.aPosition.count;
-    if (indices.componentType !== 5123 || indices.count % 3 || attributes.aNormal.count !== vertices ||
+    if (![5123, 5125].includes(indices.componentType) || indices.count % 3 || attributes.aNormal.count !== vertices ||
         attributes.aUV.count !== vertices) throw Error('Invalid GLB mesh counts');
     const material = doc.materials[primitive.material], pbr = material.pbrMetallicRoughness;
     const image = info => {
-      const img = doc.images[doc.textures[info.index].source];
-      if (img.mimeType !== 'image/jpeg' && img.mimeType !== 'image/png') throw Error('Unsupported GLB texture');
+      const texture = doc.textures[info.index], img = doc.images[texture.extensions?.EXT_texture_webp?.source ?? texture.source];
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(img.mimeType)) throw Error('Unsupported GLB texture');
       data(img.bufferView);
       return img;
     };
     const images = {baseColor: image(pbr.baseColorTexture), normal: image(material.normalTexture),
       metalRough: image(pbr.metallicRoughnessTexture)};
-    return {doc, data, attributes, indices, material, images, vertices, triangles: indices.count / 3};
+    return {doc, data, releaseData: index => decodedViews?.delete(index), attributes, indices, material, images, vertices, triangles: indices.count / 3};
+  }
+
+  // A dedicated worker owns the decoder and its WASM memory for just this load.
+  // Transfers avoid copying the complete geometry; cancellation terminates it.
+  function decodeMeshopt(buffer, signal) {
+    return new Promise((resolve, reject) => {
+      let worker, settled = false;
+      const finish = (error, value) => {
+        if (settled) return;
+        settled = true;
+        signal?.removeEventListener('abort', abort);
+        worker?.terminate();
+        error ? reject(error) : resolve(value);
+      };
+      const abort = () => finish(Object.assign(Error('Model loading cancelled'), {name:'AbortError'}));
+      if (signal?.aborted) return abort();
+      try {
+        worker = new root.Worker('hero-meshopt.js?v=nabeshima-5840');
+        signal?.addEventListener('abort', abort, {once:true});
+        worker.onerror = () => finish(Error('Unable to decode character geometry'));
+        worker.onmessageerror = worker.onerror;
+        worker.onmessage = event => {
+          try {
+            if (event.data?.error) throw Error(event.data.error);
+            finish(null, parseModel(event.data.buffer, new Map(event.data.views)));
+          } catch (error) { finish(error); }
+        };
+        worker.postMessage({buffer}, [buffer]);
+      } catch (error) { finish(error); }
+    });
+  }
+
+  async function modelBytes(path, compressed, signal) {
+    const paths = compressed ? [1, 2, 3].map(part => path + '.part' + part + '.bin') : [path];
+    const responses = await Promise.all(paths.map(url => root.fetch(url, {signal})));
+    for (const response of responses) if (!response.ok) throw Error('HTTP ' + response.status);
+    if (!compressed) return responses[0].arrayBuffer();
+    // The three cacheable parts contain one unchanged gzip stream. Consume
+    // response bodies in order without allocating a second compressed copy.
+    let index = 0, reader;
+    const stream = new root.ReadableStream({
+      async pull(controller) {
+        while (index < responses.length) {
+          reader ||= responses[index].body.getReader();
+          const {done, value} = await reader.read();
+          if (!done) { controller.enqueue(value); return; }
+          reader.releaseLock(); reader = null; index++;
+        }
+        controller.close();
+      },
+      cancel(reason) {
+        return Promise.allSettled(responses.slice(index).map((response, offset) =>
+          offset === 0 && reader ? reader.cancel(reason) : response.body.cancel(reason)));
+      }
+    });
+    return new root.Response(stream.pipeThrough(new root.DecompressionStream('gzip'))).arrayBuffer();
   }
 
   const VERTEX = `
@@ -160,9 +223,23 @@
     }
   }
 
-  async function decodeImage(blob) {
+  async function decodeImage(blob, textureSize = 0) {
+    const fit = image => {
+      const width = image.naturalWidth || image.width, height = image.naturalHeight || image.height;
+      if (!textureSize || Math.max(width, height) <= textureSize) return image;
+      const scale = textureSize / Math.max(width, height), targetWidth = Math.max(1, Math.round(width * scale)), targetHeight = Math.max(1, Math.round(height * scale));
+      const canvas = root.OffscreenCanvas ? new root.OffscreenCanvas(targetWidth, targetHeight) : root.document.createElement('canvas');
+      canvas.width = targetWidth; canvas.height = targetHeight;
+      try {
+        const context = canvas.getContext('2d');
+        if (!context) throw Error('Unable to resize model texture');
+        context.drawImage(image, 0, 0, targetWidth, targetHeight);
+        return canvas;
+      } finally { image.close?.(); }
+    };
     if (root.createImageBitmap) {
-      try { return await root.createImageBitmap(blob, {colorSpaceConversion: 'none', premultiplyAlpha: 'none'}); }
+      try { return fit(await root.createImageBitmap(blob, {colorSpaceConversion: 'none', premultiplyAlpha: 'none',
+        ...(textureSize ? {resizeWidth:textureSize, resizeHeight:textureSize, resizeQuality:'high'} : {})})); }
       catch (_) { /* Older implementations can still decode through an image element. */ }
     }
     const img = new root.Image(), url = URL.createObjectURL(blob);
@@ -172,7 +249,7 @@
         img.onerror = () => reject(Error('Unable to decode model texture'));
         img.src = url;
       });
-      return img;
+      return fit(img);
     } finally { URL.revokeObjectURL(url); }
   }
 
@@ -243,6 +320,7 @@
     }
     function modelKind() {
       if (root.SengokuHero?.modelKind) return root.SengokuHero.modelKind(options.role);
+      if (options.role === 'nabeshima') return 'nabeshima';
       if (options.role === 'tokugawa') return 'tokugawa';
       if (options.role === 'joko') return 'retired-emperor';
       return options.role === 'court' || options.role === 'hoo' ? 'court' : 'samurai';
@@ -263,7 +341,7 @@
         poster.style.cssText = 'display:block;width:100%;height:100%;object-fit:contain';
         container.appendChild(poster);
       }
-      poster.alt = {samurai: '武士', tokugawa: '武士', court: '公家', 'retired-emperor': '上皇'}[modelKind()] + 'の育成キャラクター';
+      poster.alt = {samurai: '武士', tokugawa: '武士', nabeshima: '鍋島家', court: '公家', 'retired-emperor': '上皇'}[modelKind()] + 'の育成キャラクター';
       poster.src = asset('.webp');
       notify();
     }
@@ -284,21 +362,25 @@
       request = current;
       notify();
       try {
-        const response = await root.fetch(asset('.glb'), {signal: current.signal});
-        if (!response.ok) throw Error('HTTP ' + response.status);
-        const buffer = await response.arrayBuffer();
+        const compressed = modelKind() === 'nabeshima';
+        const buffer = await modelBytes(asset(compressed ? '.meshopt' : '.glb'), compressed, current.signal);
         if (request !== current) return;
-        const parsed = parseModel(buffer);
+        const parsed = compressed ? await decodeMeshopt(buffer, current.signal) : parseModel(buffer);
+        if (request !== current) return;
+        if (parsed.indices.componentType === 5125 && !gl.getExtension('OES_element_index_uint')) throw Error('Full-detail geometry is unavailable');
         if (parsed.material.doubleSided) gl.disable(gl.CULL_FACE); else gl.enable(gl.CULL_FACE);
         mesh = {buffers: new Map(), textures: [], attributes: [], indices: parsed.indices, bytes: 0,
           vertices: parsed.vertices, triangles: parsed.triangles, ready: false};
         function uploadBuffer(index, target) {
           if (!mesh.buffers.has(index)) {
             const bytes = parsed.data(index), handle = gl.createBuffer();
+            if (!handle) throw Error('Unable to allocate model geometry');
             mesh.buffers.set(index, handle);
             gl.bindBuffer(target, handle);
             gl.bufferData(target, bytes, gl.STATIC_DRAW);
+            if (gl.getError() !== 0) throw Error('Insufficient graphics memory for full-detail geometry');
             mesh.bytes += bytes.byteLength;
+            parsed.releaseData(index);
           }
           return mesh.buffers.get(index);
         }
@@ -312,10 +394,13 @@
         for (const [key, unit] of [['baseColor', 0], ['metalRough', 1], ['normal', 2]]) {
           if (key === 'normal' && !normalMap) continue;
           const img = parsed.images[key];
-          const bitmap = await decodeImage(new Blob([parsed.data(img.bufferView)], {type: img.mimeType}));
+          const maximum = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 4096;
+          const textureSize = compressed ? Math.min(maximum, {low:1024, high:2048, ultra:4096}[quality]) : 0;
+          const bitmap = await decodeImage(new Blob([parsed.data(img.bufferView)], {type: img.mimeType}), textureSize);
           try {
             if (request !== current) return;
             const texture = gl.createTexture();
+            if (!texture) throw Error('Unable to allocate model texture');
             mesh.textures.push(texture);
             gl.activeTexture(gl.TEXTURE0 + unit);
             gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -328,6 +413,7 @@
             const powerOfTwo = !(bitmap.width & (bitmap.width - 1)) && !(bitmap.height & (bitmap.height - 1));
             if (powerOfTwo) gl.generateMipmap(gl.TEXTURE_2D);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, powerOfTwo ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+            if (gl.getError() !== 0) throw Error('Insufficient graphics memory for model texture');
           } finally { bitmap.close?.(); }
         }
         mesh.ready = true;
@@ -341,6 +427,9 @@
         gl = canvas.getContext('webgl', {alpha:true, antialias:quality !== 'low', depth:true, stencil:false,
           preserveDrawingBuffer:false, powerPreference:'low-power'});
         if (!gl) { fallback('webgl-unavailable'); return; }
+        if (modelKind() === 'nabeshima' && (!root.Worker || !root.DecompressionStream || !root.ReadableStream || !gl.getExtension('OES_element_index_uint'))) {
+          fallback('model-compatibility'); return;
+        }
         contextLost = false;
         normalMap = !!gl.getExtension('OES_standard_derivatives');
         program = programFor(gl, normalMap);
@@ -487,7 +576,13 @@
       setQuality(value) {
         if (disposed) return;
         const next = resolveQuality(value);
-        if (next !== quality) { quality = next; notify(); schedule(); }
+        if (next !== quality) {
+          quality = next;
+          sizeDirty = true;
+          // Release the old GPU allocation before applying the full-detail atlas budget.
+          if (modelKind() === 'nabeshima' && program && !contextLost) void loadMesh();
+          else { notify(); schedule(); }
+        }
       },
       setLighting: selectLighting, setView: selectView, resetView() { return selectView('full'); },
       thumbnail(size = 160) {

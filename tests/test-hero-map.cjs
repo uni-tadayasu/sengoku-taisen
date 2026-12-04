@@ -49,6 +49,10 @@ test('public normalization bounds values, drops private fields, and rejects inva
   const tokugawa=api.normalize(makeHero({role:'samurai',modelKind:'tokugawa',equipment:{weapon:'muramasa'}}));
   assert(api.badge(tokugawa).includes('/tokugawa-sortie.webp'));
   assert.equal(tokugawa.equipment.weapon,'muramasa');
+  const nabeshima=api.normalize(makeHero({role:'samurai',modelKind:'nabeshima'}));
+  assert(api.badge(nabeshima).includes('/nabeshima-sortie.webp'));
+  assert(!api.badge(nabeshima).includes('.glb'));
+  assert.equal(nabeshima.inventory,undefined);
 });
 test('formation troop counts are bounded public data and update a marker without recreating it',()=>{
   const f=fixture();
@@ -72,7 +76,7 @@ test('campaign and shared-field markers select the full figure for each deployed
   const models=[
     ['samurai',undefined,'samurai'],['court',undefined,'court'],['hoo',undefined,'court'],
     ['joko',undefined,'retired-emperor'],['tokugawa',undefined,'tokugawa'],
-    ['samurai','court','court'],['samurai','tokugawa','tokugawa']
+    ['samurai','court','court'],['samurai','tokugawa','tokugawa'],['samurai','nabeshima','nabeshima'],['nabeshima',undefined,'nabeshima']
   ];
   for(const surface of ['map','field']){
     const f=fixture();

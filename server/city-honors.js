@@ -2,6 +2,7 @@
 // five major cities, the appointed Kagoshima deputy, regular-base players and
 // the current cloistered Emperor.
 // They never grant authority or alter combat/save data.
+import {NABESHIMA_PLAYER_ID} from './nabeshima.js';
 import {RESIDENCY_CASTLES} from './residency.js';
 const statement=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const validId=value=>typeof value==='string'&&/^u_[A-Za-z0-9_]{1,96}$/.test(value);
@@ -16,7 +17,8 @@ export const CITY_HONORS=Object.freeze([
 export const CASTLE_LORD_HONOR=Object.freeze({id:'castle_lord',cityName:'一般拠点',title:'城主の紋章'});
 export const CLOISTERED_EMPEROR_HONOR=Object.freeze({id:'cloistered_emperor',cityName:'法皇',title:'法皇 菊花御紋'});
 export const RETIRED_EMPEROR_HONOR=Object.freeze({id:'retired_emperor',cityName:'上皇',title:'上皇 室町御紋'});
-const PUBLIC_HONORS=Object.freeze([RETIRED_EMPEROR_HONOR,CLOISTERED_EMPEROR_HONOR,...CITY_HONORS,CASTLE_LORD_HONOR]);
+export const NABESHIMA_HONOR=Object.freeze({id:'nabeshima',cityName:'鍋島家',title:'鍋島家 杏葉紋'});
+const PUBLIC_HONORS=Object.freeze([NABESHIMA_HONOR,RETIRED_EMPEROR_HONOR,CLOISTERED_EMPEROR_HONOR,...CITY_HONORS,CASTLE_LORD_HONOR]);
 const regularCastleIds=JSON.stringify(RESIDENCY_CASTLES.map(castle=>castle.id));
 const SKIP=new Set(['save','state','entitlements','staffBase','appearance','courtOffice','cityHonors']);
 const FIELDS=[
@@ -115,6 +117,9 @@ export async function resolvePublicCityHonors(db,payload,now,{getWorldClock,even
    holdings.push(`SELECT u.id AS player_id,'${city.id}' AS city_id ${candidate.source} AND u.id IN(SELECT id FROM visible)`);
    holdingArgs.push(candidate.cycle,...candidate.params);
   }
+  holdings.push(`SELECT u.id AS player_id,'nabeshima' AS city_id FROM users u WHERE u.id IN(SELECT id FROM visible) AND u.id='${NABESHIMA_PLAYER_ID}'
+    AND NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=u.id AND b.active=1)
+    AND NOT EXISTS(SELECT 1 FROM player_expulsions pe WHERE pe.user_id=u.id AND pe.pending=1)`);
   queries.push(statement(db,visible+holdings.join(' UNION ALL '),...holdingArgs));
  }
  const result=await db.batch(queries),owned=new Map();

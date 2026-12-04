@@ -1,0 +1,112 @@
+{
+  "bytes": 36236776,
+  "gzipBytes": 28989177,
+  "vertices": 2440857,
+  "triangles": 4745492,
+  "geometryBytes": 115526472,
+  "positionBits": 18,
+  "normalBits": 12,
+  "uvBits": 16,
+  "uvMaxAbsError": 7.629510948348184e-06,
+  "textureSize": 4096,
+  "texturesOriginal": true,
+  "metrics": [
+    {
+      "name": "positions",
+      "raw": 29290284,
+      "compressed": 9760370,
+      "maxComponentError": 7.62939453125e-06
+    },
+    {
+      "name": "normals",
+      "raw": 19526856,
+      "compressed": 6029098,
+      "maxComponentError": 0.0009124189261445204
+    },
+    {
+      "name": "uv",
+      "raw": 9763428,
+      "compressed": 5719561,
+      "maxComponentError": 0
+    },
+    {
+      "name": "indices",
+      "raw": 56945904,
+      "compressed": 5489332,
+      "maxComponentError": 0
+    }
+  ],
+  "sha256": "71c7f51c3c761ccc5801670a8b6f6f63b021e1f931bca38417e9aefaab7fc0a1",
+  "originalBytes": 145873144,
+  "glbBytes": 36236776,
+  "allTexturePixelsRetained": true,
+  "normalPNGBytes": 5317619,
+  "normalLosslessWebPBytes": 3735226,
+  "texturesDimensions": [
+    [
+      4096,
+      4096
+    ],
+    [
+      4096,
+      4096
+    ],
+    [
+      4096,
+      4096
+    ]
+  ],
+  "materialsCopiedExactly": true,
+  "samplersCopiedExactly": true,
+  "sourceSHA256": "c9c121a86371e92cf47de494e227051883ee33ac9cbb59442695353b4016ad8e",
+  "glbSHA256": "71c7f51c3c761ccc5801670a8b6f6f63b021e1f931bca38417e9aefaab7fc0a1",
+  "gzipSHA256": "31832b4b1807cce4f06e6ffb67a219f864ed3d285434a1e62bcc6240076985ef",
+  "reductionPercent": 80.12713224306731,
+  "previewMeanRGBErrorOnVisiblePixels": 0.1670219451189041,
+  "preview95thPercentileRGBError": 1,
+  "previewAlphaChangedPixels": 3,
+  "validation": {
+    "vertices": 2440857,
+    "triangles": 4745492,
+    "vertexRemapIsBijection": true,
+    "allOriginalOrientedTrianglesRetainedExactly": true,
+    "seconds": 7.29
+  },
+  "previews": [
+    {
+      "file": "nabeshima.webp",
+      "bytes": 63060
+    },
+    {
+      "file": "nabeshima-sortie.webp",
+      "bytes": 8342
+    },
+    {
+      "file": "nabeshima-thumb.webp",
+      "bytes": 4842
+    }
+  ],
+  "distribution": {
+    "format": "one-gzip-stream-split-into-three-binary-files",
+    "partBytes": 9663060,
+    "parts": [
+      {
+        "file": "assets/heroes/models/nabeshima.meshopt.part1.bin",
+        "bytes": 9663060,
+        "sha256": "8458df778a2d9cfd881a75c04b93f213fcc4d4daf991afa93a0202ddfe4c976c"
+      },
+      {
+        "file": "assets/heroes/models/nabeshima.meshopt.part2.bin",
+        "bytes": 9663060,
+        "sha256": "99b771d29fe56919900260e345a6ffeff628524fd3428dceb03791e209f2b875"
+      },
+      {
+        "file": "assets/heroes/models/nabeshima.meshopt.part3.bin",
+        "bytes": 9663057,
+        "sha256": "2820dc654fe2b4067a3c5b943fd3cd8cb487de26fc7f6f0093c6292efa5be323"
+      }
+    ],
+    "totalBytes": 28989177,
+    "concatenatedSHA256": "31832b4b1807cce4f06e6ffb67a219f864ed3d285434a1e62bcc6240076985ef"
+  }
+}

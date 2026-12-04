@@ -1,3 +1,4 @@
+import {isNabeshima} from './nabeshima.js';
 import {GameEngine,GAME_OFFICERS} from './game-runtime.js';
 import {mapTroopRecallContext,exactRows} from './map-troop-recall.js';
 import {branchStateGuard,applyBranchProgress,branchProgressStatements,troopTransferGuard} from './branches.js';
@@ -19,7 +20,7 @@ export async function prepareMuramasaTroopLoss({db,user,save,clock,now,helpers})
   ])
  ]);
  if(map.marches.some(m=>m.campaign_id!==campaign))helpers.fail(409,'MURAMASA_TROOPS_CHANGED','対象領主の進軍が更新されています。');
- const role={isAdmin:!!user.is_admin,isStaff:!!user.is_staff,isDeputy:!!user.is_deputy,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento};
+ const role={isNabeshima:isNabeshima(user),isAdmin:!!user.is_admin,isStaff:!!user.is_staff,isDeputy:!!user.is_deputy,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento};
  applyBranchProgress(save,branches.state,clock,role);
  const game=GameEngine.fromSave(save,GAME_OFFICERS,role);
  const offers=trades[0].results,deliveries=trades[1].results;

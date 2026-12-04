@@ -74,11 +74,11 @@ function castleTimeline(state,castleId,target,at){
 // An imported local journey can legitimately restore a breached castle when
 // it arrives. Replay the already trusted departure, never a newly uploaded
 // owner flag or battle receipt. Online journeys are settled by their ledger.
-function replayLocalCaptures(before,state,admitted,isMilitaryOfficer=false){
+function replayLocalCaptures(before,state,admitted,isMilitaryOfficer=false,isNabeshima=false){
  const prior=before.state,marches=GameEngine.activeMarches(prior).filter(m=>m.authority==='local'&&m.kind==='castle'&&m.arrivesElapsedMs<=admitted&&state.castles[m.targetCastleId]?.owner===state.clan&&prior.castles[m.targetCastleId]?.owner!==prior.clan);
  if(!marches.length)return [];
  try{
-  const game=GameEngine.fromSave(before,GAME_OFFICERS,{isMilitaryOfficer,isAdmin:prior.clan==='德川家'&&prior.home==='edo',isStaff:prior.home==='kyoto_gosho',isSento:prior.home==='sento_gosho',isDeputy:prior.home==='kagoshima'});
+  const game=GameEngine.fromSave(before,GAME_OFFICERS,{isNabeshima,isMilitaryOfficer,isAdmin:prior.clan==='德川家'&&prior.home==='edo',isStaff:prior.home==='kyoto_gosho',isSento:prior.home==='sento_gosho',isDeputy:prior.home==='kagoshima'});
   const start=durabilityElapsed(prior),seconds=Math.max(0,...marches.map(m=>m.arrivesElapsedMs-start))/1000;
   if(seconds>86400)return [];
   game._advanceRealtime(seconds,{rebalanceTroops:false});game.resolveDueMarches();
@@ -87,10 +87,10 @@ function replayLocalCaptures(before,state,admitted,isMilitaryOfficer=false){
  }catch{return [];}
 }
 
-export function reconcileCastleDurability(save,before,clock,{trustedStates=[],isMilitaryOfficer=false}={}){
+export function reconcileCastleDurability(save,before,clock,{trustedStates=[],isMilitaryOfficer=false,isNabeshima=false}={}){
  const state=save.state,prior=before?.state;
  if(!prior||state.walking?.campaignId!==prior.walking?.campaignId)return;
- const admitted=Math.min(clock.elapsedMs,durabilityElapsed(state)),localCaptures=replayLocalCaptures(before,state,admitted,isMilitaryOfficer),provenStates=trustedStates.filter(value=>value?.walking?.campaignId===state.walking.campaignId);
+ const admitted=Math.min(clock.elapsedMs,durabilityElapsed(state)),localCaptures=replayLocalCaptures(before,state,admitted,isMilitaryOfficer,isNabeshima),provenStates=trustedStates.filter(value=>value?.walking?.campaignId===state.walking.campaignId);
  for(const [id,row] of Object.entries(state.castles)){
   const local=localCaptures.find(capture=>capture.castleId===id),old=prior.castles?.[id];if(!old||!old.durability&&!row.durability&&!provenStates.some(value=>value.castles?.[id]?.durability)&&local?.castleId!==id)continue;
   // A battle may be newer than the defender's economic checkpoint. Its
@@ -164,7 +164,7 @@ function validateRepairIncrease(state,prior,incoming,clock,proofs){
 // construction, rewards and other local stock changes remain in the upload.
 // Replays prove battles with paid repairs enabled, but their resources are
 // scratch values: adopting them would charge an already-paid client twice.
-export function reconcilePaidRepairs(save,before,clock,{hasRepairReceipt=true,trustedStates=[],branchState=null,isMilitaryOfficer=false,isAdmin=false,isStaff=false,isDeputy=false,isSento=false,isCourtProtected=false,courtEstateProjection=null,infrastructureProjection=null}={}){
+export function reconcilePaidRepairs(save,before,clock,{hasRepairReceipt=true,trustedStates=[],branchState=null,isMilitaryOfficer=false,isNabeshima=false,isAdmin=false,isStaff=false,isDeputy=false,isSento=false,isCourtProtected=false,courtEstateProjection=null,infrastructureProjection=null}={}){
  const state=save.state,submitted=hasRepairReceipt?clone(state.repair):null,startResources={wood:state.resources.wood,stone:state.resources.stone},prior=before?.state;
  if(!prior||state.walking.campaignId!==prior.walking.campaignId){
   // Establish the first trusted anchor at the capacity of the actual seat.
@@ -178,7 +178,7 @@ export function reconcilePaidRepairs(save,before,clock,{hasRepairReceipt=true,tr
  const previous=GameEngine.normalizeRepairState(prior.repair,prior.turn),client=GameEngine.normalizeRepairState(state.repair,state.turn),proofs=trustedStates.filter(value=>value?.walking?.campaignId===state.walking.campaignId);
  if(!proofs.length&&durabilityElapsed(state)>durabilityElapsed(prior)){
   try{
-   const game=GameEngine.fromSave(before,GAME_OFFICERS,{isMilitaryOfficer,isAdmin,isStaff,isDeputy,isSento,isCourtProtected,courtEstateProjection,infrastructureProjection}),result=game.applyWorldClock({...clock,elapsedMs:Math.min(clock.elapsedMs,durabilityElapsed(state))},{maxSeconds:86400,deferCycleSettlement:true,rebalanceTroops:false});
+   const game=GameEngine.fromSave(before,GAME_OFFICERS,{isNabeshima,isMilitaryOfficer,isAdmin,isStaff,isDeputy,isSento,isCourtProtected,courtEstateProjection,infrastructureProjection}),result=game.applyWorldClock({...clock,elapsedMs:Math.min(clock.elapsedMs,durabilityElapsed(state))},{maxSeconds:86400,deferCycleSettlement:true,rebalanceTroops:false});
    if(result.ok&&!result.pending&&!result.settlementRequired)proofs.push(game.state);
   }catch{}
  }
@@ -201,7 +201,7 @@ export function reconcilePaidRepairs(save,before,clock,{hasRepairReceipt=true,tr
   accepted=affordable;
  }
  state.repair=accepted;
- reconcileCastleDurability(save,before,clock,{trustedStates:proofs,isMilitaryOfficer});
+ reconcileCastleDurability(save,before,clock,{trustedStates:proofs,isMilitaryOfficer,isNabeshima});
  const branchBase=branchState||proofs.find(proof=>(proof.branches||[]).length)||baseline;
  for(const row of state.branches||[]){
   if(!row.durability||row.fallen||row.retreating||row.level<1||recoveryMode(state,row.parentCastleId)!=='paid')continue;

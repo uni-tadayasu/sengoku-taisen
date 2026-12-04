@@ -1,3 +1,4 @@
+import {isNabeshima} from './nabeshima.js';
 import {operationGuard} from './operator-access.js';
 import {ensureResidency} from './residency.js';
 import {moderationExpulsion} from './expulsion-state.js';
@@ -39,7 +40,7 @@ export async function expelPlayer(ctx){
  const member=await S(db,'SELECT * FROM castle_residents WHERE user_id=?',targetId).first();
  if((member?.castle_id||before.state.home)!==castleId)h.fail(409,'EXPULSION_CHANGED','対象の拠点が変わりました。最新の拠点を確認してください。');
  const membership=member?{sql:'EXISTS(SELECT 1 FROM castle_residents WHERE user_id=? AND castle_id=? AND revision=?)',args:[targetId,member.castle_id,member.revision]}:{sql:'NOT EXISTS(SELECT 1 FROM castle_residents WHERE user_id=?)',args:[targetId]};
- const progress=await prepareRelocationProgress(db,targetId,before,now),march=await activeMarches(db,targetId),game=GameEngine.fromSave(before,GAME_OFFICERS),dispatchIds=[];
+ const progress=await prepareRelocationProgress(db,targetId,before,now),march=await activeMarches(db,targetId),game=GameEngine.fromSave(before,GAME_OFFICERS,{isNabeshima:isNabeshima(target)}),dispatchIds=[];
  for(const dispatch of [...game.state.covert.dispatches]){dispatchIds.push(dispatch.requestId);game.cancelCovertDispatch(dispatch.id,notice,{authoritative:true});}
  const source=JSON.parse(game.exportSave());GameEngine.setActiveMarches(source.state,[]);
  const revision=state.revision+1,nonce=crypto.randomUUID(),args=[user.id,requestId,nonce],access=h.roleCommitGuard(target);

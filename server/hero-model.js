@@ -4,7 +4,7 @@
   const slots=Object.freeze(['weapon','head','upper','lower','feet']);
   const slotLabels=Object.freeze({weapon:'武器',head:'頭',upper:'上半身',lower:'下半身',feet:'足'});
   const palettes=Object.freeze(['crimson','indigo','jade','ivory']);
-  const roleLabels=Object.freeze({samurai:'武士',tokugawa:'武士',court:'公家',joko:'上皇',hoo:'法皇'});
+  const roleLabels=Object.freeze({samurai:'武士',tokugawa:'武士',nabeshima:'武士',court:'公家',joko:'上皇',hoo:'法皇'});
   const MAX_LEVEL=100,MAX_UPGRADE=30,MAX_XP=60*MAX_LEVEL*(MAX_LEVEL-1),MAX_PATROL_SECONDS=600,MAX_TROOPS=100000000;
   const VITALITY_PER_LEVEL=35;
   const rarityNames=['初陣','良品','名品','業物','逸品','国宝','神宝','天極'];
@@ -47,12 +47,13 @@
     if(roles?.isAdmin===true)return 'tokugawa';
     if(roles?.isSecondaryOperator===true&&!roles.isAdmin)return 'joko';
     if(roles?.isSento===true&&!roles.isAdmin)return 'hoo';
+    if(roles?.isNabeshima===true)return 'nabeshima';
     const lineage=identity?.courtLineage?.class;
     if(roles?.isStaff===true&&!roles.isAdmin||identity?.isCourtNoble===true||identity?.courtMember===true||lineage==='kuge'||lineage==='imperial')return 'court';
     return 'samurai';
   }
   function modelKind(role){
-    if(role==='tokugawa')return 'tokugawa';
+    if(role==='tokugawa'||role==='nabeshima')return role;
     if(role==='joko')return 'retired-emperor';
     return role==='court'||role==='hoo'?'court':'samurai';
   }
@@ -195,7 +196,7 @@
   }
   function publicSummary(hero,roles={},state){
     if(!hero)return null;const role=typeof roles==='string'?roles:roleFor(roles);let h;try{h=normalize(hero,{state,role});}catch{return null;}
-    return{name:h.name,role:role==='tokugawa'?'samurai':role,...(role==='tokugawa'?{modelKind:'tokugawa'}:{}),palette:h.palette,face:h.face,level:levelInfo(h).level,equipment:{...h.equipment},upgrades:Object.fromEntries(slots.map(slot=>[slot,h.inventory[h.equipment[slot]]])),troops:h.troops,deployment:h.deployment?{surface:h.deployment.surface,castleId:h.deployment.castleId,troops:h.troops}:null};
+    return{name:h.name,role:role==='tokugawa'||role==='nabeshima'?'samurai':role,...(role==='tokugawa'||role==='nabeshima'?{modelKind:role}:{}),palette:h.palette,face:h.face,level:levelInfo(h).level,equipment:{...h.equipment},upgrades:Object.fromEntries(slots.map(slot=>[slot,h.inventory[h.equipment[slot]]])),troops:h.troops,deployment:h.deployment?{surface:h.deployment.surface,castleId:h.deployment.castleId,troops:h.troops}:null};
   }
   const api={catalog,items:catalog,slots,slotLabels,palettes,roleLabels,MAX_LEVEL,MAX_UPGRADE,MAX_XP,MAX_PATROL_SECONDS,MAX_TROOPS,getItem,roleFor,modelKind,cleanName,elapsed,levelInfo,levelHealthGain,gainExperience,applyRole,normalize,create,stats,health,spendMuramasaHealth,trainingQuote,careQuote,healingQuote,buyQuote,upgradeQuote,patrolRate,formationStatus,deploymentView,status,publicSummary};
   root.SengokuHero=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;

@@ -1,3 +1,4 @@
+import {isNabeshima} from './nabeshima.js';
 import {withCourtEstateGuard} from './court-estate-guard.js';
 import {operationGuard} from './operator-access.js';
 // Timed NPC battles spend the campaign's shared command through its current
@@ -29,7 +30,7 @@ async function eventGame(ctx,raw,now,snapshot=null){
   const {db,user,helpers:h}=ctx,current=snapshot?.user?{...user,is_admin:snapshot.user.isAdmin,is_staff:snapshot.user.isStaff}:user;
   const save=typeof raw==='string'?JSON.parse(raw):raw,clock=snapshot?.clock||await h.getWorldClock(db,now);
   const normalized=h.normalizeGameSave(save,current,now,{reading:true,clock}),courtEstate=await h.courtEstateContext(db,current,normalized,clock,now);
-  const game=GameEngine.fromSave(normalized,GAME_OFFICERS,{courtEstateProjection:courtEstate.projection,infrastructureProjection:courtEstate.infrastructureProjection,totsukaExpiresElapsedMs:current.totsuka_expires_ms,isMilitaryOfficer:!!current.is_military_officer,isSecondaryOperator:!!current.is_secondary_operator,isSento:!!current.is_sento,isAdmin:!!current.is_admin,isDeputy:!!current.is_deputy,isStaff:!!current.is_staff,isCourtProtected:!!current.is_court_protected});
+  const game=GameEngine.fromSave(normalized,GAME_OFFICERS,{courtEstateProjection:courtEstate.projection,infrastructureProjection:courtEstate.infrastructureProjection,totsukaExpiresElapsedMs:current.totsuka_expires_ms,isMilitaryOfficer:!!current.is_military_officer,isSecondaryOperator:!!current.is_secondary_operator,isSento:!!current.is_sento,isNabeshima:isNabeshima(current),isAdmin:!!current.is_admin,isDeputy:!!current.is_deputy,isStaff:!!current.is_staff,isCourtProtected:!!current.is_court_protected});
   game.eventElapsedMs=clock.elapsedMs;
   if(GameEngine.activeMarches(game.state).some(m=>m.authority==='server'))await restoreServerMarch(db,user.id,{state:game.state});
   game.state.officerHealth=GameEngine.projectOfficerHealth(game.state,clock.elapsedMs);
@@ -198,7 +199,7 @@ async function eventBattle(ctx,id){
  await restoreServerMarch(db,user.id,save);
  save.state.officerHealth=GameEngine.projectOfficerHealth(save.state,clock.elapsedMs);
  const courtEstate=await h.courtEstateContext(db,user,save,clock,ctx.now);
- const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:courtEstate.projection,infrastructureProjection:courtEstate.infrastructureProjection,totsukaExpiresElapsedMs:user.totsuka_expires_ms,isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected});
+ const game=GameEngine.fromSave(save,GAME_OFFICERS,{courtEstateProjection:courtEstate.projection,infrastructureProjection:courtEstate.infrastructureProjection,totsukaExpiresElapsedMs:user.totsuka_expires_ms,isMilitaryOfficer:!!user.is_military_officer,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isNabeshima:isNabeshima(user),isAdmin:!!user.is_admin,isDeputy:!!user.is_deputy,isStaff:!!user.is_staff,isCourtProtected:!!user.is_court_protected});
  if(game.state.gameOver)h.fail(409,'BASE_UNAVAILABLE','本拠を失っている間はイベントに挑戦できません。');
  if(!save.state.worldClock)h.fail(409,'CLOCK_ANCHOR_REQUIRED','先に共通時計へ同期してください。');
  if(clock.elapsedMs-save.state.worldClock.elapsedMs>15000)h.fail(409,'CLOCK_STALE','共通時計と本拠を同期してから出陣してください。');
