@@ -256,5 +256,19 @@ test('human Regent manual approval remains available alongside the AI summary',a
 test('opening a government uses the lazy loader and closes the shogunate record dialog',async()=>{
  const s=modernFixture(),calls=[];s.scope.SengokuGovernment={open:kind=>calls.push(kind)};s.server.views.set(OWNER,modernView([modernRight('approved')]));await s.api.open();s.click('governance');assert.deepEqual(calls,['shogunate']);assert.equal(s.get('.shogunate-dialog'),null);assert.equal(s.posts().length,0);
 });
+test('government expiry follows the server clock for fifteen real days and disables access at the boundary',async()=>{
+ const s=modernFixture(),expiresAt=NOW+60000,openedAt=expiresAt-15*86400000;
+ const r={...right(),earnedAt:openedAt-1000,openedAt,expiresAt,governmentName:'実時間幕府',rank:'征夷大将軍',approvalStatus:'legacy'};
+ s.server.views.set(OWNER,modernView([r]));assert(await s.api.open());
+ assert.match(s.get('.shogunate-current').textContent,/実時間15日間/);assert.match(s.get('[data-shogunate-term]').textContent,/0日 0時間 1分/);
+ s.tick(59999);assert.equal(s.get('[data-shogunate="governance"]').disabled,false);
+ s.server.views.set(OWNER,{...modernView([r]),current:null,serverNow:expiresAt});s.tick(1);
+ assert.equal(s.get('[data-shogunate="governance"]').disabled,true);assert.match(s.get('[data-shogunate-term]').textContent,/存続期間が終了/);
+ await drain();assert.equal(s.get('.shogunate-current'),null);assert.match(s.get('.shogunate-right-status').textContent,/存続期間終了/);assert.equal(s.posts().length,0);s.api.close();
+});
+test('a forged government end date cannot extend the authoritative fifteen-day term',async()=>{
+ const s=modernFixture(),r=modernRight('approved');r.expiresAt=r.openedAt+16*86400000;s.server.views.set(OWNER,modernView([r]));
+ assert.equal(await s.api.open(),false);assert(s.api.getState().error);assert.equal(s.get('[data-shogunate="governance"]'),null);assert.equal(s.posts().length,0);s.api.close();
+});
 (async () => { for (const [name, run] of tests) { await run(); console.log('PASS ' + name); } console.log(tests.length + ' shogunate UI checks passed; no live requests.'); })().catch(error => { console.error(error); process.exitCode = 1; });
 

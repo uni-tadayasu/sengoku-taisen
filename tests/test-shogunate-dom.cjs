@@ -35,7 +35,7 @@ async function fixture(kind,{approvals=false,reset=NOW+86400000}={}){
    receipt={rightId:item.id,title:item.title,governmentName:item.governmentName,status:'pending',requestedAt:item.requestedAt,deadlineAt:item.deadlineAt};
   }else{
    const item=view.duties.find(r=>r.id===p.targetId);Object.assign(item,{claimed:true,canComplete:false});view.revision++;
-   receipt={id:p.requestId,kind:p.kind,targetId:p.targetId,name:item.name,at:NOW+elapsed,day:p.day,cost:{},reward:{gold:600},renownGained:10};view.history.unshift(clone(receipt));
+   receipt={id:p.requestId,kind:p.kind,targetId:p.targetId,name:item.name,at:NOW+elapsed,day:p.day,cost:{},reward:{gold:600},renownGained:10,governmentId:view.government.id,ownerId:ctx.playerId,actorId:ctx.playerId,actorName:ctx.user.name,house:null,membershipTerm:null};view.history.unshift(clone(receipt));
   }
   receipts.set(p.requestId,clone(receipt));return{...response(),receipt,idempotent:false};
  };
@@ -130,6 +130,14 @@ test('governance writability and daily expiry disable actions immediately withou
  f.advance(1001);await settle();assert.equal(button.disabled,true);same(f.$(f.action),button);assert.equal(f.api.getState().hasConfirmation,false);assert.equal(f.$('.gov-confirm'),null);assert.equal(f.api.getState().busy,false);assert.equal(f.$('[data-gov="reload"]').disabled,false);assert.equal(f.calls.length,2);
  for(let i=0;i<29;i++){f.advance(1000);await settle();}assert.equal(f.calls.length,2);
  late.resolve(f.response());await settle();f.readHook=null;f.advance(1000);await settle();assert.equal(f.calls.length,3);assert.equal(f.calls.filter(c=>c.method==='POST').length,0);f.release(button);f.dispose();
+});
+
+test('a changed gosanke appointment cancels the old review immediately during a held gesture',async()=>{
+ const f=await fixture('governance');Object.assign(f.view,{role:'gosanke',house:'owari',membershipTerm:'first-appointment'});f.view.government.ownerId='shogun-owner';
+ Object.assign(f.view.duties[0],{id:'relief',name:'領民救済',cost:{rice:2000},reward:{}});assert(await f.background());f.click('prepare');assert(f.api.getState().hasConfirmation);
+ const button=f.hold(),late=deferred();f.readHook=()=>late.promise;const reading=f.background();await settle();f.view.membershipTerm='new-appointment';late.resolve(f.response());await reading;await settle();
+ assert.equal(f.api.getState().hasConfirmation,false);assert.equal(f.$('.gov-confirm'),null);assert.equal(f.api.getState().data.membershipTerm,'new-appointment');assert.equal(f.calls.filter(c=>c.method==='POST').length,0);
+ f.release(button);f.dispose();
 });
 
 (async()=>{let failed=0;for(const[name,run]of tests){try{await run();console.log('PASS '+name);}catch(error){failed++;console.error('FAIL '+name+'\n'+error.stack);}}console.log(`${tests.length-failed}/${tests.length} mounted shogunate scenarios passed; no live writes.`);if(failed)process.exitCode=1;})().catch(error=>{console.error(error);process.exitCode=1;});

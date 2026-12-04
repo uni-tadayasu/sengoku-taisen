@@ -1,6 +1,8 @@
 [
   "shogunate-governance.js",
   "shogunate-governance.css",
+  "shogunate-gosanke.js",
+  "shogunate-gosanke.css",
   "insei.js",
   "insei.css",
   "edo-shitenno.js",

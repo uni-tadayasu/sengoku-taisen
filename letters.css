@@ -24,7 +24,9 @@
 @media(hover:hover){.letters-icon:hover,.letters-button:not(:disabled):hover{background:#ffffff16;border-color:#d3bfee77}.letters-button.is-primary:not(:disabled):hover{background:#f5dfac;box-shadow:0 3px 14px #e3bb6033}.letters-inbox-row:hover{background:#b28cda14;border-color:#b28cda66}.letters-destination:not(:disabled):hover{background:#aa83ca18;border-color:#cdb1e777}}
 .letters-icon:active,.letters-button:active,.letters-destination:active,.letters-inbox-row:active{transform:scale(.985)}
 .letters-dialog .letters-main{display:block;flex:1;min-width:0;min-height:0;width:100%;max-width:none;height:auto;margin:0;padding:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:#9680af5c transparent}
-.letters-main:has(.letters-thread){overflow:hidden}
+/* If the reply form outgrows the available height, let the whole thread
+   scroll to its send button while keeping the message history independent. */
+.letters-main:has(.letters-thread){overflow:auto}
 .letters-feedback{flex-shrink:0;margin:0;padding:9px 24px;background:#82c9b012;color:#b8e8d8;font-size:14px;max-height:130px;overflow:auto;overflow-wrap:anywhere}
 .letters-feedback.is-error{color:#ffd0b5;background:#d5764b15}
 .letters-feedback[hidden],.letters-pending[hidden],.letters-dialog [hidden]{display:none!important}

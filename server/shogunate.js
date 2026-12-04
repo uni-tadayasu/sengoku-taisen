@@ -1,13 +1,14 @@
 // A server-owned achievement ledger. Rights never come from imported booleans.
 // Government approval and political sovereignty never change account roles.
 import {GameEngine,GAME_OFFICERS} from './game-runtime.js';
+import {activeShogunateSql,shogunateExpiresAt} from './shogunate-term.js';
 import {handleShogunateGovernance} from './shogunate-governance.js';
 import {settleProvisionalEmperorAI,readProvisionalEmperorAI} from './provisional-emperor-ai.js';
 import {shogunateIndependenceSql,readShogunateIndependence} from './shogunate-independence.js';
 const S=(db,sql,...args)=>db.prepare(sql).bind(...args),rows=r=>r?.results||[];
 export const SHOGUNATE_APPROVAL_WINDOW_MS=3*24*60*60*1000;
 const RIGHT_SELECT='SELECT r.*,a.status AS approval_status,a.requested_at,a.deadline_at,a.resolved_at FROM shogunate_rights r LEFT JOIN shogunate_approval_state a ON a.right_id=r.id';
-const dto=r=>r?{id:r.id,sourceType:r.source_type,sourceId:r.source_id,title:r.title,battleId:r.battle_id||null,earnedAt:Number(r.earned_at),openedAt:r.opened_at==null?null:Number(r.opened_at),governmentName:r.government_name||null,rank:r.opened_at==null?null:'征夷大将軍',approvalStatus:r.approval_status||(r.opened_at==null?'available':'legacy'),requestedAt:r.requested_at==null?null:Number(r.requested_at),deadlineAt:r.deadline_at==null?null:Number(r.deadline_at),resolvedAt:r.resolved_at==null?null:Number(r.resolved_at)}:null;
+const dto=r=>r?{id:r.id,sourceType:r.source_type,sourceId:r.source_id,title:r.title,battleId:r.battle_id||null,earnedAt:Number(r.earned_at),openedAt:r.opened_at==null?null:Number(r.opened_at),expiresAt:shogunateExpiresAt(r.opened_at),governmentName:r.government_name||null,rank:r.opened_at==null?null:'征夷大将軍',approvalStatus:r.approval_status||(r.opened_at==null?'available':'legacy'),requestedAt:r.requested_at==null?null:Number(r.requested_at),deadlineAt:r.deadline_at==null?null:Number(r.deadline_at),resolvedAt:r.resolved_at==null?null:Number(r.resolved_at)}:null;
 const activeApplicant=alias=>`NOT EXISTS(SELECT 1 FROM player_bans b WHERE b.user_id=${alias} AND b.active=1)`;
 const approvalGate='EXISTS(SELECT 1 FROM shogunate_approval_requests WHERE actor_id=? AND request_id=? AND commit_token=?)';
 const failRequestReuse=(row,digest,h)=>{if(row&&row.request_hash!==digest)h.fail(409,'REQUEST_ID_REUSED','この操作番号は別の幕府の操作に使用されています。');return row;};
@@ -69,9 +70,9 @@ export async function settleShogunateApprovals(db,now=Date.now()){
  }
  return{checked:due.length,settled};
 }
-export async function readPalaceControl(db,subjectUserId=null){
+export async function readPalaceControl(db,subjectUserId=null,now=Date.now()){
  const exemption=subjectUserId===null?'':` AND NOT EXISTS(SELECT 1 FROM users si_subject WHERE si_subject.id=? AND ${shogunateIndependenceSql('si_subject.id')})`;
- const row=await S(db,"SELECT c.*,u.name FROM shogunate_palace_control c JOIN users u ON u.id=c.controller_id WHERE c.castle_id='kyoto_gosho'"+exemption,...(subjectUserId===null?[]:[subjectUserId])).first();
+ const row=await S(db,`SELECT c.*,u.name FROM shogunate_palace_control c JOIN users u ON u.id=c.controller_id JOIN shogunate_rights r ON r.id=c.right_id AND r.user_id=c.controller_id WHERE c.castle_id='kyoto_gosho' AND ${activeShogunateSql('r')}`+exemption,now,now,...(subjectUserId===null?[]:[subjectUserId])).first();
  return row?{castleId:row.castle_id,rightId:row.right_id,controller:{id:row.controller_id,name:row.name},governmentName:row.government_name,controlledAt:Number(row.controlled_at)}:null;
 }
 
@@ -79,12 +80,12 @@ async function view(ctx,requestedRightId=null){
  const {db,user,helpers:h}=ctx,authority=await h.courtImperialAuthority(db,user);
  const [history,opened,requested,pending,queue,palaceControl,shogunateIndependent,aiEmperor]=await Promise.all([
   S(db,RIGHT_SELECT+' WHERE r.user_id=? ORDER BY r.earned_at DESC,r.id DESC LIMIT 100',user.id).all(),
-  S(db,RIGHT_SELECT+' WHERE r.user_id=? AND r.opened_at IS NOT NULL ORDER BY r.opened_at DESC,r.id DESC LIMIT 1',user.id).first(),
+  S(db,RIGHT_SELECT+` WHERE r.user_id=? AND ${activeShogunateSql('r')} ORDER BY r.opened_at DESC,r.id DESC LIMIT 1`,user.id,ctx.now,ctx.now).first(),
   requestedRightId?S(db,RIGHT_SELECT+' WHERE r.user_id=? AND r.id=?',user.id,requestedRightId).first():null,
   S(db,RIGHT_SELECT+" WHERE r.user_id=? AND a.status='pending' ORDER BY a.deadline_at,r.id LIMIT 101",user.id).all(),
   authority.canActForEmperor?S(db,`SELECT r.*,a.status AS approval_status,a.requested_at,a.deadline_at,a.resolved_at,u.name AS applicant_name FROM shogunate_approval_state a JOIN shogunate_rights r ON r.id=a.right_id JOIN users u ON u.id=r.user_id
    WHERE a.status='pending' AND ${activeApplicant('r.user_id')} AND ${authority.guard.sql} ORDER BY a.deadline_at,a.right_id LIMIT 101`,...authority.guard.args).all():null,
-  readPalaceControl(db,user.id),readShogunateIndependence(db,user.id),readProvisionalEmperorAI(db,ctx.now)
+  readPalaceControl(db,user.id,ctx.now),readShogunateIndependence(db,user.id),readProvisionalEmperorAI(db,ctx.now)
  ]),selected=rows(history),priority=[...(opened?[opened]:[]),...(requested&&requested.id!==opened?.id?[requested]:[])],priorityIds=new Set(priority.map(r=>r.id));
  // Keep unresolved applications visible after receipt delivery and reload,
  // even when subsequent earned rights would push them outside the history.

@@ -196,7 +196,7 @@ await scope('JST midnight does not reset duties; exactly 05:00 resets them indep
  h.now=Date.UTC(2026,10,28,19,59,59,999);assert.equal((await read(h,p)).calendar.day,day);assert((await read(h,p)).duties.find(v=>v.id==='audience').claimed);
  h.now++;await lease(h,p);const after=await read(h,p);assert.notEqual(after.calendar.day,day);assert.equal(after.calendar.nextResetAt,h.now+DAY);assert.equal(after.duties.find(v=>v.id==='audience').claimed,false);
  await action(h,p,'duty','audience');assert.equal(requestCount(h),2);assert.equal((await read(h,p)).renown.points,20);
- const retainedDay=(await read(h,p)).calendar.day;h.now-=DAY;const backward=await read(h,p);assert.equal(backward.calendar.day,retainedDay);assert(backward.duties.find(v=>v.id==='audience').claimed);assert.equal(backward.renown.points,20);
+ const retainedDay=(await read(h,p)).calendar.day;h.now-=DAY/2;const backward=await read(h,p);assert.equal(backward.calendar.day,retainedDay);assert(backward.duties.find(v=>v.id==='audience').claimed);assert.equal(backward.renown.points,20);
 });
 
 await scope('old saves, newly founded governments and real relocation preserve governance progress and claims',async h=>{

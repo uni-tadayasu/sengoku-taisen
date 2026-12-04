@@ -243,8 +243,8 @@ html:not(.sengoku-desktop-fit) .letters-dialog .letters-main {
   min-height: 0;
   overflow-y: auto;
 }
-html:not(.sengoku-desktop-fit) .letters-dialog .letters-main:has(.letters-thread) { overflow: hidden; }
-html:not(.sengoku-desktop-fit) .letters-dialog .letters-thread { min-height: 0; height: 100%; overflow: hidden; }
+html:not(.sengoku-desktop-fit) .letters-dialog .letters-main:has(.letters-thread) { overflow: auto; }
+html:not(.sengoku-desktop-fit) .letters-dialog .letters-thread { min-height: 0; height: 100%; overflow: visible; }
 html:not(.sengoku-desktop-fit) .letters-dialog .letters-thread-heading {
   flex: none;
   max-height: 110px;
@@ -313,16 +313,22 @@ html:not(.sengoku-desktop-fit) .letters-dialog[data-touch-compact] .letters-comp
   padding-top: 6px;
   padding-bottom: 6px;
 }
+/* Extra form controls must span both columns. Otherwise the speech hint
+   expands the action column and squeezes the message into a narrow strip. */
+html:not(.sengoku-desktop-fit) .letters-dialog[data-touch-compact] .letters-compose > :is(.operator-template-launcher, small) {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
 html:not(.sengoku-desktop-fit) .letters-dialog[data-touch-compact] .letters-compose textarea {
   grid-column: 1;
-  grid-row: 1;
+  grid-row: auto;
   height: 68px;
   min-height: 68px;
   max-height: 92px;
 }
 html:not(.sengoku-desktop-fit) .letters-dialog[data-touch-compact] .letters-compose-footer {
   grid-column: 2;
-  grid-row: 1;
+  grid-row: auto;
   flex-direction: column;
   align-items: stretch;
   justify-content: end;

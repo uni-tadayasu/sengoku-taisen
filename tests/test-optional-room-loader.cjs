@@ -172,6 +172,19 @@ test('national infrastructure lazy loads discard abandoned navigation and change
   }
 });
 
+test('gosanke loads for authenticated members without requiring their own government or an operator role', async () => {
+  const room={kind:'gosanke',stem:'shogunate-gosanke',name:'SengokuGosanke',methods:['close','refreshAccess','isOpen']};
+  const options={governmentId:'sg_'+'a'.repeat(32)},h=fixture(room,{id:'ordinary-member'}),flight=h.proxy.open(options);
+  assert.equal(h.scripts.length,1);assert.equal(h.scripts[0].tag,'link');h.scripts[0].onload();await settle();assert.equal(h.scripts[1].tag,'script');h.finish();assert(await flight);assert.deepEqual(h.opened,[[options]]);h.idle();
+  for(const change of [f=>{f.owner.user=null;},f=>{f.owner.playerId='different';},f=>{f.owner.pending=true;},f=>{f.owner.banned=true;}]){const f=fixture(room,{id:'ordinary-member'});change(f);assert.equal(await f.proxy.open(),false);assert.equal(f.scripts.length,0);f.idle();}
+});
+test('gosanke rejects stale account and abandoned navigation while its code is loading', async () => {
+  const room={kind:'gosanke',stem:'shogunate-gosanke',name:'SengokuGosanke',methods:['close','refreshAccess','isOpen']};
+  for(const abandon of [h=>h.proxy.close(),h=>{h.owner.accountEpoch++;},h=>{h.owner.user.isBanned=true;}]){
+    const h=fixture(room,{id:'ordinary-member'}),flight=h.proxy.open();h.scripts[0].onload();await settle();abandon(h);h.finish();assert.equal(await flight,false);assert.equal(h.opened.length,0);h.idle();
+  }
+});
+
 (async () => {
   for (const {name, run} of tests) { await run(); console.log('PASS ' + name); }
   console.log(tests.length + ' optional room loader checks passed. No network requests were made.');

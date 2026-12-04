@@ -14,7 +14,7 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = { viewportBox };
   const doc = global.document, root = doc?.documentElement;
   if (!root || global.SengokuSocialViewport) return;
-  const selector = '.social-dialog, .letters-dialog, .trade-dialog, .troop-garrison-dialog, .moderation-dialog, .hints-dialog, .insei-dialog';
+  const selector = '.social-dialog, .letters-dialog, .trade-dialog, .troop-garrison-dialog, .moderation-dialog, .hints-dialog, .insei-dialog, .gosanke-dialog';
   const coarse = global.matchMedia?.('(any-pointer: coarse)');
   const removers = [];
   const revealedTabs = new WeakMap();
