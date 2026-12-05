@@ -3,6 +3,7 @@ import {GameEngine,GAME_OFFICERS} from './game-runtime.js';
 import {mapTroopRecallContext,exactRows} from './map-troop-recall.js';
 import {branchStateGuard,applyBranchProgress,branchProgressStatements,troopTransferGuard} from './branches.js';
 import {externalTroopSnapshotStatements} from './maintenance.js';
+import {finishMarchStatement} from './marches.js';
 
 const statement=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const pendingOffers="sender_id=? AND status='pending' AND json_extract(offer_json,'$.troops')>0";
@@ -10,7 +11,8 @@ const claimable="recipient_id=? AND claimed_at IS NULL AND json_extract(assets_j
 
 // A single rounding step on the complete personal inventory, including troops
 // held outside the save. Idle troops take casualties before deployed troops.
-export async function prepareMuramasaTroopLoss({db,user,save,clock,now,helpers}){
+export async function prepareMuramasaTroopLoss({db,user,save,clock,now,helpers,divisor=4,curseName='村正の呪い'}){
+ if(![2,4].includes(divisor))throw Error('Invalid troop loss fraction');
  const state=save.state,campaign=state.walking.campaignId,id=user.id;
  const [map,branches,transfer,trades]=await Promise.all([
   mapTroopRecallContext(db,id,campaign,save),branchStateGuard(db,id,campaign),troopTransferGuard(db,id,campaign),
@@ -20,7 +22,7 @@ export async function prepareMuramasaTroopLoss({db,user,save,clock,now,helpers})
   ])
  ]);
  if(map.marches.some(m=>m.campaign_id!==campaign))helpers.fail(409,'MURAMASA_TROOPS_CHANGED','対象領主の進軍が更新されています。');
- const role={isNabeshima:isNabeshima(user),isAdmin:!!user.is_admin,isStaff:!!user.is_staff,isDeputy:!!user.is_deputy,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento};
+ const role={isNabeshima:isNabeshima(user),isAdmin:!!user.is_admin,isStaff:!!user.is_staff,isDeputy:!!user.is_deputy,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isCloisteredEmperor:!!user.is_cloistered_emperor};
  applyBranchProgress(save,branches.state,clock,role);
  const game=GameEngine.fromSave(save,GAME_OFFICERS,role);
  const offers=trades[0].results,deliveries=trades[1].results;
@@ -66,14 +68,15 @@ export async function prepareMuramasaTroopLoss({db,user,save,clock,now,helpers})
  for(const row of covert.dispatches){
   stock(row,'count',troops=>{
    row.troops=troops;covertChanged=true;
-   const patch=troops?{count:troops,march:{...row}}:{count:0,status:'cancelled',accepted:false,march:null,resolvedElapsedMs:clock.elapsedMs,message:'村正の呪いにより派遣部隊が失われました。'};
+   const patch=troops?{count:troops,march:{...row}}:{count:0,status:'cancelled',accepted:false,march:null,resolvedElapsedMs:clock.elapsedMs,message:curseName+'により派遣部隊が失われました。'};
    const receipt=covert.history.find(entry=>entry.requestId===row.requestId);
    if(receipt){Object.assign(receipt,patch);if(!troops)delete receipt.march;}
    dispatches.push({id:row.requestId,patch});
   });
  }
  // Rally markers describe the entire alliance. Only this owner's actual
- // alliance_units above belong to them. Keep each personal march non-empty.
+ // alliance_units above belong to them. The original Muramasa quarter keeps
+ // a personal march non-empty; the half-army decree can destroy that army.
  const marching=GameEngine.activeMarches(state);
  for(const march of marching){
   if(march.kind==='rally')continue;
@@ -88,8 +91,8 @@ export async function prepareMuramasaTroopLoss({db,user,save,clock,now,helpers})
    payload.marker.troops=troops;
    if(payload.body)payload.body.troops=troops;
    if(payload.nativeMarch)resizeNative(payload.nativeMarch);
-   changedMarches.push({id:row.id,troops,payload});
-  },1);
+   changedMarches.push({id:row.id,row,troops,payload});
+  },divisor===2?0:1);
  }
  // Pending terms must remain immutable to buyers. If other pools cannot
  // absorb the loss, cancel only the affected offers and return their survivors
@@ -104,7 +107,7 @@ export async function prepareMuramasaTroopLoss({db,user,save,clock,now,helpers})
  // cancels combat and returns each surviving member's own contribution.
  for(const row of map.alliance)if(row.march_id)allianceStock(row);
 
- const before=stocks.reduce((sum,part)=>sum+part.count,0),removed=Math.floor(before/4);
+ const before=stocks.reduce((sum,part)=>sum+part.count,0),removed=Math.floor(before/divisor);
  let needed=removed;
  for(const {record,key,count,minimum,onChange} of stocks){
   if(!needed)break;
@@ -118,7 +121,7 @@ export async function prepareMuramasaTroopLoss({db,user,save,clock,now,helpers})
  if(transfer.sequence>=1000000000||covertChanged&&covert.sequence>=10000000||vacant.some(v=>map.vacant.find(r=>r.castle_id===v.id).sequence>=1000000000))helpers.fail(409,'MURAMASA_TROOPS_CHANGED','対象領主の兵数の更新記録を確認してください。');
  if(branchesChanged)GameEngine.pruneBranchState(state,role);
  state.troopTransferSequence=transfer.sequence+1;
- GameEngine.setActiveMarches(state,marching);
+ GameEngine.setActiveMarches(state,marching.filter(m=>m.troops>0));
  if(covertChanged){
   covert.sequence++;
   covert.stations=covert.stations.filter(row=>row.count>0);
@@ -136,7 +139,10 @@ export async function prepareMuramasaTroopLoss({db,user,save,clock,now,helpers})
   if(vacant.length)list.push(command(changes+`UPDATE vacant_garrisons SET troops=(SELECT troops FROM changes WHERE id=castle_id),sequence=sequence+1,updated_at=? WHERE actor_id=? AND campaign_id=? AND castle_id IN(SELECT id FROM changes) AND ${gate}`,JSON.stringify(vacant),now,id,campaign));
   if(allies.length)list.push(command(changes+`UPDATE alliance_units SET troops=changes.troops,state=CASE WHEN changes.troops=0 THEN 'claimed' ELSE state END,march_id=CASE WHEN changes.troops=0 THEN NULL ELSE march_id END,revision=revision+1 FROM changes WHERE owner_id=? AND changes.id=alliance_units.id AND ${gate}`,JSON.stringify(allies),id));
   if(claimed.length)list.push(command(changes+`UPDATE trade_deliveries SET assets_json=json_set(assets_json,'$.troops',changes.troops),claimed_at=CASE WHEN changes.empty THEN ? ELSE NULL END FROM changes WHERE recipient_id=? AND trade_id=changes.id AND ${gate}`,JSON.stringify(claimed),now,id));
-  for(const m of changedMarches)list.push(command(`UPDATE battle_marches SET troops=?,payload_json=?,revision=revision+1,updated_at=? WHERE id=? AND status='marching' AND ${gate}`,m.troops,JSON.stringify(m.payload),now,m.id));
+  for(const m of changedMarches){
+   if(m.troops)list.push(command(`UPDATE battle_marches SET troops=?,payload_json=?,revision=revision+1,updated_at=? WHERE id=? AND status='marching' AND ${gate}`,m.troops,JSON.stringify(m.payload),now,m.id));
+   else list.push(finishMarchStatement(db,m.row,'cancelled',{battle:null,returnedTroops:0,refund:{troops:0,rice:0,command:0},message:curseName+'により進軍部隊が失われました。'},now,gate,args));
+  }
   if(cancelled.length){
    list.push(command(`UPDATE trades SET status='cancelled',revision=revision+1,updated_at=? WHERE sender_id=? AND id IN (SELECT json_extract(value,'$.id') FROM json_each(?)) AND ${gate}`,now,id,JSON.stringify(cancelled)));
    list.push(command(`INSERT INTO trade_deliveries(trade_id,recipient_id,kind,assets_json,created_at,claimed_at) SELECT json_extract(value,'$.id'),?,'refund',json_extract(value,'$.assets'),?,CASE WHEN json_extract(value,'$.empty') THEN ? ELSE NULL END FROM json_each(?) WHERE ${gate}`,id,now,now,JSON.stringify(cancelled)));

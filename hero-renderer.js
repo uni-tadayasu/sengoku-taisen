@@ -323,7 +323,8 @@
       if (options.role === 'nabeshima') return 'nabeshima';
       if (options.role === 'tokugawa') return 'tokugawa';
       if (options.role === 'joko') return 'retired-emperor';
-      return options.role === 'court' || options.role === 'hoo' ? 'court' : 'samurai';
+      if (options.role === 'hoo') return 'cloistered-emperor';
+      return options.role === 'court' ? 'court' : 'samurai';
     }
     function asset(ext) { return 'assets/heroes/models/' + modelKind() + ext; }
     function fallback(code, error) {
@@ -341,7 +342,7 @@
         poster.style.cssText = 'display:block;width:100%;height:100%;object-fit:contain';
         container.appendChild(poster);
       }
-      poster.alt = {samurai: '武士', tokugawa: '武士', nabeshima: '鍋島家', court: '公家', 'retired-emperor': '上皇'}[modelKind()] + 'の育成キャラクター';
+      poster.alt = {samurai: '武士', tokugawa: '武士', nabeshima: '鍋島家', court: '公家', 'retired-emperor': '上皇', 'cloistered-emperor': '法皇'}[modelKind()] + 'の育成キャラクター';
       poster.src = asset('.webp');
       notify();
     }

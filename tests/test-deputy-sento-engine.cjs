@@ -55,7 +55,7 @@ test('retirement retains Kagoshima construction, garrison, development and asset
 test('existing Sento accounts recover only their authenticated Kagoshima holding without copying imperial development',()=>{
   const legacy=make({isSento:true});Object.assign(legacy.state.castles.sento_gosho,{troops:777,level:47,wall:12});
   const before=copy(legacy.state.castles),restored=E.fromSave(legacy.exportSave(),officers,roles);
-  assert.deepEqual(restored.state.castles.sento_gosho,{...before.sento_gosho,level:200});
+  assert.deepEqual(restored.state.castles.sento_gosho,{...before.sento_gosho,level:200,wall:200});
   assert.deepEqual(restored.state.castles.kagoshima,{...before.kagoshima,owner:restored.state.clan});
   assert.equal(restored.state.home,'sento_gosho');assert.equal(restored.state.cycle.home,'sento_gosho');
   assert.equal(restored.state.castles.kagoshima.level,1);

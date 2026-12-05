@@ -4,7 +4,7 @@ import {fixture,post,updateSave,row,save,makeImperial} from './test-court-suppor
 import {GameEngine,GAME_OFFICERS} from './game-runtime.js';
 const originalFetch=globalThis.fetch;globalThis.fetch=async()=>{throw Error('Character tests must not contact production');};
 const H=globalThis.SengokuHero;
-function engine(snapshot){return GameEngine.fromSave(snapshot.save,GAME_OFFICERS,{isAdmin:snapshot.user.isAdmin,isSecondaryOperator:snapshot.user.isSecondaryOperator,isSento:snapshot.user.isSento,isStaff:snapshot.user.isStaff,isDeputy:snapshot.user.isDeputy,staffBase:snapshot.staffBase,maintenanceAuthority:snapshot.maintenanceAuthority,courtEstateProjection:snapshot.courtEstateProjection});}
+function engine(snapshot){return GameEngine.fromSave(snapshot.save,GAME_OFFICERS,{isAdmin:snapshot.user.isAdmin,isSecondaryOperator:snapshot.user.isSecondaryOperator,isSento:snapshot.user.isSento,isCloisteredEmperor:snapshot.user.isCloisteredEmperor,isStaff:snapshot.user.isStaff,isDeputy:snapshot.user.isDeputy,staffBase:snapshot.staffBase,maintenanceAuthority:snapshot.maintenanceAuthority,courtEstateProjection:snapshot.courtEstateProjection});}
 async function current(h,p){return(await h.api('/sync/lease',post(p,{deviceId:p.deviceId}))).data;}
 async function write(h,p,snapshot,value,expected=200){return(await h.api('/sync',{method:'PUT',token:p.token,body:{deviceId:p.deviceId,revision:snapshot.revision,save:value},expected})).data;}
 async function mutate(h,p,run){const snapshot=await current(h,p),game=engine(snapshot);run(game);return write(h,p,snapshot,game.exportSnapshot());}
@@ -54,9 +54,37 @@ try{
   falseGrant.state.hero.role='tokugawa';falseGrant.state.isAdmin=true;
   assert.equal((await write(h,p,snapshot,falseGrant,400)).error.code,'INVALID_SAVE');
   assert.equal(row(h,p).save_json,prior);
+  const falseBeads=structuredClone(snapshot.save);falseBeads.state.hero.inventory.kyonezu=0;falseBeads.state.hero.equipment.weapon='kyonezu';falseBeads.state.hero.role='hoo';falseBeads.state.isSento=true;falseBeads.state.isCloisteredEmperor=true;
+  assert.equal((await write(h,p,snapshot,falseBeads,400)).error.code,'INVALID_SAVE');assert.equal(row(h,p).save_json,prior);
   for(const mutate of [s=>s.hero.inventory.fake=0,s=>s.hero.equipment.head='weapon_01',s=>s.hero.xp=-1,s=>s.hero.deployment={surface:'field',castleId:'kiyosu',startedElapsedMs:s.worldClock.elapsedMs+1}]){
    const next=structuredClone(snapshot.save);mutate(next.state);assert.equal((await write(h,p,snapshot,next,400)).error.code,'INVALID_SAVE');assert.equal(row(h,p).save_json,prior);
   }
+ });
+ await scope('new and historical cloistered heroes receive Kyonezu through authenticated cloud normalization',async h=>{
+  const p=await fixture(h,'京念珠を授かる法皇',{startCastle:'inuyama'}),peer=await fixture(h,'法皇の後継天皇',{startCastle:'kiyosu'}),term=crypto.randomUUID();
+  await mutate(h,p,g=>{assert(g.createHero({name:'紫雲院'}).ok);assert(g.trainHero().ok);assert(g.buyHeroEquipment('weapon_02').ok);assert(g.equipHeroEquipment('weapon_02').ok);});const before=structuredClone(save(h,p).state.hero);
+  h.sql.prepare('INSERT INTO court_succession_requests VALUES(?,?,?,?,?,?,?,?)').run(p.user.id,crypto.randomUUID(),peer.user.id,'kyonezu-fixture',term,crypto.randomUUID(),'{}',h.now);
+  h.sql.prepare('INSERT INTO court_retired_emperors VALUES(?,?,?,?)').run(p.user.id,term,peer.user.id,h.now);
+  const retired=await current(h,p);assert(retired.user.isSento);assert.equal(retired.user.isCloisteredEmperor,false);assert.equal(retired.entitlements.cloisteredEmperor,false);assert.equal(engine(retired).getHeroStatus().role,'court');assert(!Object.hasOwn(retired.save.state.hero.inventory,'kyonezu'));assert(!Object.hasOwn(retired.save.state.hero.inventory,'kusanagi'));
+  const forgedRetired=structuredClone(retired.save);forgedRetired.state.hero.inventory.kyonezu=0;forgedRetired.state.hero.equipment.weapon='kyonezu';forgedRetired.state.isCloisteredEmperor=true;assert.equal((await write(h,p,retired,forgedRetired,400)).error.code,'INVALID_SAVE');
+  h.sql.prepare('INSERT INTO court_cloistered_emperors(user_id,succession_id,ordained_at) VALUES(?,?,?)').run(p.user.id,term,h.now);
+  const granted=await mutate(h,p,g=>{assert.equal(g.getHeroStatus().role,'hoo');assert.equal(g.state.hero.inventory.kyonezu,0);assert.equal(g.state.hero.equipment.weapon,'kyonezu');assert.equal(g.buyHeroEquipment('kyonezu').ok,false);});
+  assert.equal(granted.user.isCloisteredEmperor,true);assert.equal(granted.entitlements.cloisteredEmperor,true);
+  for(const key of ['name','xp','bond','training','sorties','cared','troops'])assert.deepEqual(granted.save.state.hero[key],before[key],key);assert.equal(save(h,p).state.hero.equipment.weapon,'kyonezu');
+  const chosen=await mutate(h,p,g=>{assert(g.equipHeroEquipment('weapon_02').ok);});assert.equal((await current(h,p)).save.state.hero.equipment.weapon,'weapon_02');
+  updateSave(h,p,s=>{delete s.hero.inventory.kyonezu;});
+  const restored=await mutate(h,p,g=>{assert.equal(g.state.hero.equipment.weapon,'kyonezu');assert.equal(g.state.hero.inventory.kyonezu,0);});assert.equal(restored.save.state.hero.xp,chosen.save.state.hero.xp);assert.equal(save(h,p).state.hero.equipment.weapon,'kyonezu');
+  await mutate(h,p,g=>{assert(g.deployHero('field','sento_gosho').ok);});
+  for(const route of ['/field?limit=100','/field?view=owners&limit=100']){const shown=(await h.api(route,{token:peer.token})).data.heroes.find(r=>r.playerId===p.user.id).hero;assert.equal(shown.role,'hoo');assert.equal(shown.equipment.weapon,'kyonezu');assert(!Object.hasOwn(shown,'inventory'));}
+  h.sql.prepare('DELETE FROM court_cloistered_emperors WHERE user_id=?').run(p.user.id);
+  for(const route of ['/field?limit=100','/field?view=owners&limit=100']){const shown=(await h.api(route,{token:peer.token})).data.heroes.find(r=>r.playerId===p.user.id).hero;assert.notEqual(shown.role,'hoo');assert.notEqual(shown.equipment.weapon,'kyonezu');}
+  const demoted=await mutate(h,p,g=>{assert.equal(g.getHeroStatus().role,'court');assert(!Object.hasOwn(g.state.hero.inventory,'kyonezu'));assert.equal(g.equipHeroEquipment('kyonezu').ok,false);});assert.equal(demoted.user.isSento,true);assert.equal(demoted.user.isCloisteredEmperor,false);assert.equal(save(h,p).state.hero.xp,before.xp);
+  h.sql.prepare('DELETE FROM court_retired_emperors WHERE user_id=?').run(p.user.id);
+  const older=await fixture(h,'新しく育成する法皇',{startCastle:'sunpu'}),oldTerm=crypto.randomUUID();
+  h.sql.prepare('INSERT INTO court_succession_requests VALUES(?,?,?,?,?,?,?,?)').run(older.user.id,crypto.randomUUID(),peer.user.id,'new-kyonezu-fixture',oldTerm,crypto.randomUUID(),'{}',h.now);
+  h.sql.prepare('INSERT INTO court_retired_emperors VALUES(?,?,?,?)').run(older.user.id,oldTerm,peer.user.id,h.now);
+  h.sql.prepare('INSERT INTO court_cloistered_emperors(user_id,succession_id,ordained_at) VALUES(?,?,?)').run(older.user.id,oldTerm,h.now);
+  const created=await mutate(h,older,g=>{assert(g.createHero({name:'法輪院'}).ok);});assert.equal(created.save.state.hero.inventory.kyonezu,0);assert.equal(created.save.state.hero.equipment.weapon,'kyonezu');
  });
  await scope('an authenticated appointment grants Kusanagi once and dismissal removes its exclusive use',async h=>{
   const admin=await fixture(h,'神剣を授ける運営',{admin:true}),p=await fixture(h,'公家となる領主',{startCastle:'inuyama'});

@@ -27,20 +27,20 @@ test('income, upkeep and research each read one fresh complete facility snapshot
    reads=0;residenceReads=0;assert.deepEqual(run(),expected[name]);assert.equal(reads,1,name+' shares one table within the read');assert.equal(residenceReads,g.isSento?1:0,name+' resolves the active private ledger once');
   }
   assert.deepEqual(management.facilityRows(g,g.buildingCatalog()),expected.rows);assert.deepEqual(g.state,before);
-  const all=g.effectiveBuildings();assert.equal(Object.keys(all).length,D.buildings.length);for(const b of D.buildings)assert.equal(all[b.id],20);
-  all.farm=0;assert.equal(g.effectiveBuildings().farm,20,'returned combined levels cannot poison later reads');
+  const all=g.effectiveBuildings();assert.equal(Object.keys(all).length,D.buildings.length);for(const b of D.buildings)assert.equal(all[b.id],g.isSento&&D.sentoRules.facilityIds.includes(b.id)?200:20);
+  all.farm=0;assert.equal(g.effectiveBuildings().farm,g.isSento?200:20,'returned combined levels cannot poison later reads');
  }
 });
 
 test('same-time development, appointments, officer ranks and role changes remain immediately visible',()=>{
- const g=fresh(),personal=copy(g.state.buildings),initial=g.income();
+ const g=fresh();g.state.sentoDevelopment.buildings.market=1;const personal=copy(g.state.buildings),initial=g.income();
  g.state.sentoDevelopment.buildings.market=4;assert.equal(g.effectiveBuildings().market,4);assert(g.income().gross.gold>initial.gross.gold);
  const id=g.state.officers.find(id=>g.canOwnOfficerVariant(id,'U'));assert(id);g.state.army=[];g.state.officerVariants=[id+':D'];g.state.governors.market=id;
  const low=g.income();assert.equal(low.governorCount,1);assert.equal(low.governorSalary.gold,D.maintenance.governorMonthlyGold);
  g.state.officerVariants[0]=id+':U';assert(g.income().gross.gold>low.gross.gold);g.state.governors={};assert.equal(g.income().governorCount,0);
  g.state=copy(g.state);g.state.sentoDevelopment.buildings.market=5;assert.equal(g.effectiveBuildings().market,5,'replacement state does not reuse an earlier ledger');
  assert(g.setSentoAccess(false).ok);assert.equal(g.effectiveBuildings().market,personal.market);assert.equal(g.state.home,'kagoshima');
- assert(g.setSentoAccess(true).ok);assert.equal(g.effectiveBuildings().market,5);assert.deepEqual(g.state.buildings,personal);assert.equal(g.state.castles.kagoshima.owner,g.state.clan);
+ assert(g.setSentoAccess(true).ok);assert.equal(g.effectiveBuildings().market,200);assert.deepEqual(g.state.buildings,personal);assert.equal(g.state.castles.kagoshima.owner,g.state.clan);
 });
 
 test('castle-only quotes search the castle history without walking thousands of facility completions',()=>{
@@ -51,7 +51,7 @@ test('castle-only quotes search the castle history without walking thousands of 
  const view=g._courtEstateView(),events=view.events,castleEvents=view.castleEvents;let generalReads=0,castleReads=0;
  const counted=(items,onRead)=>new Proxy(items,{get(target,key,receiver){if(typeof key==='string'&&/^\d+$/.test(key))onRead();return Reflect.get(target,key,receiver);}});
  view.events=counted(events,()=>generalReads++);view.castleEvents=counted(castleEvents,()=>castleReads++);
- const price=g.costs('farm');assert(price.gold>0);assert.equal(generalReads,0,'pricing never traverses the facility timeline');assert(castleReads<=Math.ceil(Math.log2(castleEvents.length+1))+1,'castle lookup work is bounded by its small ordered index');
+ g.state.sentoDevelopment.buildings.farm=199;const price=g.costs('farm');assert(price.gold>0);assert.equal(generalReads,0,'pricing never traverses the facility timeline');assert(castleReads<=Math.ceil(Math.log2(castleEvents.length+1))+1,'castle lookup work is bounded by its small ordered index');
  for(const ms of [0,7999,8000,8001,127999,128000,511999,512000]){at(g,ms);assert.equal(g.courtEstateEffects().castleLevel,Math.min(128,Math.max(1,Math.floor(ms/4000))));}
  const next=copy(p);next.revision++;next.base.revision++;next.proof='verified-new-castle-boundary';next.base.history.find(e=>e.kind==='castle'&&e.level===128).effectiveElapsedMs=520000;
  at(g,515000);apply(g,next);assert.equal(g.courtEstateEffects().castleLevel,127,'a replacement proof receives a replacement index');
@@ -60,7 +60,7 @@ test('castle-only quotes search the castle history without walking thousands of 
 });
 
 test('grants, completed shared work, expiry and world rules retain their exact millisecond boundaries',()=>{
- const g=fresh(),p=projection(g),law={production:{gold:25,rice:0,wood:0,stone:0},constructionCostPercent:-20,recruitCostPercent:-15};
+ const g=fresh({}),p=projection(g),law={production:{gold:25,rice:0,wood:0,stone:0},constructionCostPercent:-20,recruitCostPercent:-15};
  p.asOfElapsedMs=45000;p.accessWindows=[{fromElapsedMs:0,toElapsedMs:12000},{fromElapsedMs:18000,toElapsedMs:40000}];p.enhancementWindows=[{fromElapsedMs:2000,toElapsedMs:8000},{fromElapsedMs:10000,toElapsedMs:12000},{fromElapsedMs:18000,toElapsedMs:30000}];
  p.base.history=[{kind:'building',id:'farm',level:2,effectiveElapsedMs:5000},{kind:'castle',id:'kyoto_gosho',level:2,effectiveElapsedMs:10000}];p.base.jobs=[{kind:'building',id:'market',targetLevel:2,completesElapsedMs:18000},{kind:'castle',id:'kyoto_gosho',targetLevel:3,completesElapsedMs:18000}];
  p.worldRules={version:1,revision:1,points:[{revision:0,effectiveElapsedMs:0,planId:'neutral',effects:neutral},{revision:1,effectiveElapsedMs:8000,planId:'read-work-rule',effects:law}]};apply(g,p);
@@ -71,7 +71,7 @@ test('grants, completed shared work, expiry and world rules retain their exact m
  }
  at(g,18000);const shared=g.courtEstateEffects();shared.enhancements.buildings.farm=32;assert.equal(g.effectiveBuildings().farm,2);
  const replacement=copy(p);replacement.revision++;replacement.base.revision++;replacement.proof='verified-new-facility-boundary';replacement.base.history.push({kind:'building',id:'farm',level:3,effectiveElapsedMs:16000});apply(g,replacement);assert.equal(g.effectiveBuildings().farm,3,'same-time projection replacement invalidates shared enhancement reads');
- const restored=E.fromSave(g.exportSave(),officers,{...roles,courtEstateProjection:replacement});assert.deepEqual(restored.income(),g.income());assert.deepEqual(restored.state.sentoDevelopment,g.state.sentoDevelopment);
+ const restored=E.fromSave(g.exportSave(),officers,{courtEstateProjection:replacement});assert.deepEqual(restored.income(),g.income());assert.deepEqual(restored.state.sentoDevelopment,g.state.sentoDevelopment);
  g.state.walking.campaignId='replacement-campaign';assert.equal(g.getCourtEstateProjection(),null);assert.deepEqual(g.getWorldRuleEffects(),neutral);assert.equal(g.effectiveBuildings().farm,2);
 });
 

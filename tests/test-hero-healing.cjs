@@ -23,7 +23,7 @@ test('full healing restores 1052 / 6697 at level 100 with exactly 5645 rice and 
 });
 
 test('zero HP can recover for ordinary, Edo and imperial characters at their current maximum',()=>{
- for(const options of [{},{isAdmin:true},{isSecondaryOperator:true},{isSento:true},{isStaff:true}]){
+ for(const options of [{},{isAdmin:true},{isSecondaryOperator:true},{isSento:true},{isSento:true,isCloisteredEmperor:true},{isStaff:true}]){
   const g=game(options);assert(g.createHero({name:'復帰'}).ok);const hero=g.state.hero;
   hero.xp=H.MAX_XP;hero.hp=0;hero.bond=73;hero.inventory.head_01=17;
   const q=g.getHeroStatus().healing;g.state.resources.rice=q.max;

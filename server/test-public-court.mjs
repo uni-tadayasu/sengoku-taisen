@@ -74,4 +74,17 @@ await scope('cloistered grant projection survives merit and formal-service chang
  h.sql.prepare('DELETE FROM court_office_appointments WHERE user_id=?').run(formal.user.id);assert.equal((await publicList(h,[formal.user])).players[0].courtOffice,null);
  contributions(h,formal.user.id,200);assert.equal((await publicList(h,[formal.user])).players[0].courtOffice,null,'later merit cannot restore a dismissed grant');
 });
+await scope('cloistered rank is mysterious on profiles and battle participants without changing earned evaluations',async h=>{
+ const sovereign=await account(h,'位階を秘す法皇'),successor=await account(h,'位階が見える領主'),term=crypto.randomUUID();
+ h.sql.prepare('INSERT INTO court_succession_requests VALUES(?,?,?,?,?,?,?,?)').run(sovereign.id,crypto.randomUUID(),successor.id,'rank-presentation-fixture',term,crypto.randomUUID(),'{}',h.now);
+ h.sql.prepare('INSERT INTO court_retired_emperors VALUES(?,?,?,?)').run(sovereign.id,term,successor.id,h.now);
+ h.sql.prepare('INSERT INTO court_cloistered_emperors VALUES(?,?,?,1)').run(sovereign.id,term,h.now);
+ const earned=Object.freeze({version:1,score:50000,maxScore:100000,rankId:'court-10',rankName:'従四位下',rankIndex:10});
+ const payload={players:[{id:sovereign.id,name:sovereign.name,evaluation:earned},{id:successor.id,name:successor.name,evaluation:earned}],battle:{attackerPlayerId:sovereign.id,attackerName:sovereign.name,attackerEvaluation:earned,defenderPlayerId:successor.id,defenderName:successor.name,defenderEvaluation:earned},save:{state:{evaluation:earned}}};
+ await resolvePublicCourtOffices(h.db,payload,h.now);
+ assert.equal(payload.players[0].courtOffice.kind,'cloistered-emperor');
+ assert.deepEqual(payload.players[0].evaluation,{...earned,rankName:'？？？'});
+ assert.deepEqual(payload.battle.attackerEvaluation,{...earned,rankName:'？？？'});
+ assert.equal(payload.players[1].evaluation,earned);assert.equal(payload.battle.defenderEvaluation,earned);assert.equal(payload.save.state.evaluation,earned);assert.equal(earned.rankName,'従四位下');
+});
 console.log(`${count} public court office projection scenarios passed.`);

@@ -1,0 +1,20 @@
+{
+  "sourceSHA256": "3b54d06f8998c6120342dfe195fb16ae0ee31619bbd1a063d6e9e9b310cf2a26",
+  "sourceBytes": 153590588,
+  "sourceVertices": 2546093,
+  "sourceTriangles": 4962466,
+  "glbSHA256": "6f260cff97a927575671f55bad4a2d4c248d54ea4e3513129bb92a1f0f059f40",
+  "glbBytes": 3071200,
+  "vertices": 49250,
+  "triangles": 80000,
+  "appearanceError": 0.001581988763064146,
+  "textureDimensions": [
+    2048,
+    2048
+  ],
+  "drawCalls": 1,
+  "indexBits": 16,
+  "positionBits": 32,
+  "normalBits": 16,
+  "uvBits": 16
+}

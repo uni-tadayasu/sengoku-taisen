@@ -63,7 +63,7 @@ function browser() {
   vm.runInNewContext(source, {...window, window, console, ArrayBuffer, Uint8Array, DataView, setTimeout, clearTimeout});
   function deliver(index) {
     const request = requests[index];
-    const match = request.url.match(/\/(samurai|court|retired-emperor|tokugawa)\.glb(?:\?.*)?$/);
+    const match = request.url.match(/\/(samurai|court|retired-emperor|cloistered-emperor|tokugawa)\.glb(?:\?.*)?$/);
     assert(match, 'Only a trusted local role model is requested');
     const bytes = fs.readFileSync(path.join(__dirname, '../assets/heroes/models', match[1] + '.glb'));
     request.resolve({ok:true, arrayBuffer:async() => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)});
@@ -100,11 +100,13 @@ async function run() {
   b.intersect(true);view.update({motion:false});b.flush();assert.equal(b.frames.size,0);
   view.update({role:'joko'});assert.match(b.requests[1].url,/retired-emperor\.glb/);
   b.deliver(1);await settle();b.flush();assert.equal(view.stats().mode,'webgl');
-  view.update({role:'hoo'});assert.match(b.requests[2].url,/court\.glb/);
+  view.update({role:'hoo'});assert.match(b.requests[2].url,/cloistered-emperor\.glb/);
   b.deliver(2);await settle();b.flush();assert.equal(view.stats().mode,'webgl');
-  view.update({role:'court'});b.flush();assert.equal(b.requests.length,3,'The cloistered emperor and courtiers share the court model');
-  view.update({role:'tokugawa'});assert.match(b.requests[3].url,/tokugawa\.glb/);
+  view.update({role:'court'});assert.match(b.requests[3].url,/court\.glb/);
   b.deliver(3);await settle();b.flush();assert.equal(view.stats().mode,'webgl');
+  assert.equal(b.requests.length,4,'The cloistered emperor has a separate model from courtiers');
+  view.update({role:'tokugawa'});assert.match(b.requests[4].url,/tokugawa\.glb/);
+  b.deliver(4);await settle();b.flush();assert.equal(view.stats().mode,'webgl');
   view.dispose();view.dispose();assert.equal(b.frames.size,0);assert.deepEqual(b.released,b.uploads);
   const c = browser(), abandoned = c.api.mount(c.host(), opts);
   abandoned.update({role:'hoo'});assert.equal(c.requests.length,2);

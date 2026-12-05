@@ -36,7 +36,7 @@ try{
  for(const ordained of [false,true])await scope((ordained?'cloistered':'retired')+' sovereign has an independent residence and no Kyoto shared entry, even with old staff service',async h=>{
   const{admin,target,body,snapshot}=await setup(h,{ordained}),before=row(h,target),sharedBefore=baseRow(h),effects=load(snapshot).courtEstateEffects();
   await assertIndependent(h,target);assert.equal((await h.api('/court/estate/upgrade',post(target,body,403))).data.error.code,'COURT_ESTATE_REQUIRED');
-  assert.deepEqual(row(h,target),before);assert.deepEqual(baseRow(h),sharedBefore);assert.equal(effects.enhancements.active,true);assert.equal(effects.enhancements.buildings.farm,6);assert.equal(load(snapshot).effectiveBuildings().farm,6);
+  assert.deepEqual(row(h,target),before);assert.deepEqual(baseRow(h),sharedBefore);assert.equal(effects.enhancements.active,true);assert.equal(effects.enhancements.buildings.farm,6);assert.equal(load(snapshot).effectiveBuildings().farm,200);
   await h.api('/admin/staff',post(admin,{action:'appoint',targetPlayerId:target.user.id,requestId:crypto.randomUUID()}));assert(h.sql.prepare('SELECT 1 FROM staff_members WHERE user_id=?').get(target.user.id));
   const restored=await lease(h,target);assert.equal(restored.user.isSento,true);assert.equal(restored.user.isStaff,false);assert.equal(restored.save.state.home,'sento_gosho');
   await assertIndependent(h,target);
@@ -44,13 +44,13 @@ try{
   const legacy={...body,requestId:crypto.randomUUID(),expectedRevision:restored.revision,baseRevision:baseRow(h).revision};delete legacy.accessStamp;
   const preserved={player:row(h,target),base:baseRow(h)};assert.equal((await h.api('/staff/base/upgrade',post(target,legacy,403))).data.error.code,'STAFF_BASE_REQUIRED');assert.deepEqual(row(h,target),preserved.player);assert.deepEqual(baseRow(h),preserved.base);
  });
- await scope('personal Sento construction, paid Kyoto work and inherited benefits remain separate through completion',async h=>{
+ await scope('Sento stays at 200 MAX while previously paid Kyoto work completes independently',async h=>{
   const{admin,target,emperor,body,paidResult,snapshot}=await setup(h,{paid:true}),privateGame=load(snapshot),sharedBefore=baseRow(h),paid=h.sql.prepare('SELECT * FROM staff_base_requests WHERE actor_id=? AND request_id=?').get(target.user.id,body.requestId);
   assert(paidResult.receipt.jobId);assert(base(h).jobs.some(j=>j.jobId===paidResult.receipt.jobId));assert.equal(privateGame.buildingCatalog().length,12);
-  const original=clone(privateGame.state),farmCost=privateGame.costs('farm');assert(privateGame.upgrade('farm').ok);assert.equal(privateGame.upgradeCastle('sento_gosho').ok,false);
+  const original=clone(privateGame.state);assert.equal(privateGame.costs('farm'),null);assert.equal(privateGame.upgrade('farm').ok,false);assert.equal(privateGame.upgradeCastle('sento_gosho').ok,false);
   const started=(await write(h,target,snapshot,JSON.parse(privateGame.exportSave()))).data;
-  assert.equal(started.save.state.sentoDevelopment.jobs[0].id,'farm');assert(!started.save.state.jobs.some(j=>j.kind==='castle'&&j.id==='sento_gosho'));
-  for(const key of ['gold','rice','wood','stone'])assert.equal(started.save.state.resources[key],original.resources[key]-(farmCost[key]||0));
+  assert.deepEqual(started.save.state.sentoDevelopment.jobs,[]);assert(!started.save.state.jobs.some(j=>j.kind==='castle'&&j.id==='sento_gosho'));
+  assert.deepEqual(started.save.state.resources,original.resources);
   assert.deepEqual(started.save.state.buildings,original.buildings);assert.deepEqual(baseRow(h),sharedBefore,'personal work does not change the shared Kyoto record');
   const privateBefore=row(h,target),emperorView=await estate(h,emperor),forged=operation(h,emperor,emperorView,'castle','sento_gosho');
   await h.api('/court/estate/upgrade',post(emperor,forged,400));const legacy={...forged};delete legacy.accessStamp;await h.api('/staff/base/upgrade',post(emperor,legacy,400));assert.deepEqual(row(h,target),privateBefore);
@@ -59,13 +59,13 @@ try{
   assert.equal((await write(h,outsider,wrongOwner,forgedSave,403)).data.error.code,'SENTO_ENTITLEMENT_REQUIRED');assert.deepEqual(row(h,target),privateBefore);
   await h.api('/court/estate/upgrade',post(target,{...body,expectedRevision:started.revision},403));assert.deepEqual(row(h,target),privateBefore);assert.deepEqual(h.sql.prepare('SELECT * FROM staff_base_requests WHERE actor_id=? AND request_id=?').get(target.user.id,body.requestId),paid);
   assert(base(h).jobs.some(j=>j.jobId===paidResult.receipt.jobId));
-  h.now+=Math.max(farmCost.seconds*1000,paidResult.receipt.completesElapsedMs-paidResult.receipt.startedElapsedMs)+1;
+  h.now+=paidResult.receipt.completesElapsedMs-paidResult.receipt.startedElapsedMs+1;
   const latest=await lease(h,target),advanced=load(latest);assert(advanced.applyWorldClock(latest.clock).ok);
   const completed=(await write(h,target,latest,JSON.parse(advanced.exportSave()))).data;
-  assert.equal(completed.save.state.sentoDevelopment.buildings.farm,2);assert.equal(completed.save.state.castles.sento_gosho.level,200);assert.equal(completed.save.state.sentoDevelopment.jobs.length,0);assert(!completed.save.state.jobs.some(j=>j.kind==='castle'&&j.id==='sento_gosho'));
-  assert.equal(load(completed).effectiveBuildings().farm,7,'Kyoto enhancement remains a benefit rather than private construction');assert.equal(completed.save.state.buildings.farm,original.buildings.farm);
+  assert.equal(completed.save.state.sentoDevelopment.buildings.farm,200);assert.equal(completed.save.state.castles.sento_gosho.level,200);assert.equal(completed.save.state.sentoDevelopment.jobs.length,0);assert(!completed.save.state.jobs.some(j=>j.kind==='castle'&&j.id==='sento_gosho'));
+  assert.equal(load(completed).effectiveBuildings().farm,200,'MAX Sento facilities retain their higher level');assert.equal(load(completed).courtEstateEffects().enhancements.buildings.farm,7,'the Kyoto completion remains in the shared projection');assert.equal(completed.save.state.buildings.farm,original.buildings.farm);
   assert.equal(base(h).history.filter(event=>event.jobId===paidResult.receipt.jobId).length,1);assert.deepEqual(h.sql.prepare('SELECT * FROM staff_base_requests WHERE actor_id=? AND request_id=?').get(target.user.id,body.requestId),paid);
-  const again=await lease(h,target);assert.equal(again.save.state.sentoDevelopment.buildings.farm,2);assert.equal(again.save.state.castles.sento_gosho.level,200);assert.equal(again.save.state.stats.castleUpgrades,completed.save.state.stats.castleUpgrades);
+  const again=await lease(h,target);assert.equal(again.save.state.sentoDevelopment.buildings.farm,200);assert.equal(again.save.state.castles.sento_gosho.level,200);assert.equal(again.save.state.stats.castleUpgrades,completed.save.state.stats.castleUpgrades);
  });
 }finally{globalThis.fetch=network;}
 console.log(`Independent Sento estate: ${scopes} scopes, ${calls} API calls, max ${maxBindings} bindings; local SQLite only.`);

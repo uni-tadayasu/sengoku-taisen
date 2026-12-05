@@ -64,13 +64,13 @@ try{
   assert.equal(write.save.state.castles.kagoshima.owner,s.clan);assert.equal(write.save.state.home,'sento_gosho');
   const reloaded=await lease(h,deputy);assert.equal(reloaded.save.state.castles.kagoshima.level,13);assert.equal(reloaded.save.state.castles.kagoshima.troops,777);assert.equal(reloaded.user.isDeputy,true);
  });
- await scope('a current cloistered deputy develops both towns, saves independent queues and finishes each wall at its own castle',async h=>{
+ await scope('a current cloistered deputy develops Kagoshima independently while Sento remains at 200 MAX',async h=>{
   const{deputy}=await setup(h);
   updateSave(h,deputy,s=>{s.buildings.wall=20;s.command=5;});
   const snapshot=await lease(h,deputy),game=load(snapshot),original=structuredClone(game.state),charge=(id)=>{const before={...game.state.resources},cost=game.costs(id),result=game.upgrade(id);assert(result.ok,result.message);for(const key of Object.keys(before))assert.equal(game.state.resources[key],before[key]-(cost[key]||0));};
   assert(game.setDomesticBase('kagoshima').ok);assert.equal(game.buildingCatalog().length,64);assert.equal(game.buildingMax('dojo'),32);charge('dojo');charge('wall');
-  assert(game.setDomesticBase('sento_gosho').ok);assert.equal(game.buildingCatalog().length,12);charge('farm');charge('wall');
-  assert.equal(game.state.jobs.filter(job=>job.kind==='building').length,2);assert.equal(game.state.sentoDevelopment.jobs.length,2);assert.equal(game.state.home,'sento_gosho');
+  assert(game.setDomesticBase('sento_gosho').ok);assert.equal(game.buildingCatalog().length,12);const maxResources={...game.state.resources};for(const id of ['farm','wall']){assert.equal(game.costs(id),null);assert.equal(game.upgrade(id).ok,false);}assert.deepEqual(game.state.resources,maxResources);
+  assert.equal(game.state.jobs.filter(job=>job.kind==='building').length,2);assert.equal(game.state.sentoDevelopment.jobs.length,0);assert.equal(game.state.home,'sento_gosho');
   const started=(await write(h,deputy,snapshot,game.exportSnapshot())).data;
   assert.deepEqual(started.save.state.jobs,game.state.jobs);assert.deepEqual(started.save.state.sentoDevelopment,game.state.sentoDevelopment);assert.deepEqual(started.save.state.buildings,original.buildings);
   const reloaded=await lease(h,deputy);assert.equal(load(reloaded).domesticBaseId(),'sento_gosho');assert.deepEqual(reloaded.save.state.jobs,started.save.state.jobs);
@@ -78,14 +78,14 @@ try{
   assert.equal((await write(h,deputy,reloaded,lost,409)).data.error.code,'PERSONAL_DEVELOPMENT_CHANGED');assert.deepEqual(row(h,deputy),stable);
   h.now+=180000;const current=await lease(h,deputy),completed=load(current),advanced=completed.applyWorldClock(current.clock);assert(advanced.ok&&!advanced.pending);
   const finished=(await write(h,deputy,current,completed.exportSnapshot())).data,s=finished.save.state;
-  assert.equal(s.buildings.dojo,original.buildings.dojo+1);assert.equal(s.buildings.wall,21);assert.equal(s.sentoDevelopment.buildings.farm,2);assert.equal(s.sentoDevelopment.buildings.wall,2);
-  assert.equal(s.castles.kagoshima.wall,21);assert.equal(s.castles.sento_gosho.wall,2);assert.equal(s.home,'sento_gosho');assert.deepEqual(s.jobs,[]);assert.deepEqual(s.sentoDevelopment.jobs,[]);
+  assert.equal(s.buildings.dojo,original.buildings.dojo+1);assert.equal(s.buildings.wall,21);assert.equal(s.sentoDevelopment.buildings.farm,200);assert.equal(s.sentoDevelopment.buildings.wall,200);
+  assert.equal(s.castles.kagoshima.wall,21);assert.equal(s.castles.sento_gosho.wall,200);assert.equal(s.home,'sento_gosho');assert.deepEqual(s.jobs,[]);assert.deepEqual(s.sentoDevelopment.jobs,[]);
   const rewind=structuredClone(finished.save);rewind.state.buildings.dojo=original.buildings.dojo;const done=row(h,deputy);
   assert.equal((await write(h,deputy,finished,rewind,409)).data.error.code,'PERSONAL_DEVELOPMENT_CHANGED');assert.deepEqual(row(h,deputy),done);
  });
  await scope('a high Sento keep authorizes shared construction slots without losing paid personal work on deputy dismissal',async h=>{
   const{admin,deputy}=await setup(h);updateSave(h,deputy,s=>{s.buildings.keep=1;s.sentoDevelopment.buildings.keep=32;s.command=7;});
-  const snapshot=await lease(h,deputy),game=load(snapshot);assert(game.setDomesticBase('kagoshima').ok);assert.equal(game.commandMax(),7);assert.equal(game.constructionSlots(),6);
+  const snapshot=await lease(h,deputy),game=load(snapshot);assert(game.setDomesticBase('kagoshima').ok);assert.equal(game.commandMax(),28);assert.equal(game.constructionSlots(),27);
   for(const id of ['farm','market','lumber']){const r=game.upgrade(id);assert(r.ok,r.message);}
   const started=(await write(h,deputy,snapshot,game.exportSnapshot())).data;assert.equal(started.save.state.jobs.length,3);
   await deputyRole(h,admin,deputy,'dismiss');const revoked=await lease(h,deputy),after=load(revoked);assert(!revoked.user.isDeputy);assert(!after.setDomesticBase('kagoshima').ok);assert.deepEqual(revoked.save.state.jobs,started.save.state.jobs);

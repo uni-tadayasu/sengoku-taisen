@@ -59,7 +59,7 @@ test('Muramasa follows the Edo character across creation, old saves, reload and 
  assert(reloaded.setRoleAccess({isSecondaryOperator:true}).ok);
  assert(!Object.hasOwn(reloaded.state.hero.inventory,'muramasa'));
  assert.equal(reloaded.state.hero.equipment.weapon,'kusanagi');
- for(const role of [{},{isStaff:true},{isSento:true},{isDeputy:true},{isSecondaryOperator:true}]){
+ for(const role of [{},{isStaff:true},{isSento:true},{isSento:true,isCloisteredEmperor:true},{isDeputy:true},{isSecondaryOperator:true}]){
    const other=game(role);other.createHero({name:'城守'});
    assert(!Object.hasOwn(other.state.hero.inventory,'muramasa'));
    assert(!other.getHeroStatus().shop.some(item=>item.id==='muramasa'));
@@ -74,7 +74,7 @@ test('character HP starts at vitality and a historical save initializes it after
  assert.equal(ordinary.state.hero.hp,initial.health.current);
  const historical=JSON.parse(ordinary.exportSave());
  delete historical.state.hero.hp;
- for(const options of [{},{isAdmin:true},{isSecondaryOperator:true},{isSento:true}]){
+ for(const options of [{},{isAdmin:true},{isSecondaryOperator:true},{isSento:true},{isSento:true,isCloisteredEmperor:true}]){
    const loaded=E.fromSave(historical,[],options),status=loaded.getHeroStatus();
    assert.deepEqual(status.health,{current:status.stats.vitality,max:status.stats.vitality});
    assert.deepEqual(H.health(loaded.state.hero,status.role),status.health);
@@ -186,8 +186,8 @@ test('authenticated imperial roles choose nobles and grant Kusanagi once without
  const reload=E.fromSave(g.exportSave(),[],{isSecondaryOperator:true});assert.equal(reload.state.hero.inventory.kusanagi,1);
  const forged=JSON.parse(g.exportSave());forged.isSecondaryOperator=true;forged.state.isSecondaryOperator=true;forged.state.hero.role='joko';
  const ordinary=E.fromSave(forged,[]);assert.equal(ordinary.getHeroStatus().role,'samurai');assert(!Object.hasOwn(ordinary.state.hero.inventory,'kusanagi'));assert.notEqual(ordinary.state.hero.equipment.weapon,'kusanagi');assert.equal(ordinary.buyHeroEquipment('kusanagi').ok,false);
- assert(g.setRoleAccess({isSento:true}).ok);assert.equal(g.getHeroStatus().role,'hoo');assert(!Object.hasOwn(g.state.hero.inventory,'kusanagi'));
- const hoo=game({isSento:true});hoo.createHero({name:'雅仁'});assert.equal(hoo.state.hero.equipment.weapon,'weapon_02');assert.equal(hoo.getHeroStatus().role,'hoo');
+ assert(g.setRoleAccess({isSento:true,isCloisteredEmperor:true}).ok);assert.equal(g.getHeroStatus().role,'hoo');assert(!Object.hasOwn(g.state.hero.inventory,'kusanagi'));
+ const hoo=game({isSento:true,isCloisteredEmperor:true});hoo.createHero({name:'雅仁'});assert.equal(hoo.state.hero.equipment.weapon,'kyonezu');assert.equal(hoo.getHeroStatus().role,'hoo');
 });
 test('old characters choose a model from verified court status without rewriting growth or equipment',()=>{
  const g=game();g.createHero({name:'雪丸',palette:'jade',face:3});g.trainHero();g.upgradeHeroEquipment('head');
@@ -196,10 +196,10 @@ test('old characters choose a model from verified court status without rewriting
  for(const [role,identity,expected] of [
    [{},{},'samurai'],[{isStaff:true},{},'court'],[{},{courtMember:true},'court'],
    [{},{courtLineage:{class:'kuge'}},'court'],[{},{courtLineage:{class:'imperial'}},'court'],
-   [{isSecondaryOperator:true},{courtMember:true},'joko'],[{isSento:true},{courtMember:true},'hoo']
+   [{isSecondaryOperator:true},{courtMember:true},'joko'],[{isSento:true},{courtMember:true},'court'],[{isSento:true,isCloisteredEmperor:true},{courtMember:true},'hoo']
  ]){
    assert.equal(H.roleFor(role,identity),expected);
-   assert.equal(H.modelKind(expected),{samurai:'samurai',court:'court',joko:'retired-emperor',hoo:'court'}[expected]);
+   assert.equal(H.modelKind(expected),{samurai:'samurai',court:'court',joko:'retired-emperor',hoo:'cloistered-emperor'}[expected]);
  }
  const staff=E.fromSave(ordinarySave,[],{isStaff:true});
  assert.equal(staff.getHeroStatus().role,'court');

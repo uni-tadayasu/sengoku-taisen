@@ -113,7 +113,7 @@ export async function residencyTargetGuard(db,{attackerId,targetId,castleId,isHo
  guard.sql+=' AND EXISTS(SELECT 1 FROM castle_seats WHERE castle_id=? AND lord_user_id=? AND lord_epoch=?)';guard.args.push(castleId,targetId,seat.lord_epoch);return guard;
 }
 
-export async function prepareResidencySuccession(db,{userId,castleId,battleId,kind='field',now=Date.now()}){
+export async function prepareResidencySuccession(db,{userId,castleId,battleId,kind='field',vacateIfEmpty=false,now=Date.now()}){
  await ensureResidency(db,now);const empty={guard:safe,succession:null,statements:()=>[]};if(!castles.has(castleId))return empty;
  // An office prevents involuntary loss of the public lord's seat, including
  // ordinary-home raids and covert retaliation. Voluntary moves still work.
@@ -123,7 +123,7 @@ export async function prepareResidencySuccession(db,{userId,castleId,battleId,ki
  const seat=await S(db,'SELECT cs.*,u.name FROM castle_seats cs JOIN users u ON u.id=cs.lord_user_id WHERE cs.castle_id=? AND cs.lord_user_id=?',castleId,userId).first();if(!seat)return empty;
  const candidate=await S(db,`SELECT m.*,u.name FROM castle_residents m JOIN users u ON u.id=m.user_id JOIN player_saves ps ON ps.user_id=m.user_id WHERE m.castle_id=? AND m.user_id<>? AND ${eligibleResident()} ORDER BY m.join_order LIMIT 1`,castleId,userId).first();
  const noCandidateGuard=protectGuard({sql:`EXISTS(SELECT 1 FROM castle_seats WHERE castle_id=? AND lord_user_id=? AND lord_epoch=?) AND NOT EXISTS(SELECT 1 FROM castle_residents m JOIN users u ON u.id=m.user_id JOIN player_saves ps ON ps.user_id=m.user_id WHERE m.castle_id=? AND m.user_id<>? AND ${eligibleResident()})`,args:[castleId,userId,seat.lord_epoch,castleId,userId]});
- if(!candidate&&kind!=='cpu')return{...empty,guard:noCandidateGuard};
+ if(!candidate&&kind!=='cpu'&&!vacateIfEmpty)return{...empty,guard:noCandidateGuard};
  const eventId=kind+':'+battleId,nonce=crypto.randomUUID(),elapsed=await residencyElapsed(db,now);
  const guard=candidate?protectGuard({sql:`EXISTS(SELECT 1 FROM castle_seats WHERE castle_id=? AND lord_user_id=? AND lord_epoch=?) AND ?=(SELECT m.user_id FROM castle_residents m JOIN users u ON u.id=m.user_id JOIN player_saves ps ON ps.user_id=m.user_id WHERE m.castle_id=? AND m.user_id<>? AND ${eligibleResident()} ORDER BY m.join_order LIMIT 1)`,args:[castleId,userId,seat.lord_epoch,candidate.user_id,castleId,userId]}):noCandidateGuard;
  const succession={castleId,castleName:castles.get(castleId).name,previousLordPlayerId:userId,previousLordName:seat.name,lordPlayerId:candidate?.user_id||null,lordName:candidate?.name||null,lordEpoch:Number(seat.lord_epoch)+1,reason:kind,...(!candidate?{vacant:true}:{})};
@@ -189,7 +189,7 @@ export async function residencyStart(ctx,body){
  // The personal character belongs to the account, even when its campaign is
  // restarted. Only carry the committed hero and reconcile its exclusive gear
  // with the current authenticated role; admission fields never supply a hero.
- if(!expelled&&row.save_json){const previous=JSON.parse(row.save_json).state;if(previous?.hero!==undefined)game.state.hero=GameEngine.normalizeHero(previous.hero,previous,{isNabeshima:isNabeshima(user),isAdmin:!!user.is_admin,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento});}
+ if(!expelled&&row.save_json){const previous=JSON.parse(row.save_json).state;if(previous?.hero!==undefined)game.state.hero=GameEngine.normalizeHero(previous.hero,previous,{isNabeshima:isNabeshima(user),isAdmin:!!user.is_admin,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isCloisteredEmperor:!!user.is_cloistered_emperor});}
  if(game.state.hero){game.state.hero.deployment=null;game.state.hero.troops=0;}
  const courtEstate=await h.courtEstateContext(db,user,JSON.parse(game.exportSave()),clock,now);
  const estateApplied=game.setCourtEstateProjection(courtEstate.projection);if(!estateApplied.ok)h.fail(409,'COURT_ESTATE_REFRESH_REQUIRED',estateApplied.message);

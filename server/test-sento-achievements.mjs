@@ -67,15 +67,17 @@ try{
   assert.equal(visible.length,cases.length);assert(visible.every(event=>event.playerId===holder.user.id&&event.title.includes('仙洞御所')));assert(visible.some(event=>event.title.includes('停止')));assert(visible.some(event=>event.title.includes('2回')));assert(visible.some(event=>event.kind==='insei-decree'&&event.detail===INSEI_DECREES[0].text));
   const before=records(h);await feed(h);await feed(h);await h.api('/insei',{token:holder.token});await h.api('/insei/rules',{token:holder.token});assert.deepEqual(records(h),before);
  });
- await scope('facility completions enter the feed without reporting a fixed castle as new construction',async h=>{
-  const {holder,snapshot}=await setup(h,{paused:false}),game=load(snapshot);assert(game.upgrade('farm').ok);assert.equal(game.upgradeCastle('sento_gosho').ok,false);
-  const seconds=Math.max(...game.state.sentoDevelopment.jobs.map(job=>job.remainingSeconds),...game.state.jobs.map(job=>job.remainingSeconds));
-  const queued=(await write(h,holder,snapshot,JSON.parse(game.exportSave()))).data;assert.equal(sentoRecords(h).length,0);
-  h.now+=seconds*1000+1000;const current=await lease(h,holder),advanced=load(current);assert(advanced.applyWorldClock(current.clock).ok);
-  const finished=(await write(h,holder,current,JSON.parse(advanced.exportSave()))).data;assert.equal(finished.save.state.sentoDevelopment.buildings.farm,2);assert.equal(finished.save.state.castles.sento_gosho.level,200);
-  const events=sentoRecords(h);assert.equal(events.filter(event=>event.kind==='sento-building').length,1);assert.equal(events.filter(event=>event.kind==='sento-castle').length,0);
-  await write(h,holder,finished,finished.save);await lease(h,holder);await feed(h);assert.deepEqual(sentoRecords(h),events);
-  assert.notEqual(queued.revision,finished.revision);
+ await scope('automatic 200 MAX migration and later saves never report fictional new construction',async h=>{
+  const {holder,snapshot}=await setup(h,{paused:false}),legacy=load(snapshot);legacy.state.sentoDevelopment.buildings.farm=1;assert(legacy.upgrade('farm').ok);
+  h.sql.prepare('UPDATE player_saves SET save_json=? WHERE user_id=?').run(legacy.exportSave(),holder.user.id);
+  const resources=clone(legacy.state.resources),migrated=await lease(h,holder),game=load(migrated);
+  assert(Object.values(migrated.save.state.sentoDevelopment.buildings).every(level=>level===200));assert.deepEqual(migrated.save.state.sentoDevelopment.jobs,[]);assert.deepEqual(migrated.save.state.resources,resources);
+  assert.equal(game.upgrade('farm').ok,false);assert.equal(game.upgradeCastle('sento_gosho').ok,false);
+  const unchanged=(await write(h,holder,migrated,JSON.parse(game.exportSave()))).data;assert.equal(sentoRecords(h).length,0);
+  h.now+=61000;const current=await lease(h,holder),advanced=load(current);assert(advanced.applyWorldClock(current.clock).ok);
+  const finished=(await write(h,holder,current,JSON.parse(advanced.exportSave()))).data;assert.equal(finished.save.state.sentoDevelopment.buildings.farm,200);assert.equal(finished.save.state.castles.sento_gosho.level,200);
+  assert.deepEqual(sentoRecords(h),[]);await write(h,holder,finished,finished.save);await lease(h,holder);await feed(h);assert.deepEqual(sentoRecords(h),[]);
+  assert.notEqual(unchanged.revision,finished.revision);
  });
  await scope('nationwide taxation announces its public rate and asset without exposing payer identities or balances',async h=>{
   const {holder,other}=await setup(h);await ordain(h,holder);const body=await taxBody(h,holder),result=await h.api('/insei/tax',post(holder,body)),events=sentoRecords(h);assert.equal(events.length,1);assert.equal(events[0].kind,'insei-tax');

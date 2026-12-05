@@ -84,8 +84,8 @@ async function seize(ctx){
  for(const key of KEYS)save.state.resources[key]+=body.amounts[key];
  save.state.log.unshift({turn:save.state.turn,text:`陰陽師に命じ、${target.playerName}の${target.castleName}から${amountText}を奪取しました。`,kind:'court'});save.state.log=save.state.log.slice(0,200);save.savedAt=new Date(now).toISOString();
  const normalized=h.normalizeGameSave(save,user,now,{clock}),nonce=crypto.randomUUID(),role=h.roleCommitGuard(user),args=[user.id,body.requestId,nonce];
- const receipt={contractVersion:1,id:body.requestId,kind:'onmyoji',name:'陰陽師の資源奪取',at:now,successionId:holder.succession_id,target,amounts:body.amounts};
- const targetLog=`${holder.name}${actorTitle}の陰陽師により、${target.castleName}から${amountText}を奪われました。`,mailId='m_onmyoji_'+crypto.randomUUID(),mailTitle=target.castleName+'の陰陽師奪取報告',mailRequest='system:onmyoji:'+body.requestId,mailHash=await h.hash(JSON.stringify([body.targetPlayerId,mailTitle,targetLog]));
+ const receipt={contractVersion:1,id:body.requestId,kind:'onmyoji',name:holder.kind==='cloistered-emperor'?'陰陽奪財':'陰陽師の資源奪取',at:now,successionId:holder.succession_id,target,amounts:body.amounts};
+ const targetLog=`${holder.name}${actorTitle}の陰陽師により、${target.castleName}から${amountText}を奪われました。`,mailId='m_onmyoji_'+crypto.randomUUID(),mailTitle=holder.kind==='cloistered-emperor'?'法皇の書状 — 陰陽奪財':target.castleName+'の陰陽師奪取報告',mailRequest='system:onmyoji:'+body.requestId,mailBody=(holder.kind==='cloistered-emperor'?'蔵に鍵をかけようとも、陰陽の道までは閉ざせぬ。そなたの財、御所への献上と心得よ。\n\n':'')+targetLog,mailHash=await h.hash(JSON.stringify([body.targetPlayerId,mailTitle,mailBody]));
  await db.batch([
   S(db,`INSERT INTO insei_onmyoji_requests(actor_id,request_id,succession_id,target_user_id,target_castle_id,request_hash,result_json,commit_token,created_at)
    SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM player_saves WHERE user_id=? AND revision=? AND writer_device_id=? AND lease_expires_at>?)
@@ -95,7 +95,7 @@ async function seize(ctx){
    ON CONFLICT(actor_id,request_id) DO NOTHING RETURNING request_id`,user.id,body.requestId,holder.succession_id,body.targetPlayerId,body.targetCastleId,digest,JSON.stringify(receipt),nonce,now,user.id,body.expectedRevision,body.deviceId,now,body.targetPlayerId,targetSaved.revision,targetSaved.save_json,h.worldClockId,clock.revision,...role.args,now,now,signature(holder),...selected.guard.args),
   S(db,`UPDATE player_saves SET save_json=?,revision=revision+1,updated_at=?,lease_expires_at=? WHERE user_id=? AND ${GATE}`,JSON.stringify(normalized),now,now+h.syncLease,user.id,...args),
   targetDebit(db,body.targetPlayerId,body.amounts,targetLog,now,args),
-  S(db,`INSERT INTO mail_campaigns(id,sender_id,target_user_id,title,body,gift_json,request_id,payload_hash,created_at) SELECT ?,?,?,?,?,NULL,?,?,? WHERE ${GATE}`,mailId,user.id,body.targetPlayerId,mailTitle,targetLog,mailRequest,mailHash,now,...args),
+  S(db,`INSERT INTO mail_campaigns(id,sender_id,target_user_id,title,body,gift_json,request_id,payload_hash,created_at) SELECT ?,?,?,?,?,NULL,?,?,? WHERE ${GATE}`,mailId,user.id,body.targetPlayerId,mailTitle,mailBody,mailRequest,mailHash,now,...args),
   h.achievementStatement(db,user.id,inseiOnmyojiAchievement(receipt),now,GATE,args)
  ]);
  const accepted=await findReceipt(db,user.id,body.requestId,digest,h);
