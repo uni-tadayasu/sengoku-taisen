@@ -109,26 +109,22 @@ test('Sento details show the current stage and level 200 limit and do not expose
  const count=h.calls.modal.length;h.c.buildingModal('gold_mine');assert.equal(h.calls.modal.length,count);assert.equal(h.c.buildingAvailability('gold_mine').ok,false);
  h.game.state.sentoDevelopment.jobs=[];h.game.state.sentoDevelopment.buildings.farm=20;h.c.buildingModal('farm');assert.match(h.calls.modal.at(-1)[0],/20 \/ 200/);assert.equal(h.game.state.buildings.farm,32,'the completed Sento facility does not replace earlier private growth');
 });
-test('initial Sento orders quote and reserve stages two and three independently of inherited power and old paid work',()=>{
+test('maximum Sento facilities refuse new orders while inherited power and old private paid work remain independent',()=>{
  const g=new SengokuEngine({clan:'織田家',seed:7});g.state.buildings.keep=32;g.state.buildings.farm=27;g.state.resources={gold:100000000,rice:100000000,wood:100000000,stone:100000000};g.state.command=g.commandMax();assert(g.upgrade('farm').ok);
  const legacyJobs=plain(g.state.jobs);assert.equal(legacyJobs[0].targetLevel,28);assert(g.setSentoAccess(true).ok);
  const inherited=Object.fromEntries(SENGOKU_DATA.buildings.map(building=>[building.id,32]));
  assert(g.setCourtEstateProjection({version:1,campaignId:g.state.walking.campaignId,revision:1,proof:'verified-initial-sento-orders',asOfElapsedMs:0,accessWindows:[{fromElapsedMs:0,toElapsedMs:null}],enhancementWindows:[{fromElapsedMs:0,toElapsedMs:null}],base:{id:'kyoto_gosho',revision:1,createdElapsedMs:0,initial:{castleLevel:20,buildings:inherited},history:[],jobs:[]}}).ok);
- const h=harness(g),firstCost=g.costs('farm'),before=plain(g.state.resources);h.c.buildingModal('farm');
- assert.match(h.calls.modal.at(-1)[0],/1 \/ 200/);assert.match(h.html(),/京都御所/);assert.equal(g.effectiveBuildings().farm,32);assert.equal(h.c.buildingTailLevel('farm'),1);assert.equal(h.c.buildingChain('farm').length,0);assert.equal(h.c.constructionCount(false),0);assert.equal(h.c.buildingAvailability('farm').ok,true);assert.deepEqual(firstCost,g.costs('farm',1));
- for(const key of ['gold','wood','stone'])assert(h.html().includes(`data-cost-resource="${key}" data-cost-amount="${firstCost[key]}"`),'the displayed first quote must charge the initial facility stage');
- const first=upgrade(h),secondCost=g.costs('farm');for(const key of ['gold','wood','stone'])assert(h.html().includes(`data-cost-resource="${key}" data-cost-amount="${secondCost[key]}"`),'the displayed reservation quote must advance one stage');
- const second=upgrade(h);assert.equal(first.targetLevel,2);assert.equal(second.targetLevel,3);assert.equal(second.queued,true);assert.deepEqual(secondCost,g.costs('farm',2));
- assert.equal(g.buildingLevel('farm'),1);assert.equal(h.c.buildingTailLevel('farm'),3);assert.equal(h.c.constructionCount(false),1);assert.deepEqual(plain(h.c.buildingChain('farm').map(job=>job.targetLevel)),[2,3]);assert.deepEqual(g.state.jobs,legacyJobs);assert.equal(g.state.buildings.farm,27);
- for(const key of ['gold','rice','wood','stone'])assert.equal(g.state.resources[key],before[key]-(firstCost[key]||0)-(secondCost[key]||0));
- assert.match(h.html(),/Lv\.3まで手配済み/);assert(!h.html().includes('Lv.28'));assert.match(h.footer(),/data-action="upgrade"/);
- const restored=SengokuEngine.fromSave(h.calls.saved.at(-1),[],{isSento:true});assert.equal(restored.buildingLevel('farm'),1);assert.equal(restored.state.buildings.farm,27);assert.deepEqual(restored.state.jobs,legacyJobs);assert.deepEqual(restored.constructionJobs().filter(job=>job.kind==='building'&&job.id==='farm').map(job=>job.targetLevel),[2,3]);assert.deepEqual(restored.state.resources,g.state.resources);
- restored._cpuTurn=()=>[];restored._advanceRealtime(180);assert.equal(restored.buildingLevel('farm'),3);assert.equal(restored.state.buildings.farm,28);assert.equal(restored.constructionJobs().filter(job=>job.kind==='building'&&job.id==='farm').length,0);
- const resumed=harness(SengokuEngine.fromSave(restored.exportSave(),[],{isSento:true}));resumed.c.buildingModal('farm');assert.match(resumed.calls.modal.at(-1)[0],/3 \/ 200/);assert.match(resumed.html(),/Lv\.4へ増築/);assert.equal(resumed.c.buildingAvailability('farm').ok,true);
+ const h=harness(g),before=plain(g.state);h.c.buildingModal('farm');
+ assert.match(h.calls.modal.at(-1)[0],/200 \/ 200/);assert.match(h.html(),/京都御所/);assert.equal(g.effectiveBuildings().farm,200);assert.equal(h.c.buildingTailLevel('farm'),200);assert.equal(h.c.buildingChain('farm').length,0);assert.equal(h.c.constructionCount(false),0);assert.equal(h.c.buildingAvailability('farm').ok,false);assert.equal(g.costs('farm'),null);
+ assert(!h.html().includes('data-cost-resource='));assert(!h.footer().includes('data-action="upgrade"'));assert.equal(h.c.upgradeDurableBuilding('farm').ok,false);assert.deepEqual(plain(g.state),before);assert.equal(h.calls.saved.length,0);
+ assert.deepEqual(g.state.jobs,legacyJobs);assert.equal(g.state.buildings.farm,27);assert(!h.html().includes('Lv.28'));
+ const restored=SengokuEngine.fromSave(g.exportSave(),[],{isSento:true});assert.equal(restored.buildingLevel('farm'),200);assert.equal(restored.state.buildings.farm,27);assert.deepEqual(restored.state.jobs,legacyJobs);assert.equal(restored.constructionJobs().filter(job=>job.kind==='building'&&job.id==='farm').length,0);assert.deepEqual(restored.state.resources,g.state.resources);
+ restored._cpuTurn=()=>[];restored._advanceRealtime(180);assert.equal(restored.buildingLevel('farm'),200);assert.equal(restored.state.buildings.farm,28);assert.equal(restored.state.jobs.filter(job=>job.kind==='building'&&job.id==='farm').length,0);
+ const resumed=harness(SengokuEngine.fromSave(restored.exportSave(),[],{isSento:true}));resumed.c.buildingModal('farm');assert.match(resumed.calls.modal.at(-1)[0],/200 \/ 200/);assert(!resumed.footer().includes('data-action="upgrade"'));assert.equal(resumed.c.buildingAvailability('farm').ok,false);
 });
-test('failed durability restores either personal or Sento resources, command and complete queue without a receipt',()=>{
+test('failed durability restores personal work and maximum Sento refuses unpaid changes without a receipt',()=>{
  for(const g of [new SengokuEngine({seed:7}),new SengokuEngine({isSento:true,seed:7})]){
-  const h=harness(g);upgrade(h);h.game.state.command=h.game.commandMax();const before=plain(h.game.state),saved=h.calls.saved.length,renders=h.calls.render;h.flags.failSave=true;const result=h.c.upgradeDurableBuilding('farm');assert.equal(result.ok,false);assert.deepEqual(plain(h.game.state),before);assert.equal(h.calls.saved.length,saved);assert.equal(h.calls.render,renders);
+  const h=harness(g);if(!g.isSento)upgrade(h);h.game.state.command=h.game.commandMax();const before=plain(h.game.state),saved=h.calls.saved.length,renders=h.calls.render;h.flags.failSave=true;const result=h.c.upgradeDurableBuilding('farm');assert.equal(result.ok,false);assert.deepEqual(plain(h.game.state),before);assert.equal(h.calls.saved.length,saved);assert.equal(h.calls.render,renders);
  }
 });
 test('staff shared reservations distinguish their actor and timing from a surviving personal chain',()=>{

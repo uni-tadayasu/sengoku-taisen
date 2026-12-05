@@ -183,26 +183,26 @@ test('a denied localStorage getter leaves facility controls and in-memory prefer
  c.facilityQuery='田';assert.doesNotThrow(()=>c.saveFacilityPreferences());assert.equal(c.facilityQuery,'田');
 });
 
-test('Sento ledger starts all twelve own facilities at one while retaining earlier private development',()=>{
+test('Sento ledger starts all twelve own facilities at maximum while retaining earlier private development',()=>{
  const f=fixture(),{c,game,host}=f;for(const building of data.buildings)game.state.buildings[building.id]=32;
  const legacy=JSON.stringify(game.state.buildings);assert(game.setSentoAccess(true).ok);
  c.facilityLayout='list';f.mountFacilities();const entries=host.querySelectorAll('[data-facility-entry]');assert.equal(entries.length,12);assert.deepEqual(entries.map(node=>node.dataset.facilityEntry),game.buildingCatalog().map(row=>row.id));
- assert(entries.every(node=>node.querySelector('.facility-seal').textContent==='1/ 200'));assert(entries.every(node=>node.querySelector('[data-facility-status]').dataset.facilityStatus!=='complete'));assert.equal(JSON.stringify(game.state.buildings),legacy);assert.match(host.querySelector('.catalog-result-summary').textContent,/12.*12施設/);
+ assert(entries.every(node=>node.querySelector('.facility-seal').textContent==='200/ 200'));assert(entries.every(node=>node.querySelector('[data-facility-status]').dataset.facilityStatus==='complete'));assert.equal(JSON.stringify(game.state.buildings),legacy);assert.match(host.querySelector('.catalog-result-summary').textContent,/12.*12施設/);
  c.heading=(title,subtitle,description)=>'<h1>'+title+'</h1><p>'+subtitle+'</p><p>'+description+'</p>';c.economyPanel=()=>'';c.staffBaseNotice=()=>'';c.governorAssignmentEntry=()=>'';
  vm.runInContext(fn('renderFacilities'),c);const markup=c.renderFacilities();assert.match(markup,/仙洞御所の普請帳/);assert.match(markup,/12種類の施設を、各Lv\.200まで/);assert(!markup.includes('各32段階'));
- assert.match(markup,/Lv\.1からLv\.200まで/);assert.match(markup,/以前の拠点の育成記録/);assert.match(markup,/京都御所から継承する強化/);
+ assert.match(markup,/十二の施設と城郭はすべてMAXのLv\.200/);assert.match(markup,/施設と育成記録は本人専用/);assert.match(markup,/京都御所から継承する強化/);
  assert(game.setSentoAccess(false).ok);assert.equal(JSON.stringify(game.state.buildings),legacy);assert.equal(game.buildingLevel('farm'),32);
 });
 
-test('inherited Kyoto levels leave initial Sento facilities available and out of the completed filter',()=>{
+test('inherited Kyoto levels preserve maximum Sento facilities and the completed filter',()=>{
  const f=fixture(),{c,game,host}=f;game.state.buildings.keep=32;game.state.buildings.farm=32;assert(game.setSentoAccess(true).ok);
  const inherited=Object.fromEntries(data.buildings.map(building=>[building.id,32]));
  assert(game.setCourtEstateProjection({version:1,campaignId:game.state.walking.campaignId,revision:1,proof:'verified-initial-sento-ledger',asOfElapsedMs:0,accessWindows:[{fromElapsedMs:0,toElapsedMs:null}],enhancementWindows:[{fromElapsedMs:0,toElapsedMs:null}],base:{id:'kyoto_gosho',revision:1,createdElapsedMs:0,initial:{castleLevel:20,buildings:inherited},history:[],jobs:[]}}).ok);
  for(const key of ['gold','rice','wood','stone'])game.state.resources[key]=1000000;
  c.facilityLayout='list';f.mountFacilities();const farm=host.querySelector('[data-facility-entry="farm"]');
- assert.equal(game.effectiveBuildings().farm,32);assert.equal(game.buildingLevel('farm'),1);assert.equal(c.buildingTailLevel('farm'),1);assert.equal(farm.querySelector('.facility-seal').textContent,'1/ 200');assert.equal(farm.querySelector('[data-facility-status]').dataset.facilityStatus,'funded');assert.match(farm.querySelector('[data-action="building"]').textContent,/増築/);
- assert(host.querySelectorAll('[data-facility-status]').every(node=>node.dataset.facilityStatus==='funded'),'all twelve initial facilities can be developed without a hidden keep requirement');
- c.facilityState='complete';f.mountFacilities();assert.equal(host.querySelectorAll('[data-facility-entry]').length,0);assert.match(host.querySelector('.catalog-result-summary').textContent,/0.*12施設/);
+ assert.equal(game.effectiveBuildings().farm,200);assert.equal(game.buildingLevel('farm'),200);assert.equal(c.buildingTailLevel('farm'),200);assert.equal(farm.querySelector('.facility-seal').textContent,'200/ 200');assert.equal(farm.querySelector('[data-facility-status]').dataset.facilityStatus,'complete');assert.match(farm.querySelector('[data-action="building"]').textContent,/施設・奉行を確認/);
+ assert(host.querySelectorAll('[data-facility-status]').every(node=>node.dataset.facilityStatus==='complete'),'all twelve Sento facilities remain at maximum despite lower inherited Kyoto levels');
+ c.facilityState='complete';f.mountFacilities();assert.equal(host.querySelectorAll('[data-facility-entry]').length,12);assert.match(host.querySelector('.catalog-result-summary').textContent,/12.*12施設/);
 });
 
 test('planner counts construction chains once, includes castle/branch slots and excludes research',()=>{

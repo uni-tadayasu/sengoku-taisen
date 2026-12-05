@@ -71,7 +71,8 @@ test('palace facility progress uses 200 levels and base changes stay accurate', 
   assert.equal(host.querySelector('[role="progressbar"]').getAttribute('aria-valuenow'), '50');
   assert(game.setDomesticBase('sento_gosho').ok);
   host.innerHTML = radar.fromGame(game, farm);
-  assert.match(host.textContent, /Lv\.1 \/ 200/);
+  assert.match(host.textContent, /Lv\.200 \/ 200/);
+  assert.equal(host.querySelector('[role="progressbar"]').getAttribute('aria-valuenow'), '100');
 });
 
 test('existing construction clock updates the radar without resizing it or replacing focused controls', () => {

@@ -375,7 +375,14 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // 1,307,945 gzip. Allow 795 raw / 555 gzip bytes of measured headroom;
 // every initial-title bundle is byte-for-byte unchanged, and no media,
 // fonts, dependencies or additional automatically loaded files are added.
-const rawBudget=4830000,gzipBudget=1308500;
+// v5.85 adds the authoritative cloistered-role flag, curse/territory-save
+// projection and letter/payment entry points. Against v5.84.3 (a9578ee),
+// complete-session bundles measure 4,841,732 raw / 1,311,174 gzip bytes:
+// +12,527 / +3,229 bytes (0.26% / 0.25%). Allow only 768 raw / 826 gzip
+// bytes of measured headroom. All three initial-title bundles are identical;
+// their reduction gates below remain unchanged. The four-deed room, hero UI
+// and supplied 3.07 MB model stay on demand, with no new runtime dependency.
+const rawBudget=4842500,gzipBudget=1312000;
 const gosankeRoom=['shogunate-gosanke.js','shogunate-gosanke.css'].map(file=>fs.readFileSync(path.join(root,file)));
 assert(gosankeRoom.reduce((sum,buffer)=>sum+buffer.length,0)<=36500,'On-demand Gosanke room exceeds 36.5 KB');
 assert(gosankeRoom.reduce((sum,buffer)=>sum+gzipSync(buffer).length,0)<=11000,'Compressed Gosanke room exceeds 11 KB');
