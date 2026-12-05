@@ -17,8 +17,9 @@ const originalFetch=globalThis.fetch;globalThis.fetch=async()=>{throw Error('Tou
 let passed=0,calls=0,maxBindings=0;const tournamentStatements=[];
 async function scope(name,test){
  const h=harness();h.now=Date.UTC(2026,11,5,9);
+ const info=console.info;h.info=[];console.info=(...args)=>{h.info.push(args);};
  const original=h.db.statement.bind(h.db);h.db.statement=(sql,params)=>{maxBindings=Math.max(maxBindings,params.length);assert(params.length<=100,'D1 binding limit');if(sql.includes('tenka_battle'))tournamentStatements.push({sql,params});return original(sql,params);};
- try{await test(h);assert.deepEqual(h.sql.prepare('PRAGMA foreign_key_check').all(),[]);passed++;console.log('PASS '+name);}finally{calls+=h.calls;h.close();}
+ try{await test(h);assert.deepEqual(h.sql.prepare('PRAGMA foreign_key_check').all(),[]);passed++;console.log('PASS '+name);}finally{console.info=info;calls+=h.calls;h.close();}
 }
 async function operator(h){const p=await h.session('合戦運営');await h.api('/admin/claim',post(p,{key:h.env.SENGOKU_ADMIN_KEY}));return p;}
 async function player(h,name,troops=1000,home='kiyosu'){
@@ -43,8 +44,42 @@ await scope('health rejects a missing tournament revision singleton before adver
 await scope('only current operators see rankings and can start; four eligible saved owners are required',async h=>{
  const op=await operator(h),p=await player(h,'一般');
  await h.api(ROOT,{expected:401});const publicView=await view(h,p);assert.equal(publicView.canManage,false);assert.deepEqual(publicView.ranking,[]);assert.equal(publicView.rankingToken,null);
+ assert.equal(h.info.length,0,'Unauthenticated and ordinary reads emit no private ranking diagnostics');
  const body=await bodyFor(h,op);assert.match(body.rankingToken,/^[a-f0-9]{64}$/);await start(h,p,body,403);await start(h,op,body,409);
  await start(h,op,{...body,participants:[p.user.id]},400);await start(h,op,{...body,rankingToken:'forged'},400);assert.equal(count(h,'tenka_battle_events'),0);
+ assert.equal(h.info.length,1,'Only the authorized GET logs; rejected starts do not');
+});
+
+await scope('private read diagnostics retain the ranking and identify exclusions without exposing save or identity content',async h=>{
+ const op=await player(h,'非公開名の運営',4000000);await h.api('/admin/claim',post(op,{key:h.env.SENGOKU_ADMIN_KEY}));
+ const players=await roster(h,12),broken=await player(h,'非公開名の旧保存',3000000),invalid=await player(h,'非公開名の不整合',3000000),empty=await player(h,'非公開名の空兵力',0),fallen=await player(h,'非公開名の落城',3000000);
+ const same=save(h,players[11]);same.state.troops=save(h,players[10]).state.troops;setSave(h,players[11],same);
+ const legacy=save(h,broken);delete legacy.state.walking;setSave(h,broken,legacy);
+ const malformed=save(h,invalid);malformed.state.morale=101;setSave(h,invalid,malformed);
+ const zero=save(h,empty),zeroGame=GameEngine.fromSave(zero,GAME_OFFICERS);for(const [id,castle]of Object.entries(zero.state.castles))if(castle.owner===zero.state.clan){castle.troops=0;castle.durability={version:1,current:0,max:zeroGame.castle(id).durability.max,updatedElapsedMs:zero.state.worldClock.elapsedMs};}setSave(h,empty,zero);
+ const lost=save(h,fallen);for(const castle of Object.values(lost.state.castles))if(castle.owner===lost.state.clan)castle.owner='在地衆';setSave(h,fallen,lost);
+ const before=h.sql.prepare('SELECT * FROM player_saves ORDER BY user_id').all(),expected=players.map(p=>{const game=GameEngine.fromSave(save(h,p),GAME_OFFICERS),totalTroops=game.maintenance().totalTroops,totalDurability=game.castle(game.state.home).durability.current;return{playerId:p.user.id,totalTroops,totalDurability,militaryPower:totalTroops+totalDurability};}).sort((a,b)=>b.militaryPower-a.militaryPower||(a.playerId<b.playerId?-1:a.playerId>b.playerId?1:0));
+ h.info.length=0;const got=await view(h,op);
+ assert.deepEqual(got.ranking.map(({playerId,totalTroops,totalDurability,militaryPower})=>({playerId,totalTroops,totalDurability,militaryPower})),expected.slice(0,10));
+ assert.equal(Object.hasOwn(got,'diagnostics'),false,'Diagnostics never enter the public response');
+ assert.equal(h.info.length,1);assert.equal(h.info[0].length,1);
+ const encoded=h.info[0][0],log=JSON.parse(encoded);
+ assert.deepEqual(Object.keys(log).sort(),['event','players','revision']);assert.equal(log.event,'tenka-ranking-diagnostics');assert.equal(log.revision,0);
+ assert.equal(log.players.length,17);
+ const eligible=log.players.filter(p=>p.rank!==null).sort((a,b)=>a.rank-b.rank);
+ assert.deepEqual(eligible,expected.map((p,index)=>({playerId:p.playerId,status:index<10?'ranked':'outside_top10',rank:index+1,totalTroops:p.totalTroops,totalDurability:p.totalDurability,militaryPower:p.militaryPower})));
+ const excluded=id=>log.players.find(p=>p.playerId===id);
+ assert.deepEqual(excluded(op.user.id),{playerId:op.user.id,status:'excluded',rank:null,stage:'roles',reason:'operator_role'});
+ assert.deepEqual(excluded(broken.user.id),{playerId:broken.user.id,status:'excluded',rank:null,stage:'campaign',reason:'invalid_save',errorType:'TypeError'});
+ assert.deepEqual(excluded(invalid.user.id),{playerId:invalid.user.id,status:'excluded',rank:null,stage:'load_game',reason:'invalid_save',errorType:'Error'});
+ assert.deepEqual(excluded(empty.user.id),{playerId:empty.user.id,status:'excluded',rank:null,stage:'durability_total',totalTroops:0,totalDurability:0,militaryPower:0,reason:'invalid_total'});
+ assert.deepEqual(excluded(fallen.user.id),{playerId:fallen.user.id,status:'excluded',rank:null,stage:'game_state',reason:'game_over'});
+ for(const p of [op,...players,broken,invalid,empty,fallen]){assert(!encoded.includes(p.user.name));assert(!encoded.includes(p.token));}
+ for(const privateField of ['save_json','resources','officers','signature','rankingToken','message','stack'])assert(!encoded.includes('"'+privateField+'"'));
+ assert.deepEqual(h.sql.prepare('SELECT * FROM player_saves ORDER BY user_id').all(),before);
+ console.info=()=>{throw Error('Private logging sink unavailable');};
+ const noSink=await view(h,op);assert.deepEqual(noSink,got,'A logging failure cannot change the ranking, token or response');
+ assert.deepEqual(h.sql.prepare('SELECT * FROM player_saves ORDER BY user_id').all(),before);
 });
 
 await scope('an operator army never fills the fourth regular entrant slot',async h=>{
@@ -62,7 +97,7 @@ await scope('top ten include all own stocks and DB escrow, exclude NPC armies, b
  setSave(h,p,s);h.sql.prepare('INSERT INTO vacant_garrisons(actor_id,campaign_id,castle_id,troops,sequence,updated_at) VALUES(?,?,?,?,1,?)').run(p.user.id,s.state.walking.campaignId,'inuyama',3000000,h.now);
  h.sql.prepare('INSERT INTO vacant_garrisons(actor_id,campaign_id,castle_id,troops,sequence,updated_at) VALUES(?,?,?,?,1,?)').run(p.user.id,'old-campaign','himeji',9000000,h.now);
  const expected=GameEngine.fromSave(save(h,p),GAME_OFFICERS).maintenance().totalTroops+3000000;
- const got=await view(h,op);assert.equal(got.ranking.length,10);assert.equal(got.ranking[0].playerId,p.user.id);assert.equal(got.ranking[0].totalTroops,expected);assert.equal(got.ranking[0].militaryPower,expected);
+ const got=await view(h,op);assert.equal(got.ranking.length,10);assert.equal(got.ranking[0].playerId,p.user.id);assert.equal(got.ranking[0].totalTroops,expected);assert.equal(got.ranking[0].totalDurability,GameEngine.fromSave(save(h,p),GAME_OFFICERS).castle(s.state.home).durability.current);assert.equal(got.ranking[0].militaryPower,expected+got.ranking[0].totalDurability);
  assert.equal(got.ranking.find(r=>r.playerId===players[1].user.id).baseName,'佐賀城');
  h.sql.prepare('INSERT INTO player_bans(user_id,active,revision,reason,banned_by,banned_at,updated_at) VALUES(?,1,1,?,?,?,?)').run(p.user.id,'fixture',op.user.id,h.now,h.now);
  const filtered=await view(h,op);assert(!filtered.ranking.some(r=>r.playerId===p.user.id));assert.equal(filtered.ranking.length,10);assert.notEqual(filtered.rankingToken,got.rankingToken);
@@ -87,17 +122,23 @@ await scope('a participant appointed to operations after review or just before c
 
 await scope('two semifinals, final and third-place match produce four unique ranks and one immediate fifteen-day shogun',async h=>{
  const op=await operator(h),players=await roster(h),before=players.map(p=>row(h,p)),body=await bodyFor(h,op),done=(await start(h,op,body)).data,e=done.event;
- assert(frontend.SengokuTenkaBattle.cleanEvent(e),'actual tournament result passes browser contract');assert.equal(e.name,'天下分け目の合戦');assert.deepEqual(e.matches.map(m=>m.round),['semifinal','semifinal','final','third']);assert.equal(e.matches[0].aId,e.participants[0].playerId);assert.equal(e.matches[0].bId,e.participants[3].playerId);assert.equal(e.matches[1].aId,e.participants[1].playerId);assert.equal(e.matches[1].bId,e.participants[2].playerId);
+ assert.equal(h.info.length,1,'The start and its management response do not emit ranking diagnostics');
+ assert(frontend.SengokuTenkaBattle.cleanEvent(e),'actual tournament result passes browser contract');assert.equal(e.scoringVersion,2);assert.equal(e.name,'天下分け目の合戦');assert.deepEqual(e.matches.map(m=>m.round),['semifinal','semifinal','final','third']);assert.equal(e.matches[0].aId,e.participants[0].playerId);assert.equal(e.matches[0].bId,e.participants[3].playerId);assert.equal(e.matches[1].aId,e.participants[1].playerId);assert.equal(e.matches[1].bId,e.participants[2].playerId);
  assert.deepEqual(e.standings.map(s=>s.rank),[1,2,3,4]);assert.equal(new Set(e.standings.map(s=>s.playerId)).size,4);assert.equal(e.matches[2].winnerId,e.winnerId);assert.equal(e.expiresAt,e.createdAt+SHOGUNATE_TERM_MS);
  const right=h.sql.prepare('SELECT * FROM shogunate_rights WHERE id=?').get(e.governmentId);assert.equal(right.user_id,e.winnerId);assert.equal(right.opened_at,h.now);assert.equal(right.source_type,'event');assert.equal(right.source_id,e.id);assert.equal(count(h,'shogunate_approvals'),0);
  for(const [i,p]of players.entries())assert.deepEqual(row(h,p),before[i],'home, troops, resources and save revision are unchanged');
  const again=(await start(h,op,body)).data;assert(again.idempotent);assert.deepEqual(again.event,e);assert.deepEqual(again.receipt,done.receipt);assert.equal(count(h,'tenka_battle_events'),1);
  await start(h,op,{...body,rankingToken:'a'.repeat(64)},409);
  const shared=await view(h,players[0]);assert.equal(shared.latest.id,e.id);assert.equal(shared.ranking.length,0);
+ assert.equal(h.info.length,1,'Successful replays and ordinary result reads emit no private ranking diagnostics');
 });
 
 await scope('old successful receipts recover their event beyond history after the operator role is revoked',async h=>{
  const op=await operator(h),players=await roster(h),body=await bodyFor(h,op),first=(await start(h,op,body)).data.event;
+ // Pre-upgrade history and successful request receipts keep their original
+ // troop-only scoring even after new tournaments use territory durability.
+ delete first.scoringVersion;for(const p of first.participants){delete p.totalDurability;p.militaryPower=p.totalTroops;}
+ h.sql.prepare('UPDATE tenka_battle_events SET result_json=? WHERE id=?').run(JSON.stringify(first),first.id);
  for(let i=0;i<10;i++){h.now+=1;await start(h,op);}
  const current=await view(h,op);assert.equal(current.history.length,10);assert(!current.history.some(e=>e.id===first.id));
  h.sql.prepare("UPDATE settings SET value=? WHERE key='adminUserId'").run(players[0].user.id);

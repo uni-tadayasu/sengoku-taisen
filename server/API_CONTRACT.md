@@ -1,3 +1,19 @@
+## Ver.5.86.1 — 天下分け目の合戦の軍事力と残存耐久値
+
+URLは従来の `GET /api/v1/tenka-battle` と `POST /api/v1/tenka-battle/start` を維持する。ここで変更するversionはURLではなく、応答内の `tenkaBattle.version:2` と新規大会の `event.scoringVersion:2` である。
+
+ランキングの各領主と新規大会の各参加者は、既存の `totalTroops` に加えて `totalDurability` を持ち、`militaryPower = totalTroops + totalDurability` とする。いずれも安全な非負整数で、合計軍事力が1以上の領主を候補にする。兵数が0でも耐久値が正なら対象となる。順位は `militaryPower` の降順、同点は領主IDの昇順で、トップ10と上位4名の出場者を決定する。
+
+`totalTroops` は従来と同じ本人所有の全保有兵数。`totalDurability` は現在領有する本拠・占領城と、完成して稼働中の支拠点の残存耐久値を合計する。本人の領有に属さない城、共有の京都御所、未完成・休止中の支拠点を含めない。採用する値は各拠点の `durability.current` 相当であり、最大耐久値や修復待ちの未回復分を加算しない。閲覧のために保存・修復・資源の消費・兵の移転を実行しない。
+
+新規大会の戦力は `combatPower = 補正済み兵力 + totalDurability`。兵数0なら補正済み兵力を0とする。既存の士気・研究・武将・役職等の兵力補正は兵力部分だけに適用する。各試合の85〜115%の戦況と、同戦力の場合の上位シード勝利は従来どおり。大会の結果は実際の保存の兵数・資源・拠点耐久値を消費しない。
+
+`rankingToken` は集計方式v2、大会更新番号、順位、領主ID・名前・本拠、兵数・耐久値・合計軍事力に対応する。耐久値や順位が変化した確認は `TENKA_RANKING_CHANGED` で再確認を求める。確定時には現行の保存revision・役職・外部配置等を再検証し、受付・結果・開府を同じD1 batchで確定する。旧方式で確認したトークンを、新方式の開催へ流用しない。
+
+既存大会の記録は更新せず、`scoringVersion` がない大会は方式1（兵数のみ）として表示する。方式1では `militaryPower === totalTroops`、方式2では `militaryPower === totalTroops + totalDurability` を検証する。確定済みの旧受付の再送は元の大会結果を返し、新方式で再抽選しない。新フロントは `tenkaBattle.version` 1/2と旧新大会の両方を受け付ける。
+
+5.86.1は互換フロントを先に公開し、その後にAPIを配備する。API切替時に旧フロントを開いたままの端末は更新する。追加DB移行はない。履歴の匿名化、運営陣の除外、優勝者の15日間の開府、2〜4位限定の御三家任命は従来の契約を維持する。
+
 ## 法皇の四悪行（5.85.0）
 
 `GET /insei/evil` は認証済み本人の `incomingTaxes`、現在の法皇、実時間 `serverNow` と規則を返します。法皇本人には操作対象 `targets`、`outgoingTaxes`、実行履歴 `history` も返します。対象は `q` と `cursor` で検索・ページ送りできます。私有セーブや対象の所持品全体は公開しません。
@@ -3156,7 +3172,7 @@ The Edo lord manages up to four appointed players. `GET /edo/shitenno` returns t
 The server commits membership changes and their letters together. A stale revision rejects an unprocessed request. A retry of a committed request returns its original receipt. Recipients collect their gifts through `POST /mail/claim`.
 
 
-## Ver.5.86.0 — 天下分け目の合戦
+## Ver.5.86.0 — 天下分け目の合戦（旧集計方式）
 
 `GET /api/v1/tenka-battle` は認証済み領主へ `tenkaBattle` を返す。結果履歴は直近10大会。運営権限者だけが `canManage:true` と軍事力トップ10、`rankingToken` を受け取り、一般領主は `ranking:[]`・`rankingToken:null` で結果を閲覧する。
 

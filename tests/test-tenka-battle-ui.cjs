@@ -25,6 +25,16 @@ function view({manage=true,complete=false,length=10}={}) {
   const event = complete ? eventFixture() : null;
   return {version:1,serverNow:NOW,canManage:manage,rankingToken:manage?TOKEN:null,ranking:manage?rankings(length):[],latest:event,history:event?[copy(event)]:[]};
 }
+function durabilityRankings(length=10) {
+  return rankings(length).map((row,index) => ({...row,totalTroops:index ? row.totalTroops : 0,totalDurability:index ? 40000 : row.totalTroops+40000,militaryPower:row.totalTroops+40000}));
+}
+function durabilityEvent(extra={}) {
+  return eventFixture({scoringVersion:2,participants:durabilityRankings(4).map(({rank,...row}) => ({...row,seed:rank,combatPower:row.militaryPower*2})),...extra});
+}
+function durabilityView({manage=true,complete=false,length=10}={}) {
+  const event = complete ? durabilityEvent() : null;
+  return {version:2,serverNow:NOW,canManage:manage,rankingToken:manage?TOKEN:null,ranking:manage?durabilityRankings(length):[],latest:event,history:event?[copy(event)]:[]};
+}
 function setup({context=access(),snapshot=view(),storage=storageFixture(),server=null}={}) {
   let who=copy(context),handler=null,sequence=0,elapsed=0,tick=null;
   const {doc,entry}=documentFixture(),calls=[],toasts=[],opened=[]; doc.body.appendChild=node=>doc.body.append(node);
@@ -56,6 +66,46 @@ test('bounded public DTO excludes role metadata and verifies the complete bracke
   const clean=s.api.cleanData(raw);assert(clean);assert(!JSON.stringify(clean).includes('PRIVATE'));assert(!('isAdmin' in clean.latest.participants[0]));
   for(const change of [v=>v.ranking[1].playerId=v.ranking[0].playerId,v=>v.ranking[1].totalTroops++,v=>v.ranking[0].rank=2,v=>v.rankingToken='wrong',v=>v.canManage=false,v=>v.history.push(copy(v.history[0])),v=>v.latest.expiresAt++]){const bad=copy(raw);change(bad);assert.equal(s.api.cleanData(bad),null);}
   for(const change of [v=>v.matches[2].aId='player_2',v=>v.matches[3].winnerId='player_1',v=>v.matches[0].bId='player_2',v=>v.standings[1].playerId='player_2',v=>v.participants[0].combatPower=Infinity,v=>v.winnerId='player_2']){const bad=eventFixture();change(bad);assert.equal(s.api.cleanEvent(bad),null);}
+});
+test('durability scoring accepts a zero-troop owner and retains old APIs and tournament history',()=>{
+  const s=setup(),raw=durabilityView({complete:true});
+  const old=eventFixture({id:'tb_'+'e'.repeat(32),createdAt:NOW-1000,expiresAt:NOW-1000+TERM});raw.history.push(old);
+  const clean=s.api.cleanData(raw);assert(clean);assert.equal(clean.version,2);
+  assert.equal(clean.ranking[0].totalTroops,0);assert.equal(clean.ranking[0].totalDurability,140000);assert.equal(clean.ranking[0].militaryPower,140000);
+  assert.equal(clean.latest.scoringVersion,2);assert.equal(clean.latest.participants[0].totalTroops,0);assert.equal(clean.latest.participants[0].totalDurability,140000);
+  assert(!('scoringVersion' in clean.history[1]));assert(!('totalDurability' in clean.history[1].participants[0]));
+  assert(s.api.cleanData(view({complete:true})),'The new client can precede the version 2 backend');
+  assert(s.api.cleanEvent(eventFixture({scoringVersion:1})));assert(s.api.cleanData(clean),'A sanitized mixed history remains valid');
+  const unqualified=copy(raw);Object.assign(unqualified.ranking[0],{totalTroops:0,totalDurability:0,militaryPower:0});assert.equal(s.api.cleanData(unqualified),null);
+});
+test('durability scoring verifies the complete sum, safe integers and ordering by military power',()=>{
+  const s=setup(),raw=durabilityView();
+  for(const change of [
+    v=>v.version=3,v=>v.version=1,v=>delete v.ranking[0].totalDurability,
+    v=>v.ranking[0].totalDurability=-1,v=>v.ranking[0].totalDurability=.5,v=>v.ranking[0].totalDurability='140000',v=>v.ranking[0].totalDurability=Infinity,
+    v=>v.ranking[0].totalTroops=-1,v=>v.ranking[0].totalTroops=NaN,v=>v.ranking[0].militaryPower++,
+    v=>Object.assign(v.ranking[0],{totalTroops:Number.MAX_SAFE_INTEGER,totalDurability:1,militaryPower:Number.MAX_SAFE_INTEGER+1}),
+    v=>Object.assign(v.ranking[1],{totalDurability:45001,militaryPower:140001}),
+    v=>{v.ranking[0].playerId='player_z';Object.assign(v.ranking[1],{playerId:'player_a',totalDurability:45000,militaryPower:140000});}
+  ]) {const bad=copy(raw);change(bad);assert.equal(s.api.cleanData(bad),null);}
+  const tied=copy(raw);tied.ranking[0].playerId='player_a';Object.assign(tied.ranking[1],{playerId:'player_z',totalDurability:45000,militaryPower:140000});assert(s.api.cleanData(tied),'Tied scores use player ID even when troop counts differ');
+  const noFort=copy(raw);Object.assign(noFort.ranking[0],{totalTroops:140000,totalDurability:0,militaryPower:140000});assert(s.api.cleanData(noFort));
+});
+test('new event records require their durability component and reject silent legacy reinterpretation',()=>{
+  const s=setup(),raw=durabilityEvent();assert(s.api.cleanEvent(raw));
+  for(const change of [v=>delete v.scoringVersion,v=>v.scoringVersion=1,v=>v.scoringVersion=null,v=>v.scoringVersion=3,v=>delete v.participants[0].totalDurability,v=>v.participants[0].totalDurability=-1,v=>v.participants[0].militaryPower++,v=>v.participants[0].combatPower=0]){const bad=copy(raw);change(bad);assert.equal(s.api.cleanEvent(bad),null);}
+  const missing=eventFixture({scoringVersion:2});assert.equal(s.api.cleanEvent(missing),null);
+  const old=eventFixture();old.participants[0].totalDurability=1;assert.equal(s.api.cleanEvent(old),null);
+});
+test('the ranking and review display military points with troop and remaining durability components',async()=>{
+  const s=setup({snapshot:durabilityView()});assert(await s.api.open());
+  const ranking=s.get('.tenka-ranking'),first=ranking.querySelector('tbody').querySelectorAll('tr')[0];
+  assert(ranking.textContent.includes('全保有兵数と領有拠点の現在耐久値の合計'));assert(ranking.textContent.includes('兵士1人・耐久値1を各1点'));
+  assert(first.querySelector('.tenka-number').textContent.includes('140,000点'));assert.equal(first.querySelector('.tenka-force-breakdown').textContent,'兵士 0人・拠点耐久 140,000');
+  assert(!s.get('[data-tenka="prepare"]').disabled);assert(s.api.prepare());
+  const entrant=s.get('.tenka-entrants').querySelectorAll('li')[0];assert(entrant.textContent.includes('軍事力 140,000点'));assert.equal(entrant.querySelector('.tenka-force-breakdown').textContent,'兵士 0人・拠点耐久 140,000');
+  assert.equal(s.posts().length,0);s.api.close();
+  const legacy=setup();assert(await legacy.api.open());assert(!legacy.get('.tenka-ranking').textContent.includes('領有拠点の現在耐久値'));assert(!legacy.get('.tenka-force-breakdown').textContent.includes('拠点耐久'));legacy.api.close();
 });
 test('anonymized players remain in past brackets without reviving their names',()=>{
   const s=setup(),event=eventFixture(),anonymous='system:deleted-player:12345678-abcd-1234-abcd-123456789012';

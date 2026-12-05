@@ -8,3 +8,5 @@
 @media(forced-colors:active){.tenka-dialog,.tenka-ranking,.tenka-champion,.tenka-match,.tenka-confirm,.tenka-qualified{border-color:CanvasText}.tenka-match li.is-winner{outline:1px solid Highlight}}
 
 .tenka-base{display:block;color:#bdc9b6;font-size:.875rem;font-weight:400;line-height:1.6;margin-top:2px}
+
+.tenka-force-breakdown{display:block;margin-top:3px;color:#bdc9b6;font-size:.875rem;font-weight:400;line-height:1.6;white-space:normal;overflow-wrap:anywhere}
