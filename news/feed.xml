@@ -9,6 +9,17 @@
     <ttl>60</ttl>
     <atom:link href="https://www.kasai-solutions-inc.com/news/feed.xml" rel="self" type="application/rss+xml"/>
     <item>
+      <title>Ver.5.84.3｜法皇アカウントの復帰と接続解除前の案内</title>
+      <link>https://www.kasai-solutions-inc.com/news/#v5-84-3</link>
+      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-84-3</guid>
+      <dc:date>2026-12-05</dc:date>
+      <description>すべての端末の接続を解除した法皇が、一度限りの復帰コードで元のアカウントへ戻れるようにしました。
+
+法皇の復帰コードに対応：案内された復帰コードは10分間有効で、一度だけ使えます。接続先の領主名を確認して元の領主IDへ接続し、法皇の役職・本拠・保存済みの進行を引き継ぎます。
+
+接続解除の前に領主データを保存：接続解除前の確認を改善し、領主データを書き出して保管できるようにしました。すべての端末を解除する前に、本人の認証情報を含むファイルを保存してください。</description>
+    </item>
+    <item>
       <title>Ver.5.84.2｜鍋島家の佐賀城を特別城下町として表示</title>
       <link>https://www.kasai-solutions-inc.com/news/#v5-84-2</link>
       <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-84-2</guid>
@@ -352,21 +363,6 @@
 上部メニューを横一列に：検索・城下町・育成キャラクター・施設・地図・編成・行動予定を一列に配置。狭い画面でも文字を折り返さず、バー内を横へスワイプしてすべての項目を選べます。
 
 端末に合わせた描画：自動・軽量・高精細・最高精細の品質選択を継続。表示していない間の描画停止と、3Dが利用できない端末での軽量イラスト表示にも対応します。</description>
-    </item>
-    <item>
-      <title>Ver.5.65.0｜全画面の共通処理・時間進行・保存確認・3D表示を高速化</title>
-      <link>https://www.kasai-solutions-inc.com/news/#v5-65-0</link>
-      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-65-0</guid>
-      <dc:date>2026-12-02</dc:date>
-      <description>画面の切り替えや人物表示、資源の時間進行、保存の確認、育成キャラクターの表示で繰り返していた計算を削減しました。
-
-画面更新と人物表示を軽量化：画面内の操作ボタン・数値・進捗・人物表示をまとめて管理し、同じ画面を繰り返し調べる処理を削減。入力中の内容やスクロール位置を保持し、城下町・地図・一覧・各種操作画面の更新を効率化しました。
-
-時間進行の計算を効率化：資源生産に不要な修復見積もりを通常の時間進行から分離しました。資源の増減、普請の完成、月替わりの修復は従来どおり反映されます。
-
-保存確認の重複処理を削減：サーバーから受信した保存内容が同じ場合、照合用の加工結果を再利用します。通信頻度、操作権確認、保存と再試行の手順は維持しています。
-
-精細さを保って3D生成を高速化：武将・上皇・法皇の3Dモデルについて、形状とポリゴン数を保ったまま生成時の重複計算と一時データを削減。自動回転中の画面サイズ確認も、サイズが変わったときにまとめました。</description>
     </item>
   </channel>
 </rss>

@@ -652,6 +652,13 @@
       "when": 1799280000044,
       "tag": "0092_nabeshima_saga_recovery",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "6",
+      "when": 1799280000045,
+      "tag": "0093_cloistered_account_recovery",
+      "breakpoints": true
     }
   ]
 }

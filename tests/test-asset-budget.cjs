@@ -367,7 +367,15 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // 5,000 / 1,000 bytes, leaving 546 / 391 bytes of measured headroom. The
 // large supplied 3D model stays on demand; existing initial-title and preload
 // gates remain unchanged.
-const rawBudget=4817500,gzipBudget=1305000;
+// v5.84.3 adds the primary-operator-only cloistered account recovery UI,
+// explicit target confirmation, idempotent retry and secret-lifetime guards,
+// plus an identity-export action in the disconnect confirmation. Against
+// v5.84.2 (7d01e32), only the community bundle changes: +11,784 raw /
+// +3,173 gzip bytes. Complete-session bundles measure 4,829,205 raw /
+// 1,307,945 gzip. Allow 795 raw / 555 gzip bytes of measured headroom;
+// every initial-title bundle is byte-for-byte unchanged, and no media,
+// fonts, dependencies or additional automatically loaded files are added.
+const rawBudget=4830000,gzipBudget=1308500;
 const gosankeRoom=['shogunate-gosanke.js','shogunate-gosanke.css'].map(file=>fs.readFileSync(path.join(root,file)));
 assert(gosankeRoom.reduce((sum,buffer)=>sum+buffer.length,0)<=36500,'On-demand Gosanke room exceeds 36.5 KB');
 assert(gosankeRoom.reduce((sum,buffer)=>sum+gzipSync(buffer).length,0)<=11000,'Compressed Gosanke room exceeds 11 KB');
