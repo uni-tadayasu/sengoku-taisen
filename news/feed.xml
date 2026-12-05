@@ -9,6 +9,19 @@
     <ttl>60</ttl>
     <atom:link href="https://www.kasai-solutions-inc.com/news/feed.xml" rel="self" type="application/rss+xml"/>
     <item>
+      <title>Ver.5.86.0｜天下分け目の合戦と本拠名の御三家</title>
+      <link>https://www.kasai-solutions-inc.com/news/#v5-86-0</link>
+      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-86-0</guid>
+      <dc:date>2026-12-05</dc:date>
+      <description>運営陣を除く軍事力上位4名による自動トーナメントを追加しました。優勝者は征夷大将軍に就任し、2〜4位の3名を本人の本拠点名を冠した御三家に任命できます。
+
+4名の自動トーナメント：運営陣を参加対象から除き、準決勝・決勝・3位決定戦で1〜4位を確定します。参加者と全試合の結果を保存し、保有兵や資源は減りません。
+
+優勝者が征夷大将軍へ：優勝と同時に天下分け目幕府を開き、従来どおり実時間15日間の任期が始まります。
+
+本拠点名を御三家の役職に：将軍が2〜4位の領主を任命します。佐賀城を本拠とする領主なら「御三家・佐賀城」と表示し、本拠点と領地はそのまま維持します。</description>
+    </item>
+    <item>
       <title>Ver.5.85.0｜法皇の四悪行・京念珠・仙洞御所のMAX強化</title>
       <link>https://www.kasai-solutions-inc.com/news/#v5-85-0</link>
       <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-85-0</guid>
@@ -348,21 +361,6 @@
 育成と武具が見やすい工房：黒漆・藍・金の展示空間へ整理。装備の種類に応じた武具の意匠、読みやすい能力値、スマートフォンでも押しやすい操作を整えました。
 
 既存データと表示負荷への配慮：キャラクターの名前・容貌・色・レベル・装備・強化は引き継がれます。照明だけの変更で3D形状を作り直さず、画面外や非表示の間は描画を止めます。</description>
-    </item>
-    <item>
-      <title>Ver.5.66.0｜黒漆・藍・金の統一デザインと、軽やかな画面演出</title>
-      <link>https://www.kasai-solutions-inc.com/news/#v5-66-0</link>
-      <guid isPermaLink="true">https://www.kasai-solutions-inc.com/news/#v5-66-0</guid>
-      <dc:date>2026-12-02</dc:date>
-      <description>背景と操作画面を黒漆・深い藍・落ち着いた金で統一。城と武将の絵が引き立つ配色に整え、文字・資産・メニューを読みやすくしました。装飾対象の走査と画面表示時の重複計測も削減しています。
-
-落ち着いた和の質感：タイトル・上部メニュー・城下町・施設・地図の操作パネル・育成・設定画面の色と枠を整理。主要操作は金で示し、本文と数値は読みやすい書体で表示します。
-
-背景演出の負荷を抑制：背景の光と回路を控えめにし、重なった装飾を整理。ダイアログ背面のぼかしをなくし、静かなモード・装飾軽量・端末のデータ節約設定を尊重します。
-
-表示処理を整理：装飾候補の確認を必要数で打ち切り、画面に入るパネルの位置とスタイルを同じ処理内で再利用。画面外や非表示タブの装飾停止も維持しています。
-
-各画面に合わせた操作：横一列の上部メニュー、機能検索、スマホの下部メニューを継続。狭い画面でも項目を選べる配置と、44px以上の主要操作を保ちます。</description>
     </item>
   </channel>
 </rss>

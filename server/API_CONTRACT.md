@@ -3154,3 +3154,22 @@ The Edo lord manages up to four appointed players. `GET /edo/shitenno` returns t
 `POST /edo/shitenno` accepts `expectedRevision` and `requestId`. Appointments and dismissals use `action: appoint|dismiss` and `targetPlayerId`. Gifts use `action: gift` and either `scope: one` with a target player ID or `scope: all` for every current holder. Each recipient receives the specified amounts of gold, rice, wood, stone and magatama in a personal mail. Each amount is a whole number from zero to one million and the gift must contain at least one positive amount.
 
 The server commits membership changes and their letters together. A stale revision rejects an unprocessed request. A retry of a committed request returns its original receipt. Recipients collect their gifts through `POST /mail/claim`.
+
+
+## Ver.5.86.0 — 天下分け目の合戦
+
+`GET /api/v1/tenka-battle` は認証済み領主へ `tenkaBattle` を返す。結果履歴は直近10大会。運営権限者だけが `canManage:true` と軍事力トップ10、`rankingToken` を受け取り、一般領主は `ranking:[]`・`rankingToken:null` で結果を閲覧する。
+
+軍事力はサーバー保存の全保有兵数。現在の本人の本隊・育成キャラクター・自領守備兵・支拠点兵・撤退兵・派遣兵・進軍兵に、外部配置・取引・同盟の本人所有分を加える。NPC兵と京都御所の共有兵は個人軍事力に重複計上しない。対象は有効アカウントかつ保存と軍勢を確認できる領主。現任の運営・サブ運営・サブサブ運営・スタッフはランキングと出場者から除外する。上皇・法皇の称号だけでは除外せず、現在の運営資格で判定する。同数は領主IDの昇順。
+
+`POST /api/v1/tenka-battle/start` は `{requestId,rankingToken}` を受け取り、現在の運営権限と画面で確認した順位を検証する。軍事力1位対4位・2位対3位の準決勝、決勝、3位決定戦の4試合を自動で決着させる。戦力は開催時の全保有兵数と既存戦闘補正に各試合85〜115%の戦況を掛けて計算し、同戦力は上位シードの勝利。実際のセーブに兵・資源・城の消耗は書き込まない。
+
+応答は `receipt:{eventId,requestId,winnerId,governmentId}`、確定した `event` と最新の `tenkaBattle`。`event` は参加者4名、試合4件、1〜4位の順位、勝者、幕府、開府日時と15日後の期限を含む。`requestId` が同じ再送は同じ確定結果を返し、異なる本文への使い回しは `REQUEST_ID_REUSED`。順位が変わった場合は `TENKA_RANKING_CHANGED`、出場者4名を満たさない場合は `TENKA_PLAYERS_REQUIRED`。
+
+画面で確認する `rankingToken` は順位・兵数・本拠名と大会の更新番号に対応する。POST処理中の保存・役職・外部配置・進軍の変化は別のトランザクション内比較で検証する。開催受付・大会記録・4名の既存御三家席の解除・優勝者の開府権・出場順位・大会の更新番号を同じD1 batchで確定する。
+
+優勝者は `source_type='event'` の権利を開府済みで受け取り、即時に征夷大将軍として「天下分け目幕府」を開く。通常の天下統一等からの開府申請・天皇承認は変更しない。本大会由来の御三家候補は2〜4位の3名に限り、任命は勝者本人のみ。本人の本拠点を維持し、`title` は「御三家・佐賀城」等の現在の本拠点名。内部の3席識別子は既存の `owari/kii/mito` と互換だが、この大会の役職名は尾張・紀伊・水戸ではない。
+
+御三家DTOに `candidateSource:'tenka-battle'`、`eligibilityEventId`、候補・任命済みメンバーの `baseId/baseName/title` を追加する。幕府政庁DTOと政務受付履歴の `governanceTitle` は同じ本拠点名を反映する。従来の大会以外の幕府の御三家は既存表示を保持する。
+
+移行0095は大会状態・大会史・参加順位・開催受付の4テーブルを追加する。削除された参加者は匿名化して試合結果・順位を維持し、認証や任命候補には復帰させない。

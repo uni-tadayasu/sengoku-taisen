@@ -65,6 +65,31 @@ await scope('deleting a banned player removes their exact recovery backup while 
  assert.deepEqual(rows(h,'nabeshima_saga_recovery_receipts'),[peerReceipt],'The private backup must be erased, not reassigned to an anonymous identity');
  assert.deepEqual(row(h,peer),peerBefore);
 });
+await scope('tournament history survives winner and organizer deletion without reviving their government',async h=>{
+ const{admin,target,peer}=await setup(h),third=await h.session('大会第三位'),fourth=await h.session('大会第四位');
+ const people=[target,peer,third,fourth],eventId='tb_'+crypto.randomUUID().replaceAll('-',''),governmentId='sg_'+crypto.randomUUID().replaceAll('-','');
+ const result={id:eventId,name:'天下分け目の合戦',createdAt:h.now,governmentId,governmentName:'天下分け目幕府',expiresAt:h.now+15*86400000,winnerId:target.user.id,
+  participants:people.map((p,i)=>({seed:i+1,playerId:p.user.id,name:p.user.name,totalTroops:4000-i*1000,militaryPower:4000-i*1000,combatPower:5000-i*1000})),
+  matches:[{id:'semi-1',round:'semifinal',aId:target.user.id,bId:fourth.user.id,winnerId:target.user.id,aPower:5000,bPower:2000},{id:'semi-2',round:'semifinal',aId:peer.user.id,bId:third.user.id,winnerId:peer.user.id,aPower:4000,bPower:3000},{id:'final',round:'final',aId:peer.user.id,bId:target.user.id,winnerId:target.user.id,aPower:4000,bPower:5000},{id:'third',round:'third',aId:third.user.id,bId:fourth.user.id,winnerId:third.user.id,aPower:3000,bPower:2000}],
+  standings:people.map((p,i)=>({rank:i+1,playerId:p.user.id,name:p.user.name}))};
+ h.sql.prepare("INSERT INTO shogunate_rights(id,user_id,source_type,source_id,title,earned_at,opened_at,government_name) VALUES(?,?,'event',?,'天下分け目の合戦',?,?,'天下分け目幕府')").run(governmentId,target.user.id,eventId,h.now,h.now);
+ h.sql.prepare('INSERT INTO tenka_battle_events(id,creator_id,government_id,created_at,result_json) VALUES(?,?,?,?,?)').run(eventId,target.user.id,governmentId,h.now,JSON.stringify(result));
+ for(const [i,p]of people.entries())h.sql.prepare('INSERT INTO tenka_battle_participants(event_id,user_id,seed,rank) VALUES(?,?,?,?)').run(eventId,p.user.id,i+1,i+1);
+ for(const p of [target,peer])h.sql.prepare('INSERT INTO tenka_battle_requests(actor_id,request_id,event_id,request_hash,commit_token,result_json,created_at) VALUES(?,?,?,?,?,?,?)').run(p.user.id,'start-'+p.user.id,eventId,'hash','token',JSON.stringify({eventId,requestId:'start-'+p.user.id,winnerId:target.user.id,governmentId}),h.now);
+ await ban(h,admin,target);await remove(h,admin,target);noOriginalReferences(h,target.user.id);
+ assert.equal(rows(h,'tenka_battle_events').length,1);assert.equal(rows(h,'tenka_battle_participants').length,4);
+ assert.equal(h.sql.prepare('SELECT * FROM shogunate_rights WHERE id=?').get(governmentId),undefined,'Deleted winner loses the government; shared event never recreates it');
+ const event=rows(h,'tenka_battle_events')[0],redacted=JSON.parse(event.result_json),alias=event.creator_id;
+ assert(alias.startsWith('system:deleted-player:'));assert.equal(redacted.winnerId,alias);assert.equal(redacted.participants[0].name,'削除済みの領主');assert.equal(redacted.standings[0].playerId,alias);
+ assert.deepEqual(redacted.participants.slice(1),result.participants.slice(1));assert.deepEqual(redacted.standings.slice(1),result.standings.slice(1));
+ assert.deepEqual(redacted.matches.map(m=>[m.id,m.round,m.aPower,m.bPower]),result.matches.map(m=>[m.id,m.round,m.aPower,m.bPower]));
+ assert(!event.result_json.includes(target.user.id));assert(!event.result_json.includes(target.user.name));assert.equal(redacted.governmentName,'天下分け目幕府');
+ const requests=rows(h,'tenka_battle_requests');assert.equal(requests.length,1);assert.equal(requests[0].actor_id,peer.user.id);assert.equal(JSON.parse(requests[0].result_json).winnerId,alias);
+ assert.equal(h.sql.prepare('SELECT user_id FROM tenka_battle_participants WHERE event_id=? AND rank=1').get(eventId).user_id,alias);
+ await ban(h,admin,peer);await remove(h,admin,peer);noOriginalReferences(h,peer.user.id);
+ assert.equal(rows(h,'tenka_battle_events').length,1);assert.equal(rows(h,'tenka_battle_participants').length,4);assert.equal(rows(h,'tenka_battle_requests').length,0);
+ const finalResult=JSON.parse(rows(h,'tenka_battle_events')[0].result_json);assert.equal(finalResult.standings[0].playerId,alias);assert.notEqual(finalResult.standings[1].playerId,alias);assert.equal(finalResult.standings[1].name,'削除済みの領主');
+});
 await scope('authorization, current BAN, revision and exact typed ID are mandatory',async h=>{
  const{admin,target,peer}=await setup(h);
  await remove(h,peer,target,body(target),403);await remove(h,admin,target,body(target),409);

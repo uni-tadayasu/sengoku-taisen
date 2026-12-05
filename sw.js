@@ -1,5 +1,5 @@
 /* 本体は先に保存。大きな絵巻は、実際に開いたものから保存します。 */
-const RELEASE='5.85.0-20261205';
+const RELEASE='5.86.0-20261205';
 const CACHE='sengoku-taisen-v'+RELEASE;
 const scopeURL=()=>self.registration?.scope||self.location.origin+'/';
 const currentMatch=(request,name=CACHE)=>caches.open(name).then(cache=>cache.match(request));
@@ -8,6 +8,7 @@ const optionalCode=new Set([
   './national-infrastructure.js','./national-infrastructure.css',
   './hero-ui.js','./hero-renderer.js','./hero-meshopt.js','./hero.css',
   './shogunate-gosanke.js','./shogunate-gosanke.css',
+  './tenka-battle.js','./tenka-battle.css',
   './shogunate-governance.js','./shogunate-governance.css','./insei.js','./insei.css','./interim-abdication.js','./interim-abdication.css',
   './moderation.js','./premium-admin.js','./promotion-admin.js','./court-event-room.js',
   './muromachi-tax.js','./muromachi-tax.css','./edo-shitenno.js',

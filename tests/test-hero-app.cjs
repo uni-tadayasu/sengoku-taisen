@@ -144,6 +144,11 @@ test('sortie summaries escape names, reflect a single deployment and route self 
  c.showFieldHero({...M.fromGame(c.game),isSelf:true});assert.equal(view,'hero');assert.equal(modalCalls,0);c.showFieldHero({...M.fromGame(c.game),isSelf:false,playerId:'other'});assert.equal(modalCalls,1);
 });
 test('hero is an accepted navigation/hash destination and new campaigns preserve its identity and equipment',()=>{
- assert.equal((source.match(/\['town','facilities','map','field','hero','roaming'/g)||[]).length,4);assert(source.includes("['hero','crown','育成キャラクター']"));assert(source.includes("hero:renderHero"));assert(source.includes("candidate.state.hero=window.SengokuHero.normalize"));assert(source.includes("deployment:null},{state:candidate.state,role:window.SengokuHero.roleFor(candidate)}"));assert(source.includes("syncMusic:()=>{if(window.SENGOKU_AT_TITLE===true)destroyHeroRoom();syncMusic();}"));
+ assert.equal((source.match(/\['town','facilities','map','field','hero','roaming'/g)||[]).length,4);assert(source.includes("['hero','crown','育成キャラクター']"));assert(source.includes("hero:renderHero"));assert(source.includes("candidate.state.hero=window.SengokuHero.normalize"));assert(source.includes("deployment:null},{state:candidate.state,role:window.SengokuHero.roleFor(candidate)}"));
+ const start=source.indexOf('syncMusic:()=>{'),end=source.indexOf(',setVoiceActive',start);assert(start>=0&&end>start);
+ const calls=[],window={SENGOKU_AT_TITLE:false,SengokuTenkaBattle:{close:()=>calls.push('tournament')}};
+ const sync=vm.runInNewContext('('+source.slice(start+'syncMusic:'.length,end)+')',{window,destroyHeroRoom:()=>calls.push('hero'),syncMusic:()=>calls.push('music')});
+ sync();assert.deepEqual(calls,['music']);calls.length=0;window.SENGOKU_AT_TITLE=true;sync();assert.deepEqual(calls,['hero','tournament','music']);
+ calls.length=0;delete window.SengokuTenkaBattle;sync();assert.deepEqual(calls,['hero','music']);
 });
 (async()=>{let failed=0;for(const[name,run]of tests){try{await run();console.log('PASS '+name);}catch(error){failed++;console.error('FAIL '+name+'\n'+error.stack);}}console.log(`${tests.length-failed}/${tests.length} hero app integration groups passed; no network or external writes.`);if(failed)process.exitCode=1;})().catch(error=>{console.error(error);process.exitCode=1;});

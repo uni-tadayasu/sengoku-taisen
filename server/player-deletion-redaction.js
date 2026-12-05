@@ -11,6 +11,8 @@ const ID_KEYS=[
  'ownerId','authorId','attackerId','attackerPlayerId','defenderId','defenderPlayerId',
  'requesterId','emperorId','successorId','successorPlayerId','retiredPlayerId','regentId','lordId','lordPlayerId',
  'vassalId','senderId','recipientId','previousLordId','castleOwnerId',
+ // Tournament match endpoints and the winner are identity references too.
+ 'winnerId','aId','bId',
  'appointedBy','resolvedBy','proposedBy','createdBy',
  'user_id','player_id','actor_id','target_id','target_player_id','owner_id',
  'author_id','attacker_id','defender_id','requester_id','emperor_id','successor_id',

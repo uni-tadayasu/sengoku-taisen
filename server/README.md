@@ -1,3 +1,7 @@
+## API Ver.5.86.0 — 天下分け目の合戦
+
+現任の運営・サブ運営・サブサブ運営・スタッフを除く軍事力トップ10から上位4名の自動トーナメントを開催し、優勝者の即時開府と2〜4位限定の御三家任命へ接続します。役職名は本人の現在の本拠点名を使います。移行0095とWorkerをゲーム画面より先に配備し、`/api/v1/health` の `version:"5.86.0"`・`features.tenkaBattle:true` を確認します。APIと再送の契約は `API_CONTRACT.md` を参照してください。
+
 ## Ver.5.85.0 — 法皇の四悪行と仙洞御所MAX
 
 `GET /insei/evil` と `POST /insei/evil` を追加しました。攻撃命令は現在の出家済み法皇本人に限定し、対象・在位・writer lease・保存revision・共通時計を同じD1 batchで照合します。`requestId` の再送は保存済みの結果を返し、資源・兵士・落城・自動書状を二重実行しません。受理後の応答同期が未確定の場合は `CLOISTERED_RESULT_PENDING` とし、同じIDで結果を再確認します。
