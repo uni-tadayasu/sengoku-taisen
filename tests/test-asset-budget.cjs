@@ -386,15 +386,17 @@ const totalGzipBytes = rows.reduce((sum,row)=>sum+row.gzipBytes,0);
 // entry: 4,843,351 raw / 1,311,619 gzip bytes, +1,619 / +445 over v5.85.
 // Keep 649 raw / 381 gzip bytes of headroom; all initial-title bundles stay
 // identical. The tournament and home-based Gosanke titles remain on demand:
-// 36,607 / 11,240 and 38,596 / 11,470 raw/gzip bytes respectively.
+// The 5.86.1 durability breakdown and legacy scoring validation add 1,514 raw
+// / 383 gzip bytes to the tournament room (38,121 / 11,623 total). The title
+// entry is unchanged; Gosanke stays at 38,596 / 11,470 raw/gzip bytes.
 // No new media, fonts, runtime dependencies or background network polling.
 const rawBudget=4844000,gzipBudget=1312000;
 const gosankeRoom=['shogunate-gosanke.js','shogunate-gosanke.css'].map(file=>fs.readFileSync(path.join(root,file)));
 assert(gosankeRoom.reduce((sum,buffer)=>sum+buffer.length,0)<=39000,'On-demand Gosanke room exceeds 39 KB');
 assert(gosankeRoom.reduce((sum,buffer)=>sum+gzipSync(buffer).length,0)<=11750,'Compressed Gosanke room exceeds 11.75 KB');
 const tenkaRoom=['tenka-battle.js','tenka-battle.css'].map(file=>fs.readFileSync(path.join(root,file)));
-assert(tenkaRoom.reduce((sum,buffer)=>sum+buffer.length,0)<=37000,'On-demand tournament room exceeds 37 KB');
-assert(tenkaRoom.reduce((sum,buffer)=>sum+gzipSync(buffer).length,0)<=11500,'Compressed tournament room exceeds 11.5 KB');
+assert(tenkaRoom.reduce((sum,buffer)=>sum+buffer.length,0)<=38500,'On-demand tournament room exceeds 38.5 KB');
+assert(tenkaRoom.reduce((sum,buffer)=>sum+gzipSync(buffer).length,0)<=11750,'Compressed tournament room exceeds 11.75 KB');
 const infrastructureRoom=['national-infrastructure.js','national-infrastructure.css'].map(file=>fs.readFileSync(path.join(root,file)));
 assert(infrastructureRoom.reduce((sum,buffer)=>sum+buffer.length,0)<=60000,'On-demand infrastructure room exceeds 60 KB');
 assert(infrastructureRoom.reduce((sum,buffer)=>sum+gzipSync(buffer).length,0)<=17000,'Compressed infrastructure room exceeds 17 KB');
