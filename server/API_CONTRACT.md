@@ -1096,6 +1096,27 @@ The frontend clears the input immediately, sends the key only in the HTTPS JSON 
 
 This feature uses the existing `user_sessions` schema and requires no migration. Verify it with `node scripts/test-admin-recovery.mjs`; all tokens and keys in that suite are local test values.
 
+## Primary-operator-assisted recovery of the current cloistered Emperor (5.84.3)
+
+| Method / path | Authentication and body | Result fields, in addition to `ok` |
+|---|---|---|
+| GET `/admin/cloistered-recovery` | Existing primary operator bearer; no query parameters | `target:null\|RecoveryTarget`, `available:boolean`, `serverNow:ISO` |
+| POST `/admin/cloistered-recovery` | Existing primary operator bearer; `{requestId:UUIDv4,confirmedPlayerId,confirmed:true}` | `target:RecoveryTarget`, `code:string`, `expiresAt:ISO`, `serverNow:ISO`, `idempotent:boolean` |
+
+`RecoveryTarget` is `{id,name,title:"法皇",homeCastleName:"仙洞御所",hasCloudSave:boolean}`. The target is resolved from the canonical `court_retirement_holders` view with `kind="cloistered-emperor"`, covering both certified succession and interim abdication. Exactly one current, eligible holder must exist. Missing, ambiguous, banned or pending-expelled holders produce `target:null, available:false`. A missing configured server recovery secret makes issuance unavailable; `hasCloudSave` independently reports whether private cloud progress exists. The GET never returns save contents or login credentials.
+
+Only the currently registered **primary** operator may use this feature. Secondary operators, deputy operators, staff, ordinary players and the cloistered Emperor cannot issue codes. A missing/invalid bearer returns 401; a non-primary actor returns 403 `PRIMARY_OPERATOR_REQUIRED`. Unlike `/admin/recover`, this route requires the primary operator's existing authenticated session and never asks the user to copy or send an operator key. Unknown fields, missing explicit confirmation, invalid request UUIDs, or query parameters return 400 `INVALID_INPUT`. Unsupported methods return 405 `METHOD_NOT_ALLOWED`.
+
+`confirmedPlayerId` must equal the current canonical holder's exact ID. It confirms the displayed target rather than selecting an arbitrary account. A changed holder or account authority returns 409 `CLOISTERED_RECOVERY_CHANGED`. A missing configured server secret returns 503 `CLOISTERED_RECOVERY_UNAVAILABLE`. Issuance is limited to five valid attempts, including retries, per primary operator per real ten minutes, returning 429 `RATE_LIMITED` with `Retry-After` when exhausted.
+
+The 12-character code uses the existing pairing alphabet and expires after ten real minutes. Redeem it through the unchanged `POST /devices/link` body `{code,deviceName?}` and the existing connection-code UI. Redemption creates a fresh device token for the same original user ID, preserving all previous tokens, roles, names, bases, inventory and save data. Issuing a new recovery request atomically replaces this target's outstanding unused pairing codes; it does not log out existing devices. Reissuing an ordinary pairing code for the target likewise supersedes the recovery code.
+
+An append-only request receipt stores the primary actor, target, canonical succession/source/ordination, primary-registration timestamp, both accounts' moderation and expulsion generations, a purpose-separated code hash, issue/expiry timestamps and redemption timestamp. Issuance and redemption recheck this exact authority inside the D1 transaction. Actor demotion, changed holder tenure, BAN/unBAN, expulsion/readmission, or deletion invalidate an outstanding code. The private response path rechecks current authority before returning a code and does not run gameplay projection or save reconciliation.
+
+The raw code is deterministically derived with HMAC-SHA256 under the existing server-only secret, bound to the receipt's actor, target, UUID and authority generations; only its normal `pair:v1:` SHA-256 hash is persisted. A lost-response retry using the same normalized UUID returns the same still-unused code and original expiry, with `idempotent:true`. Concurrent retries create one receipt and one active code. A consumed, expired, superseded or secret-rotation-invalidated request returns 410 `CLOISTERED_RECOVERY_EXPIRED` and cannot regenerate a code. Issuance then requires a new, explicitly confirmed UUID. Existing pairing redemption limits still apply, and concurrent redemption succeeds at most once.
+
+Migration `0093_cloistered_account_recovery.sql` adds only the receipt table, index and a cleanup trigger. Permanent account deletion removes receipts owned by either actor or target; the trigger also removes corresponding pairing codes so an orphaned recovery code cannot fall through to ordinary linking. No migration updates player records or existing saves. Health readiness checks require both the new table and cleanup trigger; the public capability flag is `features.cloisteredAccountRecovery:true`. Responses are `Cache-Control:no-store`; raw secrets, codes, bearer tokens and request bodies are never logged. The local-only regression suite is `node server/test-cloistered-recovery.mjs`.
+
 ## Shared world clock and repeating calendar
 
 All players, guests and linked devices use one server-owned clock. It continues to accumulate elapsed time while no players are connected. It is independent of any player's browser, identity, saved pause state or writer lease.
