@@ -6,3 +6,5 @@
 @media(max-height:480px){.gosanke-header{padding:8px 14px}.gosanke-header small{display:none}.gosanke-header h2{font-size:1.25rem}.gosanke-footer{padding:8px 14px}.gosanke-content{padding:12px 14px}}
 @media(max-height:240px){.gosanke-dialog{overflow:auto}.gosanke-content{flex:none;overflow:visible}.gosanke-header,.gosanke-footer{position:static}}
 @media(forced-colors:active){.gosanke-dialog,.gosanke-house,.gosanke-overview,.gosanke-confirm,.gosanke-role{border-color:CanvasText}.gosanke-house.is-mine{outline:2px solid Highlight}}
+
+.gosanke-candidate-title{display:block;margin-top:3px;color:#d6c696;font-size:.875rem;font-weight:400;overflow-wrap:anywhere}

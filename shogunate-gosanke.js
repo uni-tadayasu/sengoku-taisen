@@ -8,10 +8,15 @@
   const clone = value => value == null ? value : JSON.parse(JSON.stringify(value));
   const id = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(value);
   const governmentId = value => typeof value === 'string' && /^sg_[a-f0-9]{32}$/.test(value);
+  const eventId = value => typeof value === 'string' && /^tb_[a-f0-9]{32}$/.test(value);
   const text = (value, max = 160) => typeof value === 'string' && value.length > 0 && value.length <= max;
   const integer = value => Number.isSafeInteger(value) && value >= 0;
   const time = value => integer(value) && Number.isFinite(new Date(value).getTime());
   const house = value => Object.hasOwn(HOUSES, value);
+  const tenka = view => view?.candidateSource === 'tenka-battle';
+  function baseFields(value) {
+    return value && (value.baseId == null || id(value.baseId)) && text(value.baseName) && value.title === '御三家・' + value.baseName ? {baseId:value.baseId || null,baseName:value.baseName,title:value.title} : null;
+  }
   const monotonic = () => global.performance?.now?.() ?? Date.now();
   const clock = value => new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value));
   function cleanGovernment(value) {
@@ -23,12 +28,14 @@
     const government = value.government == null ? null : cleanGovernment(value.government);
     if (value.government != null && !government || value.available && (!government || !value.role) || value.role === 'gosanke' && !house(value.house)) return null;
     if (!Array.isArray(value.governments) || value.governments.length > 100 || !Array.isArray(value.members) || value.members.length > 3 || !Array.isArray(value.candidates) || value.candidates.length > 100 || value.nextCursor != null && !id(value.nextCursor)) return null;
+    const candidateSource = value.candidateSource ?? 'players', eligibilityEventId = value.eligibilityEventId ?? null;
+    if (!['players','tenka-battle'].includes(candidateSource) || (candidateSource === 'tenka-battle' ? !eventId(eligibilityEventId) : eligibilityEventId != null)) return null;
     const governments = value.governments.map(cleanGovernment);
-    const members = value.members.map(item => item && house(item.house) && text(item.title) && id(item.playerId) && text(item.name) && time(item.appointedAt) ? { house: item.house, title: item.title, playerId: item.playerId, name: item.name, appointedAt: item.appointedAt } : null);
-    const candidates = value.candidates.map(item => item && id(item.id) && text(item.name) ? { id: item.id, name: item.name } : null);
+    const members = value.members.map(item => item && house(item.house) && text(item.title) && id(item.playerId) && text(item.name) && time(item.appointedAt) && (candidateSource !== 'tenka-battle' || baseFields(item)) ? { house: item.house, title: item.title, playerId: item.playerId, name: item.name, appointedAt: item.appointedAt, ...(candidateSource === 'tenka-battle' ? baseFields(item) : {}) } : null);
+    const candidates = value.candidates.map(item => item && id(item.id) && text(item.name) && (candidateSource !== 'tenka-battle' || baseFields(item)) ? { id: item.id, name: item.name, ...(candidateSource === 'tenka-battle' ? baseFields(item) : {}) } : null);
     if (governments.some(item => !item) || members.some(item => !item) || candidates.some(item => !item)) return null;
     if (new Set(governments.map(item => item.id)).size !== governments.length || new Set(members.map(item => item.house)).size !== members.length || new Set(members.map(item => item.playerId)).size !== members.length || new Set(candidates.map(item => item.id)).size !== candidates.length || value.role !== 'shogun' && candidates.length) return null;
-    return { version: 1, available: value.available, reason: value.reason || null, serverNow: value.serverNow, government, governments, role: value.role, house: value.house || null, revision: value.revision, members, candidates, nextCursor: value.nextCursor || null };
+    return { version: 1, available: value.available, reason: value.reason || null, serverNow: value.serverNow, government, governments, role: value.role, house: value.house || null, revision: value.revision, members, candidates, nextCursor: value.nextCursor || null, candidateSource, eligibilityEventId };
   }
   function cleanPending(value) {
     if (!value || !['appoint', 'dismiss'].includes(value.action) || !governmentId(value.governmentId) || !house(value.house) || !id(value.targetPlayerId) || !integer(value.expectedRevision) || !id(value.requestId)) return null;
@@ -63,11 +70,13 @@
     return true;
   }
   function adopt(view) {
-    data = view; receivedAt = monotonic(); selectedGovernment = view.government?.id || selectedGovernment;
-    if (confirmation && (!canReview() || confirmation.governmentId !== view.government?.id || confirmation.expectedRevision !== view.revision)) confirmation = null;
+    data = view; receivedAt = monotonic(); selectedGovernment = view.government?.id || selectedGovernment; if (tenka(view)) searched = true;
+    if (confirmation && (!canReview() || confirmation.governmentId !== view.government?.id || confirmation.expectedRevision !== view.revision || tenka(view) && confirmation.title !== personTitle(confirmation.targetPlayerId,confirmation.house))) confirmation = null;
     previousExpired = expired(); nextPoll = monotonic() + 15000;
   }
   const canReview = () => data?.available && data.role === 'shogun' && data.government?.ownerId === owner && !expired();
+  const seatLabel = key => tenka(data) ? data.members.find(person => person.house === key)?.title || '御三家（空席 ' + (Object.keys(HOUSES).indexOf(key) + 1) + '）' : HOUSES[key];
+  const personTitle = (player,key) => tenka(data) ? data.members.find(person => person.playerId === player)?.title || data.candidates.find(person => person.id === player)?.title || '御三家' : HOUSES[key];
   function remaining() {
     if (!data?.government) return '';
     const seconds = Math.max(0, Math.ceil((data.government.expiresAt - serverNow()) / 1000));
@@ -84,7 +93,7 @@
   function confirmationMarkup() {
     if (!confirmation) return '';
     const appoint = confirmation.action === 'appoint';
-    return `<section class="gosanke-confirm" aria-labelledby="gosanke-confirm-title"><h3 id="gosanke-confirm-title" tabindex="-1">${appoint ? '御三家に任命しますか？' : '御三家を解任しますか？'}</h3><p><strong>${esc(confirmation.name)}</strong>を${esc(HOUSES[confirmation.house])}${appoint ? 'に任命します。' : 'から解任します。'}</p><p>${appoint ? '公共事業の発展・領民救済・街道巡見と政務履歴の閲覧を委任します。費用は実行した領主本人の資源から支払い、成果はこの幕府に反映されます。' : '解任すると、この幕府の委任政務を操作できなくなります。これまでの発展と政務の記録は残ります。'}</p><div class="gosanke-actions"><button class="button" data-gosanke="cancel" ${busy ? 'disabled' : ''}>戻る</button><button class="button ${appoint ? 'gold' : 'danger'}" data-gosanke="confirm" ${canManage() ? '' : 'disabled'}>${appoint ? '任命する' : '解任する'}</button></div></section>`;
+    return `<section class="gosanke-confirm" aria-labelledby="gosanke-confirm-title"><h3 id="gosanke-confirm-title" tabindex="-1">${appoint ? '御三家に任命しますか？' : '御三家を解任しますか？'}</h3><p><strong>${esc(confirmation.name)}</strong>を${esc(confirmation.title || HOUSES[confirmation.house])}${appoint ? 'に任命します。' : 'から解任します。'}</p><p>${appoint ? '公共事業の発展・領民救済・街道巡見と政務履歴の閲覧を委任します。費用は実行した領主本人の資源から支払い、成果はこの幕府に反映されます。' : '解任すると、この幕府の委任政務を操作できなくなります。これまでの発展と政務の記録は残ります。'}</p><div class="gosanke-actions"><button class="button" data-gosanke="cancel" ${busy ? 'disabled' : ''}>戻る</button><button class="button ${appoint ? 'gold' : 'danger'}" data-gosanke="confirm" ${canManage() ? '' : 'disabled'}>${appoint ? '任命する' : '解任する'}</button></div></section>`;
   }
   function render() {
     if (!dialog) return;
@@ -96,17 +105,17 @@
     else if (!data.available) html += `<div class="gosanke-empty"><span class="gosanke-seal" aria-hidden="true">三</span><h3>御三家の任命と委任政務</h3><p>${esc(data.reason || '存続中の幕府の将軍、または御三家に任命された領主が利用できます。')}</p><p>御三家に任命されると、自分の幕府を開設していなくても、この画面から所属先の政務に参加できます。</p></div>`;
     else {
       const government = data.government;
-      html += `<section class="gosanke-overview"><div><small>${data.role === 'shogun' ? '将軍の御三家名簿' : 'あなたが仕える幕府'}</small><h3>${esc(government.name)}</h3><p>征夷大将軍：${esc(government.ownerName)}</p></div><span class="gosanke-role">${data.role === 'shogun' ? '征夷大将軍' : esc(HOUSES[data.house]) + ' · 御三家'}</span><p class="gosanke-term">終了：${esc(clock(government.expiresAt))}（日本時間）<br><span data-gosanke-term>${esc(remaining())}</span></p></section>`;
-      html += `<section class="gosanke-delegation"><h3>御三家に委任する政務</h3><p>公共事業の発展・領民救済・街道巡見・政務履歴の閲覧を担当します。<strong>費用は実行者本人の資源</strong>から支払い、事業レベルと威信は<strong>${esc(government.name)}</strong>に加算されます。</p><p>国策の選択・資源褒賞の受取・発展目標の褒賞・御三家の任免は将軍が行います。尾張・紀伊・水戸は各1名で、同じ領主は兼任できません。</p><button class="button gold" data-gosanke="governance" ${expired() || busy || pending ? 'disabled' : ''}>${data.role === 'shogun' ? '幕府政庁を開く' : '委任された政務を開く'}</button></section>`;
+      html += `<section class="gosanke-overview"><div><small>${data.role === 'shogun' ? '将軍の御三家名簿' : 'あなたが仕える幕府'}</small><h3>${esc(government.name)}</h3><p>征夷大将軍：${esc(government.ownerName)}</p></div><span class="gosanke-role">${data.role === 'shogun' ? '征夷大将軍' : esc(tenka(data) ? personTitle(owner,data.house) : HOUSES[data.house] + ' · 御三家')}</span><p class="gosanke-term">終了：${esc(clock(government.expiresAt))}（日本時間）<br><span data-gosanke-term>${esc(remaining())}</span></p></section>`;
+      html += `<section class="gosanke-delegation"><h3>御三家に委任する政務</h3><p>公共事業の発展・領民救済・街道巡見・政務履歴の閲覧を担当します。<strong>費用は実行者本人の資源</strong>から支払い、事業レベルと威信は<strong>${esc(government.name)}</strong>に加算されます。</p><p>国策の選択・資源褒賞の受取・発展目標の褒賞・御三家の任免は将軍が行います。${tenka(data) ? '天下分け目の合戦の2〜4位から3名を任命します。役職は本人の現在の本拠点名（例：御三家・佐賀城）で表示し、本拠点は移転しません。同じ領主は兼任できません。' : '尾張・紀伊・水戸は各1名で、同じ領主は兼任できません。'}</p><button class="button gold" data-gosanke="governance" ${expired() || busy || pending ? 'disabled' : ''}>${data.role === 'shogun' ? '幕府政庁を開く' : '委任された政務を開く'}</button></section>`;
       if (!connected()) html += '<p class="gosanke-status" role="status">接続を確認すると、御三家の任免を行えます。</p>';
       html += confirmationMarkup();
       html += `<div class="gosanke-houses">${Object.entries(HOUSES).map(([key, label]) => {
-        const member = data.members.find(person => person.house === key);
-        return `<article class="gosanke-house ${data.house === key && data.role === 'gosanke' ? 'is-mine' : ''}" data-stable-key="house:${key}"><div class="gosanke-house-heading"><span class="gosanke-seal" aria-hidden="true">${label[0]}</span><h3>${esc(label)}</h3></div>${member ? `<p class="gosanke-person">${esc(member.name)}</p><p class="gosanke-muted">${esc(clock(member.appointedAt))} 任命</p>${data.role === 'shogun' ? `<button class="button" data-gosanke="dismiss" data-house="${key}" data-player="${esc(member.playerId)}" ${canManage() ? '' : 'disabled'}>解任内容を確認</button>` : data.house === key ? '<span class="gosanke-role">あなたの役職</span>' : ''}` : `<p class="gosanke-person is-empty">未任命</p>${data.role === 'shogun' ? `<button class="button gold" data-gosanke="select-house" data-house="${key}" ${canManage() ? '' : 'disabled'}>任命する領主を選ぶ</button>` : ''}`}</article>`;
+        const member = data.members.find(person => person.house === key), title = tenka(data) ? member?.title || '御三家（未任命）' : label;
+        return `<article class="gosanke-house ${data.house === key && data.role === 'gosanke' ? 'is-mine' : ''}" data-stable-key="house:${key}"><div class="gosanke-house-heading"><span class="gosanke-seal" aria-hidden="true">${esc(tenka(data) ? member?.baseName?.[0] || '御' : label[0])}</span><h3>${esc(title)}</h3></div>${member ? `<p class="gosanke-person">${esc(member.name)}</p><p class="gosanke-muted">${esc(clock(member.appointedAt))} 任命</p>${data.role === 'shogun' ? `<button class="button" data-gosanke="dismiss" data-house="${key}" data-player="${esc(member.playerId)}" ${canManage() ? '' : 'disabled'}>解任内容を確認</button>` : data.house === key ? '<span class="gosanke-role">あなたの役職</span>' : ''}` : `<p class="gosanke-person is-empty">未任命</p>${data.role === 'shogun' ? `<button class="button gold" data-gosanke="select-house" data-house="${key}" ${canManage() ? '' : 'disabled'}>任命する領主を選ぶ</button>` : ''}`}</article>`;
       }).join('')}</div>`;
       if (data.role === 'shogun' && !expired()) {
         const occupied = data.members.some(member => member.house === selectedHouse);
-        html += `<section class="gosanke-search"><h3>領主名から任命する</h3><form data-gosanke-search><div class="gosanke-search-fields"><label for="gosanke-house">任命する家<select id="gosanke-house" data-gosanke-house ${canManage() ? '' : 'disabled'}>${Object.entries(HOUSES).map(([key,label]) => `<option value="${key}" ${key === selectedHouse ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label><label for="gosanke-query">領主名<input id="gosanke-query" data-gosanke-query type="search" maxlength="80" value="${esc(searchText)}" placeholder="任命する領主名を入力" autocomplete="off" ${canManage() ? '' : 'disabled'}></label><button class="button gold" type="submit" ${canManage() ? '' : 'disabled'}>検索する</button></div></form>${occupied ? `<p class="gosanke-muted">${esc(HOUSES[selectedHouse])}には任命済みの領主がいます。交代させる場合は、先に解任してください。</p>` : ''}${searched ? `<ul class="gosanke-candidates">${data.candidates.map(person => `<li data-stable-key="candidate:${esc(person.id)}"><span>${esc(person.name)}</span><button class="button" data-gosanke="appoint" data-house="${selectedHouse}" data-player="${esc(person.id)}" ${!canManage() || occupied || person.id === owner || data.members.some(member => member.playerId === person.id) ? 'disabled' : ''}>${esc(HOUSES[selectedHouse])}に任命</button></li>`).join('') || '<li class="gosanke-muted">任命できる領主が見つかりませんでした。名前を変えて検索してください。</li>'}</ul>${data.nextCursor ? `<button class="button" data-gosanke="more" ${canManage() ? '' : 'disabled'}>候補をさらに表示</button>` : ''}` : '<p class="gosanke-muted">名前を検索し、候補を選んで任命内容を確認してください。</p>'}</section>`;
+        html += `<section class="gosanke-search"><h3>${tenka(data) ? '合戦2〜4位の御三家候補' : '領主名から任命する'}</h3>${tenka(data) ? '<p class="gosanke-muted">候補の本拠点名が、その領主の御三家の役職になります。</p>' : ''}<form data-gosanke-search><div class="gosanke-search-fields"><label for="gosanke-house">${tenka(data) ? '任命する空席' : '任命する家'}<select id="gosanke-house" aria-label="${tenka(data) ? '任命する空席' : '任命する家'}" data-gosanke-house ${canManage() ? '' : 'disabled'}>${Object.entries(HOUSES).map(([key,label]) => `<option value="${key}" ${key === selectedHouse ? 'selected' : ''}>${esc(seatLabel(key))}</option>`).join('')}</select></label><label for="gosanke-query">領主名<input id="gosanke-query" data-gosanke-query type="search" maxlength="80" value="${esc(searchText)}" placeholder="任命する領主名を入力" autocomplete="off" ${canManage() ? '' : 'disabled'}></label><button class="button gold" type="submit" ${canManage() ? '' : 'disabled'}>検索する</button></div></form>${occupied ? `<p class="gosanke-muted">${esc(seatLabel(selectedHouse))}には任命済みの領主がいます。交代させる場合は、先に解任してください。</p>` : ''}${searched ? `<ul class="gosanke-candidates">${data.candidates.map(person => `<li data-stable-key="candidate:${esc(person.id)}"><span>${esc(person.name)}${tenka(data) ? `<small class="gosanke-candidate-title">${esc(person.title)}</small>` : ''}</span><button class="button" data-gosanke="appoint" data-house="${selectedHouse}" data-player="${esc(person.id)}" ${!canManage() || occupied || person.id === owner || data.members.some(member => member.playerId === person.id) ? 'disabled' : ''}>${esc(tenka(data) ? person.title : HOUSES[selectedHouse])}に任命</button></li>`).join('') || `<li class="gosanke-muted">${tenka(data) ? '任命できる候補がいません。任命済みの名簿と候補の現在の資格を確認してください。' : '任命できる領主が見つかりませんでした。名前を変えて検索してください。'}</li>`}</ul>${data.nextCursor ? `<button class="button" data-gosanke="more" ${canManage() ? '' : 'disabled'}>候補をさらに表示</button>` : ''}` : '<p class="gosanke-muted">名前を検索し、候補を選んで任命内容を確認してください。</p>'}</section>`;
       }
     }
     if (html !== renderedHTML) {
@@ -139,7 +148,7 @@
   async function search(value, append = false) {
     identity(); if (!canManage()) return false;
     const q = String(value ?? searchText).trim().slice(0,80);
-    if (!q) { error = '任命する領主名を入力してください。'; render(); return false; }
+    if (!q && !tenka(data)) { error = '任命する領主名を入力してください。'; render(); return false; }
     searchText = q; searchQuery = q; searched = true; confirmation = null; return load({ append });
   }
   function selectHouse(value) {
@@ -156,7 +165,7 @@
     const member = data.members.find(person => person.house === houseId);
     const person = action === 'appoint' ? data.candidates.find(candidate => candidate.id === playerId) : member?.playerId === playerId ? { id: member.playerId, name: member.name } : null;
     if (!person || person.id === owner || action === 'appoint' && (member || data.members.some(item => item.playerId === person.id))) return false;
-    confirmation = { action, house: houseId, targetPlayerId: person.id, name: person.name, expectedRevision: data.revision, governmentId: data.government.id };
+    confirmation = { action, house: houseId, targetPlayerId: person.id, name: person.name, title: personTitle(person.id,houseId), expectedRevision: data.revision, governmentId: data.government.id };
     error = ''; message = ''; render(); const title = dialog?.querySelector('#gosanke-confirm-title'); title?.focus?.({preventScroll:true}); title?.scrollIntoView?.({block:'nearest'}); return true;
   }
   async function execute(retry = false) {
@@ -179,8 +188,8 @@
       if (!current(token, turn)) return false;
       const view = result?.ok === true ? cleanData(result.gosanke) : null, receipt = result?.receipt;
       if (!view || !validateOwner(view, record.governmentId) || !receipt || receipt.id !== record.requestId || receipt.action !== record.action || receipt.governmentId !== record.governmentId || receipt.house !== record.house || receipt.targetPlayerId !== record.targetPlayerId || typeof receipt.name !== 'string' || receipt.name.length > 160 || !time(receipt.at)) throw Error('任免の結果を確認できませんでした。同じ操作番号で結果を確認してください。');
-      adopt(view); clearPending(record); searched = false; searchText = ''; searchQuery = '';
-      message = `${receipt.name || '対象の領主'}${record.action === 'appoint' ? 'を' + HOUSES[record.house] + 'に任命しました。' : 'を' + HOUSES[record.house] + 'から解任しました。'}${result.idempotent ? '実行済みの記録を確認しました。' : ''}`;
+      adopt(view); clearPending(record); searched = tenka(view); searchText = ''; searchQuery = '';
+      message = `${receipt.name || '対象の領主'}${record.action === 'appoint' ? 'を' + personTitle(record.targetPlayerId,record.house) + 'に任命しました。' : 'を' + personTitle(record.targetPlayerId,record.house) + 'から解任しました。'}${result.idempotent ? '実行済みの記録を確認しました。' : ''}`;
       global.SengokuBridge?.playInterfaceSound?.('tap'); return true;
     } catch (e) {
       if (!current(token, turn)) return false;

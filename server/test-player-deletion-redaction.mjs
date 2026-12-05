@@ -54,7 +54,13 @@ insert('staff_base',{id:'kyoto_gosho',state_json:JSON.stringify(staffState),revi
 insert('messages',{id:'message',user_id:OTHER,body:NAME+' '+TARGET,mentions_json:JSON.stringify([TARGET,OTHER])});
 insert('mail_campaigns',{id:'battle-mail',sender_id:OTHER,target_user_id:OTHER,request_id:'system:field:'+battleId+':attacker',body:NAME+'の清洲城へ出陣しました。\n結果：勝利。\n金銭140を獲得。'});
 insert('mail_campaigns',{id:'operator-mail',sender_id:OTHER,target_user_id:OTHER,request_id:'user-message',body:NAME+'の清洲城へ出陣しました。\nこれは運営が書いた原文です。'});
-const before=()=>Object.fromEntries(['field_requests','field_battles','trades','court_reaccession_consents','battle_marches','player_saves','staff_base','messages','mail_campaigns'].map(table=>[table,sql.prepare('SELECT * FROM '+quote(table)).all()]));
+const tournament={id:'tb_history',name:'天下分け目の合戦',governmentName:'天下分け目幕府',winnerId:TARGET,
+ participants:[{seed:1,playerId:TARGET,name:NAME,totalTroops:12000,militaryPower:12000,combatPower:16000},{seed:2,playerId:OTHER,name:NAME,totalTroops:10000,militaryPower:10000,combatPower:14000}],
+ matches:[{id:'final',round:'final',aId:TARGET,bId:OTHER,winnerId:TARGET,aPower:17000,bPower:15000},{id:'semifinal',round:'semifinal',aId:OTHER,bId:TARGET,winnerId:TARGET,aPower:12000,bPower:18000}],
+ standings:[{rank:1,playerId:TARGET,name:NAME},{rank:2,playerId:OTHER,name:NAME}]};
+insert('tenka_battle_events',{id:'tb_history',creator_id:OTHER,government_id:'sg_history',created_at:123,result_json:JSON.stringify(tournament)});
+insert('tenka_battle_requests',{actor_id:OTHER,request_id:'start-history',event_id:'tb_history',result_json:JSON.stringify({eventId:'tb_history',requestId:'start-history',winnerId:TARGET,governmentId:'sg_history'})});
+const before=()=>Object.fromEntries(['field_requests','field_battles','trades','court_reaccession_consents','battle_marches','player_saves','staff_base','messages','mail_campaigns','tenka_battle_events','tenka_battle_requests'].map(table=>[table,sql.prepare('SELECT * FROM '+quote(table)).all()]));
 const original=JSON.stringify(before());
 for(const query of statements)sql.prepare(query.sql).run(...query.params);
 assert.equal(JSON.stringify(before()),original,'An unaccepted transaction cannot redact any content');
@@ -92,6 +98,11 @@ assert.equal(sql.prepare('UPDATE staff_base SET state_json=?,revision=revision+1
 const message=sql.prepare('SELECT * FROM messages').get();assert.equal(message.body,NAME+' '+TARGET);assert.deepEqual(JSON.parse(message.mentions_json),[OTHER]);
 assert.equal(sql.prepare("SELECT body FROM mail_campaigns WHERE id='battle-mail'").get().body,'削除済みの領主との合戦記録です。\n結果：勝利。\n金銭140を獲得。');
 assert.equal(sql.prepare("SELECT body FROM mail_campaigns WHERE id='operator-mail'").get().body,fixtures.find(item=>item.row.id==='operator-mail').row.body);
+const expectedTournament=JSON.parse(JSON.stringify(tournament));expectedTournament.winnerId=ALIAS;
+for(const participant of [...expectedTournament.participants,...expectedTournament.standings])if(participant.playerId===TARGET){participant.playerId=ALIAS;participant.name=LABEL;}
+for(const match of expectedTournament.matches)for(const key of ['aId','bId','winnerId'])if(match[key]===TARGET)match[key]=ALIAS;
+assert.deepEqual(JSON.parse(sql.prepare('SELECT result_json FROM tenka_battle_events').get().result_json),expectedTournament,'Tournament ranks, match outcomes and troop counts survive identity redaction');
+assert.deepEqual(JSON.parse(sql.prepare('SELECT result_json FROM tenka_battle_requests').get().result_json),{eventId:'tb_history',requestId:'start-history',winnerId:ALIAS,governmentId:'sg_history'});
 const settled=JSON.stringify(before());for(const query of statements)sql.prepare(query.sql).run(...query.params);assert.equal(JSON.stringify(before()),settled,'Repeating the gated history cleanup is stable');
 const historyOnly={...staffState,jobs:[staffState.jobs[1]]};
 sql.prepare('UPDATE staff_base SET state_json=?,revision=80,commit_token=? WHERE id=?').run(JSON.stringify(historyOnly),'history-only-before','kyoto_gosho');
@@ -123,8 +134,9 @@ actual=json.loads(runtime.execute('SELECT result_json FROM field_requests').fetc
 assert actual==p['expected']
 staff=runtime.execute('SELECT state_json,revision,commit_token FROM staff_base').fetchone()
 assert json.loads(staff[0])==p['expectedStaff'] and int(staff[1])==42 and staff[2]==p['alias']
+assert json.loads(runtime.execute('SELECT result_json FROM tenka_battle_events').fetchone()[0])==p['expectedTournament']
 print(str(len(p['statements']))+' statements compile against all migrations and execute under D1 limits')
-`],{input:JSON.stringify({migrations,createSchema,fixtures,statements,expected:redacted,expectedStaff,alias:ALIAS}),encoding:'utf8',maxBuffer:4*1024*1024});
+`],{input:JSON.stringify({migrations,createSchema,fixtures,statements,expected:redacted,expectedStaff,expectedTournament,alias:ALIAS}),encoding:'utf8',maxBuffer:4*1024*1024});
 assert.equal(production.status,0,production.error?.message||production.stderr);
 console.log('PASS exact identity redaction, untouched user prose and live player saves, shared construction starter references/revision fence, runtime concurrency, guarded retry, and generated mail boundaries');
 console.log('PASS '+production.stdout.trim());

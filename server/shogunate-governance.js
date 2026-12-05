@@ -86,7 +86,7 @@ async function display(ctx,{governmentId=null,access=null,account=null,save=null
   for(const m of milestones){m.canClaim=false;m.reason='発展目標の褒賞は将軍だけが受け取れます。';}
  }
  if(registerGuard){const guard=shogunateAccessGuard(access,user.id,now);h.registerResponseGuard?.({...guard,code:'GOVERNANCE_CHANGED',message:'幕府または御三家の資格が変わりました。最新の政庁を確認してください。'});}
- return{version:1,available:true,reason:null,government:governmentDto(government),role:access.role,house:access.house,membershipTerm:access.membershipTerm,serverNow:now,calendar,revision,policyId:state.policyId,policyChangedToday,resources,renown,dailyReward:reward,policies,projects,duties,milestones,history:rows(historyRows).map(row=>JSON.parse(row.result_json))};
+ return{version:1,available:true,reason:null,government:governmentDto(government),role:access.role,house:access.house,membershipTerm:access.membershipTerm,governanceTitle:access.title,serverNow:now,calendar,revision,policyId:state.policyId,policyChangedToday,resources,renown,dailyReward:reward,policies,projects,duties,milestones,history:rows(historyRows).map(row=>JSON.parse(row.result_json))};
 }
 function readInput(raw,h){
  const allowed=['kind','targetId','day','governanceRevision','requestId','deviceId','expectedRevision','governmentId','membershipTerm'];
@@ -145,7 +145,7 @@ async function mutate(ctx){
  const renownGained=Math.min(renownOffered,RENOWN_CAP-next.renown);
  if((body.kind==='milestone'||body.kind==='duty'&&body.targetId==='audience')&&!renownGained&&!positive(cappedReward(resources,offeredReward)))h.fail(409,'GOVERNANCE_REWARD_CAP','対象の資産と威信が上限です。受取枠は消費していません。');
  game._pay(cost);const credited=game._gain(offeredReward),reward=Object.fromEntries(Object.keys(offeredReward).map(key=>[key,credited[key]]));next.renown+=renownGained;next.lastDay=calendar.day;
- const receipt={id:body.requestId,kind:body.kind,targetId:body.targetId,name,at:now,day:calendar.day,cost,reward,offeredReward,renownGained,renownOffered,governmentId:government.id,ownerId,actorId:user.id,actorName:user.name,house:access.house,membershipTerm:access.membershipTerm};
+ const receipt={id:body.requestId,kind:body.kind,targetId:body.targetId,name,at:now,day:calendar.day,cost,reward,offeredReward,renownGained,renownOffered,governmentId:government.id,ownerId,actorId:user.id,actorName:user.name,house:access.house,membershipTerm:access.membershipTerm,governanceTitle:access.title};
  game.log(`幕府政務「${name}」を完了しました。${renownGained?' 威信 +'+renownGained+'。':''}`,'shogunate');
  const normalized=h.normalizeGameSave(JSON.parse(game.exportSave()),user,now,{clock}),nonce=crypto.randomUUID(),role=withCourtEstateGuard(h.roleCommitGuard(user),courtEstate),args=[user.id,body.requestId,nonce];
  const accountGuard=account.row?{sql:'EXISTS(SELECT 1 FROM shogunate_governance_accounts WHERE user_id=? AND revision=?)',args:[ownerId,account.revision]}:{sql:'NOT EXISTS(SELECT 1 FROM shogunate_governance_accounts WHERE user_id=?)',args:[ownerId]};

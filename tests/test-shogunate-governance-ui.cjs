@@ -162,6 +162,21 @@ test('a gosanke without their own government can spend only on delegated work in
   assert(await s.api.confirm()); const body = s.posts()[0].opts.data; assert.equal(body.governmentId, RIGHT); assert.equal(body.membershipTerm, TERM); assert.equal(s.server.commits, 1);
   s.click('tab', 'history'); assert(s.get('.gov-history').textContent.includes('実行者：試験将軍（御三家・尾張徳川家）')); assert(s.get('.gov-history').textContent.includes('実行者負担')); s.api.close();
 });
+test('tournament delegates use their home title in the government and history', async () => {
+  const snapshot = delegatedView(); snapshot.governanceTitle = '御三家・佐賀城';
+  const s = setup({ snapshot }); assert(await s.api.open({ governmentId: RIGHT }));
+  assert(s.get('.gov-heading').textContent.includes('御三家・佐賀城'));
+  assert(!s.get('.gov-heading').textContent.includes('尾張徳川家'));
+  const receipt = (await s.base('/shogunate/governance/action', { method: 'POST', data: { kind: 'duty', targetId: 'relief', day: '2026-11-28', governanceRevision: 0, requestId: 'home-title-history', governmentId: RIGHT, membershipTerm: TERM } })).receipt;
+  s.server.snapshot.history[0].governanceTitle = '御三家・佐賀城';
+  assert(await s.api.refresh()); s.click('tab', 'history');
+  assert(s.get('.gov-history').textContent.includes('御三家・佐賀城'));
+  assert(!s.get('.gov-history').textContent.includes('尾張徳川家'));
+  const bad = copy(s.server.snapshot); bad.governanceTitle = { value: '佐賀城' }; assert.equal(s.api.cleanData(bad), null);
+  const escaped = copy(s.server.snapshot); escaped.history[0].governanceTitle = '<img src=x onerror=alert(1)>';
+  s.server.snapshot = escaped; assert(await s.api.refresh()); assert.equal(s.get('img'), null);
+  assert(s.get('.gov-history').textContent.includes('<img')); s.api.close();
+});
 test('new shogun requests are bound to the government and never carry a delegated appointment', async () => {
   const snapshot = view(); Object.assign(snapshot, { role: 'shogun', house: null, membershipTerm: null }); snapshot.government.ownerId = OWNER;
   const s = setup({ snapshot }); assert(await s.api.open()); assert.equal(s.api.getState().governmentId, RIGHT); s.api.prepare('duty', 'audience'); assert(await s.api.confirm());

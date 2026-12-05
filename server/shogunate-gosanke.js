@@ -1,4 +1,6 @@
 import {activeShogunateSql,shogunateExpiresAt} from './shogunate-term.js';
+import {GameEngine,GAME_OFFICERS} from './game-runtime.js';
+import {isNabeshima} from './nabeshima.js';
 
 const S=(db,sql,...args)=>db.prepare(sql).bind(...args),rows=value=>value?.results||[];
 export const GOSANKE_HOUSES=Object.freeze({owari:'尾張徳川家',kii:'紀伊徳川家',mito:'水戸徳川家'});
@@ -8,6 +10,19 @@ const latest=alias=>`NOT EXISTS(SELECT 1 FROM shogunate_rights newer WHERE newer
 const activeGovernment=alias=>`${activeShogunateSql(alias)} AND ${latest(alias)} AND EXISTS(SELECT 1 FROM users owner WHERE owner.id=${alias}.user_id AND ${activePlayer('owner')})`;
 const revisionSql='COALESCE((SELECT revision FROM shogunate_gosanke_rosters WHERE government_id=?),0)';
 const receiptGate='EXISTS(SELECT 1 FROM shogunate_gosanke_requests WHERE actor_id=? AND request_id=? AND commit_token=?)';
+const castleNames=new Map(globalThis.SENGOKU_DATA.castles.map(c=>[c.id,c.name]));
+const eventEligibility=target=>`(NOT EXISTS(SELECT 1 FROM tenka_battle_events e WHERE e.government_id=?) OR EXISTS(SELECT 1 FROM tenka_battle_events e JOIN tenka_battle_participants p ON p.event_id=e.id WHERE e.government_id=? AND p.user_id=${target} AND p.rank BETWEEN 2 AND 4))`;
+
+async function playerBase(ctx,playerId){
+ const {db,helpers:h}=ctx,[user,row]=await Promise.all([h.getUser(db,playerId),S(db,'SELECT save_json FROM player_saves WHERE user_id=?',playerId).first()]);
+ let baseId=null;
+ if(user&&row)try{
+  const game=GameEngine.fromSave(JSON.parse(row.save_json),GAME_OFFICERS,{isAdmin:!!user.is_admin,isStaff:!!user.is_staff,isDeputy:!!user.is_deputy,isSecondaryOperator:!!user.is_secondary_operator,isSento:!!user.is_sento,isCloisteredEmperor:!!user.is_cloistered_emperor,isNabeshima:isNabeshima(user)});
+  baseId=game.state.home;
+ }catch{}
+ const baseName=castleNames.get(baseId)||'本拠未登録';
+ return{baseId:castleNames.has(baseId)?baseId:null,baseName,title:'御三家・'+baseName};
+}
 
 export function gosankeGovernmentDto(row){
   return row?{id:row.id,name:row.government_name,ownerId:row.user_id,ownerName:row.owner_name,openedAt:Number(row.opened_at),expiresAt:shogunateExpiresAt(row.opened_at)}:null;
@@ -25,7 +40,10 @@ export async function readShogunateAccess(ctx,governmentId=null){
   const {db,user,now,helpers:h}=ctx;
   if(governmentId!=null&&!rightId(governmentId))h.fail(400,'INVALID_INPUT','幕府の識別子を確認してください。');
   const governments=await accessibleShogunates(db,user.id,now),government=governmentId?governments.find(g=>g.id===governmentId):governments[0];
-  return government?{government,governments,role:government.user_id===user.id?'shogun':'gosanke',house:government.user_id===user.id?null:government.house,membershipTerm:government.user_id===user.id?null:government.term_id}:null;
+  if(!government)return null;
+  const event=await S(db,'SELECT id FROM tenka_battle_events WHERE government_id=?',government.id).first(),shogun=government.user_id===user.id;
+  const details=!shogun&&event?await playerBase(ctx,user.id):{title:shogun?'征夷大将軍':'御三家・'+GOSANKE_HOUSES[government.house]};
+  return{government,governments,role:shogun?'shogun':'gosanke',house:shogun?null:government.house,membershipTerm:shogun?null:government.term_id,eligibilityEventId:event?.id||null,...details};
 }
 
 // The exact opening and appointment term are checked inside every write batch.
@@ -54,10 +72,16 @@ async function view(ctx,{governmentId=null,query='',cursor='',registerGuard=true
   if(access.role==='shogun')statements.push(S(db,`SELECT u.id,u.name FROM users u WHERE u.id<>? AND u.id>? AND ${activePlayer('u')}
     AND (instr(lower(u.name),lower(?))>0 OR instr(lower(u.id),lower(?))>0)
     AND NOT EXISTS(SELECT 1 FROM shogunate_gosanke_members m JOIN shogunate_rights r ON r.id=m.government_id WHERE m.user_id=u.id AND ${activeGovernment('r')})
-    ORDER BY u.id LIMIT 51`,user.id,cursor,query,query,now,now));
+    AND ${eventEligibility('u.id')}
+    ORDER BY u.id LIMIT 51`,user.id,cursor,query,query,now,now,g.id,g.id));
   const [state,members,candidates]=await db.batch(statements),found=rows(candidates),page=found.slice(0,50);
+  const memberRows=rows(members).map(m=>({...m,title:GOSANKE_HOUSES[m.house]}));
+  if(access.eligibilityEventId){
+    for(const person of memberRows)Object.assign(person,await playerBase(ctx,person.playerId));
+    for(const person of page)Object.assign(person,await playerBase(ctx,person.id));
+  }
   if(registerGuard){const guard=shogunateAccessGuard(access,user.id,now);h.registerResponseGuard?.({...guard,code:'GOSANKE_CHANGED',message:'幕府または御三家の資格が変わりました。最新の名簿を確認してください。'});}
-  return{version:1,available:true,reason:null,serverNow:now,government:gosankeGovernmentDto(g),governments:access.governments.map(gosankeGovernmentDto),role:access.role,house:access.house,revision:Number(rows(state)[0].revision),members:rows(members).map(m=>({...m,title:GOSANKE_HOUSES[m.house]})),candidates:page,nextCursor:found.length>50?page.at(-1).id:null};
+  return{version:1,available:true,reason:null,serverNow:now,government:gosankeGovernmentDto(g),governments:access.governments.map(gosankeGovernmentDto),role:access.role,house:access.house,title:access.title,candidateSource:access.eligibilityEventId?'tenka-battle':'players',eligibilityEventId:access.eligibilityEventId,revision:Number(rows(state)[0].revision),members:memberRows,candidates:page,nextCursor:found.length>50?page.at(-1).id:null};
 }
 
 async function receipt(db,actorId,requestId,digest,h){
@@ -96,6 +120,7 @@ async function mutate(ctx,action){
   const current=rows(roster).find(m=>m.house===house),person=rows(target)[0];
   if(action==='appoint'){
     if(!person)h.fail(404,'PLAYER_NOT_FOUND','任命できる領主が見つかりません。');
+    if(access.eligibilityEventId&&!await S(db,'SELECT 1 FROM tenka_battle_participants WHERE event_id=? AND user_id=? AND rank BETWEEN 2 AND 4',access.eligibilityEventId,targetId).first())h.fail(403,'TENKA_CANDIDATE_REQUIRED','この幕府の御三家は、天下分け目の合戦で2位・3位・4位になった領主から任命してください。');
     if(current)h.fail(409,'GOSANKE_OCCUPIED','この家は任命済みです。先に現在の領主を解任してください。');
     if(rows(existing).length)h.fail(409,'GOSANKE_ALREADY_APPOINTED','この領主は開府中の幕府で御三家に任命されています。');
   }else if(!current||current.user_id!==targetId)h.fail(409,'GOSANKE_CHANGED','解任する領主が変わりました。最新の一覧を確認してください。');
@@ -103,10 +128,10 @@ async function mutate(ctx,action){
   const commitAt=Date.now(),guard=shogunateAccessGuard(access,user.id,commitAt),account=h.accountCommitGuard(user),token=crypto.randomUUID(),args=[user.id,requestId,token];
   const result={id:requestId,action,governmentId,house,targetPlayerId:targetId,targetName:person?.name||'',at:commitAt};
   const seat=action==='appoint'?'NOT EXISTS(SELECT 1 FROM shogunate_gosanke_members WHERE government_id=? AND house=?)':'EXISTS(SELECT 1 FROM shogunate_gosanke_members WHERE government_id=? AND house=? AND user_id=? AND term_id=?)';
-  const extra=action==='appoint'?` AND EXISTS(SELECT 1 FROM users u WHERE u.id=? AND ${activePlayer('u')}) AND NOT EXISTS(SELECT 1 FROM shogunate_gosanke_members m JOIN shogunate_rights r ON r.id=m.government_id WHERE m.user_id=? AND ${activeGovernment('r')})`:'';
+  const extra=action==='appoint'?` AND EXISTS(SELECT 1 FROM users u WHERE u.id=? AND ${activePlayer('u')}) AND NOT EXISTS(SELECT 1 FROM shogunate_gosanke_members m JOIN shogunate_rights r ON r.id=m.government_id WHERE m.user_id=? AND ${activeGovernment('r')}) AND ${eventEligibility('?')}`:'';
   const statements=[S(db,`INSERT INTO shogunate_gosanke_requests(actor_id,request_id,government_id,action,request_hash,result_json,commit_token,created_at)
     SELECT ?,?,?,?,?,?,?,? WHERE ${account.sql} AND ${guard.sql} AND ${revisionSql}=? AND ${seat}${extra}
-    ON CONFLICT(actor_id,request_id) DO NOTHING RETURNING request_id`,user.id,requestId,governmentId,action,digest,JSON.stringify(result),token,commitAt,...account.args,...guard.args,governmentId,raw.expectedRevision,governmentId,house,...(action==='appoint'?[targetId,targetId,commitAt,commitAt]:[targetId,current.term_id]))];
+    ON CONFLICT(actor_id,request_id) DO NOTHING RETURNING request_id`,user.id,requestId,governmentId,action,digest,JSON.stringify(result),token,commitAt,...account.args,...guard.args,governmentId,raw.expectedRevision,governmentId,house,...(action==='appoint'?[targetId,targetId,commitAt,commitAt,governmentId,governmentId,targetId]:[targetId,current.term_id]))];
   if(action==='appoint'){
     // An expired appointment stays as history until this exact, guarded new
     // appointment replaces it. Active memberships were excluded above.

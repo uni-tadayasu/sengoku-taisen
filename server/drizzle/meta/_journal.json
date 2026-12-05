@@ -666,6 +666,13 @@
       "when": 1799280000046,
       "tag": "0094_cloistered_evil",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "6",
+      "when": 1799280000047,
+      "tag": "0095_tenka_battle",
+      "breakpoints": true
     }
   ]
 }

@@ -14,6 +14,9 @@ export const DELETED_PLAYER_PREFIX='system:deleted-player:';
 // an inert anonymous reference. Child rows follow their marked parent through
 // actual FK definitions, in dependency order, inside the same transaction.
 const OWN={
+ // Tournament standings are shared history. Only the deleted operator's
+ // private start receipt is removed; participant identities are anonymized.
+ tenka_battle_requests:['actor_id'],
  cloistered_evil_requests:['actor_id','target_id'],cloistered_curses:['actor_id','target_id'],cloistered_taxes:['actor_id','target_id'],
  cloistered_recovery_requests:['actor_id','target_id'],
  shogunate_gosanke_members:['user_id'],shogunate_gosanke_requests:['actor_id'],
