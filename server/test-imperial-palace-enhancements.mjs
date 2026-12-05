@@ -10,7 +10,7 @@ const snapshot=async(h,p)=>(await h.api('/sync?deviceId='+p.deviceId,{token:p.to
 const lease=async(h,p)=>(await h.api('/sync/lease',post(p,{deviceId:p.deviceId}))).data;
 function engine(s,projection=s.courtEstateProjection){return GameEngine.fromSave(s.save,GAME_OFFICERS,{isAdmin:s.user.isAdmin,isStaff:s.user.isStaff,isDeputy:s.user.isDeputy,isSento:s.entitlements.sentoGosho,isCourtProtected:!!s.entitlements.courtProtected,staffBase:s.staffBase,maintenanceAuthority:s.maintenanceAuthority,courtEstateProjection:projection});}
 function seedPalace(h,values={}){
- const row=h.sql.prepare("SELECT * FROM staff_base WHERE id='kyoto_gosho'").get(),base=JSON.parse(row.state_json),buildings={...base.initial.buildings,keep:8,farm:6,market:7,barracks:9,wall:5,academy:4,dojo:4,main_gate:3,library:2,envoy_house:2,...values};
+ const row=h.sql.prepare("SELECT * FROM staff_base WHERE id='kyoto_gosho'").get(),base=JSON.parse(row.state_json),buildings={...base.initial.buildings,keep:8,farm:6,market:7,barracks:9,wall:5,academy:4,dojo:4,main_gate:3,library:2,dry_field:3,observatory:24,envoy_house:2,...values};
  Object.assign(base,{initial:{castleLevel:7,buildings:structuredClone(buildings)},castleLevel:7,buildings,jobs:[],history:[],updatedElapsedMs:base.createdElapsedMs});
  h.sql.prepare("UPDATE staff_base SET state_json=?,revision=revision+1 WHERE id='kyoto_gosho'").run(JSON.stringify(base));return base;
 }
@@ -26,8 +26,8 @@ try{
  await scope('verified retirement moves to Sento and applies the higher palace levels exactly once',async h=>{
   const{retired}=await setup(h),s=await snapshot(h,retired),g=engine(s),baseline=engine(s,ordinaryProjection(s.courtEstateProjection)),original=structuredClone(s.save.state),shared=g.courtEstateEffects().enhancements;
   assert.equal(s.user.isSento,true);assert.equal(s.entitlements.sentoGosho,true);assert.equal(g.state.home,'sento_gosho');assert.equal(g.state.cycle.home,'sento_gosho');assert.equal(g.isStaff,false);assert.equal(g.isSento,true);assert.equal(s.residency,null);
-  assert.equal(shared.mode,'maximum');assert.equal(shared.castleLevel,7);assert.equal(shared.buildings.dojo,4);assert.equal(g.buildingLevel('keep'),1);assert.equal(g.effectiveBuildings().keep,8);assert.equal(g.state.buildings.keep,16,'the former personal estate is retained');assert.equal(g.effectiveBuildings().farm,6);assert.equal(g.effectiveCastleLevel(g.state.home),200);
-  const developed=engine(s);developed.state.sentoDevelopment.buildings.keep=16;assert.equal(developed.effectiveBuildings().keep,16,'stronger Sento development takes precedence over the shared palace');
+  assert.equal(shared.mode,'maximum');assert.equal(shared.castleLevel,7);assert.equal(shared.buildings.dojo,4);assert.equal(g.buildingLevel('keep'),200);assert.equal(g.effectiveBuildings().keep,200);assert.equal(g.state.buildings.keep,16,'the former personal estate is retained');assert.equal(g.effectiveBuildings().farm,200);assert.equal(g.effectiveCastleLevel(g.state.home),200);
+  assert.equal(engine(s).effectiveBuildings().keep,200,'stronger Sento development takes precedence over the shared palace');
   // The formula oracle supplies the expected combined levels directly. A
   // second Sento personal save would correctly cap inherited-only facilities,
   // so it cannot stand in for a verified Kyoto projection.
@@ -48,19 +48,19 @@ try{
   const{retired}=await setup(h);seedPalace(h,{farm:30,dojo:28,main_gate:24});
   const s=await snapshot(h,retired),g=engine(s),before=structuredClone(g.state.buildings);
   assert.equal(g.buildingCatalog().length,12);assert.equal(g.buildingMax('farm'),200);assert.equal(g.buildingMax('dojo'),0);
-  assert.equal(g.effectiveBuildings().farm,30);assert.equal(g.effectiveBuildings().dojo,28);assert.equal(g.effectiveBuildings().main_gate,24);
+  assert.equal(g.effectiveBuildings().farm,200);assert.equal(g.effectiveBuildings().dojo,28);assert.equal(g.effectiveBuildings().main_gate,24);
   const plain=engine(s,ordinaryProjection(s.courtEstateProjection));assert.equal(plain.effectiveBuildings().dojo,0);assert(g._facilityEffect('military')>plain._facilityEffect('military'));assert(g.defensePower(g.state.home)>plain.defensePower(plain.state.home));
   assert.deepEqual(g.state.buildings,before);assert.deepEqual(save(h,retired).state.buildings,before);
  });
  await scope('completed palace upgrades reach the retired holder at their exact completion boundary',async h=>{
-  const{admin,retired}=await setup(h),initial=await snapshot(h,retired),oldProjection=structuredClone(initial.courtEstateProjection),oldFarm=engine(initial).effectiveBuildings().farm;
+  const{admin,retired}=await setup(h),initial=await snapshot(h,retired),oldProjection=structuredClone(initial.courtEstateProjection),oldField=engine(initial).effectiveBuildings().dry_field;
   const view=(await h.api('/court/estate',{token:admin.token})).data.courtEstate,privateBefore=row(h,retired);
-  const result=(await h.api('/court/estate/upgrade',post(admin,{requestId:crypto.randomUUID(),kind:'building',id:'farm',baseRevision:view.base.revision,accessStamp:view.accessStamp,deviceId:admin.deviceId,expectedRevision:row(h,admin).revision}))).data;
+  const result=(await h.api('/court/estate/upgrade',post(admin,{requestId:crypto.randomUUID(),kind:'building',id:'dry_field',baseRevision:view.base.revision,accessStamp:view.accessStamp,deviceId:admin.deviceId,expectedRevision:row(h,admin).revision}))).data;
   assert.deepEqual(row(h,retired),privateBefore,'shared construction does not debit or rewrite the independent Sento residence');
   const deadline=result.receipt.completesElapsedMs;h.now+=deadline-result.receipt.startedElapsedMs;
-  const s=await snapshot(h,retired),g=engine(s);g.state.worldClock.elapsedMs=deadline-1;g.state.turn=Math.floor((deadline-1)/60000);g.state.realtime.elapsed=(deadline-1)%60000/1000;assert.equal(g.effectiveBuildings().farm,oldFarm);
-  const before=g.income().rankRiceBonus.baseRice;g.state.worldClock.elapsedMs=deadline;g.state.turn=Math.floor(deadline/60000);g.state.realtime.elapsed=deadline%60000/1000;assert.equal(g.effectiveBuildings().farm,oldFarm+1);assert.equal(g.income().rankRiceBonus.baseRice,before+450);
-  assert(s.courtEstateProjection.base.history.some(event=>event.kind==='building'&&event.id==='farm'&&event.effectiveElapsedMs===deadline));assert.equal(save(h,retired).state.buildings.farm,initial.save.state.buildings.farm);assert.notEqual(s.courtEstateProjection.proof,oldProjection.proof);
+  const s=await snapshot(h,retired),g=engine(s);g.state.worldClock.elapsedMs=deadline-1;g.state.turn=Math.floor((deadline-1)/60000);g.state.realtime.elapsed=(deadline-1)%60000/1000;assert.equal(g.effectiveBuildings().dry_field,oldField);
+  const before=g.income().rankRiceBonus.baseRice;g.state.worldClock.elapsedMs=deadline;g.state.turn=Math.floor(deadline/60000);g.state.realtime.elapsed=deadline%60000/1000;assert.equal(g.effectiveBuildings().dry_field,oldField+1);assert.equal(g.income().rankRiceBonus.baseRice,before+195);
+  assert(s.courtEstateProjection.base.history.some(event=>event.kind==='building'&&event.id==='dry_field'&&event.effectiveElapsedMs===deadline));assert.equal(save(h,retired).state.buildings.dry_field,initial.save.state.buildings.dry_field);assert.notEqual(s.courtEstateProjection.proof,oldProjection.proof);
   const current=await lease(h,retired),body={deviceId:retired.deviceId,revision:current.revision,save:current.save,maintenanceRevision:current.maintenanceAuthority.revision,courtEstateProof:oldProjection.proof};
   const rejected=(await h.api('/sync',{method:'PUT',token:retired.token,body,expected:409})).data;assert.equal(rejected.error.code,'COURT_ESTATE_REFRESH_REQUIRED');
  });

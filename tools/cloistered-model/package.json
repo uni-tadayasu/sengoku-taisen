@@ -1,0 +1,10 @@
+{
+  "name": "sengoku-vs-cloistered-model-tools",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Offline preparation of the supplied cloistered emperor character model.",
+  "devDependencies": {
+    "meshoptimizer": "1.3.0"
+  }
+}

@@ -172,6 +172,11 @@
 .hero-craft-steel { fill: #c0cad0; stroke: #dee3de; }
 .hero-craft-gold { fill: #a68d56; stroke: #deca99; }
 .hero-craft-jewel { fill: #87b9aa; stroke: #c1e2cc; }
+.hero-craft-bead { fill: #4b2a63; stroke: #c4a36b; }
+.hero-craft-bead-glint { fill: #dfcff0; stroke: none; }
+.hero-craft-cord { fill: none; stroke: #d6af65; }
+.hero-craft-tassel { fill: #65385f; stroke: #d6af65; }
+.hero-secret-weapon .hero-equipment-copy p { margin: 7px 0 0; color: #c3b5a1; font-size: 12px; line-height: 1.7; }
 [data-tier="1"] .hero-craft-gold, [data-tier="2"] .hero-craft-gold { fill: #877453; stroke: #c0a57b; }
 [data-tier="5"] .hero-craft-body, [data-tier="6"] .hero-craft-body { fill: #4b354a; }
 [data-tier="7"] .hero-craft-body, [data-tier="8"] .hero-craft-body { fill: #636151; }

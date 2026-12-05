@@ -68,7 +68,7 @@ await test('castle guides use the fixed home level and display no payable upgrad
     assert(h.content.innerHTML.includes(`Lv.${limit} / ${limit}`));
     for(const label of ['仙洞御所','室町殿'])assert(h.content.innerHTML.includes(`<dt>${label}の城郭</dt><dd>Lv.200</dd>`));
     if(id==='sento_gosho'){
-      assert(h.content.innerHTML.includes('Lv.1 / 200'),'The 12 facilities can still develop independently');
+      assert(h.content.innerHTML.includes('<p class="level-guide-current">Lv.200 / 200</p>'),'The Sento keep is already at its maximum facility level');
       assert(h.content.innerHTML.includes('京都御所の強化を継承'));
     }
     await h.click('level-guide-castle');assert.equal(h.c.activeModal,'castle-upgrade');

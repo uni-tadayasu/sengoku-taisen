@@ -67,7 +67,7 @@ test('the real troop form starts at Kagoshima and transfers only the reviewed en
  assert.equal(f.writes.length,1);assert.equal(g.castle('kagoshima').troops,beforeKago-100);assert.equal(g.castle('sento_gosho').troops,beforeSento+100);assert.equal(g.state.home,'sento_gosho');assert(g.isSento&&g.isDeputy);assert.equal(JSON.stringify(g.state.sentoDevelopment),development);assert.equal(f.host.querySelector('.town-scene').dataset.townCastle,'kagoshima');
 });
 test('Kagoshima presents its complete domestic interface and independent facility levels',async()=>{
- const f=fixture(),g=f.game();g.state.buildings.keep=9;g.state.sentoDevelopment.buildings.keep=2;f.c.visitRetainedResidence('kagoshima');
+ const f=fixture(),g=f.game();g.state.buildings.keep=9;f.c.visitRetainedResidence('kagoshima');
  assert(f.host.querySelector('.retained-domestic-panel'));assert.match(f.host.querySelector('.retained-domestic-panel').textContent,/64施設/);
  const keep=f.host.querySelector('[data-action="building"][data-id="keep"]');assert.equal(keep.dataset.domesticBase,'kagoshima');
  await f.clickNode(keep);assert.match(f.c.modalTitle,/Lv.9 \/ 32/);assert.match(f.c.modalSubtitle,/鹿児島城/);assert.equal(f.c.activeModalContext.domesticBaseId,'kagoshima');
@@ -75,14 +75,14 @@ test('Kagoshima presents its complete domestic interface and independent facilit
  assert.equal(g.state.jobs.find(j=>j.kind==='building'&&j.id==='keep').targetLevel,10);assert.deepEqual(g.state.sentoDevelopment,before.state.sentoDevelopment);assert.equal(g.state.command,before.state.command-1);assert.equal(f.writes.length,1);
  for(const key of data.resources)assert.equal(g.state.resources[key],before.state.resources[key]-(cost[key]||0));
  f.c.go('facilities');assert.equal(g.domesticBaseId(),'kagoshima');assert.match(f.host.textContent,/鹿児島城の普請帳/);assert.match(f.host.textContent,/64種類/);assert.doesNotMatch(f.host.textContent,/仙洞御所の普請帳/);
- f.c.visitRetainedResidence('sento_gosho');assert.equal(g.domesticBaseId(),'sento_gosho');await f.click('building','keep');assert.match(f.c.modalTitle,/Lv.2 \/ 200/);assert.match(f.c.modalSubtitle,/仙洞御所/);
+ f.c.visitRetainedResidence('sento_gosho');assert.equal(g.domesticBaseId(),'sento_gosho');await f.click('building','keep');assert.match(f.c.modalTitle,/Lv.200 \/ 200/);assert.match(f.c.modalSubtitle,/仙洞御所/);
 });
-test('same-named facility orders charge once and remain separate in both towns',async()=>{
+test('a retained facility order charges once while the same-named maximum Sento facility stays unchanged',async()=>{
  const f=fixture(),g=f.game(),before=JSON.parse(g.exportSave());f.c.visitRetainedResidence('kagoshima');await f.click('building','farm');const cost=g.costs('farm');await f.click('upgrade','farm',f.modal);
- f.c.visitRetainedResidence('sento_gosho');await f.click('building','farm');const sentoCost=g.costs('farm');await f.click('upgrade','farm',f.modal);
- assert.equal(g.state.jobs.filter(j=>j.kind==='building'&&j.id==='farm').length,1);assert.equal(g.state.sentoDevelopment.jobs.filter(j=>j.id==='farm').length,1);assert.equal(f.writes.length,2);
- for(const key of data.resources)assert.equal(g.state.resources[key],before.state.resources[key]-(cost[key]||0)-(sentoCost[key]||0));
- assert.equal(g.state.home,'sento_gosho');assert.equal(g.state.command,before.state.command-2);
+ f.c.visitRetainedResidence('sento_gosho');await f.click('building','farm');assert.equal(g.costs('farm'),null);assert.equal(f.modal.querySelector('[data-action="upgrade"]'),null);assert.equal(f.c.upgradeDurableBuilding('farm','sento_gosho').ok,false);
+ assert.equal(g.state.jobs.filter(j=>j.kind==='building'&&j.id==='farm').length,1);assert.deepEqual(g.state.sentoDevelopment,before.state.sentoDevelopment);assert.equal(f.writes.length,1);
+ for(const key of data.resources)assert.equal(g.state.resources[key],before.state.resources[key]-(cost[key]||0));
+ assert.equal(g.state.home,'sento_gosho');assert.equal(g.state.command,before.state.command-1);
 });
 test('a stale facility button cannot mutate a different residence or a different player',async()=>{
  for(const change of ['residence','owner','role']){

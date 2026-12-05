@@ -3,13 +3,21 @@
   'use strict';
   const ASSETS = { gold: '金銭', rice: '兵糧', wood: '木材', stone: '石材', magatama: '勾玉' };
   const GROUPS = { policy: 'policies', duty: 'duties', project: 'projects', decree: 'decrees' };
-  const TABS = [['duties', '政務'], ['policies', '施策'], ['projects', '事業'], ['decrees', '院宣'], ['onmyoji', '陰陽師'], ['tax', '徴税'], ['history', '履歴'], ['rules', '院政AI']];
+  const TABS = [['evil', '法皇の四悪行'], ['tithes', '布教・徴税'], ['duties', '政務'], ['policies', '施策'], ['projects', '事業'], ['decrees', '院宣'], ['onmyoji', '陰陽師'], ['tax', '徴税'], ['history', '履歴'], ['rules', '院政AI']];
   const RULE_TEXT_MAX = 4000, RULE_EFFECT_FIELDS = ['production.gold', 'production.rice', 'production.wood', 'production.stone', 'constructionCostPercent', 'researchCostPercent', 'recruitCostPercent'];
   const RULE_FIELDS = ['economy', 'works', 'military'], RULE_GOALS = ['balanced', 'livelihood', 'development', 'readiness'];
   const CATEGORIES = { administration: '院政', agriculture: '農政', commerce: '商業', culture: '寺社文化', relief: '救済備蓄', learning: '学問記録', construction: '普請', diplomacy: '外交調停' };
   const PAGE_SIZE = 6, MAX = Number.MAX_SAFE_INTEGER;
   const TAX_RESOURCES = ['all', 'gold', 'rice', 'wood', 'stone', 'magatama'];
   const ONMYOJI_RESOURCES = ['gold', 'rice', 'wood', 'stone'], ASSET_CAP = 100000000;
+  const EVIL_NAMES = { curse: '枯国の呪詛', halve: '軍勢半滅', tax: '仏罰徴税', pay: '仏罰徴税の納税' };
+  const EVIL_LINES = {
+    curse: '生むほどに失うがよい。そなたの実りは、今日より災いとなる。',
+    onmyoji: '蔵に鍵をかけようとも、陰陽の道までは閉ざせぬ。そなたの財、御所への献上と心得よ。',
+    tax: '年貢を納めよ。さもなくば、城一つを失うこととなろう。どの城かは、仏のみぞ知る。',
+    halve: '半ばは残してやろう。それを我が慈悲と心得よ。'
+  };
+
   const DEFINITIVE = new Set(['INSEI_HOLDER_REQUIRED', 'INSEI_CHANGED', 'INSEI_REFRESH_REQUIRED', 'INSEI_QUOTE_CHANGED', 'INSEI_RULES_CHANGED', 'INSEI_RULES_QUOTE_CHANGED', 'INSEI_RULES_SELECTED', 'INSEI_RULES_UNRESOLVED', 'INSEI_RULES_PAYMENT_REQUIRED', 'INSEI_TARGET_CHANGED', 'INSEI_TARGET_NOT_FOUND', 'INSEI_TARGET_UNAVAILABLE', 'INSEI_TARGET_REQUIRED', 'INSEI_TARGET_MISMATCH', 'INSEI_POLICY_SELECTED', 'INSEI_SHORTAGE', 'INSEI_PROGRESS_OVERFLOW', 'INSEI_DAY_CHANGED', 'INSEI_POLICY_LIMIT', 'INSEI_CLAIMED', 'INSEI_REWARD_CAP', 'INSEI_AUTHORITY_CAP', 'INSEI_AUTHORITY_SHORTAGE', 'INSEI_TAX_HOLDER_REQUIRED', 'INSEI_TAX_CHANGED', 'INSEI_TAX_QUOTE_CHANGED', 'INSEI_TAX_CAP', 'INSEI_TAX_EMPTY', 'REQUEST_ID_REUSED', 'INVALID_INPUT']);
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clone = value => value == null ? value : JSON.parse(JSON.stringify(value));
@@ -251,6 +259,49 @@
     if (!v.available && (v.nextCursor != null || targets.length || history.length || [resources, capacity].some(values => Object.values(values).some(Boolean)))) return null;
     return { version: 1, available: v.available, reason: v.reason || null, holder, serverNow: v.serverNow, resources, capacity, targets, nextCursor: v.nextCursor || null, history };
   }
+  function cleanEvilTax(v) {
+    const amounts = onmyojiAmounts(v?.amounts);
+    if (!v || !id(v.id) || !id(v.actorId) || !str(v.actorName, 160) || !id(v.targetId) || !str(v.targetName, 160) || !amounts || !time(v.createdAt) || !time(v.dueAt) || v.dueAt <= v.createdAt || !['pending', 'paid', 'fallen', 'cancelled'].includes(v.status) || v.castleId != null && !id(v.castleId) || v.castleName != null && !str(v.castleName, 160)) return null;
+    return { id: v.id, actorId: v.actorId, actorName: v.actorName, targetId: v.targetId, targetName: v.targetName, amounts, createdAt: v.createdAt, dueAt: v.dueAt, status: v.status, castleId: v.castleId || null, castleName: v.castleName || null };
+  }
+  function cleanEvilReceipt(v) {
+    if (!v || !id(v.id) || !Object.hasOwn(EVIL_NAMES, v.action) || !str(v.name, 160) || !time(v.at) || !id(v.target?.id) || !str(v.target?.name, 160)) return null;
+    const receipt = { id: v.id, action: v.action, name: v.name, at: v.at, target: { id: v.target.id, name: v.target.name } };
+    if (v.action === 'curse') {
+      if (!num(v.startElapsedMs) || !num(v.endElapsedMs, v.startElapsedMs + 1)) return null;
+      return { ...receipt, startElapsedMs: v.startElapsedMs, endElapsedMs: v.endElapsedMs };
+    }
+    if (v.action === 'halve') {
+      if (!num(v.troopsBefore) || !num(v.troopsAfter, 0, v.troopsBefore) || !num(v.removedTroops, 0, v.troopsBefore) || v.troopsAfter + v.removedTroops !== v.troopsBefore || v.removedTroops !== Math.floor(v.troopsBefore / 2)) return null;
+      return { ...receipt, troopsBefore: v.troopsBefore, troopsAfter: v.troopsAfter, removedTroops: v.removedTroops };
+    }
+    if (v.action === 'tax') {
+      const tax = cleanEvilTax(v.tax);
+      return tax && tax.targetId === receipt.target.id ? { ...receipt, tax } : null;
+    }
+    const amounts = onmyojiAmounts(v.amounts), paidAmounts = onmyojiAmounts(v.paidAmounts ?? v.amounts);
+    return id(v.taxId) && amounts && paidAmounts && ONMYOJI_RESOURCES.every(key => paidAmounts[key] <= amounts[key]) ? { ...receipt, taxId: v.taxId, amounts, paidAmounts } : null;
+  }
+  function cleanEvil(v) {
+    if (!v || v.version !== 1 || typeof v.available !== 'boolean' || !reason(v.reason) || !time(v.serverNow) || !num(v.rules?.curseDurationMs, 1) || !num(v.rules?.taxDurationMs, 1) || !num(v.rules?.taxPercent, 1, 100) || v.nextCursor != null && !str(v.nextCursor, 200)) return null;
+    let holder = null;
+    if (v.holder != null) {
+      const h = v.holder;
+      if (!id(h.id) || !str(h.name, 160) || h.title !== '法皇' || h.kind !== 'cloistered-emperor' || !id(h.successionId)) return null;
+      holder = { id: h.id, name: h.name, title: h.title, kind: h.kind, successionId: h.successionId };
+    }
+    const bounded = key => Array.isArray(v[key]) && v[key].length <= 200;
+    if (!['targets', 'history', 'incomingTaxes', 'outgoingTaxes'].every(bounded)) return null;
+    const targets = v.targets.map(cleanRuleTarget), history = v.history.map(cleanEvilReceipt), incomingTaxes = v.incomingTaxes.map(cleanEvilTax), outgoingTaxes = v.outgoingTaxes.map(cleanEvilTax);
+    if ([targets, history, incomingTaxes, outgoingTaxes].some(rows => rows.some(row => !row) || new Set(rows.map(row => row.id)).size !== rows.length) || v.available && (!holder || targets.some(row => row.id === holder.id)) || !v.available && (targets.length || history.length || outgoingTaxes.length || v.nextCursor != null)) return null;
+    return { version: 1, available: v.available, reason: v.reason || null, holder, serverNow: v.serverNow, rules: { curseDurationMs: v.rules.curseDurationMs, taxDurationMs: v.rules.taxDurationMs, taxPercent: v.rules.taxPercent }, targets, history, incomingTaxes, outgoingTaxes, nextCursor: v.nextCursor || null };
+  }
+  const evilPendingKey = owner => 'sengoku-insei-evil-pending-v1:' + encodeURIComponent(owner);
+  function cleanEvilPending(v) {
+    if (!v || !Object.hasOwn(EVIL_NAMES, v.action) || !id(v.requestId) || v.confirmed !== true) return null;
+    if (v.action === 'pay') return id(v.taxId) && id(v.payeeId) && onmyojiAmounts(v.reviewedAmounts) ? { action: 'pay', taxId: v.taxId, payeeId: v.payeeId, reviewedAmounts: onmyojiAmounts(v.reviewedAmounts), requestId: v.requestId, confirmed: true } : null;
+    return id(v.targetPlayerId) && id(v.successionId) ? { action: v.action, targetPlayerId: v.targetPlayerId, successionId: v.successionId, requestId: v.requestId, confirmed: true } : null;
+  }
   const pendingKey = owner => 'sengoku-insei-pending-v1:' + encodeURIComponent(owner);
   const rulePendingKey = owner => 'sengoku-insei-rules-pending-v1:' + encodeURIComponent(owner);
   const ruleTargetKey = owner => 'sengoku-insei-rule-target-v1:' + encodeURIComponent(owner);
@@ -308,6 +359,8 @@
   let taxData = null, taxPending = null, taxLoading = false, taxError = '', taxReadSequence = 0, taxRateDraft = '10', taxResource = 'all';
   let onmyojiData = null, onmyojiPending = null, onmyojiLoading = false, onmyojiError = '', onmyojiReadSequence = 0, onmyojiQuery = '', onmyojiTarget = null;
   let onmyojiDraft = Object.fromEntries(ONMYOJI_RESOURCES.map(key => [key, '0']));
+  let evilData = null, evilPending = null, evilLoading = false, evilError = '', evilReadSequence = 0, evilQuery = '', evilTarget = null, evilReceivedAt = 0, evilLastExpiryCheck = 0, chooseDefaultTab = false;
+  function readEvilPending(owner) { try { return cleanEvilPending(JSON.parse(global.localStorage?.getItem(evilPendingKey(owner)) || 'null')); } catch (_) { return null; } }
   function readPending(owner) { try { return cleanPending(JSON.parse(global.localStorage?.getItem(pendingKey(owner)) || 'null')); } catch (_) { return null; } }
   function readRulePending(owner) { try { return cleanRulePending(JSON.parse(global.localStorage?.getItem(rulePendingKey(owner)) || 'null')); } catch (_) { return null; } }
   function readRuleTarget(owner) { try { return cleanRuleTarget(JSON.parse(global.localStorage?.getItem(ruleTargetKey(owner)) || 'null')); } catch (_) { return null; } }
@@ -334,6 +387,7 @@
       taxData = null; taxPending = allowed(c) ? readTaxPending(ownerId) : null; taxLoading = false; taxError = ''; taxReadSequence++; taxRateDraft = '10'; taxResource = 'all';
       onmyojiData = null; onmyojiPending = allowed(c) ? readOnmyojiPending(ownerId) : null; onmyojiLoading = false; onmyojiError = ''; onmyojiReadSequence++; onmyojiQuery = ''; onmyojiTarget = null;
       onmyojiDraft = Object.fromEntries(ONMYOJI_RESOURCES.map(key => [key, String(onmyojiPending?.amounts[key] || 0)]));
+      evilData = null; evilPending = allowed(c) ? readEvilPending(ownerId) : null; evilLoading = false; evilError = ''; evilReadSequence++; evilQuery = ''; evilTarget = null; evilReceivedAt = 0; evilLastExpiryCheck = 0; chooseDefaultTab = false;
       if (dialog) close();
     }
     return c;
@@ -342,19 +396,26 @@
   const quantity = () => /^\d{1,3}$/.test(quantityDraft) && num(Number(quantityDraft), 1, 100) ? Number(quantityDraft) : null;
   const entryFor = (kind, targetId) => data?.[GROUPS[kind]]?.find(i => i.id === targetId);
   const eligible = (kind, item) => Boolean(item?.quote && ({ policy: item.canSelect, duty: item.canComplete, decree: item.canIssue, project: item.canInvest })[kind]);
-  const hasPending = () => Boolean(pending || rulesPending || taxPending || ruleInterpretPending || onmyojiPending);
-  const canAct = () => Boolean(writable(context()) && data?.available && data.holder?.id === ownerId && !busy && !loading && !rulesLoading && !rulesInterpreting && !taxLoading && !onmyojiLoading && !hasPending() && quantity() === data.quantity);
-  const canRuleAct = () => Boolean(writable(context()) && worldRules?.available && worldRules.goal === rulesGoal && targetIdOf(worldRules) === (ruleTarget?.id || '') && worldRules.holder?.id === ownerId && data?.available && data.holder?.successionId === worldRules.holder.successionId && !busy && !loading && !rulesLoading && !rulesInterpreting && !taxLoading && !onmyojiLoading && !hasPending());
-  const canInterpretRules = () => Boolean(allowed(context()) && worldRules?.available && worldRules.freeText && targetIdOf(worldRules) === (ruleTarget?.id || '') && worldRules.holder?.id === ownerId && data?.available && data.holder?.id === ownerId && data.holder.successionId === worldRules.holder.successionId && validRuleText(ruleTextDraft) && data.authority.points >= ruleTextLength(ruleTextDraft) && !ruleInterpretation && !busy && !loading && !rulesLoading && !rulesInterpreting && !taxLoading && !onmyojiLoading && !hasPending());
+  const hasPending = () => Boolean(pending || rulesPending || taxPending || ruleInterpretPending || onmyojiPending || evilPending);
+  const canAct = () => Boolean(writable(context()) && data?.available && data.holder?.id === ownerId && !busy && !loading && !rulesLoading && !rulesInterpreting && !taxLoading && !onmyojiLoading && !evilLoading && !hasPending() && quantity() === data.quantity);
+  const canRuleAct = () => Boolean(writable(context()) && worldRules?.available && worldRules.goal === rulesGoal && targetIdOf(worldRules) === (ruleTarget?.id || '') && worldRules.holder?.id === ownerId && data?.available && data.holder?.successionId === worldRules.holder.successionId && !busy && !loading && !rulesLoading && !rulesInterpreting && !taxLoading && !onmyojiLoading && !evilLoading && !hasPending());
+  const canInterpretRules = () => Boolean(allowed(context()) && worldRules?.available && worldRules.freeText && targetIdOf(worldRules) === (ruleTarget?.id || '') && worldRules.holder?.id === ownerId && data?.available && data.holder?.id === ownerId && data.holder.successionId === worldRules.holder.successionId && validRuleText(ruleTextDraft) && data.authority.points >= ruleTextLength(ruleTextDraft) && !ruleInterpretation && !busy && !loading && !rulesLoading && !rulesInterpreting && !taxLoading && !onmyojiLoading && !evilLoading && !hasPending());
   const canRuleTextAct = () => Boolean(canRuleAct() && ruleInterpretation?.canApply && targetIdOf(ruleInterpretation) === (ruleTarget?.id || '') && ruleInterpretationReceipt?.id === ruleInterpretation.interpretationRequestId && ruleInterpretation.text === normalizeRuleText(ruleTextDraft) && ruleInterpretation.expectedRulesRevision === worldRules.revision && ruleInterpretation.successionId === worldRules.holder.successionId && ruleInterpretation.holder.id === ownerId);
   const isTaxHolder = () => Boolean(data?.available && data.holder?.id === ownerId && data.holder.kind === 'cloistered-emperor');
   const taxRate = () => /^\d{1,3}$/.test(taxRateDraft) && num(Number(taxRateDraft), 1, 100) ? Number(taxRateDraft) : null;
-  const canTaxAct = () => Boolean(writable(context()) && isTaxHolder() && taxData?.available && taxData.canCollect && taxData.holder?.id === ownerId && taxData.holder.successionId === data.holder.successionId && taxRate() === taxData.ratePercent && taxResource === taxData.resource && !busy && !loading && !rulesLoading && !rulesInterpreting && !taxLoading && !onmyojiLoading && !hasPending());
+  const canTaxAct = () => Boolean(writable(context()) && isTaxHolder() && taxData?.available && taxData.canCollect && taxData.holder?.id === ownerId && taxData.holder.successionId === data.holder.successionId && taxRate() === taxData.ratePercent && taxResource === taxData.resource && !busy && !loading && !rulesLoading && !rulesInterpreting && !taxLoading && !onmyojiLoading && !evilLoading && !hasPending());
   const isOnmyojiHolder = () => Boolean(data?.available && data.holder?.id === ownerId && ['retired-emperor', 'cloistered-emperor'].includes(data.holder.kind));
   const canOpenNegotiations = () => Boolean(allowed(context()) && isOnmyojiHolder() && !busy && !rulesInterpreting && !hasPending());
   const onmyojiRequested = () => ONMYOJI_RESOURCES.every(key => /^\d{1,9}$/.test(onmyojiDraft[key]) && num(Number(onmyojiDraft[key]), 0, ASSET_CAP)) ? Object.fromEntries(ONMYOJI_RESOURCES.map(key => [key, Number(onmyojiDraft[key])])) : null;
   const onmyojiHasCapacity = amounts => Boolean(amounts && onmyojiData && ONMYOJI_RESOURCES.every(key => amounts[key] <= onmyojiData.capacity[key]));
-  const canOnmyojiAct = () => Boolean(writable(context()) && isOnmyojiHolder() && onmyojiData?.available && onmyojiData.holder?.id === ownerId && onmyojiData.holder.successionId === data.holder.successionId && onmyojiTarget && onmyojiTarget.playerId !== ownerId && onmyojiRequested() && Object.values(onmyojiRequested()).some(Boolean) && onmyojiHasCapacity(onmyojiRequested()) && !busy && !loading && !rulesLoading && !rulesInterpreting && !taxLoading && !onmyojiLoading && !hasPending());
+  const canOnmyojiAct = () => Boolean(writable(context()) && isOnmyojiHolder() && onmyojiData?.available && onmyojiData.holder?.id === ownerId && onmyojiData.holder.successionId === data.holder.successionId && onmyojiTarget && onmyojiTarget.playerId !== ownerId && onmyojiRequested() && Object.values(onmyojiRequested()).some(Boolean) && onmyojiHasCapacity(onmyojiRequested()) && !busy && !loading && !rulesLoading && !rulesInterpreting && !taxLoading && !onmyojiLoading && !evilLoading && !hasPending());
+  const evilNow = () => (evilData?.serverNow || Date.now()) + Math.max(0, Date.now() - evilReceivedAt);
+  const canEvilAct = () => Boolean(writable(context()) && isTaxHolder() && evilData?.available && evilData.holder?.id === ownerId && evilData.holder.successionId === data.holder.successionId && evilTarget && evilTarget.id !== ownerId && !busy && !loading && !evilLoading && !hasPending());
+  const canPayTax = tax => Boolean(writable(context()) && tax?.targetId === ownerId && tax.status === 'pending' && tax.dueAt > evilNow() && !busy && !loading && !evilLoading && !hasPending());
+  function clearEvilPending(record) {
+    if (readEvilPending(ownerId)?.requestId === record.requestId) try { global.localStorage.removeItem(evilPendingKey(ownerId)); } catch (_) {}
+    evilPending = null;
+  }
   const prefs = () => filters[tab] || (filters[tab] = { query: '', category: 'all', state: 'all', page: 1 });
   const detail = key => opened.get(key) ? ' open' : '';
   function clearPending(record) {
@@ -505,10 +566,51 @@
     const reviewed = confirmation.tax;
     return `<section class="insei-confirm insei-tax-confirm" role="region" aria-labelledby="insei-confirm-title" data-stable-key="confirmation"><h3 id="insei-confirm-title" tabindex="-1">自分以外の全プレイヤーから徴税しますか？</h3><p><strong>${esc(reviewed.resource === 'all' ? '全資産（金銭・兵糧・木材・石材・勾玉）' : ASSETS[reviewed.resource])}の${format(reviewed.ratePercent)}%</strong>を徴収します。ログアウト中の領主も対象です。</p><p>対象 ${format(reviewed.targetCount)}人 · 徴収見込み ${format(reviewed.chargedCount)}人</p><h4>法皇本人の受取見込み</h4>${assetsMarkup(reviewed.totals)}<p>実行時の各プレイヤーの保存済み資産から、表示した税率で一度だけ徴収します。金額と人数は見込みです。実行までの資産・プレイヤー数の変化により、実際の徴収額と人数は変動します。</p><div class="insei-confirm-actions"><button id="insei-confirm-back" class="button" data-insei="cancel" ${busy ? 'disabled' : ''}>戻る</button><button id="insei-confirm-submit" class="button gold" data-insei="confirm" ${canTaxAct() ? '' : 'disabled'}>徴税を実行する</button></div></section>`;
   }
+  function evilTargetMarkup() {
+    const locked = busy || hasPending();
+    return `<section class="insei-evil-target"><h3>対象の領主</h3><div class="insei-onmyoji-search"><label for="insei-evil-query">領主名で探す<input id="insei-evil-query" type="search" maxlength="80" data-insei-input="evil-query" value="${esc(evilQuery)}" ${locked ? 'disabled' : ''}></label><button class="button" data-insei="evil-reload" ${locked || evilLoading ? 'disabled' : ''}>${evilLoading ? '確認中…' : '領主を検索・更新'}</button></div>${evilData?.available ? `<label class="insei-onmyoji-choice" for="insei-evil-target">領主を選ぶ<select id="insei-evil-target" data-insei-input="evil-target" ${locked || evilLoading ? 'disabled' : ''}><option value="">対象を選んでください</option>${evilTarget && !evilData.targets.some(row => row.id === evilTarget.id) ? `<option value="${esc(evilTarget.id)}" selected>${esc(evilTarget.name)}（選択済み）</option>` : ''}${evilData.targets.map(target => `<option value="${esc(target.id)}"${target.id === evilTarget?.id ? ' selected' : ''}>${esc(target.name)}</option>`).join('')}</select></label>${!evilData.targets.length ? '<p class="insei-muted">この条件の領主は見つかりませんでした。</p>' : ''}${evilData.nextCursor ? `<button class="button" data-insei="evil-next" ${locked || evilLoading ? 'disabled' : ''}>次の領主を表示</button>` : ''}` : ''}${evilTarget ? `<p class="insei-onmyoji-selected"><strong>対象：${esc(evilTarget.name)}</strong><button class="button" data-insei="evil-clear" ${locked ? 'disabled' : ''}>選び直す</button></p>` : ''}</section>`;
+  }
+  function evilReceiptDetail(receipt) {
+    if (receipt.action === 'curse') return '金銭・兵糧・木材・石材の生産を' + format((receipt.endElapsedMs - receipt.startElapsedMs) / 60000) + '分間、同額の減少に変えました。';
+    if (receipt.action === 'halve') return '兵士 ' + format(receipt.troopsBefore) + '人 → ' + format(receipt.troopsAfter) + '人（' + format(receipt.removedTroops) + '人減少）';
+    if (receipt.action === 'tax') return '納税額：' + amountLabel(receipt.tax.amounts) + '。納期限：' + clockLabel(receipt.tax.dueAt) + '（日本時間）';
+    return '納付：' + amountLabel(receipt.paidAmounts) + (ONMYOJI_RESOURCES.some(key => receipt.paidAmounts[key] < receipt.amounts[key]) ? '。法皇の受取上限を超える分は免除されました。' : '');
+  }
+  function evilMarkup() {
+    if (!isTaxHolder()) return '<p class="insei-readonly">四悪行を命じられるのは法皇本人です。</p>';
+    const minutes = (evilData?.rules.curseDurationMs || 600000) / 60000;
+    return `<section class="insei-evil" data-stable-key="evil"><h3>法皇の四悪行</h3><p class="insei-intro">領主を選び、命じる悪行を確認します。発動すると、対象へ法皇名義の書状が届きます。</p>${evilError ? `<p class="insei-status is-error" role="alert">${esc(evilError)}</p>` : ''}${evilTargetMarkup()}<div class="insei-grid insei-evil-grid"><article class="insei-card"><div class="insei-card-title"><h3>枯国の呪詛</h3><span class="insei-badge">生産を反転</span></div><p>金銭・兵糧・木材・石材の生産が、共通時計で${format(minutes)}分間、同額のマイナスになります。備蓄は0まで減少します。</p><blockquote>${esc(EVIL_LINES.curse)}</blockquote><div class="insei-card-footer"><button id="insei-evil-curse" class="button gold" data-insei="evil-prepare" data-evil-action="curse" ${canEvilAct() ? '' : 'disabled'}>呪詛の内容を確認</button></div></article><article class="insei-card"><div class="insei-card-title"><h3>軍勢半滅</h3><span class="insei-badge">兵を半減</span></div><p>指定領主の本隊・支城・出陣中など、保有兵士を半分に減らします。</p><blockquote>${esc(EVIL_LINES.halve)}</blockquote><div class="insei-card-footer"><button id="insei-evil-halve" class="button gold" data-insei="evil-prepare" data-evil-action="halve" ${canEvilAct() ? '' : 'disabled'}>半減の内容を確認</button></div></article><article class="insei-card"><div class="insei-card-title"><h3>陰陽奪財</h3><span class="insei-badge">資源を奪取</span></div><p>陰陽師に、指定した量の資源を仙洞御所へ運ばせます。</p><div class="insei-card-footer"><button class="button" data-insei="tab" data-tab="onmyoji" ${busy || hasPending() ? 'disabled' : ''}>陰陽師派遣を開く</button></div></article><article class="insei-card"><div class="insei-card-title"><h3>仏罰徴税</h3><span class="insei-badge">未納なら落城</span></div><p>仏教を広め、備蓄の10%の納税を求めます。現実時間の10分以内に納めなければ、対象の領土がランダムに一つ落城します。</p><div class="insei-card-footer"><button class="button" data-insei="tab" data-tab="tithes" ${busy || hasPending() ? 'disabled' : ''}>布教・徴税を開く</button></div></article></div>${evilHistoryMarkup()}</section>`;
+  }
+  function evilHistoryMarkup() {
+    return evilData?.history.length ? `<details class="insei-onmyoji-history" data-insei-detail="evil-history"${detail('evil-history')}><summary>最近の悪行 ${evilData.history.length}件</summary><ol class="insei-history">${evilData.history.map(row => `<li data-stable-key="evil-history-${esc(row.id)}"><strong>${esc(row.name)} · ${esc(row.target.name)}</strong><time>${esc(clockLabel(row.at))}（日本時間）</time><p>${esc(evilReceiptDetail(row))}</p></li>`).join('')}</ol></details>` : '';
+  }
+  function titheRowMarkup(tax, incoming) {
+    const expired = tax.status === 'pending' && tax.dueAt <= evilNow(), status = ({ pending: expired ? '期限を過ぎました・結果確認中' : '納税待ち', paid: '納付済み', fallen: '未納・落城', cancelled: '終了' })[tax.status];
+    return `<article class="insei-card insei-tithe" data-stable-key="tithe-${esc(tax.id)}"><div class="insei-card-title"><h3>${incoming ? '法皇 ' + esc(tax.actorName) + 'からの納税要求' : esc(tax.targetName) + 'への仏罰徴税'}</h3><span class="insei-badge">${status}</span></div>${assetsMarkup(tax.amounts)}<p>納期限：<time datetime="${new Date(tax.dueAt).toISOString()}">${esc(clockLabel(tax.dueAt))}（日本時間）</time>${tax.status === 'pending' ? `<br><span data-insei-tax-countdown="${tax.dueAt}">${taxRemaining(tax.dueAt)}</span>` : ''}</p>${tax.status === 'fallen' ? `<p class="insei-status is-error">${esc(tax.castleName || '領土一つ')}が落城しました。</p>` : ''}${incoming && tax.status === 'pending' ? `<p>納付が完了すると、この要求による落城を免れます。</p><button id="insei-pay-${esc(tax.id)}" class="button gold" data-insei="evil-pay" data-tax-id="${esc(tax.id)}" ${canPayTax(tax) ? '' : 'disabled'}>納税内容を確認</button>` : ''}</article>`;
+  }
+  function taxRemaining(dueAt) {
+    const seconds = Math.max(0, Math.ceil((dueAt - evilNow()) / 1000));
+    return seconds ? '残り ' + Math.floor(seconds / 60) + '分' + String(seconds % 60).padStart(2, '0') + '秒' : '納期限を過ぎました。結果を確認しています。';
+  }
+  function tithesMarkup() {
+    const own = isTaxHolder(), rules = evilData?.rules || { taxPercent: 10, taxDurationMs: 600000 };
+    let content = `<section class="insei-evil insei-tithes" data-stable-key="tithes"><h3>${own ? '布教・徴税' : '法皇への納税'}</h3><p class="insei-intro">${own ? `仏教を広め、対象領主の金銭・兵糧・木材・石材を発布時の備蓄の${rules.taxPercent}%ずつ納めるよう求めます。現実時間の${format(rules.taxDurationMs / 60000)}分以内に納付しなければ、落城対象となる領土からランダムに一つを失います。` : '法皇から届いた納税要求を確認し、期限内に納付できます。期限は現実時間で進みます。'}</p>${evilError ? `<p class="insei-status is-error" role="alert">${esc(evilError)}</p>` : ''}`;
+    if (own) content += `${evilTargetMarkup()}<blockquote>${esc(EVIL_LINES.tax)}</blockquote><button id="insei-evil-tax" class="button gold" data-insei="evil-prepare" data-evil-action="tax" ${canEvilAct() ? '' : 'disabled'}>布教・納税要求を確認</button>`;
+    content += `<div class="insei-tithe-heading"><h3>自分に届いた納税要求</h3><button class="button" data-insei="evil-reload" ${busy || evilLoading ? 'disabled' : ''}>${evilLoading ? '確認中…' : '納税状況を更新'}</button></div>`;
+    if (!evilData) content += `<p class="insei-muted">${evilLoading ? '届いた納税要求を確認しています。' : '更新すると、現在の納税要求を確認できます。'}</p>`;
+    else content += evilData.incomingTaxes.length ? `<div class="insei-grid">${evilData.incomingTaxes.map(row => titheRowMarkup(row, true)).join('')}</div>` : '<p class="insei-muted">現在、届いている納税要求はありません。</p>';
+    if (own && evilData?.outgoingTaxes.length) content += `<h3 class="insei-section-title">発布した納税要求</h3><div class="insei-grid">${evilData.outgoingTaxes.map(row => titheRowMarkup(row, false)).join('')}</div>`;
+    return content + '</section>';
+  }
+  function evilConfirmMarkup() {
+    const chosen = confirmation.evil, action = chosen.action;
+    const description = action === 'curse' ? `金銭・兵糧・木材・石材の生産を、共通時計で${format(chosen.rules.curseDurationMs / 60000)}分間、同じ量のマイナスにします。備蓄は0が下限です。重ねて発動すると期限を更新します。` : action === 'halve' ? '本隊・支城・出陣中など、対象領主の保有兵士を半分に減らします。奇数の場合は残る兵士数を切り上げます。兵士数は発動時の最新の数で確定します。' : action === 'tax' ? `発布時の備蓄4資源をそれぞれ${chosen.rules.taxPercent}%、現実時間の${format(chosen.rules.taxDurationMs / 60000)}分以内に納めるよう求めます。未納なら、落城可能な領土からランダムに一つを失います。要求と落城の書状は、それぞれ法皇名義で届きます。` : '表示した資源を法皇へ納付します。法皇の受取上限を超える分は免除されます。納付が完了すると、この納税要求による落城を免れます。';
+    return `<section class="insei-confirm insei-evil-confirm" role="region" aria-labelledby="insei-confirm-title" data-stable-key="confirmation"><h3 id="insei-confirm-title" tabindex="-1">${esc(EVIL_NAMES[action])}の確認</h3><p class="insei-onmyoji-reviewed-target"><strong>${action === 'pay' ? '納付先：法皇 ' + esc(chosen.tax.actorName) : '対象：' + esc(chosen.target.name)}</strong></p><p>${description}</p>${action === 'pay' ? `${assetsMarkup(chosen.tax.amounts)}<p>納期限：${esc(clockLabel(chosen.tax.dueAt))}（日本時間）</p>` : `<blockquote>${esc(EVIL_LINES[action])}</blockquote><p class="insei-muted">上の決め台詞を添えた書状を対象へ送ります。</p>`}<div class="insei-confirm-actions"><button class="button" data-insei="cancel" ${busy ? 'disabled' : ''}>戻る</button><button class="button gold" data-insei="confirm" ${(action === 'pay' ? canPayTax(chosen.tax) : canEvilAct()) ? '' : 'disabled'}>${action === 'pay' ? 'この資源を納税する' : esc(EVIL_NAMES[action]) + 'を命じる'}</button></div></section>`;
+  }
   function onmyojiMarkup() {
     if (!isOnmyojiHolder()) return '';
     const locked = busy || hasPending(), amounts = onmyojiRequested(), valid = Boolean(amounts), positive = valid && Object.values(amounts).some(Boolean), canReceive = onmyojiHasCapacity(amounts);
-    let content = `<section class="insei-onmyoji" data-stable-key="onmyoji"><h3>陰陽師に資源奪取を命じる</h3><p class="insei-intro">他の領主の拠点を選び、奪う資源量を指定します。資源は拠点ごとではなく領主で共有しており、対象領主の保存済み所持資源から、あなたの所持資源へ移します。ログアウト中の領主も対象です。</p><div class="insei-onmyoji-search"><label for="insei-onmyoji-query">拠点名・領主名で探す<input id="insei-onmyoji-query" type="search" maxlength="80" data-insei-input="onmyoji-query" value="${esc(onmyojiQuery)}" ${locked ? 'disabled' : ''}></label><button class="button" data-insei="onmyoji-reload" ${locked || onmyojiLoading ? 'disabled' : ''}>${onmyojiLoading ? '確認中…' : '対象を検索・更新'}</button></div>`;
+    let content = `<section class="insei-onmyoji" data-stable-key="onmyoji"><h3>${isTaxHolder() ? '陰陽師派遣 · 陰陽奪財' : '陰陽師に資源奪取を命じる'}</h3><p class="insei-intro">他の領主の拠点を選び、奪う資源量を指定します。資源は拠点ごとではなく領主で共有しており、対象領主の保存済み所持資源から、あなたの所持資源へ移します。ログアウト中の領主も対象です。</p><div class="insei-onmyoji-search"><label for="insei-onmyoji-query">拠点名・領主名で探す<input id="insei-onmyoji-query" type="search" maxlength="80" data-insei-input="onmyoji-query" value="${esc(onmyojiQuery)}" ${locked ? 'disabled' : ''}></label><button class="button" data-insei="onmyoji-reload" ${locked || onmyojiLoading ? 'disabled' : ''}>${onmyojiLoading ? '確認中…' : '対象を検索・更新'}</button></div>`;
     if (onmyojiError) content += `<p class="insei-status is-error" role="alert">${esc(onmyojiError)}</p>`;
     if (onmyojiData?.available) {
       content += `<label class="insei-onmyoji-choice" for="insei-onmyoji-target">対象拠点と領主<select id="insei-onmyoji-target" data-insei-input="onmyoji-target" ${locked || onmyojiLoading ? 'disabled' : ''}><option value="">拠点を選んでください</option>${onmyojiData.targets.map(target => `<option value="${esc(onmyojiTargetKey(target))}"${onmyojiTargetKey(target) === onmyojiTargetKey(onmyojiTarget) ? ' selected' : ''}>${esc(target.castleName)} · 領主 ${esc(target.playerName)}</option>`).join('')}</select></label>${!onmyojiData.targets.length ? '<p class="insei-muted">この条件で対象にできる拠点は見つかりませんでした。名前を変えて検索してください。</p>' : ''}${onmyojiData.nextCursor ? `<button class="button" data-insei="onmyoji-next" ${locked || onmyojiLoading ? 'disabled' : ''}>次の候補を表示</button>` : ''}`;
@@ -523,11 +625,13 @@
   }
   function onmyojiConfirmMarkup() {
     const reviewed = confirmation.onmyoji;
-    return `<section class="insei-confirm insei-onmyoji-confirm" role="region" aria-labelledby="insei-confirm-title" data-stable-key="confirmation"><h3 id="insei-confirm-title" tabindex="-1">陰陽師に資源奪取を命じますか？</h3><p class="insei-onmyoji-reviewed-target"><strong>${esc(reviewed.target.castleName)}</strong><br>領主：${esc(reviewed.target.playerName)}</p><h4>奪う資源量</h4>${assetsMarkup(reviewed.amounts)}<p>表示した数量を対象領主の保存済み所持資源から、あなたの所持資源へ一度だけ移します。相手の所持量不足・自分の所持上限超過・拠点の持主変更がある場合は実行されません。</p><div class="insei-confirm-actions"><button id="insei-confirm-back" class="button" data-insei="cancel" ${busy ? 'disabled' : ''}>戻る</button><button id="insei-confirm-submit" class="button gold" data-insei="confirm" ${canOnmyojiAct() ? '' : 'disabled'}>陰陽師に奪取を命じる</button></div></section>`;
+    return `<section class="insei-confirm insei-onmyoji-confirm" role="region" aria-labelledby="insei-confirm-title" data-stable-key="confirmation"><h3 id="insei-confirm-title" tabindex="-1">陰陽師に資源奪取を命じますか？</h3><p class="insei-onmyoji-reviewed-target"><strong>${esc(reviewed.target.castleName)}</strong><br>領主：${esc(reviewed.target.playerName)}</p><h4>奪う資源量</h4>${assetsMarkup(reviewed.amounts)}${isTaxHolder() ? `<blockquote>${esc(EVIL_LINES.onmyoji)}</blockquote><p class="insei-muted">奪取結果と決め台詞を、法皇名義の書状で届けます。</p>` : ''}<p>表示した数量を対象領主の保存済み所持資源から、あなたの所持資源へ一度だけ移します。相手の所持量不足・自分の所持上限超過・拠点の持主変更がある場合は実行されません。</p><div class="insei-confirm-actions"><button id="insei-confirm-back" class="button" data-insei="cancel" ${busy ? 'disabled' : ''}>戻る</button><button id="insei-confirm-submit" class="button gold" data-insei="confirm" ${canOnmyojiAct() ? '' : 'disabled'}>陰陽師に奪取を命じる</button></div></section>`;
   }
   function tabContent() {
     if (tab === 'rules') return rulesMarkup();
     if (tab === 'tax') return taxMarkup();
+    if (tab === 'evil') return evilMarkup();
+    if (tab === 'tithes') return tithesMarkup();
     if (tab === 'onmyoji') return onmyojiMarkup();
     const intro = { duties: '政務は同じ日でも何度でも行えます。施策や事業の組み合わせで院威・返礼・事業進捗が変わります。', policies: '施策は複数を同時に施行できます。施行には費用がかかり、停止は無料です。施行中の費用と効果は各行動の見積に含まれます。', projects: '投資すると、その場で恒久事業の進捗が積み上がります。待ち時間はなく、育てた事業が次の政務・院宣・投資を支えます。', decrees: data.available ? '院宣は同じ日でも繰り返し発布できます。一通ごとに文面と費用を確認し、すべての領主へ公開します。' : '上皇・法皇が発布した院宣を閲覧できます。', history: '最近30件の政務・施策・事業・院宣について、実際に増減した資源と院威を確認できます。' };
     const publicList = tab === 'decrees' && (decreeView === 'public' || !data.available);
@@ -541,6 +645,7 @@
     if (!confirmation) return '';
     if (confirmation.kind === 'world-rule') return ruleConfirmMarkup();
     if (confirmation.kind === 'tax') return taxConfirmMarkup();
+    if (confirmation.kind === 'evil') return evilConfirmMarkup();
     if (confirmation.kind === 'onmyoji') return onmyojiConfirmMarkup();
     const { kind, item, quote: q } = confirmation;
     const title = kind === 'policy' ? q.enabled ? 'この施策を施行しますか？' : 'この施策を停止しますか？' : kind === 'decree' ? 'この院宣を発布しますか？' : kind === 'project' ? 'この事業へ投資しますか？' : 'この政務を実行しますか？';
@@ -571,6 +676,7 @@
     if (ruleInterpretPending) content += `<section class="insei-pending insei-rule-payment-pending"><p>院政AIの要約・支払い結果が未確認です。${format(ruleTextLength(ruleInterpretPending.text))}文字、院威${format(ruleTextLength(ruleInterpretPending.text))}の同じ操作番号で結果を確認します。再確認で二重に消費することはありません。</p><button class="button gold" data-insei="rule-interpret-retry" ${busy || !allowed(c) ? 'disabled' : ''}>要約・支払い結果を確認</button></section>`;
     if (taxPending) content += `<section class="insei-pending"><p>徴税の結果が未確認です。同じ操作番号で結果を確認してから、次の徴税へ進めます。</p><button class="button gold" data-insei="tax-retry" ${busy || !writable(c) ? 'disabled' : ''}>徴税の結果を確認</button></section>`;
     if (onmyojiPending) content += `<section class="insei-pending insei-onmyoji-pending"><p>陰陽師の奪取結果が未確認です。対象と資源量を変えず、同じ操作番号で結果を確認します。</p>${assetsMarkup(onmyojiPending.amounts)}<button class="button gold" data-insei="onmyoji-retry" ${busy || !writable(c) ? 'disabled' : ''}>奪取の結果を確認</button></section>`;
+    if (evilPending) content += `<section class="insei-pending"><p>${esc(EVIL_NAMES[evilPending.action])}の結果が未確認です。同じ操作番号で結果を確認します。</p><button class="button gold" data-insei="evil-retry" ${busy || !writable(c) ? 'disabled' : ''}>命令・納税の結果を確認</button></section>`;
     if (!writable(c)) content += `<p class="insei-readonly" role="status">${esc(c.reason || '現在は閲覧できます。政務を行うには、この端末の進行権と同期を確認してください。')}</p>`;
     if (!data) content += `<div class="insei-empty"><h3>${loading ? '院政庁を確認しています' : '院政庁を読み込む'}</h3><p>現在の上皇・法皇と、仙洞御所の政務を確認します。</p></div>`;
     else {
@@ -580,10 +686,13 @@
         content += `<section class="insei-hero"><div class="insei-heading"><span class="insei-seal" aria-hidden="true">院</span><div><small>仙洞御所・${esc(data.holder.title)}</small><h3>${esc(data.holder.name)}</h3><p>院政Lv.${format(r.level)}・${esc(r.name)}</p></div></div><div class="insei-authority"><div><span>現在の院威</span><strong>${format(r.points)}</strong></div><progress value="${progress}" max="100" aria-label="院威の進行"></progress><small>${r.nextLevelAt == null ? '政務と事業の成果を積み重ねられます。' : '次の段階まで ' + format(r.nextLevelAt - r.points)}</small></div></section>${synergyMarkup()}`;
       } else content += '<div class="insei-empty"><h3>仙洞御所の院政庁</h3><p>上皇・法皇が施策を定め、政務・事業投資・院宣の発布を行う場所です。</p></div>';
       if (data.available) content += `<details class="insei-balance" data-insei-detail="balance"${detail('balance')}><summary>現在の所持資源を確認</summary>${assetsMarkup(data.resources)}</details>`;
-      if (isOnmyojiHolder()) content += `<section class="insei-negotiation-entry" data-stable-key="insei-negotiation-entry"><div><h3>他拠点の領主との主従交渉</h3><p>法皇・上皇から対価を示し、支配下入りを提案できます。相手は承諾・条件の再提示・辞退を選べます。</p></div><button type="button" class="button gold" data-insei="negotiations" ${!canOpenNegotiations() ? 'disabled' : ''}>主従交渉を開く</button></section>`;
-      const tabs = TABS.filter(([key]) => (key !== 'history' || data.available) && (key !== 'tax' || isTaxHolder()) && (key !== 'onmyoji' || isOnmyojiHolder()));
+      if (isOnmyojiHolder() && !isTaxHolder()) content += `<section class="insei-negotiation-entry" data-stable-key="insei-negotiation-entry"><div><h3>他拠点の領主との主従交渉</h3><p>法皇・上皇から対価を示し、支配下入りを提案できます。相手は承諾・条件の再提示・辞退を選べます。</p></div><button type="button" class="button gold" data-insei="negotiations" ${!canOpenNegotiations() ? 'disabled' : ''}>主従交渉を開く</button></section>`;
+      const tabs = TABS.filter(([key]) => (key !== 'evil' || isTaxHolder()) && (key !== 'history' || data.available) && (key !== 'tax' || isTaxHolder()) && (key !== 'onmyoji' || isOnmyojiHolder())).map(([key, name]) => [key, key === 'tithes' && !isTaxHolder() ? '法皇への納税' : key === 'onmyoji' && isTaxHolder() ? '陰陽師派遣' : name]);
       if (!tabs.some(([key]) => key === tab)) tab = 'decrees';
-      content += `<nav class="insei-tabs" aria-label="院政庁の項目">${tabs.map(([key, name]) => `<button id="insei-tab-${key}" class="button ${tab === key ? 'is-active' : ''}" data-insei="tab" data-tab="${key}" aria-current="${tab === key ? 'page' : 'false'}">${name}</button>`).join('')}</nav>${confirmMarkup()}<section class="insei-tab-content" aria-label="${tabs.find(i => i[0] === tab)?.[1] || ''}">${tabContent()}</section><p class="insei-footnote">日ごとの回数や院威の段階による利用制限はありません。施策・院威・事業・履歴は、上皇から法皇になっても引き継ぎます。</p>`;
+      const tabButton = ([key, name]) => `<button id="insei-tab-${key}" class="button ${tab === key ? 'is-active' : ''}" data-insei="tab" data-tab="${key}" aria-current="${tab === key ? 'page' : 'false'}">${name}</button>`;
+      const primary = ['evil', 'tithes', 'onmyoji'];
+      const navigation = isTaxHolder() ? `<nav class="insei-tabs insei-tabs-main" aria-label="法皇の命令">${tabs.filter(([key]) => primary.includes(key)).map(tabButton).join('')}</nav><details class="insei-other-government" data-insei-detail="other-government"${!primary.includes(tab) || detail('other-government') ? ' open' : ''}><summary>政務・施策・事業・院宣・院政AI</summary><nav class="insei-tabs" aria-label="従来の院政">${tabs.filter(([key]) => !primary.includes(key)).map(tabButton).join('')}</nav></details>` : `<nav class="insei-tabs" aria-label="院政庁の項目">${tabs.map(tabButton).join('')}</nav>`;
+      content += `${navigation}${confirmMarkup()}<section class="insei-tab-content" aria-label="${tabs.find(i => i[0] === tab)?.[1] || ''}">${tabContent()}</section><p class="insei-footnote">日ごとの回数や院威の段階による利用制限はありません。施策・院威・事業・履歴は、上皇から法皇になっても引き継ぎます。</p>`;
     }
     patchContent(body, content);
     const search = body.querySelector('#insei-search'), category = body.querySelector('#insei-category'), filter = body.querySelector('#insei-filter'), qty = body.querySelector('#insei-quantity');
@@ -602,7 +711,10 @@
     if (onmyojiQueryInput && onmyojiQueryInput.value !== onmyojiQuery) onmyojiQueryInput.value = onmyojiQuery;
     if (onmyojiTargetInput) onmyojiTargetInput.value = onmyojiData?.targets.some(row => onmyojiTargetKey(row) === onmyojiTargetKey(onmyojiTarget)) ? onmyojiTargetKey(onmyojiTarget) : '';
     for (const key of ONMYOJI_RESOURCES) { const input = body.querySelector('#insei-onmyoji-' + key); if (input && input.value !== onmyojiDraft[key]) input.value = onmyojiDraft[key]; }
-    dialog.querySelector('[data-insei="reload"]').disabled = busy || loading || rulesLoading || rulesInterpreting || taxLoading || onmyojiLoading;
+    const evilQueryInput = body.querySelector('#insei-evil-query'), evilTargetInput = body.querySelector('#insei-evil-target');
+    if (evilQueryInput && evilQueryInput.value !== evilQuery) evilQueryInput.value = evilQuery;
+    if (evilTargetInput) evilTargetInput.value = evilTarget?.id || '';
+    dialog.querySelector('[data-insei="reload"]').disabled = busy || loading || rulesLoading || rulesInterpreting || taxLoading || onmyojiLoading || evilLoading;
     lastWritable = writable(c); renderedView = key;
   }
   async function request(route, options = { method: 'GET' }) {
@@ -624,6 +736,8 @@
       if (!view || view.quantity !== requested) throw Error('院政庁の情報を確認できませんでした。もう一度更新してください。');
       data = view; if (!isTaxHolder() || taxData?.holder?.successionId !== view.holder?.successionId) { taxData = null; taxReadSequence++; taxLoading = false; } if (worldRules?.available && (!view.available || view.holder?.successionId !== worldRules.holder?.successionId)) worldRules = null;
       if (!isOnmyojiHolder() || onmyojiData && onmyojiData.holder?.successionId !== view.holder?.successionId) { onmyojiData = null; onmyojiTarget = null; onmyojiReadSequence++; onmyojiLoading = false; }
+      if (!isTaxHolder()) { evilTarget = null; if (evilData?.available) evilData = null; }
+      if (chooseDefaultTab) { chooseDefaultTab = false; if (isTaxHolder()) tab = 'evil'; }
       if (!view.available && tab === 'duties') { tab = 'decrees'; decreeView = 'public'; } return true;
     } catch (e) { if (current()) error = e.message || '院政庁を読み込めませんでした。'; return false; }
     finally { if (isCurrent(stamp, gen) && sequence === readSequence) { loading = false; render(); } }
@@ -801,10 +915,112 @@
       }
     }
   }
+  async function loadEvil(next = false) {
+    const c = identity(), query = evilQuery.trim(), cursor = next ? evilData?.nextCursor : null;
+    if (!allowed(c) || busy || next && !cursor) return false;
+    const stamp = identityKey, gen = generation, sequence = ++evilReadSequence;
+    evilLoading = true; evilError = ''; confirmation = null; render();
+    const current = () => isCurrent(stamp, gen) && sequence === evilReadSequence && query === evilQuery.trim();
+    try {
+      if (writable(c)) { const flushed = await global.SengokuCloudSync?.flush?.(); if (flushed?.ok === false) throw Error('進行を同期してから、法皇の命令と納税を確認してください。'); }
+      if (!current()) return false;
+      const result = await request('/insei/evil' + (query || cursor ? '?q=' + encodeURIComponent(query) + (cursor ? '&cursor=' + encodeURIComponent(cursor) : '') : ''), { method: 'GET' });
+      if (!current()) return false;
+      const view = result?.ok === true ? cleanEvil(result.evil) : null;
+      if (!view || view.available && view.holder?.id !== ownerId || view.incomingTaxes.some(tax => tax.targetId !== ownerId) || view.outgoingTaxes.some(tax => tax.actorId !== ownerId)) throw Error('法皇の命令と納税状況を確認できませんでした。更新してください。');
+      evilData = view; evilReceivedAt = Date.now();
+      if (!view.available) evilTarget = null;
+      else if (evilTarget) evilTarget = view.targets.find(row => row.id === evilTarget.id) || evilTarget;
+      return true;
+    } catch (e) { if (current()) evilError = e.message || '法皇の命令を読み込めませんでした。'; return false; }
+    finally { if (isCurrent(stamp, gen) && sequence === evilReadSequence) { evilLoading = false; render(); } }
+  }
+  function setEvilQuery(value) {
+    identity(); if (busy || hasPending()) return false;
+    evilQuery = String(value).slice(0, 80); evilReadSequence++; evilLoading = false;
+    if (evilData) evilData.nextCursor = null;
+    confirmation = null; evilError = ''; render(); return true;
+  }
+  function setEvilTarget(value) {
+    identity(); if (busy || hasPending()) return false;
+    if (value == null || value === '') evilTarget = null;
+    else {
+      const key = typeof value === 'string' ? value : value.id, target = evilData?.targets.find(row => row.id === key) || (evilTarget?.id === key ? evilTarget : null);
+      if (!target || target.id === ownerId || !evilData?.available) return false;
+      evilTarget = clone(target);
+    }
+    confirmation = null; evilError = ''; message = ''; render(); return true;
+  }
+  async function selectRequestedEvilTarget(targetPlayerId) {
+    if (!id(targetPlayerId) || targetPlayerId === ownerId || !evilData?.available || busy || hasPending()) return false;
+    if (evilData.targets.some(row => row.id === targetPlayerId)) return setEvilTarget(targetPlayerId);
+    const stamp = identityKey, gen = generation;
+    try {
+      const result = await global.SengokuSocial?.getPublicProfile?.(targetPlayerId);
+      if (!isCurrent(stamp, gen) || !evilData?.available || busy || hasPending()) return false;
+      const target = cleanRuleTarget(result?.profile?.player || result?.profile || result?.player);
+      if (!target || target.id !== targetPlayerId) return false;
+      evilTarget = target; confirmation = null; render(); return true;
+    } catch (_) { return false; }
+  }
+  function prepareEvil(action, taxId = '') {
+    identity();
+    if (!Object.hasOwn(EVIL_NAMES, action)) return false;
+    let chosen;
+    if (action === 'pay') {
+      const tax = evilData?.incomingTaxes.find(row => row.id === taxId);
+      if (!canPayTax(tax)) return false;
+      chosen = { action, tax: clone(tax) };
+    } else {
+      if (!canEvilAct()) return false;
+      chosen = { action, target: clone(evilTarget), rules: clone(evilData.rules), successionId: evilData.holder.successionId };
+    }
+    returnTo = { id: action === 'pay' ? 'insei-pay-' + taxId : 'insei-evil-' + action, scroll: dialog?.querySelector('.insei-content')?.scrollTop || 0 };
+    confirmation = { kind: 'evil', evil: chosen }; error = ''; message = ''; evilError = ''; render();
+    dialog?.querySelector('#insei-confirm-title')?.focus?.({ preventScroll: true }); dialog?.querySelector('.insei-evil-confirm')?.scrollIntoView?.({ block: 'nearest' }); return true;
+  }
+  async function executeEvil(retry = false) {
+    const c = identity();
+    if (!allowed(c) || !writable(c) || busy || retry && !evilPending || !retry && confirmation?.kind !== 'evil') return false;
+    const stamp = identityKey, gen = generation; error = ''; message = ''; evilError = '';
+    if (!evilPending) {
+      const chosen = confirmation.evil, tax = chosen.action === 'pay' ? evilData?.incomingTaxes.find(row => row.id === chosen.tax.id) : null;
+      if (chosen.action === 'pay' ? !canPayTax(tax) || !sameOnmyojiAmounts(tax.amounts, chosen.tax.amounts) : !canEvilAct() || chosen.target.id !== evilTarget.id || chosen.successionId !== evilData.holder.successionId) { confirmation = null; error = '対象または納税状況が変わりました。更新して内容を確認してください。'; render(); return false; }
+      try {
+        const record = cleanEvilPending({ action: chosen.action, ...(chosen.action === 'pay' ? { taxId: chosen.tax.id, payeeId: chosen.tax.actorId, reviewedAmounts: chosen.tax.amounts } : { targetPlayerId: chosen.target.id, successionId: chosen.successionId }), requestId: global.crypto?.randomUUID?.(), confirmed: true });
+        if (!record) throw Error('操作番号を作成できません。画面を開き直してください。');
+        const encoded = JSON.stringify(record); global.localStorage.setItem(evilPendingKey(ownerId), encoded);
+        if (global.localStorage.getItem(evilPendingKey(ownerId)) !== encoded) throw Error('命令の確認情報を保存できません。端末の保存設定を確認してください。');
+        evilPending = record;
+      } catch (e) { error = e.message; render(); return false; }
+    }
+    const record = clone(evilPending); confirmation = null; busy = true; readSequence++; rulesReadSequence++; rulesInterpretSequence++; taxReadSequence++; onmyojiReadSequence++; evilReadSequence++; loading = false; rulesLoading = false; rulesInterpreting = false; taxLoading = false; onmyojiLoading = false; evilLoading = false; cancelQuoteTimer(); render(); let refresh = false;
+    try {
+      const payload = record.action === 'pay' ? { action: 'pay', taxId: record.taxId, requestId: record.requestId, confirmed: true } : record;
+      const result = await request('/insei/evil', { method: 'POST', data: payload });
+      if (!isCurrent(stamp, gen)) return false;
+      const view = result?.ok === true ? cleanEvil(result.evil) : null, receipt = cleanEvilReceipt(result?.receipt);
+      const effectiveId = result?.effectiveRequestId == null ? record.requestId : id(result.effectiveRequestId) ? result.effectiveRequestId : null;
+      if (!view || !receipt || receipt.id !== effectiveId || receipt.action !== record.action || (record.action === 'pay' ? receipt.taxId !== record.taxId || receipt.target.id !== record.payeeId || !sameOnmyojiAmounts(receipt.amounts, record.reviewedAmounts) : receipt.target.id !== record.targetPlayerId) || typeof result.idempotent !== 'boolean' || view.available && view.holder?.id !== ownerId || view.incomingTaxes.some(tax => tax.targetId !== ownerId) || view.outgoingTaxes.some(tax => tax.actorId !== ownerId)) throw Object.assign(Error('命令の結果を確認できませんでした。同じ操作番号で結果を再確認してください。'), { code: 'INSEI_EVIL_RECEIPT_INVALID', retryable: true });
+      evilData = view; evilReceivedAt = Date.now(); clearEvilPending(record);
+      message = `${receipt.name}${result.idempotent ? 'の実行済み記録を確認しました。' : 'が完了しました。'} ${receipt.action === 'pay' ? '' : '対象：' + receipt.target.name + '。'}${evilReceiptDetail(receipt)}`;
+      global.SengokuBridge?.playInterfaceSound?.(result.idempotent ? 'tap' : 'reward'); global.SengokuLetters?.refreshIdentity?.(); refresh = true; return true;
+    } catch (e) {
+      if (!isCurrent(stamp, gen)) return false;
+      error = e.message || '接続を確認して、命令の結果を再確認してください。';
+      if (e.retryable !== true && (DEFINITIVE.has(e.code) || ['CLOISTERED_REQUIRED', 'CLOISTERED_CHANGED', 'CLOISTERED_NO_TROOPS', 'CLOISTERED_TAX_EMPTY', 'CLOISTERED_TAX_PENDING', 'CLOISTERED_TAX_NOT_FOUND', 'CLOISTERED_TAX_CLOSED', 'CLOISTERED_TAX_CHANGED', 'INSUFFICIENT_ASSETS', 'PLAYER_NOT_FOUND', 'INVALID_TARGET'].includes(e.code) || /^INSEI_EVIL_(?:HOLDER_REQUIRED|CHANGED|TARGET_REQUIRED|TARGET_NOT_FOUND|TARGET_PROTECTED|TARGET_UNAVAILABLE|TAX_EMPTY|TAX_PENDING|TAX_NOT_FOUND|TAX_CHANGED|TAX_EXPIRED|TAX_SHORTAGE|TAX_PAID|TAX_CLOSED|SHORTAGE)$/.test(e.code || '') || [400, 404].includes(Number(e.status)))) { clearEvilPending(record); refresh = true; }
+      return false;
+    } finally {
+      if (isCurrent(stamp, gen)) {
+        busy = false; render();
+        if (refresh) { const previousError = error, previousMessage = message; await load(); if (isCurrent(stamp, gen)) { await loadEvil(); if (isCurrent(stamp, gen)) { error = previousError || error; message = previousMessage; render(); } } }
+      }
+    }
+  }
   async function refreshCurrent() {
-    if (['rules', 'tax', 'onmyoji'].includes(tab) && quantity() === null) quantityDraft = String(data?.quantity || 1);
+    if (['rules', 'tax', 'onmyoji', 'evil', 'tithes'].includes(tab) && quantity() === null) quantityDraft = String(data?.quantity || 1);
     const success = await load();
-    return success && tab === 'rules' ? loadRules() : success && tab === 'tax' ? loadTax() : success && tab === 'onmyoji' ? loadOnmyoji() : success;
+    return success && ['evil', 'tithes'].includes(tab) ? loadEvil() : success && tab === 'rules' ? loadRules() : success && tab === 'tax' ? loadTax() : success && tab === 'onmyoji' ? loadOnmyoji() : success;
   }
   function setRulesGoal(value) {
     identity(); if (busy || hasPending() || !RULE_GOALS.includes(value)) return false;
@@ -964,6 +1180,7 @@
   async function execute(retry = false) {
     if (!retry && confirmation?.kind === 'world-rule') return executeRule();
     if (!retry && confirmation?.kind === 'tax') return executeTax();
+    if (!retry && confirmation?.kind === 'evil') return executeEvil();
     if (!retry && confirmation?.kind === 'onmyoji') return executeOnmyoji();
     const c = identity(); if (!allowed(c) || !writable(c) || busy || retry && !pending || !retry && (pending || !confirmation || !canAct())) return false;
     const stamp = identityKey, gen = generation; error = ''; message = '';
@@ -1003,9 +1220,16 @@
       }
     }
   }
-  function tick() { identity(); if (dialog && lastWritable !== writable(context())) render(); }
+  function tick() {
+    identity(); if (dialog && lastWritable !== writable(context())) render();
+    if (!dialog || tab !== 'tithes' || !evilData) return;
+    for (const node of dialog.querySelectorAll('[data-insei-tax-countdown]')) node.textContent = taxRemaining(Number(node.getAttribute('data-insei-tax-countdown')));
+    const due = [...evilData.incomingTaxes, ...evilData.outgoingTaxes].some(tax => tax.status === 'pending' && tax.dueAt <= evilNow());
+    if (due && !busy && !evilLoading && !hasPending() && Date.now() - evilLastExpiryCheck > 10000) { evilLastExpiryCheck = Date.now(); void loadEvil(); }
+  }
   function close() {
     if (timer != null) { global.clearInterval?.(timer); timer = null; } rulePlayersSequence++; rulePlayersLoading = false; cancelQuoteTimer(); readSequence++; rulesReadSequence++; rulesInterpretSequence++; rulesInterpreting = false; taxReadSequence++; onmyojiReadSequence++; loading = false; rulesLoading = false; taxLoading = false; onmyojiLoading = false;
+    evilReadSequence++; evilLoading = false;
     if (!dialog) return;
     const old = dialog, target = focus; global.SengokuInteractionGuard?.cancel?.(old); dialog = null; focus = null; confirmation = null; renderedView = '';
     old.close?.(); old.remove(); if (target?.isConnected) target.focus?.({ preventScroll: true });
@@ -1014,8 +1238,10 @@
     if (global.SengokuSocial?.getUser?.()?.isSecondaryOperator === true && global.SengokuMuromachi) return global.SengokuMuromachi.open(options);
     const c = identity();
     if (!allowed(c)) { global.SengokuBridge?.toast?.('交流で領主を登録・接続すると、院政庁を確認できます。', true); return Promise.resolve(false); }
+    chooseDefaultTab = !dialog && !(options && TABS.some(([key]) => key === options.tab));
     if (options && TABS.some(([key]) => key === options.tab)) tab = options.tab;
-    if (dialog) { confirmation = null; render(); return tab === 'rules' && (!worldRules || worldRules.goal !== rulesGoal) ? loadRules() : tab === 'tax' && !taxData ? loadTax() : tab === 'onmyoji' && !onmyojiData ? loadOnmyoji() : Promise.resolve(true); }
+    const finishOpen = async result => { if (result && options.targetPlayerId && ['evil', 'tithes'].includes(tab)) await selectRequestedEvilTarget(options.targetPlayerId); return result; };
+    if (dialog) { confirmation = null; render(); return Promise.resolve(['evil', 'tithes'].includes(tab) ? loadEvil() : tab === 'rules' && (!worldRules || worldRules.goal !== rulesGoal) ? loadRules() : tab === 'tax' && !taxData ? loadTax() : tab === 'onmyoji' && !onmyojiData ? loadOnmyoji() : true).then(finishOpen); }
     focus = global.document.activeElement; dialog = global.document.createElement('dialog'); dialog.setAttribute('class', 'insei-dialog'); dialog.setAttribute('aria-labelledby', 'insei-title');
     dialog.innerHTML = '<header class="insei-header"><div><small>仙洞御所から、世の安寧を願う</small><h2 id="insei-title">院政庁</h2></div><button class="button" data-insei="close" aria-label="院政庁を閉じる">閉じる</button></header><div class="insei-content"></div><footer class="insei-footer"><span class="insei-footer-note">仙洞御所・上皇と法皇の政庁</span><button class="button" data-insei="reload">院政庁を更新</button></footer>';
     dialog.addEventListener('cancel', e => { e.preventDefault(); close(); });
@@ -1025,7 +1251,7 @@
         case 'close': close(); break;
         case 'reload': void refreshCurrent(); break;
         case 'negotiations': if (canOpenNegotiations()) { close(); global.SengokuBridge?.openCourtNegotiations?.(); } break;
-        case 'tab': if (TABS.some(t => t[0] === b.getAttribute('data-tab'))) { tab = b.getAttribute('data-tab'); confirmation = null; render(); dialog?.querySelector('#insei-tab-' + tab)?.focus?.({ preventScroll: true }); if (tab === 'rules' && (!worldRules || worldRules.goal !== rulesGoal)) void loadRules(); if (tab === 'tax' && !taxData) void loadTax(); if (tab === 'onmyoji' && !onmyojiData) void loadOnmyoji(); } break;
+        case 'tab': if (TABS.some(t => t[0] === b.getAttribute('data-tab'))) { tab = b.getAttribute('data-tab'); confirmation = null; render(); dialog?.querySelector('#insei-tab-' + tab)?.focus?.({ preventScroll: true }); if (tab === 'rules' && (!worldRules || worldRules.goal !== rulesGoal)) void loadRules(); if (tab === 'tax' && !taxData) void loadTax(); if (tab === 'onmyoji' && !onmyojiData) void loadOnmyoji(); if (['evil', 'tithes'].includes(tab)) void loadEvil(); } break;
         case 'prepare': prepare(b.getAttribute('data-kind'), b.getAttribute('data-target')); break;
         case 'cancel': cancelConfirmation(); break;
         case 'confirm': void execute(); break;
@@ -1033,6 +1259,12 @@
         case 'tax-retry': void executeTax(true); break;
         case 'tax-reload': void loadTax(); break;
         case 'tax-prepare': prepareTax(); break;
+        case 'evil-reload': void loadEvil(); break;
+        case 'evil-next': void loadEvil(true); break;
+        case 'evil-clear': setEvilTarget(null); break;
+        case 'evil-prepare': prepareEvil(b.getAttribute('data-evil-action')); break;
+        case 'evil-pay': prepareEvil('pay', b.getAttribute('data-tax-id')); break;
+        case 'evil-retry': void executeEvil(true); break;
         case 'onmyoji-reload': void loadOnmyoji(); break;
         case 'onmyoji-next': void loadOnmyoji(true); break;
         case 'onmyoji-clear': setOnmyojiTarget(null); break;
@@ -1058,6 +1290,8 @@
       if (e.isComposing) return;
       const input = e.target, field = input?.getAttribute?.('data-insei-input');
       if (!field) return;
+      if (field === 'evil-query') { setEvilQuery(input.value); return; }
+      if (field === 'evil-target') { setEvilTarget(input.value); return; }
       if (field === 'onmyoji-target') { setOnmyojiTarget(input.value); return; }
       if (field.startsWith('onmyoji-')) { setOnmyojiInput(field.slice(8), input.value); return; }
       if (field === 'rule-player-query') { setRulePlayerQuery(input.value); return; }
@@ -1071,7 +1305,7 @@
     };
     dialog.addEventListener('input', updateInput); dialog.addEventListener('change', updateInput); dialog.addEventListener('compositionend', updateInput);
     global.document.body.appendChild(dialog); render(); dialog.showModal(); timer = global.setInterval?.(tick, 1000) ?? null;
-    return refreshCurrent();
+    return refreshCurrent().then(finishOpen);
   }
-  global.SengokuInsei = { open, close, refresh: refreshCurrent, refreshAccess: identity, prepare, prepareRule, prepareRuleText, setRuleText, setRuleTarget, setRulePlayerQuery, searchRulePlayers, interpretRules, cleanInterpretation, cleanInterpretationReceipt, prepareTax, refreshTax: loadTax, setTaxRate: value => setTaxInput('tax-rate', value), setTaxResource: value => setTaxInput('tax-resource', value), cleanTax, cleanOnmyoji, prepareOnmyoji, refreshOnmyoji: loadOnmyoji, setOnmyojiTarget, setOnmyojiQuery: value => setOnmyojiInput('query', value), setOnmyojiAmount: (key, value) => setOnmyojiInput(key, value), confirm: () => execute(), retry: () => pending ? execute(true) : taxPending ? executeTax(true) : onmyojiPending ? executeOnmyoji(true) : rulesPending ? executeRule(true) : interpretRules(true), refreshRules: loadRules, setRulesGoal, setQuantity, cleanData, cleanWorldRules, getState: () => { identity(); return { loaded: Boolean(data), busy, loading, owner: ownerId, data: clone(data), hasPending: hasPending(), tax: clone(taxData), taxPending: clone(taxPending), taxLoading, taxError, taxRate: taxRate(), taxRateDraft, taxResource, onmyoji: clone(onmyojiData), onmyojiPending: clone(onmyojiPending), onmyojiLoading, onmyojiError, onmyojiQuery, onmyojiTarget: clone(onmyojiTarget), onmyojiAmounts: clone(onmyojiRequested()), onmyojiDraft: clone(onmyojiDraft), pending: clone(pending), rulesPending: clone(rulesPending), worldRules: clone(worldRules), rulesLoading, rulesError, rulesGoal, rulesDraft: clone(rulesDraft), ruleTarget: clone(ruleTarget), rulePlayerQuery, rulePlayers: clone(rulePlayers), rulePlayersLoading, rulePlayersError, rulePlayersHasMore, ruleTextDraft, ruleInterpretation: clone(ruleInterpretation), ruleInterpretationReceipt: clone(ruleInterpretationReceipt), ruleInterpretPending: clone(ruleInterpretPending), rulesInterpreting, hasConfirmation: Boolean(confirmation), error, message, tab, quantity: quantity(), quantityDraft, filters: clone(filters) }; } };
+  global.SengokuInsei = { open, close, cleanEvil, cleanEvilReceipt, prepareEvil, refreshEvil: loadEvil, setEvilTarget, setEvilQuery, refresh: refreshCurrent, refreshAccess: identity, prepare, prepareRule, prepareRuleText, setRuleText, setRuleTarget, setRulePlayerQuery, searchRulePlayers, interpretRules, cleanInterpretation, cleanInterpretationReceipt, prepareTax, refreshTax: loadTax, setTaxRate: value => setTaxInput('tax-rate', value), setTaxResource: value => setTaxInput('tax-resource', value), cleanTax, cleanOnmyoji, prepareOnmyoji, refreshOnmyoji: loadOnmyoji, setOnmyojiTarget, setOnmyojiQuery: value => setOnmyojiInput('query', value), setOnmyojiAmount: (key, value) => setOnmyojiInput(key, value), confirm: () => execute(), retry: () => evilPending ? executeEvil(true) : pending ? execute(true) : taxPending ? executeTax(true) : onmyojiPending ? executeOnmyoji(true) : rulesPending ? executeRule(true) : interpretRules(true), refreshRules: loadRules, setRulesGoal, setQuantity, cleanData, cleanWorldRules, getState: () => { identity(); return { loaded: Boolean(data), busy, loading, owner: ownerId, data: clone(data), hasPending: hasPending(), evil: clone(evilData), evilPending: clone(evilPending), evilLoading, evilError, evilQuery, evilTarget: clone(evilTarget), tax: clone(taxData), taxPending: clone(taxPending), taxLoading, taxError, taxRate: taxRate(), taxRateDraft, taxResource, onmyoji: clone(onmyojiData), onmyojiPending: clone(onmyojiPending), onmyojiLoading, onmyojiError, onmyojiQuery, onmyojiTarget: clone(onmyojiTarget), onmyojiAmounts: clone(onmyojiRequested()), onmyojiDraft: clone(onmyojiDraft), pending: clone(pending), rulesPending: clone(rulesPending), worldRules: clone(worldRules), rulesLoading, rulesError, rulesGoal, rulesDraft: clone(rulesDraft), ruleTarget: clone(ruleTarget), rulePlayerQuery, rulePlayers: clone(rulePlayers), rulePlayersLoading, rulePlayersError, rulePlayersHasMore, ruleTextDraft, ruleInterpretation: clone(ruleInterpretation), ruleInterpretationReceipt: clone(ruleInterpretationReceipt), ruleInterpretPending: clone(ruleInterpretPending), rulesInterpreting, hasConfirmation: Boolean(confirmation), error, message, tab, quantity: quantity(), quantityDraft, filters: clone(filters) }; } };
 })(typeof window !== 'undefined' ? window : globalThis);

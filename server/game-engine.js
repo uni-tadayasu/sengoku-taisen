@@ -156,6 +156,14 @@
     return{version:1,buildings:Object.fromEntries(MUROMACHI_BUILDING_IDS.map(id=>[id,normalized.buildings[id]])),jobs:normalized.jobs};
   }
   function newSentoDevelopment(){return{version:1,buildings:Object.fromEntries(SENTO_BUILDING_IDS.map(id=>[id,1])),jobs:[]};}
+  function settleSentoDevelopment(state){
+    const development=state.sentoDevelopment||(state.sentoDevelopment=newSentoDevelopment());let changed=false;
+    for(const id of SENTO_BUILDING_IDS)if(development.buildings[id]!==IMPERIAL_BUILDING_LIMIT){development.buildings[id]=IMPERIAL_BUILDING_LIMIT;changed=true;}
+    if(development.jobs.length){development.jobs=[];changed=true;}
+    const castle=state.castles[RETIRED_BASE_ID];
+    if(castle.wall!==IMPERIAL_BUILDING_LIMIT){castle.wall=IMPERIAL_BUILDING_LIMIT;changed=true;}
+    return changed;
+  }
   function normalizeSentoDevelopment(raw,{retainedKeep=0,migrateLegacy=false}={}){
     if(raw===undefined)return undefined;
     const invalid=()=>{throw new Error('仙洞御所の育成記録が正しくありません。');},object=value=>value&&typeof value==='object'&&!Array.isArray(value),integer=value=>Number.isSafeInteger(value)&&value>=1;
@@ -357,7 +365,7 @@
   const STAFF_CLAN=Object.freeze({...CLANS.find(c=>c.name==='徳川家'),name:ADMIN_ASSETS.clanName,leader:'徳川家康',home:STAFF_BASE_ID,description:'京都御所を共同本拠とする、スタッフの家。'});
   const GIFT_FIELDS=[...RESOURCES,'magatama'];
   // Role belongs to the authenticated runtime. It is never serialized in a save.
-  const NABESHIMA_ACCESS=new WeakMap(),ADMIN_ACCESS=new WeakMap(),STAFF_ACCESS=new WeakMap(),DEPUTY_ACCESS=new WeakMap(),SENTO_ACCESS=new WeakMap(),SECONDARY_ACCESS=new WeakMap(),COURT_ACCESS=new WeakMap(),REGENT_ACCESS=new WeakMap(),COURT_PROTECTION=new WeakMap(),COURT_ESTATE_PROJECTIONS=new WeakMap(),BRANCH_AUTHORITY=new WeakMap(),MAINTENANCE_AUTHORITY=new WeakMap(),BRANCH_PARENT_LOSSES=new WeakMap(),HOME_DEFENSE_LOSSES=new WeakMap(),STAFF_VIEW=new WeakMap(),STAFF_ORIGIN=new WeakMap();
+  const NABESHIMA_ACCESS=new WeakMap(),ADMIN_ACCESS=new WeakMap(),STAFF_ACCESS=new WeakMap(),DEPUTY_ACCESS=new WeakMap(),SENTO_ACCESS=new WeakMap(),CLOISTERED_ACCESS=new WeakMap(),SECONDARY_ACCESS=new WeakMap(),COURT_ACCESS=new WeakMap(),REGENT_ACCESS=new WeakMap(),COURT_PROTECTION=new WeakMap(),COURT_ESTATE_PROJECTIONS=new WeakMap(),BRANCH_AUTHORITY=new WeakMap(),MAINTENANCE_AUTHORITY=new WeakMap(),BRANCH_PARENT_LOSSES=new WeakMap(),HOME_DEFENSE_LOSSES=new WeakMap(),STAFF_VIEW=new WeakMap(),STAFF_ORIGIN=new WeakMap();
   // The displayed domestic ledger is a local runtime choice, never a saved role or home.
   const DOMESTIC_BASE=new WeakMap();
   // Appointed military office is authenticated metadata, never a saved entitlement.
@@ -625,6 +633,22 @@
     for(const row of effects.intervals){if(row.startElapsedMs>elapsed)break;if(elapsed<row.endElapsedMs){if(row.kind==='ritual')ritual=true;else suppression=true;}}
     return(ritual?1.5:1)*(suppression?.5:1);
   }
+  function normalizeCloisteredEffects(raw){
+    if(raw===undefined)return undefined;
+    const invalid=()=>{throw new Error('法皇の枯国の呪詛を確認できません。');},object=value=>value&&typeof value==='object'&&!Array.isArray(value),num=value=>Number.isSafeInteger(value)&&value>=0,instant=value=>typeof value==='string'&&Number.isFinite(Date.parse(value));
+    if(!object(raw)||raw.version!==1||!num(raw.asOfElapsedMs)||!instant(raw.serverNow)||!Array.isArray(raw.intervals)||raw.intervals.length>10001)invalid();
+    const intervals=raw.intervals.map(row=>{
+      if(!object(row)||typeof row.id!=='string'||!row.id||row.id.length>100||!instant(row.startedAt)||!instant(row.expiresAt)||Date.parse(row.expiresAt)<Date.parse(row.startedAt)||!num(row.startElapsedMs)||!num(row.endElapsedMs)||row.endElapsedMs<row.startElapsedMs||row.multiplier!==-1)invalid();
+      return{id:row.id,startedAt:row.startedAt,expiresAt:row.expiresAt,startElapsedMs:row.startElapsedMs,endElapsedMs:row.endElapsedMs,multiplier:-1};
+    }).sort((a,b)=>a.startElapsedMs-b.startElapsedMs);
+    return{version:1,asOfElapsedMs:raw.asOfElapsedMs,serverNow:raw.serverNow,intervals};
+  }
+  function cloisteredProductionAt(view,elapsed){
+    const effects=view?.projection.cloisteredEffects;
+    if(!effects||!Number.isFinite(elapsed)||elapsed<0||elapsed>view.projection.asOfElapsedMs)return 1;
+    for(const row of effects.intervals){if(row.startElapsedMs>elapsed)break;if(elapsed<row.endElapsedMs)return -1;}
+    return 1;
+  }
   function normalizeCourtEstateProjection(raw,campaignId){
     const bad=()=>{throw new Error('京都御所の領有期間と城郭の確定情報が正しくありません。');},obj=value=>value&&typeof value==='object'&&!Array.isArray(value),num=(value,max=MAX_TURN*60000+59999)=>Number.isSafeInteger(value)&&value>=0&&value<=max,level=value=>Number.isInteger(value)&&value>=1&&value<=128;
     const base=raw?.base;
@@ -661,9 +685,9 @@
       });
       worldRules={version:rules.version,revision:rules.revision,points};
     }
-    const muromachiEffects=normalizeMuromachiEffects(raw.muromachiEffects);
-    const projection={version:1,...(muromachiEffects?{muromachiEffects}:{}),campaignId,revision:raw.revision,proof:raw.proof,asOfElapsedMs:raw.asOfElapsedMs,accessWindows,...(enhanced?{enhancementWindows}:{}),base:{id:STAFF_BASE_ID,revision:base.revision,createdElapsedMs:base.createdElapsedMs,initial:{castleLevel:base.initial.castleLevel,...(enhanced?{buildings:copy(base.initial.buildings)}:{})},history,jobs},...(worldRules?{worldRules}:{}),...(raw.hasMore===true?{hasMore:true}:{})};
-    const boundaries=[...new Set([base.createdElapsedMs,...[...accessWindows,...enhancementWindows].flatMap(window=>window.toElapsedMs===null?[window.fromElapsedMs]:[window.fromElapsedMs,window.toElapsedMs]),...events.map(event=>event.effectiveElapsedMs),...(worldRules?.points||[]).map(point=>point.effectiveElapsedMs),...(muromachiEffects?.intervals||[]).flatMap(row=>[row.startElapsedMs,row.endElapsedMs])])].sort((a,b)=>a-b);
+    const muromachiEffects=normalizeMuromachiEffects(raw.muromachiEffects),cloisteredEffects=normalizeCloisteredEffects(raw.cloisteredEffects);
+    const projection={version:1,...(muromachiEffects?{muromachiEffects}:{}),...(cloisteredEffects?{cloisteredEffects}:{}),campaignId,revision:raw.revision,proof:raw.proof,asOfElapsedMs:raw.asOfElapsedMs,accessWindows,...(enhanced?{enhancementWindows}:{}),base:{id:STAFF_BASE_ID,revision:base.revision,createdElapsedMs:base.createdElapsedMs,initial:{castleLevel:base.initial.castleLevel,...(enhanced?{buildings:copy(base.initial.buildings)}:{})},history,jobs},...(worldRules?{worldRules}:{}),...(raw.hasMore===true?{hasMore:true}:{})};
+    const boundaries=[...new Set([base.createdElapsedMs,...[...accessWindows,...enhancementWindows].flatMap(window=>window.toElapsedMs===null?[window.fromElapsedMs]:[window.fromElapsedMs,window.toElapsedMs]),...events.map(event=>event.effectiveElapsedMs),...(worldRules?.points||[]).map(point=>point.effectiveElapsedMs),...(muromachiEffects?.intervals||[]).flatMap(row=>[row.startElapsedMs,row.endElapsedMs]),...(cloisteredEffects?.intervals||[]).flatMap(row=>[row.startElapsedMs,row.endElapsedMs])])].sort((a,b)=>a-b);
     // Castle-only reads (prices, capacity and holding upkeep) must not scan
     // every completed town facility. This index belongs to the normalized,
     // immutable runtime projection and is replaced with each verified update.
@@ -1038,7 +1062,7 @@
       NABESHIMA_ACCESS.set(this,options.isNabeshima===true);
       MILITARY_ACCESS.set(this,options.isMilitaryOfficer===true);
       if(Number.isSafeInteger(options.totsukaExpiresElapsedMs))TOTSUKA_EXPIRY.set(this,options.totsukaExpiresElapsedMs);
-      ADMIN_ACCESS.set(this,options.isAdmin===true);STAFF_ACCESS.set(this,options.isStaff===true);DEPUTY_ACCESS.set(this,options.isDeputy===true);SENTO_ACCESS.set(this,options.isSento===true);SECONDARY_ACCESS.set(this,options.isSecondaryOperator===true);COURT_PROTECTION.set(this,options.isCourtProtected===true);COURT_ACCESS.set(this,options.isCourtEmperor===true&&options.isStaff===true&&options.isAdmin!==true);REGENT_ACCESS.set(this,options.isCourtRegent===true&&options.isAdmin!==true&&!this.isCourtEmperor);
+      ADMIN_ACCESS.set(this,options.isAdmin===true);STAFF_ACCESS.set(this,options.isStaff===true);DEPUTY_ACCESS.set(this,options.isDeputy===true);SENTO_ACCESS.set(this,options.isSento===true);CLOISTERED_ACCESS.set(this,options.isCloisteredEmperor===true);SECONDARY_ACCESS.set(this,options.isSecondaryOperator===true);COURT_PROTECTION.set(this,options.isCourtProtected===true);COURT_ACCESS.set(this,options.isCourtEmperor===true&&options.isStaff===true&&options.isAdmin!==true);REGENT_ACCESS.set(this,options.isCourtRegent===true&&options.isAdmin!==true&&!this.isCourtEmperor);
       const productionOverflow=createProductionOverflow(options.productionOverflow);if(productionOverflow)PRODUCTION_OVERFLOW.set(this,productionOverflow);
       if(options.productionEvidence===false)PRODUCTION_EVIDENCE_DISABLED.add(this);
       this.roster = options.officers || root.SENGOKU_OFFICERS || [];
@@ -1066,7 +1090,7 @@
         treaties:{},scouted:{},log:[],claimedQuests:[],giftReceipts:[],walking:walkingState(undefined,newWalkingCampaign()),seed:((options.seed??Date.now())>>>0)||123456789,
         lastBattle:null,march:null,marchQueue:[],marchHistory:[],stats:{battles:0,wins:0,upgrades:0,recruited:0,researches:0,gachaDraws:0,gachaDuplicates:0,castleUpgrades:0},won:false,gameOver:false
       };
-      if(this.isSento)this.state.sentoDevelopment=newSentoDevelopment();
+      if(this.isSento){this.state.sentoDevelopment=newSentoDevelopment();settleSentoDevelopment(this.state);}
       if(this.isSecondaryOperator)this.state.muromachiDevelopment=newMuromachiDevelopment();
       if(this.isSecondaryOperator||this.isSento)settleResidenceCastle(this.state,home);
       this.state.roaming=roamingState(undefined,this.state.walking.campaignId);
@@ -1234,6 +1258,7 @@
     get isSecondaryOperator(){return !this.isAdmin&&SECONDARY_ACCESS.get(this)===true;}
     get canAdminAll(){return this.isAdmin||this.isSecondaryOperator;}
     get isSento(){return !this.isAdmin&&!this.isSecondaryOperator&&SENTO_ACCESS.get(this)===true;}
+    get isCloisteredEmperor(){return this.isSento&&CLOISTERED_ACCESS.get(this)===true;}
     get isStaff(){return !this.isAdmin&&!this.isSecondaryOperator&&!this.isSento&&STAFF_ACCESS.get(this)===true;}
     get isNabeshima(){return NABESHIMA_ACCESS.get(this)===true;}
     get isDeputy(){return !this.isAdmin&&!this.isSecondaryOperator&&!this.isStaff&&DEPUTY_ACCESS.get(this)===true;}
@@ -1248,13 +1273,14 @@
     getCourtEstateProjection(){const view=this._courtEstateView();return view?copy(view.projection):null;}
     getCourtEstateStatus(){const projection=this._courtEstateView()?.projection;return projection?{campaignId:projection.campaignId,revision:projection.revision,baseRevision:projection.base.revision,proof:projection.proof,asOfElapsedMs:projection.asOfElapsedMs,...(projection.worldRules?{worldRulesRevision:projection.worldRules.revision}:{}),...(projection.hasMore?{hasMore:true}:{})}:null;}
     getMuromachiProductionMultiplier(elapsed=elapsedMillis(this.state)){return muromachiProductionAt(this._courtEstateView(),elapsed);}
+    getCloisteredProductionMultiplier(elapsed=elapsedMillis(this.state)){return cloisteredProductionAt(this._courtEstateView(),elapsed);}
     getWorldRuleEffects(elapsed=elapsedMillis(this.state)){return copy(worldRuleEffectsAt(this._courtEstateView(),elapsed));}
     courtEstateProjectionRequiresReplay(raw,{fromElapsedMs=0}={}){
       if(!Number.isSafeInteger(fromElapsedMs)||fromElapsedMs<0)return true;
       let next=null;try{if(raw!==null)next=normalizeCourtEstateProjection(raw,this.state.walking.campaignId);}catch{return true;}
       const current=this._courtEstateView(),end=elapsedMillis(this.state);if(fromElapsedMs>=end)return false;
       const points=[...new Set([fromElapsedMs,end,...(current?.boundaries||[]),...(next?.boundaries||[]),current?.projection.asOfElapsedMs,next?.projection.asOfElapsedMs])].filter(at=>at>=fromElapsedMs&&at<=end).sort((a,b)=>a-b);
-      for(let i=1;i<points.length;i++){const at=(points[i-1]+points[i])/2;if(courtEstateLevelAt(current,at)!==courtEstateLevelAt(next,at)||JSON.stringify(courtEstateEnhancementsAt(current,at))!==JSON.stringify(courtEstateEnhancementsAt(next,at))||worldRuleEffectsKey(worldRuleEffectsAt(current,at))!==worldRuleEffectsKey(worldRuleEffectsAt(next,at))||muromachiProductionAt(current,at)!==muromachiProductionAt(next,at))return true;}
+      for(let i=1;i<points.length;i++){const at=(points[i-1]+points[i])/2;if(courtEstateLevelAt(current,at)!==courtEstateLevelAt(next,at)||JSON.stringify(courtEstateEnhancementsAt(current,at))!==JSON.stringify(courtEstateEnhancementsAt(next,at))||worldRuleEffectsKey(worldRuleEffectsAt(current,at))!==worldRuleEffectsKey(worldRuleEffectsAt(next,at))||muromachiProductionAt(current,at)!==muromachiProductionAt(next,at)||cloisteredProductionAt(current,at)!==cloisteredProductionAt(next,at))return true;}
       return false;
     }
     setCourtEstateProjection(raw){
@@ -1492,8 +1518,8 @@
         this._ensureSentoDevelopment();
         if(!s.imperialResidence)s.imperialResidence={returnHome:ordinary(s.home)?s.home:canonical};
         s.home=id;s.cycle.home=id;source.owner=s.clan;s.gameOver=false;s.command=Math.min(s.command,this.commandMax());delete s.retainerSupport;
-        const upgraded=settleResidenceCastle(s,id);
-        return upgraded||!wasHome||!owned;
+        const upgraded=settleResidenceCastle(s,id),facilitiesUpgraded=settleSentoDevelopment(s);
+        return upgraded||facilitiesUpgraded||!wasHome||!owned;
       }
       if(!owned&&!wasHome){delete s.imperialResidence;if(s.cycle.home===id)s.cycle.home=s.home;return false;}
       const released=new Set(this.releasedCastles()),returnHome=s.imperialResidence?.returnHome;
@@ -1519,17 +1545,17 @@
       const original=CASTLE_BY_ID[id];s.castles[id]={owner:original.clan===s.clan?'在地衆':original.clan,troops:original.initialTroops,wall:original.wall,level:1};
       s.jobs=s.jobs.filter(job=>job.kind!=='castle'||job.id!==id);s.captureRewards=s.captureRewards.filter(value=>value!==id);delete s.muromachiResidence;return true;
     }
-    setRoleAccess({isAdmin=false,isStaff=false,isDeputy=false,isSento=false,isSecondaryOperator=false,isNabeshima=false}={},options={}){
-      if(typeof isNabeshima!=='boolean'||typeof isAdmin!=='boolean'||typeof isStaff!=='boolean'||typeof isDeputy!=='boolean'||typeof isSento!=='boolean'||typeof isSecondaryOperator!=='boolean')return fail('役職の認証状態が正しくありません。');
+    setRoleAccess({isAdmin=false,isStaff=false,isDeputy=false,isSento=false,isCloisteredEmperor=false,isSecondaryOperator=false,isNabeshima=false}={},options={}){
+      if(typeof isNabeshima!=='boolean'||typeof isAdmin!=='boolean'||typeof isStaff!=='boolean'||typeof isDeputy!=='boolean'||typeof isSento!=='boolean'||typeof isCloisteredEmperor!=='boolean'||typeof isSecondaryOperator!=='boolean')return fail('役職の認証状態が正しくありません。');
       const wasNabeshima=this.isNabeshima;NABESHIMA_ACCESS.set(this,isNabeshima);
-      const wasSento=this.isSento,wasSecondary=this.isSecondaryOperator,changed=wasNabeshima!==isNabeshima||this.isSecondaryOperator!==(!isAdmin&&isSecondaryOperator)||this.isAdmin!==isAdmin||this.isSento!==(!isAdmin&&isSento)||this.isStaff!==(!isAdmin&&!isSento&&isStaff)||this.isDeputy!==(!isAdmin&&(isSento||!isStaff)&&isDeputy);if(changed){DOMESTIC_BASE.delete(this);COURT_ACCESS.set(this,false);REGENT_ACCESS.set(this,false);COURT_PROTECTION.set(this,false);BRANCH_AUTHORITY.delete(this);BRANCH_PARENT_LOSSES.delete(this);}if(wasSecondary!==(!isAdmin&&isSecondaryOperator))PRODUCTION_EVIDENCE.delete(this);if(this.isStaff&&(!isStaff||isAdmin||isSento))this._clearStaffProjection();STAFF_ACCESS.set(this,isStaff);DEPUTY_ACCESS.set(this,isDeputy);SENTO_ACCESS.set(this,isSento);SECONDARY_ACCESS.set(this,isSecondaryOperator);
+      const wasSento=this.isSento,wasSecondary=this.isSecondaryOperator,changed=wasNabeshima!==isNabeshima||this.isCloisteredEmperor!==(!isAdmin&&!isSecondaryOperator&&isSento&&isCloisteredEmperor)||this.isSecondaryOperator!==(!isAdmin&&isSecondaryOperator)||this.isAdmin!==isAdmin||this.isSento!==(!isAdmin&&isSento)||this.isStaff!==(!isAdmin&&!isSento&&isStaff)||this.isDeputy!==(!isAdmin&&(isSento||!isStaff)&&isDeputy);if(changed){DOMESTIC_BASE.delete(this);COURT_ACCESS.set(this,false);REGENT_ACCESS.set(this,false);COURT_PROTECTION.set(this,false);BRANCH_AUTHORITY.delete(this);BRANCH_PARENT_LOSSES.delete(this);}if(wasSecondary!==(!isAdmin&&isSecondaryOperator))PRODUCTION_EVIDENCE.delete(this);if(this.isStaff&&(!isStaff||isAdmin||isSento))this._clearStaffProjection();STAFF_ACCESS.set(this,isStaff);DEPUTY_ACCESS.set(this,isDeputy);SENTO_ACCESS.set(this,isSento);CLOISTERED_ACCESS.set(this,isCloisteredEmperor);SECONDARY_ACCESS.set(this,isSecondaryOperator);
       if(wasSecondary&&!isSecondaryOperator)this._enforceMuromachiHome();
       if(wasSento&&!isSento)this._enforceSentoHome();
-      if(this.state.hero)heroModel().applyRole(this.state.hero,heroModel().roleFor({isAdmin,isSecondaryOperator,isSento,isNabeshima}));
-      const result=this._setAdminAccess(isAdmin,options),migrated=this._enforceStaffHome(),deputyMigrated=this._enforceDeputyHome(options.deputyReturnHome),sentoMigrated=this._enforceSentoHome(),muromachiMigrated=this._enforceMuromachiHome(),deputyRestored=this.isDeputy&&options.restoreAssets!==false?this.restoreDeputyAssets():null,nabeshimaRestored=this.isNabeshima&&options.restoreAssets!==false?this.restoreNabeshimaAssets():null;if(!this.isStaff){this.state.command=Math.min(this.state.command,this.commandMax());this.state.governors=Object.fromEntries(Object.entries(this.state.governors).filter(([id])=>this.state.buildings[id]>0||this.state.sentoDevelopment?.buildings[id]>0||this.state.muromachiDevelopment?.buildings[id]>0));if(this.constructionChains()>this.constructionSlots())this.state.staffService={baseId:STAFF_BASE_ID};}this._updateCampaignOutcome();return {...result,isStaff:this.isStaff,isDeputy:this.isDeputy,isSento:this.isSento,isSecondaryOperator:this.isSecondaryOperator,isNabeshima:this.isNabeshima,deputyRestored,nabeshimaRestored,changed:changed||result.changed||migrated||deputyMigrated||sentoMigrated||muromachiMigrated||Boolean(deputyRestored?.changed)||Boolean(nabeshimaRestored?.changed)};
+      if(this.state.hero)heroModel().applyRole(this.state.hero,heroModel().roleFor({isAdmin,isSecondaryOperator,isSento,isCloisteredEmperor,isNabeshima}));
+      const result=this._setAdminAccess(isAdmin,options),migrated=this._enforceStaffHome(),deputyMigrated=this._enforceDeputyHome(options.deputyReturnHome),sentoMigrated=this._enforceSentoHome(),muromachiMigrated=this._enforceMuromachiHome(),deputyRestored=this.isDeputy&&options.restoreAssets!==false?this.restoreDeputyAssets():null,nabeshimaRestored=this.isNabeshima&&options.restoreAssets!==false?this.restoreNabeshimaAssets():null;if(!this.isStaff){this.state.command=Math.min(this.state.command,this.commandMax());this.state.governors=Object.fromEntries(Object.entries(this.state.governors).filter(([id])=>this.state.buildings[id]>0||this.state.sentoDevelopment?.buildings[id]>0||this.state.muromachiDevelopment?.buildings[id]>0));if(this.constructionChains()>this.constructionSlots())this.state.staffService={baseId:STAFF_BASE_ID};}this._updateCampaignOutcome();return {...result,isStaff:this.isStaff,isDeputy:this.isDeputy,isSento:this.isSento,isCloisteredEmperor:this.isCloisteredEmperor,isSecondaryOperator:this.isSecondaryOperator,isNabeshima:this.isNabeshima,deputyRestored,nabeshimaRestored,changed:changed||result.changed||migrated||deputyMigrated||sentoMigrated||muromachiMigrated||Boolean(deputyRestored?.changed)||Boolean(nabeshimaRestored?.changed)};
     }
-    setAdminAccess(isAdmin,options={}){if(typeof isAdmin!=='boolean')return fail('運営の認証状態が正しくありません。');return this.setRoleAccess({isAdmin,isStaff:STAFF_ACCESS.get(this)===true,isDeputy:DEPUTY_ACCESS.get(this)===true,isSento:SENTO_ACCESS.get(this)===true,isSecondaryOperator:SECONDARY_ACCESS.get(this)===true,isNabeshima:NABESHIMA_ACCESS.get(this)===true},options);}
-    setSentoAccess(isSento,options={}){if(typeof isSento!=='boolean')return fail('仙洞御所の利用資格が正しくありません。');return this.setRoleAccess({isAdmin:ADMIN_ACCESS.get(this)===true,isStaff:STAFF_ACCESS.get(this)===true,isDeputy:DEPUTY_ACCESS.get(this)===true,isSento,isSecondaryOperator:SECONDARY_ACCESS.get(this)===true,isNabeshima:NABESHIMA_ACCESS.get(this)===true},options);}
+    setAdminAccess(isAdmin,options={}){if(typeof isAdmin!=='boolean')return fail('運営の認証状態が正しくありません。');return this.setRoleAccess({isAdmin,isStaff:STAFF_ACCESS.get(this)===true,isDeputy:DEPUTY_ACCESS.get(this)===true,isSento:SENTO_ACCESS.get(this)===true,isCloisteredEmperor:CLOISTERED_ACCESS.get(this)===true,isSecondaryOperator:SECONDARY_ACCESS.get(this)===true,isNabeshima:NABESHIMA_ACCESS.get(this)===true},options);}
+    setSentoAccess(isSento,options={}){if(typeof isSento!=='boolean')return fail('仙洞御所の利用資格が正しくありません。');return this.setRoleAccess({isAdmin:ADMIN_ACCESS.get(this)===true,isStaff:STAFF_ACCESS.get(this)===true,isDeputy:DEPUTY_ACCESS.get(this)===true,isSento,isCloisteredEmperor:CLOISTERED_ACCESS.get(this)===true,isSecondaryOperator:SECONDARY_ACCESS.get(this)===true,isNabeshima:NABESHIMA_ACCESS.get(this)===true},options);}
     applyStaffBase(base){
       if(!this.isStaff)return fail('スタッフの共同拠点へ接続してください。');
       if(base&&typeof base==='object'){
@@ -2478,12 +2504,16 @@
         for(const key of RESOURCES){if(production[key])other[key]=Math.floor(other[key]*(100+production[key])/100);gross[key]+=Math.floor(Math.max(0,gross[key]-other[key])*.5);}
       }else if(muromachiProductionMultiplier!==1)for(const key of RESOURCES)gross[key]=Math.floor(gross[key]*muromachiProductionMultiplier);
       const infrastructure=this.nationalInfrastructureEffects();for(const key of RESOURCES)if(infrastructure[key+'Production'])gross[key]=Math.floor(gross[key]*(1+infrastructure[key+'Production']));
+      // The verified curse reverses production only. Upkeep is still charged
+      // normally; overlapping curses never multiply or cancel each other.
+      const cloisteredProductionMultiplier=this.getCloisteredProductionMultiplier();
+      if(cloisteredProductionMultiplier===-1)for(const key of RESOURCES)gross[key]=-Math.abs(gross[key]);
       const grossRice=gross.rice;
       const maintenance=this.maintenance({governors:assignments},b),rawNet=Object.fromEntries(RESOURCES.map(key=>[key,gross[key]-maintenance.totalUpkeep[key]])),{net:operatingNet,surplusAdjustment}=balanceSurplus(rawNet);
       // Full production funds troops, facilities and salaries before excess savings
       // taper. Existing sustainable forces and deficit signs never change just
       // because a developed town produces more than the ordinary savings rate.
-      return{muromachiProductionMultiplier,upkeep:maintenance.totalUpkeep.rice,grossRice,rankRiceBonus,gross,rawNet,surplusAdjustment,operatingNet,troopUpkeep:maintenance.troopUpkeep,facilityUpkeep:maintenance.facilityUpkeep,governorCount:maintenance.governorCount,governorSalary:maintenance.governorSalary,totalTroops:maintenance.totalTroops,troopBreakdown:maintenance.troops,facilityLevels:maintenance.facilities};
+      return{muromachiProductionMultiplier,cloisteredProductionMultiplier,upkeep:maintenance.totalUpkeep.rice,grossRice,rankRiceBonus,gross,rawNet,surplusAdjustment,operatingNet,troopUpkeep:maintenance.troopUpkeep,facilityUpkeep:maintenance.facilityUpkeep,governorCount:maintenance.governorCount,governorSalary:maintenance.governorSalary,totalTroops:maintenance.totalTroops,troopBreakdown:maintenance.troops,facilityLevels:maintenance.facilities};
     }
     income(options={}){
       // The UI forecast includes the next material-funded repair. Continuous
@@ -2979,7 +3009,7 @@
       return[...new Set([...s.army,...s.officers])].filter(id=>owned.has(id)&&!reserved.has(id));
     }
     _edoSalvoClone(){
-      return SengokuEngine.fromSave({game:'sengoku-tento',version:2,state:copy(this.state)},this.roster,{isNabeshima:this.isNabeshima,isAdmin:this.isAdmin,isStaff:this.isStaff,isDeputy:this.isDeputy,isSento:this.isSento,isSecondaryOperator:this.isSecondaryOperator,isMilitaryOfficer:this.isMilitaryOfficer,totsukaExpiresElapsedMs:this.totsukaExpiry(),staffBase:this.isStaff?this.getStaffBase?.():undefined,maintenanceAuthority:this.getMaintenanceAuthority(),courtEstateProjection:this.getCourtEstateProjection(),infrastructureProjection:this.getNationalInfrastructureProjection()});
+      return SengokuEngine.fromSave({game:'sengoku-tento',version:2,state:copy(this.state)},this.roster,{isNabeshima:this.isNabeshima,isAdmin:this.isAdmin,isStaff:this.isStaff,isDeputy:this.isDeputy,isSento:this.isSento,isCloisteredEmperor:this.isCloisteredEmperor,isSecondaryOperator:this.isSecondaryOperator,isMilitaryOfficer:this.isMilitaryOfficer,totsukaExpiresElapsedMs:this.totsukaExpiry(),staffBase:this.isStaff?this.getStaffBase?.():undefined,maintenanceAuthority:this.getMaintenanceAuthority(),courtEstateProjection:this.getCourtEstateProjection(),infrastructureProjection:this.getNationalInfrastructureProjection()});
     }
     edoSalvoTargets(){
       if(!this.isEdoDomestic()||this.state.castles.edo.owner!==this.state.clan)return[];
@@ -3584,7 +3614,7 @@
       if(!isObj(s)||s.version!==2||obj?.game&&obj.game!=='sengoku-tento')invalid();
       if(s.clan!==ADMIN_ASSETS.clanName&&!CAMPAIGN_CLANS.some(c=>c.name===s.clan)||!CASTLE_BY_ID[s.home]||!['easy','normal','hard'].includes(s.difficulty))invalid();
       if(s.magatama===undefined)s.magatama=GACHA.initial;try{normalizeAssets(s);}catch(error){invalid();}
-      const g=new SengokuEngine({clan:s.clan===ADMIN_ASSETS.clanName?'徳川家':s.clan,difficulty:s.difficulty,officers,isNabeshima:options?.isNabeshima===true,isAdmin:options?.isAdmin===true,isStaff:options?.isStaff===true,isDeputy:options?.isDeputy===true,isSento:options?.isSento===true,isSecondaryOperator:options?.isSecondaryOperator===true,isCourtEmperor:options?.isCourtEmperor===true,isCourtRegent:options?.isCourtRegent===true,isCourtProtected:options?.isCourtProtected===true,isMilitaryOfficer:options?.isMilitaryOfficer===true,totsukaExpiresElapsedMs:options?.totsukaExpiresElapsedMs,productionOverflow:options?.productionOverflow,productionEvidence:options?.productionEvidence,infrastructureProjection:options?.infrastructureProjection});
+      const g=new SengokuEngine({clan:s.clan===ADMIN_ASSETS.clanName?'徳川家':s.clan,difficulty:s.difficulty,officers,isNabeshima:options?.isNabeshima===true,isAdmin:options?.isAdmin===true,isStaff:options?.isStaff===true,isDeputy:options?.isDeputy===true,isSento:options?.isSento===true,isCloisteredEmperor:options?.isCloisteredEmperor===true,isSecondaryOperator:options?.isSecondaryOperator===true,isCourtEmperor:options?.isCourtEmperor===true,isCourtRegent:options?.isCourtRegent===true,isCourtProtected:options?.isCourtProtected===true,isMilitaryOfficer:options?.isMilitaryOfficer===true,totsukaExpiresElapsedMs:options?.totsukaExpiresElapsedMs,productionOverflow:options?.productionOverflow,productionEvidence:options?.productionEvidence,infrastructureProjection:options?.infrastructureProjection});
       let muromachiDevelopment,sentoDevelopment;
       try{muromachiDevelopment=normalizeMuromachiDevelopment(s.muromachiDevelopment,{migrateLegacy:true});}catch{invalid();}
       if(isObj(s.castles)&&!Object.hasOwn(s.castles,MUROMACHI_BASE_ID)){const original=CASTLE_BY_ID[MUROMACHI_BASE_ID];s.castles[MUROMACHI_BASE_ID]={owner:original.clan===s.clan?'在地衆':original.clan,troops:original.initialTroops,wall:original.wall,level:1};}
@@ -3696,7 +3726,7 @@
       s.covert=covertState(s.covert,s.walking.campaignId);
       normalizeMarchesState(s);s.marchHistory=normalizeMarchHistory(s.marchHistory,s);
       s.progress=normalizePlayerProgress(s.progress,s);
-      if(s.hero!==undefined)s.hero=SengokuEngine.normalizeHero(s.hero,s,{isNabeshima:g.isNabeshima,isAdmin:g.isAdmin,isSecondaryOperator:g.isSecondaryOperator,isSento:g.isSento});
+      if(s.hero!==undefined)s.hero=SengokuEngine.normalizeHero(s.hero,s,{isNabeshima:g.isNabeshima,isAdmin:g.isAdmin,isSecondaryOperator:g.isSecondaryOperator,isSento:g.isSento,isCloisteredEmperor:g.isCloisteredEmperor});
       if(s.magatama===undefined)s.magatama=GACHA.initial;if(!num(s.magatama))invalid();
       if(s.captureRewards===undefined)s.captureRewards=CASTLES.filter(c=>s.castles[c.id].owner===s.clan).map(c=>c.id);
       if(!Array.isArray(s.captureRewards)||s.captureRewards.length>CASTLES.length||new Set(s.captureRewards).size!==s.captureRewards.length||s.captureRewards.some(id=>typeof id!=='string'||!CASTLE_BY_ID[id]))invalid();
@@ -3856,7 +3886,7 @@
     },
     simulateArmy({castleId,tactic='balanced',troops=this.state.troops,army=this.state.army,sourceCastleId}={}){
       if(!Array.isArray(army)||army.length>3||new Set(army).size!==army.length||army.some(id=>!this.state.officers.includes(id)))return fail('所持武将から重複なく最大3名を選んでください。');
-      const g=SengokuEngine.fromSave({game:'sengoku-tento',version:2,state:copy(this.state)},this.roster,{isNabeshima:this.isNabeshima,isAdmin:this.isAdmin,isStaff:this.isStaff,isDeputy:this.isDeputy,isSento:this.isSento,isSecondaryOperator:this.isSecondaryOperator,isMilitaryOfficer:this.isMilitaryOfficer,totsukaExpiresElapsedMs:this.totsukaExpiry(),staffBase:this.isStaff?this.getStaffBase?.():undefined,maintenanceAuthority:this.getMaintenanceAuthority(),courtEstateProjection:this.getCourtEstateProjection(),infrastructureProjection:this.getNationalInfrastructureProjection()}),assigned=g.assignArmy(army);if(!assigned.ok)return assigned;return{...g.battleAnalysis(castleId,tactic,troops,sourceCastleId),simulation:true};
+      const g=SengokuEngine.fromSave({game:'sengoku-tento',version:2,state:copy(this.state)},this.roster,{isNabeshima:this.isNabeshima,isAdmin:this.isAdmin,isStaff:this.isStaff,isDeputy:this.isDeputy,isSento:this.isSento,isCloisteredEmperor:this.isCloisteredEmperor,isSecondaryOperator:this.isSecondaryOperator,isMilitaryOfficer:this.isMilitaryOfficer,totsukaExpiresElapsedMs:this.totsukaExpiry(),staffBase:this.isStaff?this.getStaffBase?.():undefined,maintenanceAuthority:this.getMaintenanceAuthority(),courtEstateProjection:this.getCourtEstateProjection(),infrastructureProjection:this.getNationalInfrastructureProjection()}),assigned=g.assignArmy(army);if(!assigned.ok)return assigned;return{...g.battleAnalysis(castleId,tactic,troops,sourceCastleId),simulation:true};
     }
   });
   // Record real successful operations only. Previews and repeat delivery of a

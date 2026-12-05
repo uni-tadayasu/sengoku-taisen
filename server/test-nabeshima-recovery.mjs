@@ -18,7 +18,7 @@ const member=h=>h.sql.prepare('SELECT * FROM castle_residents WHERE user_id=?').
 const receipts=h=>h.sql.prepare('SELECT * FROM nabeshima_saga_recovery_receipts').all();
 const history=h=>h.sql.prepare("SELECT * FROM castle_successions WHERE castle_id='saga'").all();
 const snapshot=h=>JSON.stringify({save:h.sql.prepare('SELECT * FROM player_saves WHERE user_id=?').get(ID),seat:seat(h),member:member(h),history:history(h)});
-async function scope(name,run){const h=harness({throughMigration:91});h.sql.exec(MIGRATION);try{await run(h);passed++;console.log('PASS '+name);}finally{h.close();}}
+async function scope(name,run){const h=harness({throughMigration:91});h.sql.exec(MIGRATION);for(const {tag} of JSON.parse(readFileSync(new URL('./drizzle/meta/_journal.json',import.meta.url),'utf8')).entries.filter(entry=>entry.idx>92))h.sql.exec(readFileSync(new URL('./drizzle/'+tag+'.sql',import.meta.url),'utf8'));try{await run(h);passed++;console.log('PASS '+name);}finally{h.close();}}
 
 async function fallen(h){
   h.now=FALL_AT+30000;

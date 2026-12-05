@@ -1,5 +1,5 @@
 /* 本体は先に保存。大きな絵巻は、実際に開いたものから保存します。 */
-const RELEASE='5.84.3-20261205';
+const RELEASE='5.85.0-20261205';
 const CACHE='sengoku-taisen-v'+RELEASE;
 const scopeURL=()=>self.registration?.scope||self.location.origin+'/';
 const currentMatch=(request,name=CACHE)=>caches.open(name).then(cache=>cache.match(request));
@@ -212,7 +212,7 @@ self.addEventListener('fetch', event => {
   if (request.headers?.has('Range')) return;
   const versionQuery=!url.search||/^\?v=[A-Za-z0-9._-]{1,64}(?:&portrait=[A-Za-z0-9._-]{1,64})?$/.test(url.search);
   const artwork=versionQuery&&/^\.\/assets\/.+\.(?:webp|png|svg|jpe?g|avif|woff2?)$/i.test(relative);
-  const heroModel=versionQuery&&/^\.\/assets\/heroes\/models\/(?:(?:samurai|court|retired-emperor|tokugawa)\.glb|nabeshima\.meshopt\.part[1-3]\.bin)$/.test(relative);
+  const heroModel=versionQuery&&/^\.\/assets\/heroes\/models\/(?:(?:samurai|court|retired-emperor|cloistered-emperor|tokugawa)\.glb|nabeshima\.meshopt\.part[1-3]\.bin)$/.test(relative);
   const heroDecoder=versionQuery&&relative==='./assets/vendor/meshopt-decoder-1.3.0.js';
   const code=versionQuery&&/^\.\/(?:[a-z0-9][a-z0-9.-]*\.(?:js|css|webmanifest)|tools\/music-audition\.js)$/i.test(relative);
   // Only the generated public guide index is eligible. Saves, player JSON and

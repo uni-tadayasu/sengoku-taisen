@@ -30,7 +30,8 @@
   weaponRows.forEach((row,i)=>add({id:'weapon_'+String(i+1).padStart(2,'0'),slot:'weapon',name:row[0],weaponType:row[1],tier:row[2],unlockLevel:row[3],gold:row[4],description:row[5],attack:12+row[2]*13+(i%2)*5,defense:row[1]==='fan'||row[1]==='staff'?row[2]*4:0,vitality:row[2]*4,agility:row[1]==='bow'?row[2]*3:row[2]}));
   add({id:'kusanagi',slot:'weapon',name:'草薙の剣',weaponType:'sword',tier:8,unlockLevel:1,gold:0,exclusiveRole:'joko',description:'上皇に自動で授けられる専用の神剣。上皇の在位中に装備できます。',attack:160,defense:30,vitality:60,agility:20});
   add({id:'muramasa',slot:'weapon',name:'村正',weaponType:'sword',tier:8,unlockLevel:1,gold:0,exclusiveRole:'tokugawa',description:'波打つ刃文が光を返す、冴えた切れ味の一振り。',attack:160,defense:30,vitality:60,agility:20},false);
-  const exclusiveWeapons=[byId.kusanagi,byId.muramasa];
+  add({id:'kyonezu',slot:'weapon',name:'京念珠',weaponType:'beads',tier:1,unlockLevel:1,gold:0,exclusiveRole:'hoo',description:'法皇に授けられる秘密武器。紫の珠を金糸で繋いだ念珠。在位中に所持・装備できます。',attack:30,defense:4,vitality:4,agility:1},false);
+  const exclusiveWeapons=[byId.kusanagi,byId.muramasa,byId.kyonezu];
   const armorNames={
     head:['初陣の鉢巻','黒漆の烏帽子','鉄鉢の兜','白銀の冠','朱雀の兜','紫宸の冠','鳳凰の前立','日輪の宝冠'],
     upper:['旅立ちの小袖','紺糸の胴丸','白綾の狩衣','朱漆の大鎧','紫紺の束帯','金箔の当世具足','鳳凰の御衣','天極の玉衣'],
@@ -46,7 +47,7 @@
   function roleFor(roles,identity=roles){
     if(roles?.isAdmin===true)return 'tokugawa';
     if(roles?.isSecondaryOperator===true&&!roles.isAdmin)return 'joko';
-    if(roles?.isSento===true&&!roles.isAdmin)return 'hoo';
+    if(roles?.isSento===true&&!roles.isAdmin)return roles.isCloisteredEmperor===true?'hoo':'court';
     if(roles?.isNabeshima===true)return 'nabeshima';
     const lineage=identity?.courtLineage?.class;
     if(roles?.isStaff===true&&!roles.isAdmin||identity?.isCourtNoble===true||identity?.courtMember===true||lineage==='kuge'||lineage==='imperial')return 'court';
@@ -55,7 +56,8 @@
   function modelKind(role){
     if(role==='tokugawa'||role==='nabeshima')return role;
     if(role==='joko')return 'retired-emperor';
-    return role==='court'||role==='hoo'?'court':'samurai';
+    if(role==='hoo')return 'cloistered-emperor';
+    return role==='court'?'court':'samurai';
   }
   function cleanName(value){if(typeof value!=='string')return null;const name=value.trim().normalize('NFC');return name&&Array.from(name).length<=24&&!/[\u0000-\u001f\u007f<>]/u.test(name)?name:null;}
   function elapsed(state){return Math.max(0,Math.round((state?.turn||0)*60000+(state?.realtime?.elapsed||0)*1000));}
@@ -169,7 +171,7 @@
   }
   function buyQuote(hero,id,state,role='samurai'){
     const blocked=atHome(hero),item=getItem(id),cost={gold:Math.ceil((item?.gold||0)*(1-(root.SengokuInfrastructureRuntime?.forState(state).equipmentReduction||0)))};let reason=blocked?.message||'';
-    if(!reason&&!item)reason='装備が見つかりません。';if(!reason&&item.id==='muramasa')reason='この装備は販売していません。';if(!reason&&item.exclusiveRole&&item.exclusiveRole!==role)reason='上皇専用の装備です。';if(!reason&&Object.hasOwn(hero.inventory,id))reason='この装備は所持しています。';if(!reason&&item.exclusiveRole)reason='草薙の剣は上皇への就任時に自動授与されます。';if(!reason&&levelInfo(hero).level<item.unlockLevel)reason='キャラクターLv.'+item.unlockLevel+'で購入できます。';if(!reason&&!canPay(state,cost))reason='購入に必要な金銭が足りません。';return{ok:!reason,message:reason,cost,item};
+    if(!reason&&!item)reason='装備が見つかりません。';if(!reason&&['muramasa','kyonezu'].includes(item.id))reason='この装備は販売していません。';if(!reason&&item.exclusiveRole&&item.exclusiveRole!==role)reason=(roleLabels[item.exclusiveRole]||'特定の役職')+'専用の装備です。';if(!reason&&Object.hasOwn(hero.inventory,id))reason='この装備は所持しています。';if(!reason&&item.exclusiveRole)reason=item.name+'は'+(roleLabels[item.exclusiveRole]||'役職')+'への就任時に自動授与されます。';if(!reason&&levelInfo(hero).level<item.unlockLevel)reason='キャラクターLv.'+item.unlockLevel+'で購入できます。';if(!reason&&!canPay(state,cost))reason='購入に必要な金銭が足りません。';return{ok:!reason,message:reason,cost,item};
   }
   function upgradeQuote(hero,slot,state,role='samurai'){
     const blocked=atHome(hero),item=getItem(hero?.equipment?.[slot]),upgrade=item?hero.inventory[item.id]:0;
@@ -189,7 +191,8 @@
   }
   function status(hero,state,roles={},castles=[]){
     const role=typeof roles==='string'?roles:roleFor(roles),info=levelInfo(hero);
-    const shownItems=role==='tokugawa'&&hero&&Object.hasOwn(hero.inventory,'muramasa')?[...catalog,byId.muramasa]:catalog;
+    const personalWeapons=exclusiveWeapons.filter(item=>!catalog.includes(item)&&item.exclusiveRole===role&&hero&&Object.hasOwn(hero.inventory,item.id));
+    const shownItems=personalWeapons.length?[...catalog,...personalWeapons]:catalog;
     return{created:!!hero,hero:hero?clone(hero):null,role,roleLabel:roleLabels[role],...info,stats:stats(hero,role),health:health(hero,role),formation:formationStatus(hero,state),maxUpgrade:MAX_UPGRADE,
       equipment:slots.map(slot=>({slot,label:slotLabels[slot],item:getItem(hero?.equipment?.[slot]),upgrade:hero?hero.inventory[hero.equipment[slot]]:0,upgradeQuote:upgradeQuote(hero,slot,state,role)})),
       shop:shownItems.map(item=>{const quote=buyQuote(hero,item.id,state,role);return{...item,owned:!!hero&&Object.hasOwn(hero.inventory,item.id),equipped:hero?.equipment[item.slot]===item.id,upgrade:hero?.inventory[item.id]??0,canBuy:quote.ok,reason:quote.message,buyQuote:quote};}),training:trainingQuote(hero,state),care:careQuote(hero,state),healing:healingQuote(hero,state,role),patrol:patrolRate(hero,role),deployment:deploymentView(hero,state,castles,role)};

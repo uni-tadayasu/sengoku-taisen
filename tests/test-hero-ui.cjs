@@ -40,6 +40,20 @@ function fixture({created=true,role='samurai',mutate,mode='webgl',lightingPrefer
   return{ui,doc,host,state,calls,options,win,click,event,frame,timer,timers,frames,visibility,setWritable(value){writable=value;ui.update({});},setMode(next){mode=next;calls.models.at(-1).onStats(renderInfo());},setRole(value){role=value;ui.update({});},get:selector=>host.querySelector(selector)};
 }
 
+test('the hoou owns visible Kyonezu beads with distinct art and no purchase or new power control',()=>{
+  const fresh=fixture({created:false,role:'hoo'});assert.match(fresh.host.textContent,/秘密武器「京念珠」を授かります/);assert.equal(fresh.get('.hero-secret-weapon'),null);assert.equal(fresh.calls.mutations.length,0);fresh.ui.dispose();
+  const owner=fixture({role:'hoo'}),heroBefore=JSON.stringify(owner.state.hero);
+  const possession=owner.get('.hero-secret-weapon');assert(possession);assert.match(possession.textContent,/京念珠/);assert.match(possession.textContent,/法皇の秘密武器/);assert.match(possession.textContent,/非売品/);assert.match(possession.textContent,/装備中/);assert(possession.querySelector('[data-craft-kind="beads"]'));assert.equal(possession.querySelector('button'),null);
+  owner.click('[data-hero-action="tab"][data-tab="equipment"]');assert(owner.get('.hero-equipment-list [data-craft-kind="beads"]'));owner.click('[data-hero-action="tab"][data-tab="shop"]');
+  const card=owner.get('[data-stable-key="hero-item-kyonezu"]');assert(card);assert.equal(card.querySelector('.hero-shop-price span').textContent,'非売品');assert.equal(card.querySelector('[data-id="kyonezu"]').getAttribute('data-hero-action'),'equip');assert(card.querySelector('[data-id="kyonezu"]').disabled);assert(card.querySelector('[data-craft-kind="beads"]'));
+  assert.equal(JSON.stringify(owner.state.hero),heroBefore);assert.equal(owner.calls.mutations.length,0);Hero.applyRole(owner.state.hero,'samurai');owner.setRole('samurai');assert.equal(owner.get('.hero-secret-weapon'),null);assert.equal(owner.get('[data-stable-key="hero-item-kyonezu"]'),null);owner.ui.dispose();
+  for(const role of ['samurai','court','joko','tokugawa','nabeshima']){const visitor=fixture({role});visitor.click('[data-hero-action="tab"][data-tab="shop"]');assert.equal(visitor.get('[data-stable-key="hero-item-kyonezu"]'),null);assert.equal(visitor.get('.hero-secret-weapon'),null);visitor.ui.dispose();}
+});
+
+test('Sento residence alone retains court presentation and grants neither imperial weapon',()=>{
+  const role=Hero.roleFor({isSento:true}),f=fixture({role});assert.equal(role,'court');assert.equal(f.get('.hero-secret-weapon'),null);assert(!Object.hasOwn(f.state.hero.inventory,'kyonezu'));assert(!Object.hasOwn(f.state.hero.inventory,'kusanagi'));assert.equal(f.get('[data-hero-role-plate]').getAttribute('src'),'assets/heroes/models/court.webp');f.click('[data-hero-action="tab"][data-tab="shop"]');assert.equal(f.get('[data-stable-key="hero-item-kyonezu"]'),null);f.ui.dispose();
+});
+
 test('equipment shop displays the reviewed discounted purchase quote',()=>{
  const f=fixture(),original=f.options.getStatus,item=Hero.catalog.find(row=>!row.exclusiveRole&&row.gold>1000),quoted=Math.ceil(item.gold*.85);
  f.options.getStatus=()=>{const value=original();value.shop=value.shop.map(row=>row.id===item.id?{...row,buyQuote:{...row.buyQuote,cost:{gold:quoted}}}:row);return value;};
@@ -79,7 +93,7 @@ test('a pending healing receipt remains available to confirm even when current h
 });
 
 test('new and saved characters initially show only their role model poster, including after previous 3D use',()=>{
-  for(const created of [false,true])for(const [role,kind] of Object.entries({samurai:'samurai',court:'court',joko:'retired-emperor',hoo:'court',tokugawa:'tokugawa',nabeshima:'nabeshima'})){
+  for(const created of [false,true])for(const [role,kind] of Object.entries({samurai:'samurai',court:'court',joko:'retired-emperor',hoo:'cloistered-emperor',tokugawa:'tokugawa',nabeshima:'nabeshima'})){
     const f=fixture({created,role,viewPreference:'model'});
     assert.equal(f.calls.mount,0);assert.equal(f.calls.thumbnail,0);assert.equal(f.get('input[name="face"]'),null);
     assert.equal(f.get('[data-hero-view="art"]').getAttribute('aria-pressed'),'true');

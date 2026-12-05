@@ -78,6 +78,11 @@ function negotiationOwner(person){
   if(self.isSecondaryOperator===true||!retired&&(!lineage?.houseId||lineage.needsHouseSelection)||own?.suzerain||own?.vassals.some(row=>row.id===person.id)||person.courtLineage!=null||person.isAdmin===true||person.isStaff===true||person.isDeputy===true||['edo','kyoto_gosho','kagoshima','sento_gosho',global.SENGOKU_DATA?.muromachiBaseId||'muromachi_dono'].includes(person.homeCastleId)||person.homeCastleOwnerId&&person.homeCastleOwnerId!==person.id||person.courtRelations?.suzerain||target?.suzerain||target?.vassalCount)return '';
   return self.id;
 }
+function taxationOwner(person){
+  const social=global.SengokuSocial,self=social?.getUser?.(),context=social?.getCourtContext?.();
+  if(!global.SengokuBridge?.openInsei||!validId(self?.id)||!validId(person?.id)||self.id===person.id||context?.playerId!==self.id||context.user?.id!==self.id||context.pending||context.banned||self.isBanned||self.nameReleased)return '';
+  return self.isSento===true&&context.user.isSento===true&&global.SengokuPublicCourt?.office?.(self)?.kind==='cloistered-emperor'?self.id:'';
+}
 function detail(person){
   const name=global.SengokuPremiumRuntime?.nameMarkup?.(person.name,person.appearance)||esc(person.name);
   const avatar=global.SengokuAvatar?.markup?.(person,'profile')||'';
@@ -89,7 +94,7 @@ function detail(person){
   // fall back to the profile visitor or the retainer's personal purchases.
   const scenery=castle?global.SengokuArt?.castlePanorama?.(castle.id,'lord-public-castle-art',phase,person.homeCastleAppearance||null)||'':'';
   const castleSection=castle?`<section class="lord-public-castle"><h3>本拠 · ${esc(castle.name)}</h3>${scenery}</section>`:'';
-  const actor=negotiationOwner(person),negotiation=actor?`<div class="social-actions"><button type="button" class="social-button" data-profile-negotiation="${esc(person.id)}" data-profile-negotiator="${esc(actor)}" aria-label="${esc(person.name)}への主従交渉を開く">支配下入りを交渉</button></div>`:'';
+  const taxActor=taxationOwner(person),actor=taxActor?'':negotiationOwner(person),negotiation=taxActor?`<div class="social-actions"><button type="button" class="social-button" data-profile-taxation="${esc(person.id)}" data-profile-tax-actor="${esc(taxActor)}" aria-label="${esc(person.name)}への布教・徴税を開く">布教・徴税を開く</button></div>`:actor?`<div class="social-actions"><button type="button" class="social-button" data-profile-negotiation="${esc(person.id)}" data-profile-negotiator="${esc(actor)}" aria-label="${esc(person.name)}への主従交渉を開く">支配下入りを交渉</button></div>`:'';
   return `<div class="lord-public-identity">${avatar}<div><h3 class="lord-public-name">${global.SengokuCityHonors?.slot?.(person.id)||''}<span class="player-evaluation-name" data-premium-player="${esc(person.id)}" data-premium-player-name="${esc(person.name)}">${name}</span></h3><p>${affiliationMarkup(person)}${guild}</p>${lineage?`<p class="lord-public-origin">出身家：${esc(origin||'記録なし')}</p>`:''}<div class="lord-public-badges">${office}${evaluation}</div></div></div>${global.SengokuPublicCourt?.relationsMarkup?.(person)||''}${negotiation}${castleSection}<div data-public-commander>${commanderCard(person.commander)}</div>`;
 }
 function status(text,retry=false){
@@ -159,9 +164,15 @@ function openShared(){
   if(validId(id))open(id,doc.getElementById('launch-enter'));
 }
 function click(event){
-  const button=event.target?.closest?.('[data-public-profile],[data-profile-close],[data-profile-retry],[data-profile-copy],[data-profile-candidates],[data-profile-negotiation]');
+  const button=event.target?.closest?.('[data-public-profile],[data-profile-close],[data-profile-retry],[data-profile-copy],[data-profile-candidates],[data-profile-negotiation],[data-profile-taxation]');
   if(!button||button.disabled)return;
-  if(button.hasAttribute('data-profile-negotiation')){
+  if(button.hasAttribute('data-profile-taxation')){
+    event.preventDefault();const id=button.dataset.profileTaxation;
+    if(!dialog?.open||!dialog.contains(button)||selection!==id||profile?.id!==id||!button.dataset.profileTaxActor||taxationOwner(profile)!==button.dataset.profileTaxActor)return;
+    sequence++;clearTimeout(timer);timer=null;selection=null;profile=null;opener=null;dialog.close();
+    global.SengokuBridge.openInsei({tab:'tithes',targetPlayerId:id});
+  }
+  else if(button.hasAttribute('data-profile-negotiation')){
     event.preventDefault();const id=button.dataset.profileNegotiation;
     if(!dialog?.open||!dialog.contains(button)||selection!==id||profile?.id!==id||!button.dataset.profileNegotiator||negotiationOwner(profile)!==button.dataset.profileNegotiator)return;
     // Close and invalidate public reads before navigating. The queued close

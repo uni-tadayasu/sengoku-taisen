@@ -1,6 +1,7 @@
 'use strict';
 // Run the shipped sync/clock, modal and control functions against a real Sento
-// campaign and mounted DOM. No network or browser startup is involved.
+// campaign and its retained Kagoshima facility controls. Sento itself is at MAX.
+// No network or browser startup is involved.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const {SengokuEngine:E,SENGOKU_DATA:D}=require('../engine.js');
 const {setup}=require('./helpers/dom-model.cjs');
@@ -13,13 +14,13 @@ function fn(name){
  }
  assert.fail('Unclosed function '+name);
 }
-const functions=['retainedResidenceAvailable','syncDomesticResidence','patchHTML','replaceMainContents','destroyHeroRoom','refreshHeroSortieControls','render','modal','closeModal','constructionJobs','currentJob','constructionCount','buildingChain','buildingTailLevel','jobKey','jobDuration','jobClockText','refreshJobTimers','staffConstructionReady','castleLevelLimit','hasResources','costHtml','sharedJobAttribution','buildingQueueHtml','facilityMaintenanceHtml','buildingAvailability','buildingModal','refreshLiveControls','refreshActiveModal','interactionLocator','locateInteraction','deferGameplayRefresh','preserveInteraction','confirmedWorldClock','clockIsApplied','canMutate','requireWritable','queueWorldProgress','setSyncAccess','processWorldClock','upgradeDurableBuilding','trustedBranchAuthority','trustedMaintenanceAuthority','trustedCourtProtection','trustedSentoAccess','trustedCourtEstateProjection','applyCloudSave'];
-function fixture({deputy=false,guard=false,header=false}={}){
+const functions=['retainedResidenceAvailable','syncDomesticResidence','patchHTML','replaceMainContents','destroyHeroRoom','refreshHeroSortieControls','render','modal','closeModal','constructionJobs','currentJob','constructionCount','buildingChain','buildingTailLevel','jobKey','jobDuration','jobClockText','refreshJobTimers','staffConstructionReady','castleLevelLimit','hasResources','costHtml','sharedJobAttribution','buildingQueueHtml','facilityMaintenanceHtml','buildingAvailability','buildingModal','refreshLiveControls','refreshActiveModal','interactionLocator','locateInteraction','deferGameplayRefresh','preserveInteraction','confirmedWorldClock','clockIsApplied','canMutate','requireWritable','queueWorldProgress','setSyncAccess','processWorldClock','upgradeDurableBuilding','trustedBranchAuthority','trustedMaintenanceAuthority','trustedCourtProtection','trustedSentoAccess','trustedCloisteredAccess','trustedCourtEstateProjection','applyCloudSave'];
+function fixture({guard=false,header=false}={}){
  let now=100000;const {doc,host}=setup();doc.hidden=false;doc.getElementById=id=>doc.querySelector('#'+id);host.id='main';
  const dialog=doc.createElement('dialog');dialog.id='modal';dialog.innerHTML='<div id="modal-content"></div>';doc.body.appendChild(dialog);
  const timers=new Map(),frames=new Map(),writes=[],disabledChanges=[],saved=[],stored=new Map();let serial=0,userId='lord-one';
  let shared={ready:true,clock:{id:'shared-sento',elapsedMs:1000,confirmedElapsedMs:1000,revision:0,running:true,speed:1,calendar:{elapsed:1,cycle:1}}};
- const game=new E({officers:[],isSento:true,isDeputy:deputy,seed:18});game._cpuTurn=()=>[];game.state.resources={gold:1000000,rice:1000000,wood:1000000,stone:1000000};assert(game.applyWorldClock(shared.clock).ok);
+ const game=new E({officers:[],isSento:true,isDeputy:true,seed:18});game._cpuTurn=()=>[];game.state.resources={gold:1000000,rice:1000000,wood:1000000,stone:1000000};assert(game.applyWorldClock(shared.clock).ok);
  const projection=(g,asOfElapsedMs)=>({version:1,campaignId:g.state.walking.campaignId,revision:1,proof:'verified-sento-'+asOfElapsedMs,asOfElapsedMs,accessWindows:[{fromElapsedMs:0,toElapsedMs:null}],enhancementWindows:[{fromElapsedMs:0,toElapsedMs:null}],base:{id:'kyoto_gosho',revision:1,createdElapsedMs:0,initial:{castleLevel:12,buildings:Object.fromEntries(D.buildings.map(b=>[b.id,b.core?8:0]))},history:[],jobs:[]}});
  assert(game.setCourtEstateProjection(projection(game,1000)).ok);
  const c={game,data:D,SengokuEngine:E,roster:[],state:()=>c.game.state,document:doc,$:selector=>doc.querySelector(selector),Date:class extends Date{static now(){return now;}},performance:{now:()=>now},console,Promise,JSON,Math,Number,Set,Map,
@@ -34,6 +35,7 @@ function fixture({deputy=false,guard=false,header=false}={}){
  };
  for(const name of ['Town','Facilities','Map','Field','Hero','Roaming','Covert','Court','Officers','Army','Research','Council','Crests'])c['render'+name]=()=>'<button data-action="building" data-id="farm">田畑</button>';
  vm.createContext(c);vm.runInContext(functions.map(fn).join('\n'),c);c.worldClockStatusKey='true:true:1:1:'+JSON.stringify(c.game.getWorldRuleEffects());
+ c.renderTown.retainedResidence={id:'kagoshima',owner:userId,campaign:c.game.state.walking.campaignId,epoch:c.roleEpoch};c.syncDomesticResidence();
  c.render();c.buildingModal('farm');const button=doc.querySelector('[data-action="upgrade"]');assert(button);assert.equal(button.disabled,false);button.focus();
  const events=new Map(),guardTimers=new Map(),guardErrors=[];
  function event(type,properties={},handler=()=>{}){
@@ -60,15 +62,14 @@ function fixture({deputy=false,guard=false,header=false}={}){
   replace(ms=5000,change=null){
    const raw=JSON.parse(c.game.exportSave()),campaignId=raw.state.walking.campaignId;
    change?.(raw.state);
-   assert(c.applyCloudSave(raw,{source:'cloud',playerId:userId,isDeputy:deputy,entitlements:{sentoGosho:true},sentoGoshoCampaignId:campaignId,courtEstateCampaignId:campaignId,courtEstateProjection:projection(c.game,ms)}).ok);
+   assert(c.applyCloudSave(raw,{source:'cloud',playerId:userId,isDeputy:true,entitlements:{sentoGosho:true},sentoGoshoCampaignId:campaignId,courtEstateCampaignId:campaignId,courtEstateProjection:projection(c.game,ms)}).ok);
    c.game._cpuTurn=()=>[];this.clock(ms);
   }
  };
 }
 let checks=0;function test(name,run){run();checks++;console.log('PASS '+name);}
-test('Sento snapshot application paints the recovered writer once without disabling or replacing its facility button',()=>{
- for(const deputy of [false,true]){
-  const f=fixture({deputy}),c=f.c,original=f.button,body=f.content.innerHTML;
+test('Sento snapshot application paints the recovered writer once without disabling or replacing its retained facility button',()=>{
+  const f=fixture(),c=f.c,original=f.button,body=f.content.innerHTML;
   c.setSyncAccess({reason:'applying',writable:false});assert.equal(c.canMutate(),false);assert(c.refreshLiveControls.syncPaint);assert.equal(original.disabled,false);
   const before=copy(c.game.state);assert.equal(c.upgradeDurableBuilding('farm').ok,false);assert.deepEqual(copy(c.game.state),before,'an enabled-looking retained control is not permission to mutate');
   f.replace();assert.equal(c.canMutate(),false);assert.equal(f.content.innerHTML,body,'do not serialize a temporarily disabled modal');
@@ -76,9 +77,8 @@ test('Sento snapshot application paints the recovered writer once without disabl
   f.frame();assert.equal(c.canMutate(),true);assert.equal(c.game.state.worldClock.elapsedMs,5000);assert.equal(c.refreshLiveControls.syncPaint,undefined);assert.strictEqual(f.doc.querySelector('[data-action="upgrade"]'),original);assert.strictEqual(f.doc.activeElement,original);assert.deepEqual(f.disabledChanges,[]);assert.deepEqual(f.writes,[]);
   const cost=c.game.costs('farm'),resources=copy(c.game.state.resources),command=c.game.state.command,count=f.saved.length;
   assert(c.requireWritable());assert(c.upgradeDurableBuilding('farm').ok);
-  for(const key of D.resources)assert.equal(c.game.state.resources[key],resources[key]-(cost[key]||0));assert.equal(c.game.state.command,command-1);assert.equal(c.game.state.sentoDevelopment.jobs.length,1);assert.equal(f.saved.length,count+1);
-  f.frame();f.tasks();assert.equal(c.game.state.sentoDevelopment.jobs.length,1,'settling presentation never repeats the order');
- }
+  for(const key of D.resources)assert.equal(c.game.state.resources[key],resources[key]-(cost[key]||0));assert.equal(c.game.state.command,command-1);assert.equal(c.game.state.jobs.length,1);assert.equal(c.game.state.sentoDevelopment.jobs.length,0);assert.equal(c.game.state.sentoDevelopment.buildings.farm,200);assert.equal(f.saved.length,count+1);
+  f.frame();f.tasks();assert.equal(c.game.state.jobs.length,1,'settling presentation never repeats the order');
 });
 test('follower, authentication, BAN, expiry and actual error transitions disable immediately during a deferred paint',()=>{
  for(const patch of [{reason:'follower',writable:false},{reason:'auth',ready:false,writable:false,rolePending:true},{reason:'banned',banned:true,writable:false},{reason:'lease-expired',writable:false,leaseExpiresAt:null},{reason:'error',writable:false}]){
@@ -100,7 +100,7 @@ test('a lease that approaches expiry before the queued frame disables the retain
  f.time(129500);assert.equal(c.canMutate(),false);f.frame();assert.equal(c.refreshLiveControls.syncPaint,undefined);assert.equal(f.button.disabled,true);assert.deepEqual(f.disabledChanges,[true]);assert.equal(c.requireWritable(),false);assert.equal(c.game.state.worldClock.elapsedMs,1000,'an expired lease cannot advance the model');
 });
 test('the settled modal uses actual new resource and construction limits instead of retaining obsolete eligibility',()=>{
- for(const [reason,change]of [['resources',s=>{s.resources.gold=0;}],['slots',s=>{s.sentoDevelopment.jobs=['market','lumber'].map(id=>({kind:'building',id,targetLevel:2,total:1,remaining:1,totalSeconds:60,remainingSeconds:60}));}]]){
+ for(const [reason,change]of [['resources',s=>{s.resources.gold=0;}],['slots',s=>{s.jobs=D.buildings.filter(row=>!['keep','farm'].includes(row.id)).slice(0,27).map(({id})=>({kind:'building',id,targetLevel:(s.buildings[id]||0)+1,total:1,remaining:1,totalSeconds:60,remainingSeconds:60}));}]]){
   const f=fixture(),c=f.c;c.setSyncAccess({reason:'applying',writable:false});f.replace(1000,change);assert.equal(f.button.disabled,false);
   c.setSyncAccess({reason:'writer',writable:true});f.frame();assert.strictEqual(f.doc.querySelector('[data-action="upgrade"]'),f.button);assert.equal(f.button.disabled,true);assert.equal(f.doc.querySelector('[data-building-availability]').getAttribute('data-building-state'),reason);assert.deepEqual(f.disabledChanges,[true]);
   const before=copy(c.game.state);assert.equal(c.upgradeDurableBuilding('farm').ok,false);assert.deepEqual(copy(c.game.state),before);
@@ -109,7 +109,7 @@ test('the settled modal uses actual new resource and construction limits instead
 test('a click racing only the accepted court clock catches up once and creates exactly one paid facility job',()=>{
  const f=fixture(),c=f.c;assert(c.game.setCourtEstateProjection(f.projection(c.game,5000)).ok);f.clock(5000);assert.equal(c.canMutate(),false);assert.equal(f.button.disabled,false);
  assert(c.requireWritable());assert.equal(c.game.state.worldClock.elapsedMs,5000);const cost=c.game.costs('farm'),resources=copy(c.game.state.resources),command=c.game.state.command;
- assert(c.upgradeDurableBuilding('farm').ok);f.tasks();f.frame();assert.equal(c.game.state.sentoDevelopment.jobs.length,1);assert.equal(c.game.state.command,command-1);for(const key of D.resources)assert.equal(c.game.state.resources[key],resources[key]-(cost[key]||0));
+ assert(c.upgradeDurableBuilding('farm').ok);f.tasks();f.frame();assert.equal(c.game.state.jobs.length,1);assert.equal(c.game.state.command,command-1);for(const key of D.resources)assert.equal(c.game.state.resources[key],resources[key]-(cost[key]||0));
 });
 test('a snapshot and clock settlement during a held pointer retain the clickable control and charge one order',()=>{
  const f=fixture({guard:true}),c=f.c,original=f.button,body=f.content.innerHTML;
@@ -119,7 +119,7 @@ test('a snapshot and clock settlement during a held pointer retain the clickable
  const cost=c.game.costs('farm'),resources=copy(c.game.state.resources),command=c.game.state.command,saves=f.saved.length;let clicks=0;
  f.event('pointerup',{pointerId:1});f.advance(20);assert.strictEqual(f.doc.querySelector('[data-action="upgrade"]'),original);
  f.event('click',{},()=>{assert.equal(original.disabled,false);clicks++;assert(c.requireWritable());assert(c.upgradeDurableBuilding('farm').ok);});
- f.advance(1000);f.tasks();f.frame();assert.equal(clicks,1);assert.equal(c.game.state.sentoDevelopment.jobs.length,1);assert.equal(c.game.state.command,command-1);assert.equal(f.saved.length,saves+1);
+ f.advance(1000);f.tasks();f.frame();assert.equal(clicks,1);assert.equal(c.game.state.jobs.length,1);assert.equal(c.game.state.command,command-1);assert.equal(f.saved.length,saves+1);
  for(const key of D.resources)assert.equal(c.game.state.resources[key],resources[key]-(cost[key]||0));
 });
 test('resource changes retain the pressed button but its click validates the latest balance',()=>{
@@ -129,19 +129,19 @@ test('resource changes retain the pressed button but its click validates the lat
  const before=copy(c.game.state);let rejected;
  f.event('pointerup',{pointerId:1});f.event('click',{},()=>{assert(c.requireWritable());rejected=c.upgradeDurableBuilding('farm');});
  assert.equal(rejected.ok,false);assert.deepEqual(copy(c.game.state),before);f.advance(220);
- assert.equal(f.button.disabled,true);assert.equal(c.game.state.sentoDevelopment.jobs.length,0);assert.deepEqual(f.disabledChanges,[true]);
+ assert.equal(f.button.disabled,true);assert.equal(c.game.state.jobs.length,0);assert.deepEqual(f.disabledChanges,[true]);
 });
 test('revoked authority disables a held control immediately and cannot be restored by an older queued paint',()=>{
  for(const patch of [{reason:'follower',writable:false},{reason:'auth',ready:false,writable:false,rolePending:true},{reason:'banned',banned:true,writable:false},{reason:'lease-expired',writable:false,leaseExpiresAt:null}]){
   const f=fixture({guard:true}),c=f.c;f.event('pointerdown',{pointerId:1});f.advance(0);c.refreshActiveModal();c.refreshLiveControls();
   c.setSyncAccess(patch);assert.equal(f.button.disabled,true);assert.equal(c.canMutate(),false);assert.equal(c.upgradeDurableBuilding('farm').ok,false);
-  f.event('pointerup',{pointerId:1});f.advance(220);assert.equal(f.button.disabled,true);assert.equal(c.game.state.sentoDevelopment.jobs.length,0);
+  f.event('pointerup',{pointerId:1});f.advance(220);assert.equal(f.button.disabled,true);assert.equal(c.game.state.jobs.length,0);
  }
 });
 test('a lease expiring during an active gesture is enforced without waiting for the gesture to end',()=>{
  const f=fixture({guard:true}),c=f.c;f.event('pointerdown',{pointerId:1});f.advance(0);c.refreshActiveModal();
  f.time(129500);c.refreshLiveControls();assert.equal(c.canMutate(),false);assert.equal(f.button.disabled,true);assert.equal(c.upgradeDurableBuilding('farm').ok,false);
- f.event('pointerup',{pointerId:1});f.advance(220);assert.equal(f.button.disabled,true);assert.equal(c.game.state.sentoDevelopment.jobs.length,0);
+ f.event('pointerup',{pointerId:1});f.advance(220);assert.equal(f.button.disabled,true);assert.equal(c.game.state.jobs.length,0);
 });
 test('coalescing a header refresh cannot consume the pending main view refresh',()=>{
  const f=fixture({guard:true,header:true}),c=f.c,oldBalance=f.doc.querySelector('#header-balance-gold').textContent;

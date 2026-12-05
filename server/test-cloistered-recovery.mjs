@@ -38,6 +38,9 @@ const targetBanEpoch=(h,admin,target)=>h.sql.prepare('INSERT INTO player_bans(us
 
 try{
  await scenario('schema only and health readiness require the cleanup trigger',async h=>{
+  // Keep the schema under test absent while supplying the current Worker's
+  // unrelated tables, including authenticated real-time tax settlement.
+  for(const {tag} of JSON.parse(readFileSync(new URL('./drizzle/meta/_journal.json',import.meta.url),'utf8')).entries.filter(entry=>entry.idx>93))h.sql.exec(readFileSync(new URL('./drizzle/'+tag+'.sql',import.meta.url),'utf8'));
   const{admin,target}=await setup(h),before=preserved(h);
   await h.api('/health',{expected:503});h.sql.exec(MIGRATION);
   assert.equal(preserved(h),before);assert.equal(count(h,'cloistered_recovery_requests'),0);

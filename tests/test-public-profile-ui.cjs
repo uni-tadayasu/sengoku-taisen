@@ -163,6 +163,16 @@ async function main(){
    await ui.open(opponent.id,opener);assert.equal(body.querySelector('[data-profile-negotiation]'),null,'the public title alone cannot display an actionable entry');
    viewer.isSento=true;auth={user:{id:viewer.id,isSento:false}};await ui.open(opponent.id,opener);assert.equal(body.querySelector('[data-profile-negotiation]'),null,'authenticated current context must agree with self Sento status');
  }
+ const openedTaxes=[];
+ context.SengokuBridge.openInsei=options=>{assert.equal(dialog.open,false);openedTaxes.push(options);return true;};
+ viewer={id:'u_tax_sovereign',name:'法皇',isSento:true,courtLineage:null,courtRelations:noRelations(),courtOffice:{kind:'cloistered-emperor',title:'法皇'}};opponent=warrior();auth={};
+ await ui.open(opponent.id,opener);
+ let taxEntry=body.querySelector('[data-profile-taxation]');assert(taxEntry);assert.equal(body.querySelector('[data-profile-negotiation]'),null);
+ await emit('click',taxEntry);assert.equal(openedTaxes.length,1);assert.equal(openedTaxes[0].tab,'tithes');assert.equal(openedTaxes[0].targetPlayerId,opponent.id);
+ await ui.open(opponent.id,opener);taxEntry=body.querySelector('[data-profile-taxation]');viewer.isSento=false;await emit('click',taxEntry);assert.equal(openedTaxes.length,1);assert(dialog.open,'revoked authority cannot reuse the taxation entry');
+ viewer={...viewer,isSento:true,courtOffice:{kind:'retired-emperor',title:'上皇'}};await ui.open(opponent.id,opener);assert.equal(body.querySelector('[data-profile-taxation]'),null);assert(body.querySelector('[data-profile-negotiation]'));
+ delete context.SengokuBridge.openInsei;
+ console.log('PASS only the current cloistered Emperor receives the exact-opponent taxation entry with live authority checks');
  openedNegotiations.length=0;
  for(const change of [()=>viewer=null,()=>viewer.courtLineage=null,()=>viewer.courtLineage={class:'kuge',houseId:null},()=>viewer.courtLineage={class:'kuge',houseId:'invalid'},()=>viewer.id=opponent.id,()=>auth.pending=true,()=>auth.banned=true,()=>auth.playerId='u_other',()=>viewer.courtRelations.suzerain={id:'u_other',name:'主君'},()=>viewer.courtRelations.vassals=[{id:opponent.id,name:opponent.name,clan:'島津家'}],()=>opponent.courtLineage={class:'kuge',houseId:'kujo'},()=>opponent.courtLineage={class:'kuge',houseId:null},()=>opponent.courtLineage={class:'imperial',houseId:'kujo',imperialHouseName:'葵宮'},()=>opponent.courtRelations.suzerain={id:'u_other',name:'既存の主君'},()=>opponent.courtRelations.vassalCount=1,()=>opponent.homeCastleOwnerId='u_other',()=>opponent.homeCastleId='kyoto_gosho',()=>opponent.isDeputy=true]){
    viewer=noble();opponent=warrior();auth={};change();await ui.open(opponent.id,opener);assert.equal(body.querySelector('[data-profile-negotiation]'),null,'unqualified, same-player and existing-relation profiles have no proposal entry');

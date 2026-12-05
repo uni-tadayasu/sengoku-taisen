@@ -108,6 +108,12 @@ export async function resolvePublicCourtOffices(db,payload,now=Date.now()){
   const office=offices.get(ref.id),lineage=lineages.get(ref.id),lineageKey=ref.key==='courtOffice'?'courtLineage':ref.key.replace(/CourtOffice$/,'CourtLineage');
   ref.value[ref.key]=office?{...office,...(office.appointedOffice?{appointedOffice:{...office.appointedOffice}}:{}),...(office.vassalOffice?{vassalOffice:{...office.vassalOffice}}:{})}:null;
   ref.value[lineageKey]=lineage?{...lineage}:null;
+  // The reigning cloistered Emperor's rank is a presentation-only mystery.
+  // Clone compact public evaluations so shared cache entries and the numeric
+  // rank used by production, admission and saved campaigns remain untouched.
+  const evaluationKey=ref.key==='courtOffice'?'evaluation':ref.key.replace(/CourtOffice$/,'Evaluation');
+  const evaluation=ref.value[evaluationKey];
+  if(office?.kind==='cloistered-emperor'&&evaluation&&typeof evaluation==='object')ref.value[evaluationKey]={...evaluation,rankName:'？？？'};
   const militaryRole=military.get(ref.id)||{isMilitaryOfficer:false,militaryTitle:null,...militaryRankFields(false,null),militaryStrengthMultiplier:1,militaryRevision:0};
   if(ref.key==='courtOffice')Object.assign(ref.value,militaryRole);
   else{const prefix=ref.key.replace(/CourtOffice$/,'');for(const [key,value]of Object.entries(militaryRole))ref.value[prefix+key[0].toUpperCase()+key.slice(1)]=value;}

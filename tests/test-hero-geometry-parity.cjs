@@ -56,7 +56,7 @@ function readModel(role) {
   return bytes;
 }
 
-const models = ['samurai', 'court', 'retired-emperor', 'tokugawa'].map(readModel);
+const models = ['samurai', 'court', 'retired-emperor', 'cloistered-emperor', 'tokugawa'].map(readModel);
 models.forEach((model, i) => assert(models.slice(0, i).every(other => !other.equals(model)),
   'Each character appearance has distinct geometry and textures'));
-console.log('PASS four self-contained indexed mobile character models with matching local portraits and thumbnails');
+console.log('PASS five self-contained indexed mobile character models with matching local portraits and thumbnails');

@@ -70,11 +70,11 @@ test('local map summaries derive the imperial role from authenticated runtime an
   const game={state,isSecondaryOperator:true},before=JSON.stringify(state),summary=api.fromGame(game,'field');
   assert.equal(summary.role,'joko');assert.equal(summary.equipment.weapon,'kusanagi');assert.equal(summary.isSelf,true);assert.equal(summary.playerId,'self');assert.equal(summary.playerName,'あなた');assert.equal(summary.inventory,undefined);assert.equal(api.fromGame(game,'map'),null);assert.equal(JSON.stringify(state),before);
   game.isSecondaryOperator=false;assert.equal(api.fromGame(game,'field').role,'samurai');assert.notEqual(api.fromGame(game,'field').equipment.weapon,'kusanagi');assert.equal(JSON.stringify(state),before,'A public read cannot rewrite the save.');
-  game.isSento=true;assert.equal(api.fromGame(game,'field').role,'hoo');
+  game.isSento=true;assert.equal(api.fromGame(game,'field').role,'court');game.isCloisteredEmperor=true;assert.equal(api.fromGame(game,'field').role,'hoo');
 });
 test('campaign and shared-field markers select the full figure for each deployed model',()=>{
   const models=[
-    ['samurai',undefined,'samurai'],['court',undefined,'court'],['hoo',undefined,'court'],
+    ['samurai',undefined,'samurai'],['court',undefined,'court'],['hoo',undefined,'cloistered-emperor'],
     ['joko',undefined,'retired-emperor'],['tokugawa',undefined,'tokugawa'],
     ['samurai','court','court'],['samurai','tokugawa','tokugawa'],['samurai','nabeshima','nabeshima'],['nabeshima',undefined,'nabeshima']
   ];

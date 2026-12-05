@@ -54,7 +54,7 @@ test('ordinary and Sento town draws read construction queues a bounded number of
 });
 
 test('each new town draw sees completed queues, current Sento levels and changed roles',()=>{
- const f=fixture(),farm=()=>f.host.querySelector('.building-card[data-id="farm"]');f.draw();
+ const f=fixture(),farm=()=>f.host.querySelector('.building-card[data-id="farm"]');f.game.state.sentoDevelopment.buildings.farm=1;f.draw();
  const original=farm(),consolePanel=f.host.querySelector('#town-console');original.focus();consolePanel.scrollTop=140;
  assert.equal(original.querySelector('.building-level').textContent,'Lv.1/200');
  assert(f.game.upgrade('farm').ok);assert(f.game.upgrade('farm').ok);f.draw();
@@ -63,11 +63,11 @@ test('each new town draw sees completed queues, current Sento levels and changed
  f.game._advanceRealtime(60);f.draw();assert.equal(farm().querySelector('.building-level').textContent,'Lv.2/200');assert(farm().querySelector('.job-label'));
  f.game._advanceRealtime(300);f.draw();assert.equal(farm().querySelector('.building-level').textContent,'Lv.3/200');assert.equal(farm().querySelector('.job-label'),null);
  f.game.state.buildings.farm=9;assert(f.game.setSentoAccess(false).ok);f.draw();assert.equal(farm().querySelector('.building-level').textContent,'Lv.9/32');assert.equal(f.host.querySelector('[data-action="insei"]'),null);
- assert(f.game.setSentoAccess(true).ok);f.draw();assert.equal(farm().querySelector('.building-level').textContent,'Lv.3/200');assert(f.host.querySelector('[data-action="insei"]'));
+ assert(f.game.setSentoAccess(true).ok);f.draw();assert.equal(farm().querySelector('.building-level').textContent,'Lv.200/200');assert(f.host.querySelector('[data-action="insei"]'));
 });
 
 test('facility modal reuses its reviewed queue and refreshes its next-stage quote after completion',()=>{
- const f=fixture();assert(f.game.upgrade('farm').ok);assert(f.game.upgrade('farm').ok);
+ const f=fixture();f.game.state.sentoDevelopment.buildings.farm=1;assert(f.game.upgrade('farm').ok);assert(f.game.upgrade('farm').ok);
  const reads=spy(f.game,'constructionJobs');f.c.buildingModal('farm');assert.equal(reads(),1);
  assert.match(f.c.lastModal.html,/次の増築を予約 · Lv\.4へ/);assert.match(f.c.lastModal.html,/data-job-clock="building:farm:personal:2"/);assert.match(f.c.lastModal.html,/data-job-clock="building:farm:personal:3"/);
  assert(f.c.lastModal.html.includes(f.c.costHtml(f.game.costs('farm'))));

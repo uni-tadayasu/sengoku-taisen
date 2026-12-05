@@ -259,3 +259,23 @@ dialog.insei-dialog[data-touch-compact] .insei-footer{padding:6px 12px;gap:8px}
 .insei-negotiation-entry{display:flex;align-items:center;flex-wrap:wrap;gap:14px 20px;padding:16px 18px;margin:16px 0;border:1px solid #c5a25870;border-radius:12px;background:linear-gradient(120deg,#7b5b2926,#35213d70)}
 .insei-negotiation-entry>div{flex:1 1 300px;min-width:0}.insei-negotiation-entry h3{margin:0 0 6px;font-size:1.0625rem;color:#f1dca7}.insei-negotiation-entry p{margin:0;font-size:1rem;line-height:1.7;color:#d6d6ca}.insei-negotiation-entry>.button{flex:0 1 auto}
 @media(max-width:620px){.insei-negotiation-entry{padding:14px;margin:12px 0}.insei-negotiation-entry>.button{width:100%;flex-basis:100%}}
+
+/* The cloistered emperor's four commands share the existing lazy-loaded room. */
+.insei-tabs.insei-tabs-main{grid-template-columns:repeat(3,minmax(0,1fr))}
+.insei-other-government{margin:10px 0 18px;border-bottom:1px solid #8daca638;padding-bottom:10px}
+.insei-other-government>summary{min-height:44px;cursor:pointer;color:#cdd5c9;font-size:.9375rem;line-height:1.8;padding:8px 2px}
+.insei-evil>h3{margin:0 0 12px;font-size:1.25rem;color:#f2d9a0}
+.insei-evil-target{padding:16px;margin:16px 0 20px;border:1px solid #bc995a70;border-radius:12px;background:#22162c}
+.insei-evil-target>h3{margin:0 0 8px;font-size:1.0625rem;color:#f0dbac}
+.insei-evil :is(input,select){box-sizing:border-box;display:block;width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid #8daca655;border-radius:8px;background:#160e20;color:#f2e8d3;font-size:max(1rem,16px);font-variant-numeric:tabular-nums;user-select:text;-webkit-user-select:text}
+.insei-evil select{padding-right:32px;appearance:none;background-image:linear-gradient(45deg,transparent 50%,#ddcca5 50%),linear-gradient(135deg,#ddcca5 50%,transparent 50%);background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%;background-size:5px 5px;background-repeat:no-repeat}
+.insei-evil-grid blockquote{font-size:1rem;margin:6px 0 12px;line-height:1.9}
+.insei-evil-grid .insei-card-footer{margin-top:auto;padding-top:16px}
+.insei-tithe-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:25px 0 16px}
+.insei-tithe-heading>h3{margin:0;font-size:1.125rem;color:#efdbac}
+.insei-tithe .insei-assets{margin-top:15px}
+.insei-tithe>.button{margin-top:auto}
+.insei-tithe [data-insei-tax-countdown]{font-variant-numeric:tabular-nums;color:#f1d59b}
+.insei-evil-confirm .insei-confirm-actions .button{min-height:48px}
+@media(max-width:620px){.insei-evil-target{padding:12px}.insei-evil .insei-onmyoji-search{margin:12px 0}.insei-evil .insei-onmyoji-search>.button,.insei-evil-target>.button,.insei-tithe-heading>.button{width:100%}.insei-tabs.insei-tabs-main{grid-template-columns:repeat(3,minmax(0,1fr))}.insei-tithe .insei-card-title{flex-wrap:wrap}.insei-evil-grid blockquote{padding:12px}}
+@media(forced-colors:active){.insei-evil-target,.insei-evil :is(input,select){border-color:CanvasText}.insei-evil select{appearance:auto}}

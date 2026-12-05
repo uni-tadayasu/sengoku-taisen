@@ -36,7 +36,7 @@ function harness({linked=false,pending=false,court=false,game=new E({officers:ro
   c.syncDomesticResidence=()=>c.game.domesticBaseId?.()||c.game.state.home;vm.createContext(c);
   if(court){c.window.document=c.document;vm.runInContext(fs.readFileSync(require.resolve('../public-court.js'),'utf8'),c);}
   const declaration=source.slice(source.indexOf('  const mutationActions='),source.indexOf('\n',source.indexOf('  const mutationActions=')));
-  vm.runInContext([declaration,...['patchHTML','date','clanInfo','getEvaluation','currentAffiliationPlayer','playerClanName','playerAffiliationText','evaluationCourtPlayer','evaluationCourtSlot','evaluationDescription','evaluationEntryContent','evaluationEntry','evaluationModalKey','refreshEvaluationUI','showEvaluation','modal','closeModal','refreshTouchHeaderStatus','economyNumber','economyBalanceTitle','refreshEconomyPanels','renderHeader','commandPips','heading','refreshActiveModal','setSyncAccess','trustedBranchAuthority','applyBranchAuthority','trustedMaintenanceAuthority','applyMaintenanceAuthority','trustedCourtProtection','trustedSentoAccess','applyCourtProtection','trustedCourtEstateProjection','applyCloudSave','applyStaffBase','constructionJobs','jobKey','jobDuration','jobClockText','sharedJobAttribution','jobsHtml'].map(fn)].join('\n'),c);
+  vm.runInContext([declaration,...['patchHTML','date','clanInfo','getEvaluation','currentAffiliationPlayer','playerClanName','playerAffiliationText','isCurrentHoou','visibleEvaluation','evaluationCourtPlayer','evaluationCourtSlot','evaluationDescription','evaluationEntryContent','evaluationEntry','evaluationModalKey','refreshEvaluationUI','showEvaluation','modal','closeModal','refreshTouchHeaderStatus','economyNumber','economyBalanceTitle','refreshEconomyPanels','renderHeader','commandPips','heading','refreshActiveModal','setSyncAccess','trustedBranchAuthority','applyBranchAuthority','trustedMaintenanceAuthority','applyMaintenanceAuthority','trustedCourtProtection','trustedSentoAccess','trustedCloisteredAccess','applyCourtProtection','trustedCourtEstateProjection','applyCloudSave','applyStaffBase','constructionJobs','jobKey','jobDuration','jobClockText','sharedJobAttribution','jobsHtml'].map(fn)].join('\n'),c);
   const start=source.indexOf("  document.addEventListener('click',async event=>"),end=source.indexOf("  document.addEventListener('input'",start);vm.runInContext(source.slice(start,end),c);
   function draw(){c.renderHeader();nodes.main.innerHTML=c.heading('城下町','CASTLE TOWN','領国を育てる');}
   async function click(action){const node=buttons().find(node=>node.dataset.action===action);assert(node,action);await handlers.get('click')({target:node});}
@@ -121,6 +121,16 @@ await test('actual header and evaluation use current sovereign and noble familie
   h.setUser(user);court.update({user});h.c.renderHeader();
   assert.match(h.nodes['clan-panel'].innerHTML,/<b>桜宮家<\/b>/);assert.match(h.html(),/皇族 · 桜宮家の現在の評価/);
   assert.equal(h.c.game.evaluation().score,score);assert.equal(JSON.stringify(h.c.game.state),before);assert.equal(h.writes.length,0);
+});
+await test('only the confirmed hoou sees the masked rank and canonical scoring stays untouched',()=>{
+  const h=harness({linked:true,court:true}),court=h.c.window.SengokuPublicCourt;
+  let user={id:'u_hoou',name:'試験法皇',clan:'織田家',courtOffice:{title:'法皇',kind:'cloistered-emperor'}};
+  h.setUser(user);court.update({user});h.c.setSyncAccess({ready:true,writable:false,rolePending:false});
+  const before=JSON.stringify(h.c.game.state),canonical=h.c.game.evaluation();h.draw();h.c.showEvaluation();
+  assert.equal(h.c.visibleEvaluation(canonical).rankName,'？？？');assert.equal(canonical.rankName,h.c.game.evaluation().rankName);assert.notEqual(canonical.rankName,'？？？');assert.equal(h.c.visibleEvaluation(canonical).nextRank,null);
+  assert.match(h.nodes['clan-panel'].innerHTML,/？？？/);assert.match(h.html(),/法皇の位階は「？？？」です/);assert.doesNotMatch(h.html(),/aria-current="step"| · 現在<\/b>/);
+  user={...user,courtOffice:{title:'上皇',kind:'retired-emperor'}};h.setUser(user);court.update({user});h.c.renderHeader();
+  assert.equal(h.c.visibleEvaluation(canonical),canonical);assert.doesNotMatch(h.nodes['clan-panel'].innerHTML,/？？？/);assert.doesNotMatch(h.html(),/法皇の位階/);assert.equal(JSON.stringify(h.c.game.state),before);assert.equal(h.writes.length,0);
 });
 await test('a different or pending player cannot apply their family to the current header or evaluation',()=>{
   const h=harness({linked:true,court:true}),court=h.c.window.SengokuPublicCourt;
